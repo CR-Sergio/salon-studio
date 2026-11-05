@@ -28,10 +28,24 @@ class TokenOut(BaseModel):
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
-    tenant_id: uuid.UUID
+    tenant_id: uuid.UUID | None  # None solo para PLATFORM_OWNER
     email: str
     full_name: str
     role: UserRole
+
+
+class TenantPlanOut(BaseModel):
+    """Plan del tenant que ve el portal (DEC módulos contratables)."""
+    id: uuid.UUID
+    name: str
+    timezone: str
+    modules: list[str]  # efectivos: contratados y no apagados en este entorno
+    contracted_modules: list[str]
+    limits: dict[str, int | None]
+
+
+class MeOut(UserOut):
+    tenant: TenantPlanOut | None = None
 
 
 class AmbiancePreferences(BaseModel):

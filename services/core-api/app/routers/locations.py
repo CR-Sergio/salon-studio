@@ -9,7 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Location, User
+from app.models import Location, Tenant, User
+from app.modules import check_count_limit
 from app.schemas import LocationIn, LocationOut, LocationUpdate
 from app.security import admin_user, crm_user
 
@@ -48,6 +49,9 @@ def get_location(location_id: uuid.UUID, user: User = Depends(crm_user), db: Ses
 
 @router.post("", response_model=LocationOut, status_code=status.HTTP_201_CREATED, summary="Alta de recinto (solo ADMIN)")
 def create_location(body: LocationIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    tenant = db.get(Tenant, user.tenant_id)
+    count = db.scalar(select(func.count()).select_from(Location).where(Location.tenant_id == user.tenant_id))
+    check_count_limit(count, tenant.max_locations, "recintos")  # DEC: límite del plan
     data = body.model_dump(exclude={"lat", "lng"})
     loc = Location(**data, geo_coordinates=_point(body.lat, body.lng), tenant_id=user.tenant_id)
     db.add(loc)

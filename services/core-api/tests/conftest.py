@@ -15,6 +15,7 @@ from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base, Tenant, User, UserRole  # noqa: E402
 from app.security import create_token, hash_password  # noqa: E402
+from app.modules import ALL_MODULES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -56,7 +57,7 @@ def make_user(db):
 
     def _make(role: UserRole = UserRole.SALES, tenant: Tenant | None = None, password: str = "secreto123"):
         if tenant is None:
-            tenant = Tenant(name=f"Tenant {next(counter)}")
+            tenant = Tenant(name=f"Tenant {next(counter)}", modules=ALL_MODULES[1:])  # como los demo: todos los módulos
             db.add(tenant)
             db.flush()
         user = User(tenant_id=tenant.id, email=f"u{next(counter)}-{tenant.id.hex[:6]}@prueba.example",

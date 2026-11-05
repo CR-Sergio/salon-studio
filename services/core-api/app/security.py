@@ -26,7 +26,8 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 def create_token(user: User) -> str:
     exp = datetime.now(timezone.utc) + timedelta(minutes=JWT_EXPIRE_MINUTES)
-    payload = {"sub": str(user.id), "tenant_id": str(user.tenant_id), "role": user.role.value, "exp": exp}
+    tenant = str(user.tenant_id) if user.tenant_id else None  # PLATFORM_OWNER: sin tenant
+    payload = {"sub": str(user.id), "tenant_id": tenant, "role": user.role.value, "exp": exp}
     return jwt.encode(payload, JWT_SECRET, algorithm=ALGORITHM)
 
 
@@ -40,7 +41,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(bearer), d
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized
     # El tenant del token debe seguir siendo el del usuario
-    if user is None or str(user.tenant_id) != payload.get("tenant_id"):
+    if user is None or (str(user.tenant_id) if user.tenant_id else None) != payload.get("tenant_id"):
         raise unauthorized
     return user
 
@@ -57,3 +58,5 @@ def require_roles(*roles: UserRole):
 # Operativo §1.1: el CRM es del Administrador y del Ejecutivo de Ventas, no del Anfitrión
 crm_user = require_roles(UserRole.ADMIN, UserRole.SALES)
 admin_user = require_roles(UserRole.ADMIN)
+# DEC 06/11/2026: dueño de la plataforma (crea tenants, módulos, límites y procesamiento IA)
+platform_owner = require_roles(UserRole.PLATFORM_OWNER)

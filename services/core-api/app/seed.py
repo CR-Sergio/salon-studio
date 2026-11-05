@@ -6,6 +6,7 @@ Credenciales SOLO de desarrollo (dominio reservado .example):
   carlos@salon-studio.example   (SALES)
   sofia@salon-studio.example    (SALES)
   admin@hacienda-demo.example   (ADMIN del tenant 2)
+  plataforma@salon-studio.example (PLATFORM_OWNER: panel del super admin, sin salón)
 """
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -15,7 +16,7 @@ from sqlalchemy import func, select
 from app.db import SessionLocal
 from app.models import (
     Appointment, AppointmentStatus, CatalogCategory, ChargeUnit, DecorationCatalog, EventType as ET, Lead,
-    LeadSource as LS, LeadStage, Location, Tenant, User, UserRole, Coupon, Quotation, QuotationItem, QuotationStatus, Payment, PaymentKind,
+    LeadSource as LS, LeadStage, Location, Module, Tenant, User, UserRole, Coupon, Quotation, QuotationItem, QuotationStatus, Payment, PaymentKind,
 )
 from app.security import hash_password
 
@@ -31,12 +32,14 @@ def run() -> None:
         seed_sprint2(db)
         seed_sprint3(db)
         seed_sprint4(db)
+        seed_platform(db)
 
 
 def seed_sprint1(db) -> None:
     pw = hash_password(DEV_PASSWORD)
-    t1 = Tenant(name="Salón Studio · Banquetería & Galas")
-    t2 = Tenant(name="Hacienda Demo")
+    all_modules = [m.value for m in Module if m != Module.CORE]  # DEC 06/11/2026: los demo tienen todo
+    t1 = Tenant(name="Salón Studio · Banquetería & Galas", modules=all_modules)
+    t2 = Tenant(name="Hacienda Demo", modules=all_modules)
     db.add_all([t1, t2])
     db.flush()
     mariana = User(tenant_id=t1.id, email="mariana@salon-studio.example", full_name="Mariana Garza", role=UserRole.ADMIN, password_hash=pw)
@@ -163,6 +166,16 @@ def seed_sprint3(db) -> None:
         _recalculate(db, q)
     db.commit()
     print("Datos demo del Sprint 3 creados: reglas, 2 cupones, 3 insumos de horas extra y la cotización COT-0001.")
+
+
+def seed_platform(db) -> None:
+    """Dueño de la plataforma (DEC 06/11/2026). El proveedor LOCAL es el activo por defecto."""
+    if db.scalar(select(User.id).where(User.role == UserRole.PLATFORM_OWNER).limit(1)):
+        return
+    db.add(User(tenant_id=None, email="plataforma@salon-studio.example", full_name="Dueño de la plataforma",
+                role=UserRole.PLATFORM_OWNER, password_hash=hash_password(DEV_PASSWORD)))
+    db.commit()
+    print("Usuario PLATFORM_OWNER de desarrollo creado.")
 
 
 def seed_sprint4(db) -> None:

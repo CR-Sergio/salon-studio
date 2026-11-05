@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
-from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy import cast
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
@@ -58,6 +58,26 @@ class UserRole(str, enum.Enum):  # Operativo §1.1 · DEC P-3
     ADMIN = "ADMIN"  # Administrador del Salón / Gerente
     SALES = "SALES"  # Ejecutivo de Ventas / Planner
     HOST = "HOST"  # Anfitrión (Cliente Final)
+    PLATFORM_OWNER = "PLATFORM_OWNER"  # DEC 06/11/2026: dueño de la plataforma, sin salón
+
+
+class Module(str, enum.Enum):  # DEC 06/11/2026 "Módulos contratables" · fases del SRS §6
+    CORE = "CORE"  # Fase 1, siempre activo
+    AMBIENTACION_IA = "AMBIENTACION_IA"  # Fase 2
+    WHATSAPP_COMERCIAL = "WHATSAPP_COMERCIAL"  # Fase 3
+    WHATSAPP_INVITADOS = "WHATSAPP_INVITADOS"  # Fases 3-4: invitaciones, RSVP, bot de dudas, pase QR
+    CROQUIS_2D = "CROQUIS_2D"  # Fase 4
+    CHECKIN_QR = "CHECKIN_QR"  # Fase 4
+
+
+class AiProvider(str, enum.Enum):  # DEC P-22: procesamientos de IA intercambiables
+    LOCAL = "LOCAL"
+    CLOUD_RUNPOD = "CLOUD_RUNPOD"
+
+
+class UsageKind(str, enum.Enum):  # DEC: consumo por tenant para cobrar
+    RENDER = "RENDER"
+    WHATSAPP_MESSAGE = "WHATSAPP_MESSAGE"
 
 
 class EventType(str, enum.Enum):  # DEC "Listas cerradas" · LEADS y EVENTS (SRS §4 EVENTS.event_type)
@@ -136,12 +156,21 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # DEC 05/11/2026: las fechas de negocio se calculan en la zona del salón (app.clock.tenant_today)
     timezone: Mapped[str] = mapped_column(String(64), server_default="America/Mexico_City")
+    # DEC 06/11/2026 · módulos contratados (CORE va implícito) y límites; NULL = sin límite
+    modules: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    max_renders_month: Mapped[int | None] = mapped_column(Integer)
+    max_users: Mapped[int | None] = mapped_column(Integer)
+    max_locations: Mapped[int | None] = mapped_column(Integer)
+    max_whatsapp_month: Mapped[int | None] = mapped_column(Integer)
+    ai_provider_override: Mapped[AiProvider | None] = mapped_column(Enum(AiProvider, name="ai_provider"))
 
 
 class User(Base):
     __tablename__ = "users"
+    # DEC 06/11/2026: el PLATFORM_OWNER no pertenece a ningún salón; todos los demás sí
+    __table_args__ = (CheckConstraint("(role = 'PLATFORM_OWNER') = (tenant_id IS NULL)", name="ck_users_tenant_por_rol"),)
     id: Mapped[uuid.UUID] = pk()
-    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=True, index=True)
     email: Mapped[str] = mapped_column(String(320), unique=True)  # DEC P-4: correo único global
     password_hash: Mapped[str] = mapped_column(String(200))
     full_name: Mapped[str] = mapped_column(String(200))
@@ -412,3 +441,14 @@ class QuotationItem(Base):  # DEC "Tablas adicionales: QUOTATION_ITEMS" · Opera
         from app.pricing import money
 
         return money(self.quantity * self.unit_price)
+
+
+class UsageEvent(Base):  # DEC 06/11/2026: registro de consumo por tenant (renders, mensajes de WhatsApp)
+    __tablename__ = "usage_events"
+    __table_args__ = (Index("ix_usage_tenant_kind_created", "tenant_id", "kind", "created_at"),)
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    kind: Mapped[UsageKind] = mapped_column(Enum(UsageKind, name="usage_kind"))
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    ref_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

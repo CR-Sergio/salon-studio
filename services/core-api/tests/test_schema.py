@@ -67,4 +67,4 @@ def test_tablas_multi_tenant():
     insp = inspect(engine)
     assert {"tenant_id", "email", "role"} <= {c["name"] for c in insp.get_columns("users")}
     assert "tenant_id" in {c["name"] for c in insp.get_columns("locations")}  # DEC P-2
-    assert _enum("user_role") == ["ADMIN", "SALES", "HOST"]  # DEC P-3
+    assert _enum("user_role") == ["ADMIN", "SALES", "HOST", "PLATFORM_OWNER"]  # DEC P-3 + DEC 06/11/2026
