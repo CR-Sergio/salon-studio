@@ -9,6 +9,82 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
+## Fase 2 · Motor de Ingesta Visual & Renderizado IA (`docs/PLAN_FASE2.md`)
+| Sprint | Estado |
+|---|---|
+| Fase 1 completa y corrección de zona horaria | ✅ Aprobadas por MrM (06/11/2026) |
+| **5 · Módulos contratables, procesamiento IA intercambiable, almacenamiento y fotos por zona** | **Terminado; espera la revisión de MrM** |
+
+---
+
+## Sprint 5 · módulos, procesamiento IA y fotos base
+
+### 1. Módulos contratables y dueño de la plataforma (al inicio del sprint, DEC 06/11/2026)
+- Rol **PLATFORM_OWNER** sin salón, con su panel en `/plataforma` (separado del portal): crea salones con su primer usuario, asigna módulos y límites (renders/mes, usuarios, recintos, WhatsApp/mes) y ve el consumo del mes. El ADMIN de un salón no puede tocar nada de eso (403).
+- Módulos: CORE (siempre), AMBIENTACION_IA, WHATSAPP_COMERCIAL, WHATSAPP_INVITADOS, CROQUIS_2D, CHECKIN_QR. "Funciones en desarrollo" son banderas del entorno (`FEATURES_DISABLED`), aparte de lo contratado.
+- **Tres capas:** backend (`require_module` → 403 `MODULE_NOT_ENABLED`), web (el menú y las pantallas salen de `GET /me`; lo no contratado lleva candado "Disponible en tu plan") y microservicios (ai-pipeline y whatsapp-broker rechazan trabajos sin el módulo aunque vengan firmados).
+- **Degradación limpia:** sin AMBIENTACION_IA el PDF sale sin renders y la sección de fotos muestra el candado; apagar un módulo no borra datos. A06 todavía no tiene "Adjuntar render" (llega con el render del Sprint 6, ya detrás del módulo).
+- Límite mensual de renders con respuesta clara (429 `QUOTA_EXCEEDED`: "Llegaste al límite de N renders de este mes de tu plan."). Los tenants demo tienen todos los módulos y el proveedor LOCAL.
+
+### 2. Procesamiento IA intercambiable (P-22)
+- Una sola interfaz de proveedor en `ai-pipeline`: **LOCAL** (la GPU de la máquina) y **CLOUD_RUNPOD** (cliente de RunPod Serverless: `/run`, `/status`, `/health`, cancelación por tiempo). El resto del sistema solo llama a `ai.submit(...)`.
+- Configuración en la base y **cambio en caliente**: el proveedor se fija al encolar, así que los trabajos en curso terminan donde empezaron. Se puede forzar un proveedor por salón.
+- Credenciales de la nube cifradas en reposo (Fernet, `AI_CREDENTIALS_KEY` del `.env`), cifradas también por la cola y siempre enmascaradas en el panel.
+- **Probar conexión** es obligatoria para activar un proveedor (y cambiar las credenciales la invalida). **Respaldo automático** opcional al otro proveedor, si ya pasó su prueba.
+- Worker de RunPod: `Dockerfile.runpod` + `runpod_handler.py` con la misma imagen base, versiones y pesos que el local. Probado con simulaciones; la guía paso a paso está en `docs/GUIA_GPU_NUBE.md`.
+- Panel **Procesamiento IA** (`/plataforma/ia`): selector global, credenciales, prueba, respaldo, estado en vivo (en línea, GPU, VRAM), tiempos reales por proveedor y tipo (promedio, p50, p95), benchmark e historial.
+
+### 3. Almacenamiento y fotos por zona (Plan Fase 2 · Sprint 5)
+- **`POST /api/v1/locations/{id}/photos`** (SRS §5) ya no responde 501. Más `GET` y `DELETE` (archiva si la foto ya se usó en un render). Suben ADMIN y SALES (P-29); quita el ADMIN.
+- Acepta JPEG, PNG, WebP y **HEIC** (se convierte al subir), máx. 25 MB, lado corto ≥ 1024 px. Corrige la orientación y guarda un JPEG nuevo **sin metadatos** (sin GPS).
+- Zonas: MESAS, ENTRADA, PISTA (SRS §4) + **JARDIN** (P-28). Columnas de P-27 en LOCATION_PHOTOS (migraciones `0015` y `0016`).
+- Almacenamiento S3 privado con URLs firmadas; cola en Redis con contraseña. Ver P-33 en DECISIONES: MinIO ya no publica imágenes y en desarrollo se usa SeaweedFS.
+- **Pre-proceso** (SRS §2.3 pasos 1 y 2) en el proveedor activo: Depth Anything V2 **Small** → Z-buffer PNG de 16 bits; Grounding DINO tiny busca mesa, piso, silla, pista y arco, y SAM 2.1 tiny recorta las máscaras → mapa de etiquetas y overlay. Los modelos se cargan **de uno en uno** y se libera la VRAM entre pasos.
+- **A09:** banco de fotos por zona con subida, estado (Procesando… / Lista / Rehacer foto), "N de M fotos listas" y vistas de foto, profundidad y máscaras. La pantalla consulta cada 3 s sin bloquearse.
+
+### 4. Tiempos reales medidos en la GTX 1660 (6 GB, driver 610.62, en Docker)
+Imagen sintética de 4032 × 3024 px (12 MP, como la de un teléfono): en el proyecto no hay fotos reales de salones.
+
+| Qué | Tiempo |
+|---|---|
+| Pre-proceso completo de una foto de 12 MP, en caliente (4 corridas) | **6.1 – 6.4 s** |
+| · Profundidad (Depth Anything V2 Small, con carga del modelo) | 0.88 – 0.95 s |
+| · Segmentación (Grounding DINO tiny + SAM 2.1 tiny, con carga de ambos) | 3.4 – 3.8 s |
+| · Salidas (PNG 16 bits, mapa, overlay) y subida | 1.7 – 1.9 s |
+| De "Subir foto" a "Lista" en la pantalla | 6 – 7 s |
+| Primera foto tras reiniciar el contenedor (arranque de CUDA) | 13.3 s |
+| Primera foto de todas (baja los pesos de Hugging Face, una sola vez) | 111 s |
+| Prueba de conexión LOCAL, en caliente | 0.40 – 0.58 s (33 s la primera vez, con descarga) |
+| Benchmark del panel, 10 corridas a 1024 × 768 | p50 **3.41 s** · p95 **3.70 s** |
+| VRAM libre en reposo | ~4.9 de 6.1 GB (Windows usa el resto) |
+
+**Meta del render < 4.0 s: PENDIENTE.** El render no existe todavía (Sprint 6), así que el benchmark mide el pre-proceso y lo dice; el panel no marca la meta como cumplida. Con la GTX 1660 no se espera cumplirla (DEC 06/11/2026).
+
+### 5. Pruebas que pasan
+- **core-api, pytest: 129/129.** Nuevas: `test_modules.py` (módulos, ADMIN sin permiso, límites, consumo, apagar sin borrar), `test_ai_admin.py` (credenciales nunca completas, no activar sin prueba, cambio en caliente, respaldo simulado, forzado por salón, callback ligado al trabajo y sin repeticiones, métricas), `test_photos.py` (subida y cola, HEIC, validaciones, GPS fuera, READY/FAILED, cola caída, roles, aislamiento, archivar), `test_pdf.py` (PDF sin renders sin el módulo).
+- **ai-pipeline: 29 + 1 en GPU.** Firma, vencimiento y capa 3 de módulos; respaldo automático; RunPod simulado con `httpx.MockTransport` (completa, falla, 401, sin red, tiempo agotado, health); credenciales cifradas; pre-proceso con modelos falsos; benchmark que no finge la meta. La prueba marcada `gpu` corre la profundidad real dentro del contenedor.
+- **whatsapp-broker: 3.** Rechaza trabajos sin WHATSAPP_COMERCIAL o WHATSAPP_INVITADOS.
+- **Playwright: 15/15.** Nuevas: el dueño de la plataforma quita un módulo y el salón lo ve con candado; la llave de RunPod nunca aparece completa y la nube no se activa sin prueba; **una foto sube y queda "Lista" en la GPU de punta a punta**, con su profundidad y sus máscaras.
+- `alembic check` sin diferencias, OpenAPI 3.0.3 válida, `tsc --noEmit` y `next build` sin errores.
+- Revisiones de seguridad atendidas: callbacks con `job_id` firmado y sin repeticiones, credenciales cifradas en la cola, tope explícito de megapixeles.
+
+### 6. Cómo correrlo con la IA
+1. Agrega al `.env` las llaves nuevas de `.env.example` (`INTERNAL_SECRET`, `AI_CREDENTIALS_KEY`, `REDIS_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`). En esta máquina ya están.
+2. Levanta todo (necesita Docker Desktop con GPU):
+   ```bash
+   docker compose up -d --build
+   ```
+   ```bash
+   docker compose exec core-api alembic upgrade head
+   ```
+3. Panel de la plataforma: entra con `plataforma@salon-studio.example` (usuarios en `services/core-api/app/seed.py`). Fotos: Recintos → "Fotos base para ambientación con IA".
+
+### 7. Para revisar
+- **P-33:** SeaweedFS en lugar de MinIO para desarrollo.
+- Las decisiones técnicas del Sprint 5 en DECISIONES (modelos exactos, salidas, normalización, archivado, puertos).
+- Probar con **fotos reales** de los salones para revisar la calidad de la detección.
+- `CLOUD_RUNPOD` está listo pero sin cuenta: seguir `docs/GUIA_GPU_NUBE.md`. Para fotos en la nube hace falta un S3 alcanzable desde internet (P-24).
+
 ---
 
 ## Sprint 4 · cierre de la Fase 1

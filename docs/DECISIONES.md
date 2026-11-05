@@ -60,6 +60,8 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 - ~~**Fase 2 · P-22 a P-32**~~ ✅ resueltos el 06/11/2026 (ver Propuestas aprobadas).
 - ~~**Fase 2 · zona "Jardines y Zonas Exteriores".**~~ ✅ resuelto por P-28: se agrega `JARDIN` a `area_type`.
 - **Meta de render < 4.0 s (SRS §2.4, Op §4):** sin medir con un proveedor capaz. No se marca como cumplida hasta medirla.
+- **P-33 · Almacenamiento S3 de desarrollo (Sprint 5).** P-24 dice MinIO, pero MinIO ya no publica imágenes de Docker: Docker Hub y quay.io piden acceso (verificado el 05/11/2026). Mientras MrM decide, `docker-compose` usa **SeaweedFS 4.50** (Apache-2.0, compatible con S3, privado con llaves y URLs firmadas). El código solo usa la API S3 (boto3), así que cambiarlo es tocar `docker-compose.yml`. Producción sigue P-24 (R2 o S3). Propuesta: aprobar SeaweedFS para desarrollo.
+- **Validar la detección con fotos reales.** Los tiempos de la GTX 1660 se midieron con una imagen sintética de 12 MP (no hay fotos de salones en el proyecto). Falta subir fotos reales de los salones para revisar qué tan bien reconoce mesas, piso, sillas, pista y arcos.
 
 ### Fase 1: pendientes P-1 a P-18 (✅ propuestas APROBADAS por MrM el 04/11/2026)
 | # | Tema | Qué falta definir | Propuesta aprobada |
@@ -131,6 +133,20 @@ Los mockups no coinciden y los documentos no lo dicen:
 | Anticipo → evento | Cuando lo pagado alcanza el anticipo del esquema congelado: se crea el EVENT (título = nombre del lead, tipo del lead, fecha, `max_capacity` = invitados, recinto), el apartado del lead pasa a CONVERTED y el lead a WON. Respeta "un evento por recinto por día" y no pisa apartados ACTIVE de otro lead | Operativo §2.3 · P-6 · notas del Sprint 4 |
 | Dashboard A01 | **Leads activos**: no archivados ni en WON/LOST (+ altas de los últimos 7 días). **Tasa de conversión**: WON / (WON + LOST); la meta del 30% es solo referencia visual (A01). **Eventos del mes** por tipo. **Ingresos por anticipos**: pagos DEPOSIT del mes contra el mes anterior. **Próximos eventos** con su estado de pago. **Pagos vencidos o próximos (7 días)** según el esquema congelado menos lo pagado | A01 · Operativo §2.3, §3.1 |
 | Fuera del Sprint 4 | "Capacidad mensual" del menú (A01): ningún documento define cómo se calcula. "Enviar recordatorio" de A01: es por WhatsApp (Fase 3) | A01 · SRS §6 |
+
+### Decisiones técnicas del Sprint 5 (derivadas del plan aprobado; MrM las revisa al cierre del sprint)
+| Tema | Decisión | De dónde sale |
+|---|---|---|
+| Cola y mensajes | Redis con contraseña (solo `127.0.0.1`). Cada trabajo va firmado con HMAC (`INTERNAL_SECRET`) y vence en 6 h. ai-pipeline reporta RUNNING/DONE/FAILED firmado y con el `job_id` dentro de lo firmado; core-api solo acepta resultados de trabajos en curso. La versión de credenciales probada sale de `ai_jobs.payload`, no del reporte | SRS §2.4 · revisión de seguridad |
+| Credenciales en tránsito | Las credenciales de RunPod viajan cifradas (el mismo token Fernet de la base) y solo ai-pipeline las descifra; ambos comparten `AI_CREDENTIALS_KEY` | P-22 · revisión de seguridad |
+| Modelos exactos | `depth-anything/Depth-Anything-V2-Small-hf`, `IDEA-Research/grounding-dino-tiny`, `facebook/sam2.1-hiera-tiny` (los tres Apache-2.0), con su revisión fija en `services/ai-pipeline/app/pipeline/models.lock.json`; `transformers` 4.57.1; fp32 (las GTX 16xx fallan en fp16). Imagen base `pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime`, igual en LOCAL y RunPod | P-31 · P-22 |
+| Salidas del pre-proceso | `depth.png` (Z-buffer de 16 bits), `depth_preview.png`, `segmentation.png` (mapa de etiquetas: 0 fondo, 1 mesa, 2 piso, 3 silla, 4 pista, 5 arco) y `overlay.jpg`, en `tenants/{t}/locations/{l}/photos/{p}/`. `depth_map_url` y `segmentation_url` guardan `s3://bucket/llave`; se ven con URLs firmadas de 15 min | SRS §2.3 · Plan Fase 2 |
+| Normalización de fotos | Se guarda un JPEG nuevo sin metadatos (sin GPS), con la orientación corregida. Tope de 50 MP al leer y de 4096 px en el lado largo al guardar (la salida máxima del SRS §2.3 es 4K) | P-30 |
+| LOCATION_PHOTOS | Además de P-27: `archived_at` (el plan pide archivar una foto ya usada en renders) y `created_at`. Una foto se considera usada si un `AI_RENDER_CACHE` la referencia en `selected_items_json.location_photo_id` (lo llenará el Sprint 6) | Plan Fase 2 Sprint 5 |
+| Foto fallida | La tarjeta muestra "Rehacer foto" y se quita y se vuelve a subir; no hay botón de reprocesar | Mockup A09 |
+| `POST /internal/preprocess` | ai-pipeline lo expone (lo lista el plan) y acepta el mismo mensaje firmado de la cola; la vía normal es la cola | Plan Fase 2 Sprint 5 |
+| Panel del PLATFORM_OWNER | No hay mockup de Stitch para este panel: se armó con los tokens de `IDENTIDAD_VISUAL.md` | DEC módulos contratables |
+| Puertos de desarrollo | ai-pipeline en el **8002** del host (el 8001 lo usa la API de E2E), almacenamiento en el 8333, Redis en el 6379; todos ligados a `127.0.0.1` | Entorno local |
 
 ## Decisiones técnicas de implementación (Fase 1, ✅ aprobadas)
 | Tema | Propuesta | Por qué |
