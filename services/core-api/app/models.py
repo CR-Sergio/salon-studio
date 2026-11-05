@@ -9,9 +9,11 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from geoalchemy2 import Geography
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
+from geoalchemy2 import Geometry
+from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import cast
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
 
 class Base(DeclarativeBase):
@@ -75,6 +77,35 @@ class LeadSource(str, enum.Enum):  # DEC "Listas cerradas" · Operativo §2.1 + 
     MANUAL = "MANUAL"
 
 
+class CatalogCategory(str, enum.Enum):  # DEC "Diseño del Sprint 2" · SRS §2.1, §2.2, P-7
+    MANTELERIA_TEXTILES = "MANTELERIA_TEXTILES"
+    SILLERIA_MOBILIARIO = "SILLERIA_MOBILIARIO"
+    VAJILLA_CRISTALERIA = "VAJILLA_CRISTALERIA"
+    DISENO_FLORAL = "DISENO_FLORAL"
+    ILUMINACION = "ILUMINACION"
+    PISTA_ESCENARIO = "PISTA_ESCENARIO"
+    ENTRADA_RECEPCION = "ENTRADA_RECEPCION"
+    EXTERIORES = "EXTERIORES"
+    RENTA_RECINTO = "RENTA_RECINTO"
+    BANQUETE = "BANQUETE"
+    BEBIDAS = "BEBIDAS"
+    LOGISTICA_PERSONAL = "LOGISTICA_PERSONAL"
+
+
+class ChargeUnit(str, enum.Enum):  # DEC P-8 · unidades de A06/A08
+    POR_EVENTO = "POR_EVENTO"
+    POR_PERSONA = "POR_PERSONA"
+    POR_PIEZA = "POR_PIEZA"
+    POR_SERVICIO = "POR_SERVICIO"
+
+
+class AppointmentStatus(str, enum.Enum):  # DEC "Diseño del Sprint 2" · Operativo §2.1
+    SCHEDULED = "SCHEDULED"
+    CONFIRMED = "CONFIRMED"
+    DONE = "DONE"
+    CANCELLED = "CANCELLED"
+
+
 class HoldStatus(str, enum.Enum):  # DEC "DATE_HOLDS"
     ACTIVE = "ACTIVE"  # fecha apartada sin anticipo
     RELEASED = "RELEASED"  # liberada a mano
@@ -118,6 +149,8 @@ class Location(Base):  # SRS §4 LOCATIONS
     address: Mapped[str | None] = mapped_column(Text)
     geo_coordinates = mapped_column(Geography("POINT", srid=4326, spatial_index=False), nullable=True)
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")  # DEC P-2
+    lat = column_property(func.ST_Y(cast(geo_coordinates, Geometry)))
+    lng = column_property(func.ST_X(cast(geo_coordinates, Geometry)))
 
 
 class LocationPhoto(Base):  # SRS §4 LOCATION_PHOTOS
@@ -129,14 +162,19 @@ class LocationPhoto(Base):  # SRS §4 LOCATION_PHOTOS
     depth_map_url: Mapped[str | None] = mapped_column(Text)
 
 
-class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG
+class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de banquetes/servicios (SRS §6, DEC P-7)
     __tablename__ = "decoration_catalog"
+    __table_args__ = (UniqueConstraint("tenant_id", "sku", name="uq_catalog_tenant_sku"),)
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
-    category: Mapped[str] = mapped_column(String(100))
+    category: Mapped[CatalogCategory] = mapped_column(Enum(CatalogCategory, name="catalog_category"))
     item_name: Mapped[str] = mapped_column(String(200))
     texture_sample_url: Mapped[str | None] = mapped_column(Text)
     unit_price: Mapped[Decimal] = mapped_column(Money)
+    # DEC P-8
+    sku: Mapped[str] = mapped_column(String(50))
+    charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))
+    available_in_quoter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
 
 class Lead(Base):  # SRS §4 LEADS
@@ -248,3 +286,27 @@ class BusinessRules(Base):  # SRS §4 BUSINESS_RULES
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     deposit_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     cancellation_policy_json: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class Appointment(Base):  # DEC "Tablas adicionales: APPOINTMENTS" · Operativo §2.1 · A03
+    __tablename__ = "appointments"
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    lead_id: Mapped[uuid.UUID] = fk("leads.id")
+    location_id: Mapped[uuid.UUID | None] = fk("locations.id", nullable=True)
+    title: Mapped[str] = mapped_column(String(200))
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[AppointmentStatus] = mapped_column(Enum(AppointmentStatus, name="appointment_status"), default=AppointmentStatus.SCHEDULED, server_default=AppointmentStatus.SCHEDULED.value)
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LeadActivity(Base):  # DEC "LEAD_ACTIVITIES" · A03 bitácora · Operativo §2.6
+    __tablename__ = "lead_activities"
+    id: Mapped[uuid.UUID] = pk()
+    lead_id: Mapped[uuid.UUID] = fk("leads.id")
+    user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    kind: Mapped[str] = mapped_column(String(30))  # CREATED, UPDATED, STAGE_CHANGED, APPOINTMENT, ARCHIVED
+    description: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

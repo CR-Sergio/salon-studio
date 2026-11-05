@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import EventType, LeadSource, LeadStage, LightingPreset, UserRole
+from app.models import AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, UserRole
 from app.phones import to_e164
 
 # DEC: teléfono del lead en E.164 (+52 por defecto) al crear y al editar
@@ -83,6 +83,7 @@ class LeadOut(LeadFields):
     created_at: datetime
     updated_at: datetime
     archived_at: datetime | None
+    next_appointment: "AppointmentOut | None" = None
 
 
 class LeadRef(BaseModel):
@@ -104,3 +105,83 @@ class RenderDecorationIn(BaseModel):
     location_photo_id: uuid.UUID
     selected_decoration_ids: list[str]
     lighting_preset: LightingPreset
+
+
+# ---------- Sprint 2 ----------
+Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]  # NUMERIC(12,2)
+Url = Annotated[str, Field(max_length=2000, pattern=r"^https?://")]
+
+
+class CatalogItemUpdate(BaseModel):
+    """SRS §4 DECORATION_CATALOG (category, item_name, texture_sample_url, unit_price) + DEC P-8."""
+    category: CatalogCategory | None = None
+    item_name: str | None = Field(default=None, min_length=1, max_length=200)
+    texture_sample_url: Url | None = None
+    unit_price: Money | None = None
+    sku: str | None = Field(default=None, min_length=1, max_length=50)
+    charge_unit: ChargeUnit | None = None
+    available_in_quoter: bool | None = None
+
+
+class CatalogItemIn(CatalogItemUpdate):
+    category: CatalogCategory
+    item_name: str = Field(min_length=1, max_length=200)
+    unit_price: Money
+    sku: str = Field(min_length=1, max_length=50)
+    charge_unit: ChargeUnit
+    available_in_quoter: bool = True
+
+
+class CatalogItemOut(CatalogItemIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+
+
+class LocationUpdate(BaseModel):
+    """SRS §4 LOCATIONS (name, address, geo_coordinates PostGIS) · lat/lng se guardan como POINT 4326."""
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    address: str | None = None
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+
+class LocationIn(LocationUpdate):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class LocationOut(LocationIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+
+
+class AppointmentUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    scheduled_at: datetime | None = None
+    status: AppointmentStatus | None = None
+    location_id: uuid.UUID | None = None
+    notes: str | None = None
+
+
+class AppointmentIn(AppointmentUpdate):
+    title: str = Field(min_length=1, max_length=200)
+    scheduled_at: datetime
+
+
+class AppointmentOut(AppointmentIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    lead_id: uuid.UUID
+    status: AppointmentStatus
+
+
+class ActivityOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: str
+    description: str
+    user_id: uuid.UUID | None
+    created_at: datetime
+
+
+LeadOut.model_rebuild()
+LeadWriteOut.model_rebuild()
