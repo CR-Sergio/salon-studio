@@ -44,8 +44,11 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 05/11/2026 | **Días festivos calculados por año.** Los de la Ley Federal del Trabajo (art. 74) + 31 de diciembre se calculan al vuelo para el año de la fecha del evento. Cada salón agrega fechas propias, recurrentes cada año (MM-DD) o de una sola vez (AAAA-MM-DD), y puede quitar festivos de ley que no le apliquen | Corrige la lista fija de dos años, que fallaba en 2028+ y envejecía. Operativo §2.2 (recargo por fecha festiva) |
 | 05/11/2026 | **Pagos con plazo vencido al cotizar:** si la fecha del 2.º pago o de la liquidación ya pasó (evento muy próximo), vence hoy y se marca en la cotización | Operativo §3.1 (esquema de pagos) |
 | 05/11/2026 | **Proceso:** los archivos de `docs/` se editan con cambios puntuales, nunca con reescrituras completas por script, y se revisa su diff antes de cada commit | Corrección tras el borrado accidental del commit 1270ace |
+| 05/11/2026 | **Sprint 4 aprobado y Fase 1 cerrada.** Se aprueba tal cual el "Diseño del Sprint 4" (abajo) | `docs/AVANCE.md` · SRS §6 Fase 1 |
+| 05/11/2026 | **Zona horaria por tenant** (por defecto `America/Mexico_City`) y una sola función "hoy del tenant" en lugar de `date.today()` (que en Docker es UTC). La usan la vigencia de propuestas, la fecha de pagos, los cupones, el esquema de pagos y el dashboard. `paid_at` no puede estar en el futuro | Corrección antes de la Fase 2: en México (UTC-6), después de las 18:00 el servidor ya estaba en "mañana" |
 
 ## Pendientes (preguntar a MrM)
+- **Cancelación de un evento confirmado.** Flujo para cancelar un EVENT con reembolso según `cancellation_policy_json` (Operativo §3.1: >90 días 80%, 30-90 días 50%, <30 días 0%). El motor ya calcula el porcentaje (`pricing.refund_percentage`), pero ningún sprint del SRS §6 incluye el flujo. MrM decide dónde entra.
 - **Fase 2 · zona "Jardines y Zonas Exteriores".** El SRS §2.1 la lista como zona de fotos, pero el enum `area_type` del SRS §4 solo tiene MESAS/ENTRADA/PISTA. Se resuelve al llegar a la Fase 2; hasta entonces el enum queda tal cual.
 
 ### Fase 1: pendientes P-1 a P-18 (✅ propuestas APROBADAS por MrM el 04/11/2026)
@@ -107,7 +110,7 @@ Los mockups no coinciden y los documentos no lo dicen:
 - **Cupón:** se aplica sobre el subtotal de conceptos.
 - **Cantidad sugerida por mesa:** el cotizador sugiere 1 mesa por cada 10 invitados (A06: 22 manteles para 220; A09: "mesas redondas de 10 pax"); el ejecutivo la cambia.
 
-### Diseño del Sprint 4 (derivado de los documentos; MrM lo revisa al cierre del sprint)
+### Diseño del Sprint 4 (✅ aprobado por MrM el 05/11/2026)
 | Tema | Diseño | De dónde sale |
 |---|---|---|
 | Enviar propuesta | DRAFT → SENT. Pide conceptos, fecha y recinto. **Congela el desglose** (`breakdown_json`) y fija la vigencia desde hoy. El lead pasa a PROPOSAL_SENT si estaba en NEW, CONTACTED o APPOINTMENT | Operativo §2.2 · P-10, P-15 |
