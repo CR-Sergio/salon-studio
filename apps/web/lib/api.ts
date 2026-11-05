@@ -147,6 +147,11 @@ export interface Location {
   address: string | null;
   lat: number | null;
   lng: number | null;
+  banquet_capacity: number | null;
+  cocktail_capacity: number | null;
+  area_m2: string | null;
+  length_m: string | null;
+  width_m: string | null;
 }
 
 // SRS §4 DECORATION_CATALOG + DEC P-7/P-8

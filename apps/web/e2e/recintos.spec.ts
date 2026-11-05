@@ -22,7 +22,16 @@ test("el administrador registra o edita un recinto con coordenadas", async ({ pa
   }
   await dialog.getByLabel("Latitud").fill(lat);
   await dialog.getByLabel("Longitud").fill("-100.3161");
+  // DEC: aforos y medidas (Operativo §1.1, §2.4, §3.1)
+  await dialog.getByLabel("Aforo de banquete (personas)").fill("180");
+  await dialog.getByLabel("Aforo de cóctel (personas)").fill("250");
+  await dialog.getByLabel("Superficie (m²)").fill("210");
+  await dialog.getByLabel("Largo (m)").fill("15");
+  await dialog.getByLabel("Ancho (m)").fill("14");
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await expect(card).toContainText(`${lat}, -100.3161`);
+  await expect(card).toContainText("210 m²");
+  await expect(card).toContainText("15 m × 14 m");
+  await expect(card).toContainText("180 banq · 250 cóctel");
   await expect(page.getByRole("combobox").first().locator("option", { hasText: NAME })).toHaveCount(1); // selector de recinto activo
 });

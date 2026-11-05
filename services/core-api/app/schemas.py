@@ -144,6 +144,12 @@ class LocationUpdate(BaseModel):
     address: str | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
+    # DEC: aforos (Operativo §1.1, §3.1) y medidas métricas (Operativo §2.4)
+    banquet_capacity: int | None = Field(default=None, ge=0, le=INT4_MAX)
+    cocktail_capacity: int | None = Field(default=None, ge=0, le=INT4_MAX)
+    area_m2: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    length_m: Decimal | None = Field(default=None, ge=0, max_digits=8, decimal_places=2)
+    width_m: Decimal | None = Field(default=None, ge=0, max_digits=8, decimal_places=2)
 
 
 class LocationIn(LocationUpdate):

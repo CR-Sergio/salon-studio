@@ -14,6 +14,7 @@ from app.schemas import LocationIn, LocationOut, LocationUpdate
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/locations", tags=["Recintos"])
+MEASURES = ("banquet_capacity", "cocktail_capacity", "area_m2", "length_m", "width_m")  # DEC · A09
 
 
 def _get(db: Session, user: User, location_id: uuid.UUID) -> Location:
@@ -47,7 +48,8 @@ def get_location(location_id: uuid.UUID, user: User = Depends(crm_user), db: Ses
 
 @router.post("", response_model=LocationOut, status_code=status.HTTP_201_CREATED, summary="Alta de recinto (solo ADMIN)")
 def create_location(body: LocationIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
-    loc = Location(name=body.name, address=body.address, geo_coordinates=_point(body.lat, body.lng), tenant_id=user.tenant_id)
+    data = body.model_dump(exclude={"lat", "lng"})
+    loc = Location(**data, geo_coordinates=_point(body.lat, body.lng), tenant_id=user.tenant_id)
     db.add(loc)
     return _save(db, loc)
 
@@ -60,8 +62,9 @@ def update_location(location_id: uuid.UUID, body: LocationUpdate, user: User = D
         if data["name"] is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El nombre no puede quedar vacío")
         loc.name = data["name"]
-    if "address" in data:
-        loc.address = data["address"]
+    for key in ("address", *MEASURES):
+        if key in data:
+            setattr(loc, key, data[key])
     if "lat" in data or "lng" in data:
         loc.geo_coordinates = _point(data.get("lat"), data.get("lng"))
     return _save(db, loc)

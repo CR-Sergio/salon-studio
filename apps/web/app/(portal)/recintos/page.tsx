@@ -47,7 +47,23 @@ export default function LocationsPage() {
                 <span className="material-symbols-outlined text-5xl text-on-surface-variant">apartment</span>
               </div>
               <h3 className="text-card text-on-surface">{loc.name}</h3>
-              <p className="mt-1 flex-1 text-on-surface-variant">{loc.address || "Sin dirección"}</p>
+              <p className="mt-1 text-on-surface-variant">{loc.address || "Sin dirección"}</p>
+              {/* A09: superficie y aforos */}
+              <dl className="mt-3 grid flex-1 grid-cols-2 gap-2 border-t border-outline/60 pt-3 text-on-surface-variant">
+                <div>
+                  <dt className="text-label">Superficie</dt>
+                  <dd className="font-semibold text-on-surface">
+                    {loc.area_m2 ? `${Number(loc.area_m2)} m²` : "—"}
+                    {loc.length_m && loc.width_m && <span className="block text-label font-medium text-on-surface-variant">{Number(loc.length_m)} m × {Number(loc.width_m)} m</span>}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-label">Aforo</dt>
+                  <dd className="font-semibold text-on-surface">
+                    {loc.banquet_capacity ?? "—"} banq · {loc.cocktail_capacity ?? "—"} cóctel
+                  </dd>
+                </div>
+              </dl>
               <div className="mt-3 flex items-center justify-between border-t border-outline/60 pt-3 text-label">
                 {loc.lat !== null && loc.lng !== null ? (
                   <a
@@ -105,12 +121,23 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const num = (k: string) => (String(f.get(k) ?? "").trim() === "" ? null : Number(f.get(k)));
+    const dec = (k: string) => String(f.get(k) ?? "").trim() || null; // decimales como texto, sin redondeo de float
     setBusy(true);
     setError("");
     try {
       await api(existing ? `/locations/${existing.id}` : "/locations", {
         method: existing ? "PATCH" : "POST",
-        body: JSON.stringify({ name: String(f.get("name")).trim(), address: String(f.get("address") ?? "").trim() || null, lat: num("lat"), lng: num("lng") }),
+        body: JSON.stringify({
+          name: String(f.get("name")).trim(),
+          address: String(f.get("address") ?? "").trim() || null,
+          lat: num("lat"),
+          lng: num("lng"),
+          banquet_capacity: num("banquet_capacity"),
+          cocktail_capacity: num("cocktail_capacity"),
+          area_m2: dec("area_m2"),
+          length_m: dec("length_m"),
+          width_m: dec("width_m"),
+        }),
       });
       onSaved();
     } catch (err) {
@@ -143,6 +170,11 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
             {label("Latitud", <input name="lat" type="number" step="any" min={-90} max={90} defaultValue={existing?.lat ?? ""} className={inputCls} />)}
             {label("Longitud", <input name="lng" type="number" step="any" min={-180} max={180} defaultValue={existing?.lng ?? ""} className={inputCls} />)}
             <p className="col-span-2 text-label text-on-surface-variant">Latitud y longitud van juntas (por ejemplo 25.6714, -100.3093). Se guardan en PostGIS.</p>
+            {label("Aforo de banquete (personas)", <input name="banquet_capacity" type="number" min={0} step={1} defaultValue={existing?.banquet_capacity ?? ""} className={inputCls} />)}
+            {label("Aforo de cóctel (personas)", <input name="cocktail_capacity" type="number" min={0} step={1} defaultValue={existing?.cocktail_capacity ?? ""} className={inputCls} />)}
+            {label("Superficie (m²)", <input name="area_m2" type="number" min={0} step="0.01" defaultValue={existing?.area_m2 ?? ""} className={inputCls} />, "col-span-2")}
+            {label("Largo (m)", <input name="length_m" type="number" min={0} step="0.01" defaultValue={existing?.length_m ?? ""} className={inputCls} />)}
+            {label("Ancho (m)", <input name="width_m" type="number" min={0} step="0.01" defaultValue={existing?.width_m ?? ""} className={inputCls} />)}
           </div>
           {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
           <div className="flex justify-end gap-3">

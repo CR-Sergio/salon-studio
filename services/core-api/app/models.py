@@ -153,6 +153,12 @@ class Location(Base):  # SRS §4 LOCATIONS
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")  # DEC P-2
     lat = column_property(func.ST_Y(cast(geo_coordinates, Geometry)))
     lng = column_property(func.ST_X(cast(geo_coordinates, Geometry)))
+    # DEC: capacidades (Operativo §1.1, §3.1) y medidas métricas reales (Operativo §2.4) · A09
+    banquet_capacity: Mapped[int | None] = mapped_column(Integer)
+    cocktail_capacity: Mapped[int | None] = mapped_column(Integer)
+    area_m2: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    length_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    width_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
 
 
 class LocationPhoto(Base):  # SRS §4 LOCATION_PHOTOS

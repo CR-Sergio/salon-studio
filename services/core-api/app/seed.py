@@ -75,8 +75,11 @@ def seed_sprint2(db) -> None:
         return
     t = mariana.tenant_id
     point = lambda lat, lng: func.ST_GeogFromText(f"SRID=4326;POINT({lng} {lat})")
-    salon = Location(tenant_id=t, name="Salón Gran Imperial", address="Av. Constitución 1000, Monterrey, N.L.", geo_coordinates=point(25.6714, -100.3093))
-    jardin = Location(tenant_id=t, name="Jardín Principal", address="Carretera Nacional km 268, Monterrey, N.L.", geo_coordinates=point(25.5622, -100.2410))
+    # aforos y medidas de A09
+    salon = Location(tenant_id=t, name="Salón Gran Imperial", address="Av. Constitución 1000, Monterrey, N.L.", geo_coordinates=point(25.6714, -100.3093),
+                     banquet_capacity=500, cocktail_capacity=650, area_m2=Decimal(540), length_m=Decimal(30), width_m=Decimal(18))
+    jardin = Location(tenant_id=t, name="Jardín Principal", address="Carretera Nacional km 268, Monterrey, N.L.", geo_coordinates=point(25.5622, -100.2410),
+                      banquet_capacity=350, cocktail_capacity=480, area_m2=Decimal(420))
     db.add_all([salon, jardin])
     db.flush()
     C, U = CatalogCategory, ChargeUnit
