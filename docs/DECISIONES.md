@@ -38,3 +38,75 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 05/11/2026 | **LOCATIONS + aforo de banquete, aforo de cóctel, superficie (m²), largo y ancho (m)** | Operativo §1.1 ("capacidades"), §2.4 (croquis con "medidas métricas reales") y §3.1 (tolerancia de aforo). Mockup A09 |
 | 05/11/2026 | **Pruebas E2E con base propia** (`salon_e2e`, se recrea en cada corrida) en lugar de la base de desarrollo | Aislamiento de pruebas |
 | 05/11/2026 | **Insumos del catálogo: borrar = archivar** (soft delete) | El Sprint 3 los usa en cotizaciones |
+
+## Pendientes (preguntar a MrM)
+- **Fase 2 · zona "Jardines y Zonas Exteriores".** El SRS §2.1 la lista como zona de fotos, pero el enum `area_type` del SRS §4 solo tiene MESAS/ENTRADA/PISTA. Se resuelve al llegar a la Fase 2; hasta entonces el enum queda tal cual.
+
+### Fase 1: pendientes P-1 a P-18 (✅ propuestas APROBADAS por MrM el 04/11/2026)
+| # | Tema | Qué falta definir | Propuesta aprobada |
+|---|---|---|---|
+| P-1 | Campos extra de LEADS | SRS §4 solo da `first_name, phone, stage, budget`. El Kanban (A02) y la ficha (A03) muestran apellido/pareja, correo, tipo de evento, fecha tentativa, invitados, recinto preferido, canal de origen, responsable, puntuación y próxima acción. Op §2.1 pide fecha, tipo, aforo y presupuesto | Agregar esas columnas a LEADS sin tocar las 4 del SRS |
+| P-2 | `tenant_id` en LOCATIONS | SRS §4 no le pone FK de tenant, pero sin ella no hay aislamiento multi-tenant. QUOTATIONS, EVENTS, GUESTS, etc. heredan el tenant por sus FK | Agregar `tenant_id` a LOCATIONS; las demás tablas se filtran por su cadena de FK |
+| P-3 | Roles de USERS | Op §1.1 define 4 actores; el Invitado no usa el portal | `ADMIN` (Gerente), `SALES` (Ejecutivo/Planner), `HOST` (Anfitrión) |
+| P-4 | Login por tenant | Cómo se identifica el tenant al iniciar sesión | Correo único global + contraseña, token JWT con `tenant_id`; sin subdominios en la Fase 1 |
+| P-5 | Lead Scoring | Op §2.1 lo pide, pero no dice cómo se calcula (A03 muestra "94/100 · temporada alta + presupuesto alto + respondió en <5 min") | Fase 1: puntuación guardada y editable a mano; cálculo automático cuando se definan los criterios |
+| P-6 | Mover un lead a WON a mano | Op §2.3: pasa a GANADO al pagar el anticipo | En el Kanban solo se llega a WON registrando el anticipo |
+| P-7 | Catálogo de banquetes y servicios | SRS §6 dice "catálogo de banquetes/servicios"; SRS §4 solo tiene DECORATION_CATALOG. A06 cotiza renta, menú, barra y logística | Usar DECORATION_CATALOG con categorías de banquete y servicios (sin tabla nueva) |
+| P-8 | Campos de A08 fuera del SRS (unidades de cobro: ver la decisión del 05/11/2026) | SKU, stock, variantes de acabado con sobreprecio, unidad de cobro, "disponible en cotizador", estado "En inspección" | Fase 1: SKU, unidad de cobro y "disponible en cotizador". Stock y variantes, más adelante |
+| P-9 | Parámetros de reglas fuera del SRS | BUSINESS_RULES solo tiene `deposit_percentage` y `cancellation_policy_json`. Op §3.1/§2.2 y A07 piden 2.º pago y liquidación, tolerancia de aforo, costo por excedente, horas extra, volumen, recargo festivo, cupones, vigencia y apartado de 48 h | Columnas o JSON adicionales en BUSINESS_RULES y una tabla COUPONS |
+| P-10 | Valores de `QUOTATIONS.status` | SRS §4 no los enumera | DRAFT, SENT, ACCEPTED, EXPIRED, REJECTED |
+| P-11 | Impuestos | Ningún documento habla de IVA; A06/A07 muestran IVA 16% | Tasa configurable por tenant |
+| P-12 | Moneda | Los documentos no la fijan; los mockups usan MXN | MXN fija en la Fase 1 |
+| P-13 | Cupón y descuento por volumen juntos | A07 dice que los cupones no se acumulan entre sí; no aclara si se suman al descuento por volumen | Que no se acumulen: se aplica el mayor |
+| P-14 | Historial de versiones de reglas (A07) | No está en los documentos | Dejarlo fuera de la Fase 1 |
+| P-15 | Enlace web de la propuesta para el cliente | Op §2.2/§2.3: el cliente ve y acepta desde el portal. ¿Va en la Fase 1 o junto con el portal del anfitrión (B04)? | Fase 1: PDF y aceptación registrada por el ejecutivo; enlace público después |
+| P-16 | Pago del anticipo | Op §2.3: "pago del anticipo" desde el portal. No hay pasarela definida | Fase 1: el ejecutivo registra el pago a mano ("Registrar anticipo", A03) |
+| P-17 | Calendario A04 | IV lo marca como "1 (base)" | Fase 1: solo la validación de fechas bloqueadas, sin la pantalla A04 |
+| P-18 | Etapas del mockup A03 | A03 trae otras 5 etapas ("Contacto inicial… Contrato cerrado") | Usar las 7 de DEC (ya aprobadas); se recrea el diseño con esos datos |
+
+### Nuevos pendientes del Sprint 1
+| # | Tema | Qué falta definir | Qué se hizo mientras tanto |
+|---|---|---|---|
+| ~~P-19~~ ✅ | "Preferencias de ambientación" del lead (resuelto arriba) | SRS §5 dice que `POST /crm/leads` "vincula preferencias de ambientación y presupuesto", pero no dice qué forma tienen | Columna `LEADS.ambiance_preferences` (JSONB, opcional, sin estructura fija). Cuando se defina la forma (por ejemplo, ids de DECORATION_CATALOG + preset de luz) se valida |
+| P-20 | Puerto de PostgreSQL en desarrollo | Tu Windows ya tiene un PostgreSQL 17 en el 5432 | El contenedor PostGIS se publica en el **5433** del host. Solo afecta al entorno local |
+
+### Diseño del Sprint 2 (derivado de los documentos; MrM lo revisa al cierre del sprint)
+| Tema | Diseño | De dónde sale |
+|---|---|---|
+| Categorías de DECORATION_CATALOG | Decoración (SRS §2.2): MANTELERIA_TEXTILES, SILLERIA_MOBILIARIO, VAJILLA_CRISTALERIA, DISENO_FLORAL, ILUMINACION. Zonas (SRS §2.1): PISTA_ESCENARIO, ENTRADA_RECEPCION, EXTERIORES. Banquete y servicios (P-7, secciones de A06): RENTA_RECINTO, BANQUETE, BEBIDAS, LOGISTICA_PERSONAL | SRS §2.1, §2.2, A06, P-7 |
+| Unidad de cobro (P-8) | POR_EVENTO, POR_PERSONA, POR_PIEZA, POR_SERVICIO | Unidades que muestran A06 ("1 evento", "220 pax", "220 pzas", "1 servicio") y A08 ("por silla", "/ mantel") |
+| SKU (P-8) | Texto libre, único por tenant | A08 |
+| Fotos del catálogo | `texture_sample_url` (SRS §4) es una URL; la subida de archivos llega con el almacenamiento de imágenes de la Fase 2 | SRS §6 Fase 2 |
+| APPOINTMENTS (tabla aprobada) | `tenant_id`, `lead_id`, `location_id?`, `title`, `scheduled_at`, `status` SCHEDULED/CONFIRMED/DONE/CANCELLED, `notes`, `created_by` | Operativo §2.1 (agendar y confirmar cita); A03 "Citas y Degustaciones" |
+| LEAD_ACTIVITIES (tabla nueva) | Bitácora automática del lead: alta, edición, cambio de etapa, citas y archivado | A03 "Bitácora de actividad"; Operativo §2.6 (historial comercial) |
+| Recinto activo de la barra superior | Filtra el Kanban por recinto preferido del lead; se guarda en el navegador | IV (barra superior con selector de recinto) |
+
+### Diseño del Sprint 3 (derivado de los documentos; MrM lo revisa al cierre del sprint)
+| Tema | Diseño | De dónde sale |
+|---|---|---|
+| Parámetros de BUSINESS_RULES (P-9) | Se conservan `deposit_percentage` y `cancellation_policy_json` (SRS §4) y se agregan columnas: 2.º pago (% y días antes), liquidación (% y días antes), horas de apartado tentativo, días de vigencia, tolerancia de aforo (%), costo por persona excedente, tramos de descuento por volumen, categorías a las que aplica, recargo por fecha festiva (%), fechas festivas e IVA (%). Una fila por tenant | Operativo §2.2, §3.1 · A07 · P-9, P-11 |
+| `cancellation_policy_json` | Lista de tramos `{min_days_before, refund_percentage}`; se usa el primer tramo cuyo mínimo se cumple. Default: ≥91 días 80%, ≥30 días 50%, ≥0 días 0% | Operativo §3.1 (">90 días 80%; 30-90 días 50%; <30 días 0%") |
+| COUPONS (tabla aprobada en P-9) | Código único por tenant (en mayúsculas), %, vigencia, usos máximos, activo. Los usos se cuentan por cotizaciones que lo tienen aplicado (sin contador que se desincronice) | Operativo §2.2 · A07 |
+| Horas extra y desalojo tardío | Son insumos del catálogo con unidad POR_HORA / POR_EVENTO; A07 los muestra y enlaza al catálogo | DEC "Unidades de cobro: 6" · Operativo §3.1 |
+| QUOTATIONS (extensión) | Se conservan `quote_number, subtotal, discount_amount, total, status` (+ `lead_id`). Se agregan `tenant_id`, fecha del evento, invitados, recinto, cupón, recargo, IVA, vigencia y fechas de alta/cambio. Folio `COT-0001` consecutivo por tenant | SRS §4 · A06 |
+| QUOTATION_ITEMS (tabla aprobada) | Concepto del catálogo con **copia** del nombre, categoría, unidad y precio al momento de cotizar (si el catálogo cambia, la cotización no). Solo insumos activos y disponibles en cotizador | Operativo §2.2 ("consumiendo el catálogo activo") |
+| Cálculo | Subtotal = Σ cantidad × precio. Descuento = el mayor entre volumen y cupón (P-13). Recargo festivo sobre los conceptos de RENTA_RECINTO. IVA sobre (subtotal − descuento + recargo). Redondeo a centavos, mitad hacia arriba | Operativo §2.2, P-11, P-13 · A06 · A07 |
+| Edición | Solo en DRAFT; los demás estados llegan en el Sprint 4. Los borradores se recalculan con las reglas vigentes | P-10 · A07 ("se sincronizarán las cotizaciones pendientes de firma") |
+| Valores iniciales de las reglas | 30/40/30 a 90 y 15 días, 48 h de apartado, 7 días de vigencia, +5% de tolerancia (Operativo); $1,150 por excedente, volumen 150+ −5% y 200+ −8%, 20% festivo (A07); IVA 16% (P-11) | Operativo §2.2, §3.1 · A07 |
+| Días festivos | Días de descanso de ley (art. 74 LFT) del año en curso y el siguiente + 31 de diciembre ("fin de año", A07); editables en A07 | A07 · Operativo §2.2 |
+
+### Pendiente P-21 · bases de cálculo (preguntar a MrM)
+Los mockups no coinciden y los documentos no lo dicen:
+- **Descuento por volumen:** A07 dice "sobre el precio de cubierto de banquete"; A06 lo aplica a renta + banquete + barra. Se dejó **configurable por categorías** en las reglas, con BANQUETE por defecto (A07, que es la pantalla de configuración).
+- **Cupón:** se aplica sobre el subtotal de conceptos.
+- **Cantidad sugerida por mesa:** el cotizador sugiere 1 mesa por cada 10 invitados (A06: 22 manteles para 220; A09: "mesas redondas de 10 pax"); el ejecutivo la cambia.
+
+## Decisiones técnicas de implementación (Fase 1, ✅ aprobadas)
+| Tema | Propuesta | Por qué |
+|---|---|---|
+| ORM y migraciones | SQLAlchemy 2 + Alembic | Pedido por MrM en el arranque del Sprint 1 |
+| Autenticación | JWT (contraseña con hash bcrypt/argon2) | FastAPI no trae sesiones; JWT es el estándar |
+| Endpoints no implementados del SRS §5 | Se declaran en el OpenAPI y responden 501 hasta su fase | Contrato completo desde el día 1 sin adelantar fases |
+| Generación de PDF | WeasyPrint (HTML → PDF) | Reutiliza el diseño de A06 |
+| Normalización de teléfonos | `phonenumbers` (port de libphonenumber de Google) | Validar E.164 de cualquier país con reglas mantenidas, no con expresiones regulares propias |
+| Pruebas de interfaz | Playwright, con su propia base `salon_e2e` (DEC 05/11/2026) | Lo pide el plan desde el Sprint 2 |
