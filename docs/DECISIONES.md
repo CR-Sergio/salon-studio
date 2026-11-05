@@ -25,9 +25,17 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 04/11/2026 | **App móvil: Expo / React Native** | Cubre la "App Móvil" del SRS §2.2/§6 y el QR sin internet (Operativo §4) |
 | 04/11/2026 | **Plan de la Fase 1** (`docs/PLAN_FASE1.md`) y **todas las propuestas P-1 a P-18** de la tabla de abajo, tal como están escritas | MrM aprobó todo ("Apruebo todo"). Cada una extiende el SRS sin quitar nada |
 | 04/11/2026 | **Decisiones técnicas de la Fase 1** (SQLAlchemy + Alembic, JWT, 501 en endpoints de fases futuras, WeasyPrint) | Aprobadas junto con el plan |
+| 04/11/2026 | **Sprint 1 aprobado** por MrM | `docs/AVANCE.md` |
+| 04/11/2026 | **Duración de sprint: 1 semana.** Los 14 sprints del SRS §6 ≈ 14 semanas | Alineado con el roadmap de 12 semanas del Operativo §5 | 
+| 04/11/2026 | **P-19 resuelto.** `LEADS.ambiance_preferences` usa la forma del contrato de `/ai/render-decoration` (SRS §5): `{ location_photo_id?: uuid, selected_decoration_ids: string[], lighting_preset?: WARM\|AMBER\|RGB_PARTY\|NATURAL_DAY }`, validado con Pydantic | Reutiliza el contrato del SRS §5 tal cual; los dos campos que el SRS no marca como opcionales en el lead (`location_photo_id`, `lighting_preset`) lo son porque la foto y la luz se eligen en la Fase 2 |
+| 04/11/2026 | **Listas cerradas.** `source` = WHATSAPP, WEB, REDES_SOCIALES (Operativo §2.1) + REFERIDO, MANUAL (extensión). `event_type` = BODA, XV_ANOS, CORPORATIVO, ANIVERSARIO, OTRO. Se migran los datos existentes | Operativo §2.1 nombra "redes sociales, página web o WhatsApp". `event_type` aplica a LEADS y a EVENTS (SRS §4 EVENTS.event_type) para que el evento herede el tipo del lead |
+| 04/11/2026 | **EVENTS + `location_id` (FK LOCATIONS) + `tenant_id`**, con índice único (`location_id`, `event_date`) | Operativo §2.1 (disponibilidad del salón) y §2.3 ("el evento se bloquea en la agenda"). Sin recinto no se puede impedir que se crucen dos eventos. Los atributos del SRS §4 se conservan |
+| 04/11/2026 | **DATE_HOLDS: apartado tentativo de 48 h** (`tenant_id`, `location_id`, `lead_id`, `hold_date`, `expires_at`, `status` ACTIVE/RELEASED/CONVERTED/EXPIRED). Índice único parcial (`location_id`, `hold_date`) cuando `status = ACTIVE` | Propuesta aprobada "Apartado tentativo (48 h)" + Operativo §2.3 (el bloqueo definitivo es con el anticipo, y entonces el apartado pasa a CONVERTED). El vencimiento y la liberación se programan en el Sprint 4 |
+| 04/11/2026 | **Teléfono del lead en E.164** (México por defecto, +52) al crear y al editar, con aviso (no bloqueo) de posibles duplicados por (`tenant_id`, `phone`). Librería `phonenumbers` | Lo necesita el bot de WhatsApp de la Fase 3 (SRS §3, §6) para encontrar al lead por su número |
+| 04/11/2026 | **Borrado de leads = archivado** (`archived_at`), solo rol ADMIN. Los archivados no salen en el Kanban; se pueden consultar por id | Operativo §2.6: el historial comercial se conserva para re-engagement |
 
 ## Pendientes (preguntar a MrM)
-- Duración de cada sprint (el SRS habla de sprints; el Operativo de semanas).
+- **Fase 2 · zona "Jardines y Zonas Exteriores".** El SRS §2.1 la lista como zona de fotos, pero el enum `area_type` del SRS §4 solo tiene MESAS/ENTRADA/PISTA. Se resuelve al llegar a la Fase 2; hasta entonces el enum queda tal cual.
 
 ### Fase 1: pendientes P-1 a P-18 (✅ propuestas APROBADAS por MrM el 04/11/2026)
 | # | Tema | Qué falta definir | Propuesta aprobada |
@@ -54,8 +62,19 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 ### Nuevos pendientes del Sprint 1
 | # | Tema | Qué falta definir | Qué se hizo mientras tanto |
 |---|---|---|---|
-| P-19 | "Preferencias de ambientación" del lead | SRS §5 dice que `POST /crm/leads` "vincula preferencias de ambientación y presupuesto", pero no dice qué forma tienen | Columna `LEADS.ambiance_preferences` (JSONB, opcional, sin estructura fija). Cuando se defina la forma (por ejemplo, ids de DECORATION_CATALOG + preset de luz) se valida |
+| ~~P-19~~ ✅ | "Preferencias de ambientación" del lead (resuelto arriba) | SRS §5 dice que `POST /crm/leads` "vincula preferencias de ambientación y presupuesto", pero no dice qué forma tienen | Columna `LEADS.ambiance_preferences` (JSONB, opcional, sin estructura fija). Cuando se defina la forma (por ejemplo, ids de DECORATION_CATALOG + preset de luz) se valida |
 | P-20 | Puerto de PostgreSQL en desarrollo | Tu Windows ya tiene un PostgreSQL 17 en el 5432 | El contenedor PostGIS se publica en el **5433** del host. Solo afecta al entorno local |
+
+### Diseño del Sprint 2 (derivado de los documentos; MrM lo revisa al cierre del sprint)
+| Tema | Diseño | De dónde sale |
+|---|---|---|
+| Categorías de DECORATION_CATALOG | Decoración (SRS §2.2): MANTELERIA_TEXTILES, SILLERIA_MOBILIARIO, VAJILLA_CRISTALERIA, DISENO_FLORAL, ILUMINACION. Zonas (SRS §2.1): PISTA_ESCENARIO, ENTRADA_RECEPCION, EXTERIORES. Banquete y servicios (P-7, secciones de A06): RENTA_RECINTO, BANQUETE, BEBIDAS, LOGISTICA_PERSONAL | SRS §2.1, §2.2, A06, P-7 |
+| Unidad de cobro (P-8) | POR_EVENTO, POR_PERSONA, POR_PIEZA, POR_SERVICIO | Unidades que muestran A06 ("1 evento", "220 pax", "220 pzas", "1 servicio") y A08 ("por silla", "/ mantel") |
+| SKU (P-8) | Texto libre, único por tenant | A08 |
+| Fotos del catálogo | `texture_sample_url` (SRS §4) es una URL; la subida de archivos llega con el almacenamiento de imágenes de la Fase 2 | SRS §6 Fase 2 |
+| APPOINTMENTS (tabla aprobada) | `tenant_id`, `lead_id`, `location_id?`, `title`, `scheduled_at`, `status` SCHEDULED/CONFIRMED/DONE/CANCELLED, `notes`, `created_by` | Operativo §2.1 (agendar y confirmar cita); A03 "Citas y Degustaciones" |
+| LEAD_ACTIVITIES (tabla nueva) | Bitácora automática del lead: alta, edición, cambio de etapa, citas y archivado | A03 "Bitácora de actividad"; Operativo §2.6 (historial comercial) |
+| Recinto activo de la barra superior | Filtra el Kanban por recinto preferido del lead; se guarda en el navegador | IV (barra superior con selector de recinto) |
 
 ## Decisiones técnicas de implementación (Fase 1, ✅ aprobadas)
 | Tema | Propuesta | Por qué |
@@ -64,3 +83,5 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | Autenticación | JWT (contraseña con hash bcrypt/argon2) | FastAPI no trae sesiones; JWT es el estándar |
 | Endpoints no implementados del SRS §5 | Se declaran en el OpenAPI y responden 501 hasta su fase | Contrato completo desde el día 1 sin adelantar fases |
 | Generación de PDF | WeasyPrint (HTML → PDF) | Reutiliza el diseño de A06 |
+| Normalización de teléfonos | `phonenumbers` (port de libphonenumber de Google) | Validar E.164 de cualquier país con reglas mantenidas, no con expresiones regulares propias |
+| Pruebas de interfaz | Playwright | Lo pide el plan desde el Sprint 2 |

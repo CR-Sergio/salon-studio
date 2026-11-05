@@ -63,6 +63,15 @@ Fuera de la Fase 1 (no se tocan salvo como hueco visual): fotos y renders IA (SR
 
 ## Sprint 2 · Ficha del lead, catálogo y recintos
 
+### Ajustes aprobados por MrM al cierre del Sprint 1 (entran en este sprint)
+1. **Listas cerradas y P-19** (DEC): `source` y `event_type` pasan a enums y se migran los datos; `ambiance_preferences` se valida con el contrato de SRS §5 `/ai/render-decoration`.
+2. **EVENTS + `location_id` + `tenant_id`**, con índice único (recinto, fecha), y tabla **DATE_HOLDS** para el apartado de 48 h (Operativo §2.1, §2.3; DEC). La lógica de apartar, vencer y convertir es del Sprint 4.
+3. **Teléfono en E.164** (+52 por defecto) al crear y editar, con aviso de posibles duplicados por (tenant, teléfono). Lo necesita el bot de la Fase 3 (SRS §3).
+4. **Archivado de leads** (soft delete) solo para ADMIN; los archivados no salen en el Kanban (Operativo §2.6).
+5. Pendiente anotado para la Fase 2: "Jardines y Zonas Exteriores" (SRS §2.1) vs. `area_type` (SRS §4).
+
+Cada ajuste lleva sus pruebas.
+
 ### Tablas
 - `DECORATION_CATALOG` (category, item_name, texture_sample_url, unit_price) (SRS §4).
 - Dónde viven los conceptos de banquete y servicios (renta, menú, barra, logística): ⚠ P-7. El SRS §6 dice "catálogo de banquetes/servicios" y solo define `DECORATION_CATALOG`.
