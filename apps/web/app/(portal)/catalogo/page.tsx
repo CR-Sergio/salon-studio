@@ -322,12 +322,13 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
   }
 
   async function onDelete() {
-    if (!existing || !window.confirm(`¿Eliminar «${existing.item_name}» del catálogo?`)) return;
+    // DEC: borrar = archivar; las cotizaciones que ya lo usan lo conservan
+    if (!existing || !window.confirm(`¿Archivar «${existing.item_name}»? Sale del catálogo, pero las cotizaciones que ya lo usan lo conservan.`)) return;
     try {
       await api(`/catalog/items/${existing.id}`, { method: "DELETE" });
       onSaved(existing.id, true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo eliminar");
+      setError(err instanceof Error ? err.message : "No se pudo archivar");
     }
   }
 
@@ -375,7 +376,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
           {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
           <div className="flex items-center justify-between">
             {existing ? (
-              <button type="button" onClick={onDelete} className="h-10 rounded-control px-3 font-semibold text-error hover:bg-error-bg">Eliminar</button>
+              <button type="button" onClick={onDelete} className="h-10 rounded-control px-3 font-semibold text-error hover:bg-error-bg">Archivar</button>
             ) : <span />}
             <div className="flex gap-3">
               <button type="button" onClick={onClose} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>

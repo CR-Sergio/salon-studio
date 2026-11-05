@@ -3,6 +3,7 @@
 Operativo §1.1: el Administrador configura el catálogo; el Ejecutivo lo consulta para cotizar.
 """
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_, select
@@ -40,7 +41,7 @@ def list_items(
     user: User = Depends(crm_user),
     db: Session = Depends(get_db),
 ):
-    query = select(DecorationCatalog).where(DecorationCatalog.tenant_id == user.tenant_id)
+    query = select(DecorationCatalog).where(DecorationCatalog.tenant_id == user.tenant_id, DecorationCatalog.archived_at.is_(None))
     if category:
         query = query.where(DecorationCatalog.category == category)
     if available_in_quoter is not None:
@@ -50,7 +51,7 @@ def list_items(
     return db.scalars(query.order_by(DecorationCatalog.category, DecorationCatalog.item_name)).all()
 
 
-@router.get("/{item_id}", response_model=CatalogItemOut, summary="Detalle de un insumo")
+@router.get("/{item_id}", response_model=CatalogItemOut, summary="Detalle de un insumo (incluye archivados)")
 def get_item(item_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     return _get(db, user, item_id)
 
@@ -66,6 +67,8 @@ def create_item(body: CatalogItemIn, user: User = Depends(admin_user), db: Sessi
 @router.patch("/{item_id}", response_model=CatalogItemOut, summary="Edita un insumo (solo ADMIN)")
 def update_item(item_id: uuid.UUID, body: CatalogItemUpdate, user: User = Depends(admin_user), db: Session = Depends(get_db)):
     item = _get(db, user, item_id)
+    if item.archived_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El insumo está archivado")
     data = body.model_dump(exclude_unset=True)
     required = {"category", "item_name", "unit_price", "sku", "charge_unit", "available_in_quoter"}
     if any(data.get(k) is None for k in required & data.keys()):
@@ -76,9 +79,14 @@ def update_item(item_id: uuid.UUID, body: CatalogItemUpdate, user: User = Depend
     return item
 
 
-@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Elimina un insumo (solo ADMIN)")
-def delete_item(item_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
-    # shortcut: borrado físico; en el Sprint 3 QUOTATION_ITEMS lo referencia y un insumo cotizado ya no se podrá borrar (409)
-    db.delete(_get(db, user, item_id))
-    db.commit()
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Archiva un insumo (solo ADMIN). No se borra: las cotizaciones lo referencian (DEC)",
+)
+def archive_item(item_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    item = _get(db, user, item_id)
+    if item.archived_at is None:
+        item.archived_at = datetime.now(timezone.utc)
+        db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

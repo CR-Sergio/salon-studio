@@ -92,11 +92,13 @@ class CatalogCategory(str, enum.Enum):  # DEC "Diseño del Sprint 2" · SRS §2.
     LOGISTICA_PERSONAL = "LOGISTICA_PERSONAL"
 
 
-class ChargeUnit(str, enum.Enum):  # DEC P-8 · unidades de A06/A08
+class ChargeUnit(str, enum.Enum):  # DEC P-8 + "Unidades de cobro: 6" · A06/A08 · Operativo §3.1
     POR_EVENTO = "POR_EVENTO"
     POR_PERSONA = "POR_PERSONA"
     POR_PIEZA = "POR_PIEZA"
     POR_SERVICIO = "POR_SERVICIO"
+    POR_HORA = "POR_HORA"  # horas extra de salón, personal y barra libre
+    POR_MESA = "POR_MESA"  # mantelería por mesa
 
 
 class AppointmentStatus(str, enum.Enum):  # DEC "Diseño del Sprint 2" · Operativo §2.1
@@ -164,7 +166,10 @@ class LocationPhoto(Base):  # SRS §4 LOCATION_PHOTOS
 
 class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de banquetes/servicios (SRS §6, DEC P-7)
     __tablename__ = "decoration_catalog"
-    __table_args__ = (UniqueConstraint("tenant_id", "sku", name="uq_catalog_tenant_sku"),)
+    # SKU único entre los insumos vigentes; uno archivado libera su SKU
+    __table_args__ = (
+        Index("uq_catalog_tenant_sku_active", "tenant_id", "sku", unique=True, postgresql_where=text("archived_at IS NULL")),
+    )
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     category: Mapped[CatalogCategory] = mapped_column(Enum(CatalogCategory, name="catalog_category"))
@@ -175,6 +180,7 @@ class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de ban
     sku: Mapped[str] = mapped_column(String(50))
     charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))
     available_in_quoter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # DEC: borrar = archivar
 
 
 class Lead(Base):  # SRS §4 LEADS

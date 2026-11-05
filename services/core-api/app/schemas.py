@@ -135,6 +135,7 @@ class CatalogItemIn(CatalogItemUpdate):
 class CatalogItemOut(CatalogItemIn):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
+    archived_at: datetime | None
 
 
 class LocationUpdate(BaseModel):

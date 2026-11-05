@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN, loginAs, SALES, uniq } from "./helpers";
 
-test("el administrador da de alta, edita, desactiva y elimina un insumo", async ({ page }) => {
+test("el administrador da de alta, edita, desactiva y archiva un insumo", async ({ page }) => {
   await loginAs(page, ADMIN);
   await page.goto("/catalogo");
   await expect(page.getByRole("heading", { name: "Catálogo de decoración" })).toBeVisible();
@@ -50,10 +50,10 @@ test("el administrador da de alta, edita, desactiva y elimina un insumo", async 
   await page.getByRole("button", { name: "Tabla" }).click();
   await expect(page.getByRole("row", { name: new RegExp(sku) })).toBeVisible();
 
-  // eliminar
+  // archivar (DEC: borrar = archivar)
   page.once("dialog", (d) => d.accept());
   await detail.getByRole("button", { name: "Editar insumo" }).click();
-  await dialog.getByRole("button", { name: "Eliminar" }).click();
+  await dialog.getByRole("button", { name: "Archivar" }).click();
   await expect(page.getByText(name)).toHaveCount(0);
 });
 

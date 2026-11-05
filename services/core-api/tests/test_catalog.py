@@ -6,14 +6,27 @@ ITEM = {"category": "SILLERIA_MOBILIARIO", "item_name": "Silla Crossback roble e
 URL = "/api/v1/catalog/items"
 
 
-def test_admin_da_de_alta_edita_y_borra(client, make_user):
+def test_admin_da_de_alta_edita_y_archiva(client, make_user):
     _, h = make_user(role=UserRole.ADMIN)
     item = client.post(URL, json=ITEM, headers=h).json()
-    assert item["available_in_quoter"] is True and item["unit_price"] == "185.00"
+    assert item["available_in_quoter"] is True and item["unit_price"] == "185.00" and item["archived_at"] is None
     r = client.patch(f"{URL}/{item['id']}", json={"unit_price": "199.50", "available_in_quoter": False}, headers=h)
     assert r.status_code == 200 and r.json()["unit_price"] == "199.50" and r.json()["available_in_quoter"] is False
+    # DEC: borrar = archivar
     assert client.delete(f"{URL}/{item['id']}", headers=h).status_code == 204
-    assert client.get(f"{URL}/{item['id']}", headers=h).status_code == 404
+    assert client.delete(f"{URL}/{item['id']}", headers=h).status_code == 204  # idempotente
+    assert client.get(URL, headers=h).json() == []  # fuera del catálogo
+    assert client.get(f"{URL}/{item['id']}", headers=h).json()["archived_at"] is not None  # se sigue consultando
+    assert client.patch(f"{URL}/{item['id']}", json={"unit_price": "1"}, headers=h).status_code == 409
+    # su SKU queda libre para un insumo nuevo
+    assert client.post(URL, json=ITEM, headers=h).status_code == 201
+
+
+def test_seis_unidades_de_cobro(client, make_user):
+    """DEC: POR_EVENTO, POR_PERSONA, POR_PIEZA, POR_SERVICIO + POR_HORA (Operativo §3.1) y POR_MESA (A06/A08)."""
+    _, h = make_user(role=UserRole.ADMIN)
+    for i, unit in enumerate(("POR_EVENTO", "POR_PERSONA", "POR_PIEZA", "POR_SERVICIO", "POR_HORA", "POR_MESA")):
+        assert client.post(URL, json={**ITEM, "sku": f"U-{i}", "charge_unit": unit}, headers=h).status_code == 201
 
 
 def test_ventas_consulta_pero_no_edita(client, make_user, db):

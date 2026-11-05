@@ -167,9 +167,10 @@ export const CATEGORY_LABEL: Record<CatalogCategory, string> = {
   BEBIDAS: "Bebidas",
   LOGISTICA_PERSONAL: "Logística y personal",
 };
-export type ChargeUnit = "POR_EVENTO" | "POR_PERSONA" | "POR_PIEZA" | "POR_SERVICIO";
+export type ChargeUnit = "POR_EVENTO" | "POR_PERSONA" | "POR_PIEZA" | "POR_SERVICIO" | "POR_HORA" | "POR_MESA";
 export const CHARGE_UNIT_LABEL: Record<ChargeUnit, string> = {
   POR_EVENTO: "por evento", POR_PERSONA: "por persona", POR_PIEZA: "por pieza", POR_SERVICIO: "por servicio",
+  POR_HORA: "por hora", POR_MESA: "por mesa",
 };
 
 export interface CatalogItem {
@@ -181,6 +182,7 @@ export interface CatalogItem {
   sku: string;
   charge_unit: ChargeUnit;
   available_in_quoter: boolean;
+  archived_at: string | null;
 }
 
 export const leadName = (l: { first_name: string; last_name: string | null }) => [l.first_name, l.last_name].filter(Boolean).join(" ");
