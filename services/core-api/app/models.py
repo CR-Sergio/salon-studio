@@ -59,6 +59,22 @@ class UserRole(str, enum.Enum):  # Operativo §1.1 · DEC P-3
     HOST = "HOST"  # Anfitrión (Cliente Final)
 
 
+class EventType(str, enum.Enum):  # DEC "Listas cerradas" · LEADS y EVENTS (SRS §4 EVENTS.event_type)
+    BODA = "BODA"
+    XV_ANOS = "XV_ANOS"
+    CORPORATIVO = "CORPORATIVO"
+    ANIVERSARIO = "ANIVERSARIO"
+    OTRO = "OTRO"
+
+
+class LeadSource(str, enum.Enum):  # DEC "Listas cerradas" · Operativo §2.1 + extensión
+    WHATSAPP = "WHATSAPP"
+    WEB = "WEB"
+    REDES_SOCIALES = "REDES_SOCIALES"
+    REFERIDO = "REFERIDO"
+    MANUAL = "MANUAL"
+
+
 class QuotationStatus(str, enum.Enum):  # DEC P-10
     DRAFT = "DRAFT"
     SENT = "SENT"
@@ -127,15 +143,15 @@ class Lead(Base):  # SRS §4 LEADS
     # DEC P-1: campos extra que piden el Kanban (A02), la ficha (A03) y Operativo §2.1
     last_name: Mapped[str | None] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(320))
-    event_type: Mapped[str | None] = mapped_column(String(100))
+    event_type: Mapped[EventType | None] = mapped_column(Enum(EventType, name="event_type"))
     tentative_date: Mapped[date | None] = mapped_column(Date)
     guest_count: Mapped[int | None] = mapped_column(Integer)
     preferred_location_id: Mapped[uuid.UUID | None] = fk("locations.id", nullable=True)
-    source: Mapped[str | None] = mapped_column(String(100))
+    source: Mapped[LeadSource | None] = mapped_column(Enum(LeadSource, name="lead_source"))
     assigned_user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
     score: Mapped[int | None] = mapped_column(Integer)  # DEC P-5: manual en la Fase 1
     next_action: Mapped[str | None] = mapped_column(Text)
-    # SRS §5 POST /crm/leads "vinculando preferencias de ambientación" · formato en DEC P-19
+    # SRS §5 POST /crm/leads "vinculando preferencias de ambientación" · forma de DEC P-19 (schemas.AmbiancePreferences)
     ambiance_preferences: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
@@ -166,7 +182,7 @@ class Event(Base):  # SRS §4 EVENTS
     id: Mapped[uuid.UUID] = pk()
     quotation_id: Mapped[uuid.UUID] = fk("quotations.id")
     title: Mapped[str] = mapped_column(String(200))
-    event_type: Mapped[str | None] = mapped_column(String(100))
+    event_type: Mapped[EventType | None] = mapped_column(Enum(EventType, name="event_type"))
     event_date: Mapped[date] = mapped_column(Date)
     max_capacity: Mapped[int | None] = mapped_column(Integer)
 

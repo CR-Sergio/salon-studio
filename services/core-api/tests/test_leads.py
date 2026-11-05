@@ -3,9 +3,9 @@ import uuid
 
 from app.models import Location
 
-NEW_LEAD = {"first_name": "Camila Herrera", "phone": "+52 81 8249 1120", "budget": "380000", "event_type": "Boda",
-            "guest_count": 220, "tentative_date": "2027-03-20", "source": "WhatsApp",
-            "ambiance_preferences": {"mantel": "Velvet", "silla": "Crossback"}}
+AMBIANCE = {"selected_decoration_ids": ["mantel-velvet", "silla-crossback"], "lighting_preset": "WARM"}
+NEW_LEAD = {"first_name": "Camila Herrera", "phone": "+52 81 8249 1120", "budget": "380000", "event_type": "BODA",
+            "guest_count": 220, "tentative_date": "2027-03-20", "source": "WHATSAPP", "ambiance_preferences": AMBIANCE}
 
 
 def test_crear_lead_entra_en_new(client, make_user):
@@ -15,7 +15,7 @@ def test_crear_lead_entra_en_new(client, make_user):
     body = r.json()
     assert body["stage"] == "NEW"
     assert body["first_name"] == "Camila Herrera" and body["budget"] == "380000.00"
-    assert body["ambiance_preferences"] == {"mantel": "Velvet", "silla": "Crossback"}
+    assert body["ambiance_preferences"] == {**AMBIANCE, "location_photo_id": None}
 
 
 def test_crear_lead_valida_campos(client, make_user):
@@ -33,9 +33,9 @@ def test_crear_lead_valida_campos(client, make_user):
 def test_listar_filtrar_editar_y_borrar(client, make_user):
     _, h = make_user()
     a = client.post("/api/v1/crm/leads", json=NEW_LEAD, headers=h).json()
-    client.post("/api/v1/crm/leads", json={**NEW_LEAD, "first_name": "Gala Banregio", "event_type": "Corporativo"}, headers=h)
+    client.post("/api/v1/crm/leads", json={**NEW_LEAD, "first_name": "Gala Banregio", "event_type": "CORPORATIVO"}, headers=h)
     assert len(client.get("/api/v1/crm/leads", headers=h).json()) == 2
-    assert [x["first_name"] for x in client.get("/api/v1/crm/leads?event_type=Corporativo", headers=h).json()] == ["Gala Banregio"]
+    assert [x["first_name"] for x in client.get("/api/v1/crm/leads?event_type=CORPORATIVO", headers=h).json()] == ["Gala Banregio"]
     assert len(client.get("/api/v1/crm/leads?q=camila", headers=h).json()) == 1
 
     r = client.patch(f"/api/v1/crm/leads/{a['id']}", json={"next_action": "Enviar brochure", "guest_count": 250}, headers=h)
@@ -89,3 +89,26 @@ def test_usuarios_del_tenant(client, make_user):
     make_user()  # otro tenant
     ids = [u["id"] for u in client.get("/api/v1/users", headers=h_a).json()]
     assert ids == [str(user_a.id)]
+
+
+def test_listas_cerradas_de_tipo_y_origen(client, make_user):
+    _, h = make_user()
+    for et in ("BODA", "XV_ANOS", "CORPORATIVO", "ANIVERSARIO", "OTRO"):
+        assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "event_type": et}, headers=h).status_code == 201
+    for src in ("WHATSAPP", "WEB", "REDES_SOCIALES", "REFERIDO", "MANUAL"):
+        assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "source": src}, headers=h).status_code == 201
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "event_type": "Boda"}, headers=h).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "source": "TELEGRAM"}, headers=h).status_code == 422
+    assert client.get("/api/v1/crm/leads?source=TELEGRAM", headers=h).status_code == 422
+
+
+def test_preferencias_de_ambientacion_con_forma_del_srs(client, make_user):
+    """DEC P-19: forma de SRS §5 /ai/render-decoration."""
+    _, h = make_user()
+    full = {"location_photo_id": "6f1c2b9e-0000-4000-8000-000000000001", "selected_decoration_ids": ["a", "b"], "lighting_preset": "RGB_PARTY"}
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "ambiance_preferences": full}, headers=h).json()["ambiance_preferences"] == full
+    only_ids = {"selected_decoration_ids": []}
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "ambiance_preferences": only_ids}, headers=h).status_code == 201
+    for bad in ({}, {"selected_decoration_ids": "a"}, {"selected_decoration_ids": [], "lighting_preset": "NEON"},
+                {"selected_decoration_ids": [], "location_photo_id": "no-uuid"}, {"selected_decoration_ids": [], "mantel": "Velvet"}):
+        assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "ambiance_preferences": bad}, headers=h).status_code == 422, bad

@@ -6,8 +6,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Lead, LeadStage, Location, User
-from app.schemas import LeadCreate, LeadOut, LeadUpdate, StageUpdate
+from app.models import EventType, Lead, LeadSource, LeadStage, Location, User
+from app.schemas import LeadCreate, LeadFields, LeadOut, LeadUpdate, StageUpdate
 from app.security import crm_user
 
 router = APIRouter(prefix="/api/v1/crm/leads", tags=["CRM"])
@@ -18,6 +18,13 @@ def _get_lead(db: Session, user: User, lead_id: uuid.UUID) -> Lead:
     if lead is None:  # 404 también si es de otro tenant: no se revela que existe
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lead no encontrado")
     return lead
+
+
+def _lead_data(body: LeadFields, **dump) -> dict:
+    data = body.model_dump(**dump)
+    if body.ambiance_preferences is not None:  # JSONB: uuid y enums como texto
+        data["ambiance_preferences"] = body.ambiance_preferences.model_dump(mode="json")
+    return data
 
 
 def _check_refs(db: Session, user: User, data: dict) -> None:
@@ -39,7 +46,7 @@ def _check_refs(db: Session, user: User, data: dict) -> None:
     summary="Captura nuevo lead vinculando preferencias de ambientación y presupuesto",  # texto exacto del SRS §5
 )
 def create_lead(body: LeadCreate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    data = body.model_dump()
+    data = _lead_data(body)
     _check_refs(db, user, data)
     lead = Lead(**data, tenant_id=user.tenant_id, stage=LeadStage.NEW)  # SRS §4: entra en NEW
     db.add(lead)
@@ -51,8 +58,8 @@ def create_lead(body: LeadCreate, user: User = Depends(crm_user), db: Session = 
 @router.get("", response_model=list[LeadOut], summary="Lista los leads del tenant (Kanban, A02)")
 def list_leads(
     stage: LeadStage | None = None,
-    event_type: str | None = None,
-    source: str | None = None,
+    event_type: EventType | None = None,
+    source: LeadSource | None = None,
     assigned_user_id: uuid.UUID | None = None,
     q: str | None = None,
     user: User = Depends(crm_user),
@@ -81,7 +88,7 @@ def get_lead(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Session = D
 @router.patch("/{lead_id}", response_model=LeadOut, summary="Edita los datos de un lead (no su etapa)")
 def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     lead = _get_lead(db, user, lead_id)
-    data = body.model_dump(exclude_unset=True)
+    data = _lead_data(body, exclude_unset=True)
     for required in ("first_name", "phone"):
         if required in data and data[required] is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{required} no puede quedar vacío")

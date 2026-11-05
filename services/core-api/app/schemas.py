@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import LeadStage, LightingPreset, UserRole
+from app.models import EventType, LeadSource, LeadStage, LightingPreset, UserRole
 
 
 class LoginIn(BaseModel):
@@ -26,6 +26,14 @@ class UserOut(BaseModel):
     role: UserRole
 
 
+class AmbiancePreferences(BaseModel):
+    """DEC P-19: misma forma que el contrato de SRS §5 /ai/render-decoration (foto y luz opcionales en el lead)."""
+    model_config = ConfigDict(extra="forbid")
+    location_photo_id: uuid.UUID | None = None
+    selected_decoration_ids: list[str]
+    lighting_preset: LightingPreset | None = None
+
+
 # SRS §4 LEADS (first_name, phone, stage, budget) + DEC P-1 / P-19
 INT4_MAX = 2_147_483_647  # límite de la columna INTEGER de PostgreSQL
 
@@ -34,15 +42,15 @@ class LeadFields(BaseModel):
     budget: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)  # NUMERIC(12,2)
     last_name: str | None = Field(default=None, max_length=200)
     email: EmailStr | None = None
-    event_type: str | None = Field(default=None, max_length=100)
+    event_type: EventType | None = None
     tentative_date: date | None = None
     guest_count: int | None = Field(default=None, ge=0, le=INT4_MAX)
     preferred_location_id: uuid.UUID | None = None
-    source: str | None = Field(default=None, max_length=100)
+    source: LeadSource | None = None
     assigned_user_id: uuid.UUID | None = None
     score: int | None = Field(default=None, ge=0, le=100)
     next_action: str | None = None
-    ambiance_preferences: dict | None = None
+    ambiance_preferences: AmbiancePreferences | None = None
 
 
 class LeadCreate(LeadFields):
