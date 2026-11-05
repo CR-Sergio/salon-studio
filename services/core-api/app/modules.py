@@ -66,9 +66,14 @@ def usage_this_month(db: Session, tenant: Tenant, kind: UsageKind) -> int:
         UsageEvent.tenant_id == tenant.id, UsageEvent.kind == kind, UsageEvent.created_at >= month_start_utc(db, tenant)))
 
 
+def lock_tenant(db: Session, tenant_id: uuid.UUID) -> Tenant:
+    """Bloquea la fila del tenant hasta el commit: dos altas simultáneas no pueden pasar juntas un límite."""
+    return db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+
+
 def check_quota(db: Session, tenant_id: uuid.UUID, kind: UsageKind, quantity: int = 1) -> None:
-    """Límite mensual del plan (P-32): 429 con código QUOTA_EXCEEDED."""
-    tenant = db.get(Tenant, tenant_id)
+    """Límite mensual del plan (P-32): 429 con código QUOTA_EXCEEDED. Quien consume debe registrar en la misma transacción."""
+    tenant = lock_tenant(db, tenant_id)
     limit = getattr(tenant, LIMIT_FIELD[kind])
     if limit is not None and usage_this_month(db, tenant, kind) + quantity > limit:
         what = "renders" if kind == UsageKind.RENDER else "mensajes de WhatsApp"

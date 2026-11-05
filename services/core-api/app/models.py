@@ -452,3 +452,69 @@ class UsageEvent(Base):  # DEC 06/11/2026: registro de consumo por tenant (rende
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     ref_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Procesamiento IA (DEC 06/11/2026, P-22) ----------
+class AiJobKind(str, enum.Enum):
+    PREPROCESS = "PREPROCESS"  # pasos 1 y 2 del SRS §2.3 al subir una foto
+    RENDER_PREVIEW = "RENDER_PREVIEW"  # vista previa (P-23, Sprint 6)
+    RENDER_HIGH = "RENDER_HIGH"  # alta calidad (Sprint 7)
+    TEST = "TEST"  # "Probar conexión" del panel
+    BENCHMARK = "BENCHMARK"  # "Benchmark" del panel
+
+
+class AiJobStatus(str, enum.Enum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+
+
+class AiSettings(Base):
+    """Configuración global del procesamiento IA (una sola fila). En base de datos para cambiarla en caliente."""
+    __tablename__ = "ai_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    active_provider: Mapped[AiProvider] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False), default=AiProvider.LOCAL)
+    fallback_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class AiProviderConfig(Base):
+    """Credenciales (cifradas en reposo) y última prueba de conexión de cada proveedor."""
+    __tablename__ = "ai_provider_configs"
+    provider: Mapped[AiProvider] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False), primary_key=True)
+    credentials_encrypted: Mapped[str | None] = mapped_column(Text)
+    credentials_hint: Mapped[str | None] = mapped_column(String(100))  # enmascarado: lo único que sale por la API
+    credentials_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tested_version: Mapped[int | None] = mapped_column(Integer)  # versión de credenciales con la que pasó la prueba
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean)
+    last_test_detail: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class AiProviderChange(Base):
+    """Historial de cambios del panel: quién, cuándo, de qué a qué (sin secretos)."""
+    __tablename__ = "ai_provider_changes"
+    id: Mapped[uuid.UUID] = pk()
+    user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    scope: Mapped[str] = mapped_column(String(80))  # GLOBAL, FALLBACK, CREDENTIALS:<prov>, TENANT:<id>
+    from_value: Mapped[str | None] = mapped_column(String(200))
+    to_value: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class AiJob(Base):
+    """Trabajo de IA con el proveedor que lo ejecutó y sus tiempos reales (DEC: métricas y meta < 4 s)."""
+    __tablename__ = "ai_jobs"
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID | None] = fk("tenants.id", nullable=True)  # None: pruebas del panel
+    kind: Mapped[AiJobKind] = mapped_column(Enum(AiJobKind, name="ai_job_kind"))
+    status: Mapped[AiJobStatus] = mapped_column(Enum(AiJobStatus, name="ai_job_status"), default=AiJobStatus.QUEUED)
+    provider: Mapped[AiProvider] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False))  # con el que empezó
+    provider_used: Mapped[AiProvider | None] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False))  # tras un respaldo
+    ref_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    result: Mapped[dict | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

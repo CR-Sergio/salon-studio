@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app import modules
 from app.db import get_db
 from app.models import AiProvider, Location, Module, Tenant, UsageKind, User, UserRole
+from app.routers.ai_admin import tenant_override
 from app.security import hash_password, platform_owner
 
 router = APIRouter(prefix="/api/v1/platform", tags=["Plataforma (super admin)"])
@@ -68,6 +69,7 @@ class TenantUpdate(BaseModel):
     max_users: Limit = Field(default=None, ge=1)
     max_locations: Limit = Field(default=None, ge=0)
     max_whatsapp_month: Limit = Field(default=None, ge=0)
+    ai_provider_override: AiProvider | None = None  # P-22: forzar un proveedor para este tenant (None = el global)
 
     _check_tz = field_validator("timezone")(lambda cls, v: v if v is None else _tz(v))
 
@@ -101,6 +103,7 @@ def _tenant(db: Session, tenant_id: uuid.UUID) -> Tenant:
 
 
 def _create_user(db: Session, t: Tenant, body: UserIn) -> User:
+    modules.lock_tenant(db, t.id)  # cuenta y alta en fila (límite del plan)
     count = db.scalar(select(func.count()).select_from(User).where(User.tenant_id == t.id))
     modules.check_count_limit(count, t.max_users, "usuarios")
     user = User(tenant_id=t.id, email=body.email.lower(), full_name=body.full_name, role=body.role, password_hash=hash_password(body.password))
@@ -130,9 +133,11 @@ def create_tenant(body: TenantCreate, _: User = Depends(platform_owner), db: Ses
 
 
 @router.patch("/tenants/{tenant_id}", response_model=TenantAdminOut, summary="Cambia módulos, límites o datos del tenant")
-def update_tenant(tenant_id: uuid.UUID, body: TenantUpdate, _: User = Depends(platform_owner), db: Session = Depends(get_db)):
+def update_tenant(tenant_id: uuid.UUID, body: TenantUpdate, user: User = Depends(platform_owner), db: Session = Depends(get_db)):
     t = _tenant(db, tenant_id)
     data = body.model_dump(exclude_unset=True)
+    if "ai_provider_override" in data:
+        tenant_override(db, user, t, data.pop("ai_provider_override"))
     if "modules" in data:
         # Degradación limpia: apagar un módulo no borra datos, solo bloquea su uso
         t.modules = [m.value for m in body.modules or [] if m != Module.CORE]
