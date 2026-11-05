@@ -28,3 +28,4 @@ mockups-stitch/_borrar/
 # Playwright
 test-results/
 playwright-report/
+.next-e2e/
