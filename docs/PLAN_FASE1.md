@@ -107,6 +107,14 @@ El administrador da de alta recintos e insumos; el ejecutivo abre la ficha de un
 
 ## Sprint 3 · Motor de reglas y cotizador
 
+### Cambios aprobados por MrM al cierre del Sprint 2 (entran al inicio de este sprint)
+1. **Unidades de cobro:** + POR_HORA (horas extra, Operativo §3.1) y POR_MESA (mantelería por mesa, A06/A08). Total 6.
+2. **LOCATIONS:** + aforo de banquete, aforo de cóctel, superficie m², largo y ancho en metros (Operativo §1.1, §2.4, §3.1); se muestran en el alta y edición de recintos (A09).
+3. **Pruebas E2E con su propia base** (creada y limpiada en cada corrida); se limpian los datos "Prueba E2E" / "Terraza E2E" de la base de desarrollo.
+4. **Catálogo:** borrar un insumo = archivarlo (soft delete), porque las cotizaciones lo usan.
+
+Diseño del motor y del cotizador: DEC "Diseño del Sprint 3" y pendiente P-21.
+
 ### Tablas
 - `BUSINESS_RULES` (deposit_percentage, cancellation_policy_json) (SRS §4).
 - Parámetros de Op §3.1 que el SRS no tiene como columna: segundo pago y liquidación, tolerancia de aforo y costo por persona excedente, horas extra y penalizaciones. Más los de Op §2.2: descuento por volumen, recargo por fecha festiva, cupones y vigencia de la cotización. Y el apartado de 48 h (DEC). Dónde se guardan: ⚠ P-9.
@@ -141,6 +149,11 @@ El administrador configura las reglas en A07; el ejecutivo arma una cotización 
 ---
 
 ## Sprint 4 · PDF, cierre comercial y dashboard
+
+### Notas aprobadas por MrM (05/11/2026)
+- **Vencimiento perezoso:** antes de crear un apartado o un evento, marcar como EXPIRED los apartados ACTIVE vencidos de ese recinto y fecha, para que un apartado viejo no bloquee la fecha.
+- **Validación cruzada:** no se puede apartar una fecha que ya tiene EVENT, y no se puede crear un EVENT sobre un apartado ACTIVE de otro lead.
+- **Limitación consciente:** un evento por recinto por día (coincide con "bloquear la fecha", Operativo §2.3). Si se necesitan turnos (comida y cena), será un cambio futuro.
 
 ### Tablas
 - `PAYMENTS` (DEC "Tablas adicionales"), para el anticipo y los pagos siguientes.
