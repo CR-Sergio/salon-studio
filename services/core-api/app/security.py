@@ -56,3 +56,4 @@ def require_roles(*roles: UserRole):
 
 # Operativo §1.1: el CRM es del Administrador y del Ejecutivo de Ventas, no del Anfitrión
 crm_user = require_roles(UserRole.ADMIN, UserRole.SALES)
+admin_user = require_roles(UserRole.ADMIN)

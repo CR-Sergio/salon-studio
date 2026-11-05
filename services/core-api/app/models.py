@@ -156,6 +156,7 @@ class Lead(Base):  # SRS §4 LEADS
     ambiance_preferences: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # DEC: archivado, Operativo §2.6
 
 
 class Quotation(Base):  # SRS §4 QUOTATIONS

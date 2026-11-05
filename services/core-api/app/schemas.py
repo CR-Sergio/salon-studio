@@ -82,6 +82,7 @@ class LeadOut(LeadFields):
     stage: LeadStage
     created_at: datetime
     updated_at: datetime
+    archived_at: datetime | None
 
 
 class LeadRef(BaseModel):
@@ -90,6 +91,7 @@ class LeadRef(BaseModel):
     first_name: str
     last_name: str | None
     stage: LeadStage
+    archived_at: datetime | None
 
 
 class LeadWriteOut(LeadOut):
