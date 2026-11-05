@@ -49,6 +49,7 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 
 ## Pendientes (preguntar a MrM)
 - **Cancelación de un evento confirmado.** Flujo para cancelar un EVENT con reembolso según `cancellation_policy_json` (Operativo §3.1: >90 días 80%, 30-90 días 50%, <30 días 0%). El motor ya calcula el porcentaje (`pricing.refund_percentage`), pero ningún sprint del SRS §6 incluye el flujo. MrM decide dónde entra.
+- **Fase 2 · P-22 a P-32** (GPU, modelo de la vista previa, almacenamiento, respuesta del render, `quotation_id` del caché, columnas extra, `JARDIN`, quién sube fotos, archivos, modelos y licencias, límite de uso): detalle y propuestas en `docs/PLAN_FASE2.md` §4. P-22 (dónde corre la GPU) bloquea el inicio de la Fase 2.
 - **Fase 2 · zona "Jardines y Zonas Exteriores".** El SRS §2.1 la lista como zona de fotos, pero el enum `area_type` del SRS §4 solo tiene MESAS/ENTRADA/PISTA. Se resuelve al llegar a la Fase 2; hasta entonces el enum queda tal cual.
 
 ### Fase 1: pendientes P-1 a P-18 (✅ propuestas APROBADAS por MrM el 04/11/2026)
