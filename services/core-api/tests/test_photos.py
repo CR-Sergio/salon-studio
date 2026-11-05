@@ -77,6 +77,7 @@ def test_heic_se_convierte_al_subir(client, salon, queue, bucket):
     (photo_bytes(fmt="GIF"), 422, "Formato no aceptado"),
     (b"esto no es una imagen", 422, "no es una imagen"),
     (b"\xff\xd8\xff" + b"0" * (images.MAX_BYTES + 1), 413, "25 MB"),
+    (photo_bytes(size=(10000, 6000), fmt="PNG"), 422, "megapixeles"),  # 60 MP: se rechaza sin decodificarla
 ])
 def test_validacion_del_archivo(client, salon, queue, bucket, data, code, msg):
     r = upload(client, salon, data)
