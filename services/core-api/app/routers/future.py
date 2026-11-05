@@ -3,7 +3,6 @@
 Se declaran con su contrato para que el OpenAPI esté completo y responden 501
 hasta su fase (decisión técnica aprobada en DEC).
 """
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -20,18 +19,6 @@ router = APIRouter(prefix="/api/v1")
 
 def _pending(phase: str):
     raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, f"Se implementa en la {phase} (SRS §6)")
-
-
-@router.post(
-    "/locations/{id}/photos",
-    tags=["Ambientación IA"],
-    summary="Sube foto del área del salón y genera mapas de profundidad (Depth-Map)",
-    status_code=status.HTTP_201_CREATED,
-    responses={501: {"description": "Fase 2"}},
-    dependencies=[Depends(ai_module)],
-)
-def upload_location_photo(id: uuid.UUID):
-    _pending("Fase 2")
 
 
 @router.post(

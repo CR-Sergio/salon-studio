@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app import ai, storage  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base, Tenant, User, UserRole  # noqa: E402
@@ -69,3 +71,32 @@ def make_user(db):
         return user, {"Authorization": f"Bearer {create_token(user)}"}
 
     return _make
+
+
+@pytest.fixture
+def queue(monkeypatch):
+    """La cola de Redis se reemplaza por una lista: cada elemento es el mensaje firmado ya verificado."""
+    sent = []
+
+    def push(message: bytes):
+        m = json.loads(message)
+        assert ai.verify(m["body"].encode(), m["signature"])
+        sent.append(json.loads(m["body"]))
+
+    monkeypatch.setattr(ai, "push", push)
+    return sent
+
+
+def callback(client, job_id, **body):
+    raw = json.dumps({"job_id": str(job_id), **body}).encode()
+    return client.post(f"/api/v1/internal/ai-jobs/{job_id}/result", content=raw, headers={"X-Signature": ai.sign(raw)})
+
+
+@pytest.fixture(autouse=True)
+def bucket(monkeypatch):
+    """Almacenamiento S3 en memoria: llave → (bytes, tipo). Las URLs firmadas son falsas pero dicen audiencia y método."""
+    objects = {}
+    monkeypatch.setattr(storage, "put", lambda key, data, ct: objects.__setitem__(key, (data, ct)))
+    monkeypatch.setattr(storage, "presign", lambda key, audience="public", method="get", expires=0: f"https://{audience}.s3/{method}/{key}")
+    monkeypatch.setattr(storage, "delete", lambda keys: [objects.pop(k, None) for k in keys])
+    return objects

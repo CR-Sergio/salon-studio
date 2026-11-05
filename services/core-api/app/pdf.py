@@ -2,7 +2,8 @@
 
 El HTML se arma aquí (función pura, con todo el texto escapado) y WeasyPrint lo convierte.
 WeasyPrint necesita Pango (lo trae la imagen Docker de la API); sin él, el endpoint responde 503.
-Los renders de ambientación IA se agregan en la Fase 2 con la leyenda "Representación ilustrativa generada con IA" (DEC).
+Renders de ambientación IA: solo si el tenant tiene AMBIENTACION_IA (DEC 06/11/2026, degradación limpia), con la leyenda
+"Representación ilustrativa generada con IA" (DEC).
 """
 from datetime import date
 from decimal import Decimal
@@ -28,8 +29,9 @@ def fmt_date(value) -> str:
     return date.fromisoformat(str(value)[:10]).strftime("%d/%m/%Y") if value else "Por definir"
 
 
-def quotation_html(q, tenant_name: str, client: str, event_type: str | None, location: str | None, cancellation: list[dict]) -> str:
-    """`q` es un QuotationOut (con items y breakdown)."""
+def quotation_html(q, tenant_name: str, client: str, event_type: str | None, location: str | None, cancellation: list[dict],
+                   renders: list[str] = ()) -> str:
+    """`q` es un QuotationOut (con items y breakdown). `renders`: URLs firmadas de las imágenes (vacío sin el módulo de IA)."""
     b = q.breakdown
     rows = []
     for title, cats in SECTIONS:
@@ -57,6 +59,8 @@ def quotation_html(q, tenant_name: str, client: str, event_type: str | None, loc
     tiers = sorted(cancellation, key=lambda t: t["min_days_before"], reverse=True)
     policy = "; ".join(f"desde {t['min_days_before']} días antes: {Decimal(str(t['refund_percentage'])).normalize():f}% de reembolso" for t in tiers)
     tol = b["tolerance"]
+    ambience = ('<h2>Ambientación propuesta</h2>' + "".join(f'<img class="render" src="{escape(u)}">' for u in renders)
+                + '<p class="note">Representación ilustrativa generada con IA.</p>') if renders else ""
 
     return f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cotización {escape(q.quote_number)}</title>
 <style>
@@ -76,6 +80,7 @@ table {{ width: 100%; border-collapse: collapse; }}
 .total td {{ border-top: 2px solid #121C2A; font-size: 12pt; font-weight: bold; color: #7B5811; padding-top: 6px; }}
 h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
 .note {{ color: #44474C; font-size: 8.5pt; }}
+.render {{ width: 100%; border-radius: 6px; margin: 4px 0; }}
 </style></head><body>
 <header><div class="brand">{escape(tenant_name)}</div><div class="sub">PROPUESTA DE EVENTO</div></header>
 <h1>Cotización {escape(q.quote_number)}</h1>
@@ -92,6 +97,7 @@ h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
 <tr><td>IVA ({Decimal(str(b['tax']['percentage'])).normalize():f}%)</td><td class="n">{mxn(b['tax']['amount'])}</td></tr>
 <tr class="total"><td>Total</td><td class="n">{mxn(b['total'])}</td></tr>
 </table>
+{ambience}
 <h2>Esquema de pagos</h2>
 <table class="items"><tbody>{payments}</tbody></table>
 <p class="note">El anticipo bloquea la fecha de forma definitiva. Tolerancia de aforo: +{Decimal(str(tol['percentage'])).normalize():f}%

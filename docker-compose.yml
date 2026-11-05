@@ -24,11 +24,77 @@ services:
       DATABASE_URL: postgresql+psycopg://salon:salon@db:5432/salon
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env (ver .env.example)}
       CORS_ORIGINS: http://localhost:3000
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Falta INTERNAL_SECRET en .env}
+      AI_CREDENTIALS_KEY: ${AI_CREDENTIALS_KEY:?Falta AI_CREDENTIALS_KEY en .env}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      AI_PIPELINE_URL: http://ai-pipeline:8001
+      CORE_API_INTERNAL_URL: http://core-api:8000
+      S3_ENDPOINT: http://storage:8333
+      S3_PIPELINE_ENDPOINT: http://storage:8333
+      S3_PUBLIC_ENDPOINT: http://localhost:8333  # el navegador ve las fotos por el puerto publicado
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
+      storage:
+        condition: service_healthy
+
+  # Cola de IA (SRS §2.4 "encola la petición en el microservicio GPU"). Con contraseña y solo en 127.0.0.1.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Falta REDIS_PASSWORD en .env}", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+
+  # Almacenamiento S3 de desarrollo (P-24). MinIO dejó de publicar imágenes: SeaweedFS (Apache-2.0) mientras MrM decide (DEC pendiente).
+  # Privado: sin llaves responde 403; las fotos se ven solo con URLs firmadas.
+  storage:
+    image: chrislusf/seaweedfs:4.50
+    command: ["mini", "-dir=/data", "-bucket=salon-fotos"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?Falta S3_ACCESS_KEY en .env}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?Falta S3_SECRET_KEY en .env}
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - s3data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Pipeline de IA en GPU (SRS §1.1, §2.3) · proveedor LOCAL (P-22). Requiere NVIDIA Container Toolkit.
+  ai-pipeline:
+    build: ./services/ai-pipeline
+    environment:
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Falta INTERNAL_SECRET en .env}
+      AI_CREDENTIALS_KEY: ${AI_CREDENTIALS_KEY:?Falta AI_CREDENTIALS_KEY en .env}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      PYTORCH_CUDA_ALLOC_CONF: expandable_segments:True
+    ports:
+      - "127.0.0.1:8002:8001"  # 8001 en el host lo usa la API de las pruebas E2E
+    volumes:
+      - hfmodels:/models  # pesos de Hugging Face (se bajan una vez)
+    depends_on:
+      - redis
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
 volumes:
   pgdata:
+  redisdata:
+  s3data:
+  hfmodels:

@@ -1,5 +1,6 @@
 """Panel "Procesamiento IA" del PLATFORM_OWNER (DEC 06/11/2026, P-22) + resultados internos de ai-pipeline."""
 import json
+import math
 import os
 import uuid
 
@@ -36,7 +37,7 @@ def percentile(values: list[int], p: float) -> int | None:
     if not values:
         return None
     s = sorted(values)
-    return s[min(len(s) - 1, max(0, round(p / 100 * len(s) + 0.5) - 1))]  # nearest-rank
+    return s[max(0, math.ceil(p / 100 * len(s)) - 1)]  # rango más cercano
 
 
 def metrics(db: Session) -> list[dict]:
@@ -166,6 +167,7 @@ def provider_status(_: User = Depends(platform_owner), db: Session = Depends(get
 
 # ---------- resultados que reporta ai-pipeline (firmados) ----------
 class JobResult(BaseModel):
+    job_id: uuid.UUID  # dentro del cuerpo firmado: una firma no sirve para otro trabajo
     status: AiJobStatus
     provider_used: AiProvider | None = None
     duration_ms: int | None = Field(default=None, ge=0)
@@ -181,8 +183,8 @@ def _apply_test(db: Session, job: AiJob) -> None:
     c.last_test_at, c.last_test_ok = clock.now_utc(), job.status == AiJobStatus.DONE
     c.last_test_detail = {"gpu": (job.result or {}).get("gpu"), "vram_mb": (job.result or {}).get("vram_mb"),
                           "duration_ms": job.duration_ms, "error": job.error}
-    # la prueba vale para las credenciales con que se lanzó (ai-pipeline devuelve la versión que recibió)
-    c.tested_version = (job.result or {}).get("credentials_version") if c.last_test_ok else None
+    # la prueba vale para las credenciales con que se lanzó (guardadas al encolar, no lo que diga el callback)
+    c.tested_version = (job.payload or {}).get("credentials_version") if c.last_test_ok else None
 
 
 RESULT_HANDLERS[AiJobKind.TEST] = _apply_test
@@ -194,9 +196,13 @@ async def job_result(job_id: uuid.UUID, request: Request, x_signature: str | Non
     if not ai.verify(raw, x_signature):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Firma inválida")
     body = JobResult.model_validate_json(raw)
-    job = db.get(AiJob, job_id)
+    if body.job_id != job_id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "El resultado no corresponde a este trabajo")
+    job = db.get(AiJob, job_id, with_for_update=True)
     if job is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Trabajo no encontrado")
+    if job.status not in (AiJobStatus.QUEUED, AiJobStatus.RUNNING):
+        raise HTTPException(status.HTTP_409_CONFLICT, "El trabajo ya terminó")  # sin repeticiones de un callback viejo
     job.status, job.provider_used, job.duration_ms = body.status, body.provider_used or job.provider, body.duration_ms
     job.result, job.error = body.result, body.error
     if body.status in (AiJobStatus.DONE, AiJobStatus.FAILED):

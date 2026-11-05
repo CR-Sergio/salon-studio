@@ -31,10 +31,17 @@ Money = Numeric(12, 2)
 
 
 # ---------- Enums (SRS §4, §5 + DEC) ----------
-class AreaType(str, enum.Enum):  # SRS §4 LOCATION_PHOTOS
+class AreaType(str, enum.Enum):  # SRS §4 LOCATION_PHOTOS (MESAS/ENTRADA/PISTA) + DEC P-28 (JARDIN)
     MESAS = "MESAS"
     ENTRADA = "ENTRADA"
     PISTA = "PISTA"
+    JARDIN = "JARDIN"  # P-28: "Jardines y Zonas Exteriores" (SRS §2.1, A05 "Jardín")
+
+
+class PhotoStatus(str, enum.Enum):  # DEC P-27: pre-proceso de la foto (Plan Fase 2, Sprint 5)
+    PROCESSING = "PROCESSING"
+    READY = "READY"
+    FAILED = "FAILED"
 
 
 class LeadStage(str, enum.Enum):  # SRS §4 LEADS (NEW/QUALIFIED/WON) + DEC "Etapas del CRM"
@@ -202,8 +209,16 @@ class LocationPhoto(Base):  # SRS §4 LOCATION_PHOTOS
     id: Mapped[uuid.UUID] = pk()
     location_id: Mapped[uuid.UUID] = fk("locations.id")
     area_type: Mapped[AreaType] = mapped_column(Enum(AreaType, name="area_type"))
-    raw_photo_url: Mapped[str] = mapped_column(Text)
-    depth_map_url: Mapped[str | None] = mapped_column(Text)
+    raw_photo_url: Mapped[str] = mapped_column(Text)  # s3://bucket/llave (privada; se ve con URL firmada)
+    depth_map_url: Mapped[str | None] = mapped_column(Text)  # Z-buffer PNG de 16 bits (SRS §2.3 paso 1)
+    # DEC P-27: columnas extra
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    segmentation_url: Mapped[str | None] = mapped_column(Text)  # mapa de etiquetas del paso 2 (Grounding DINO + SAM 2)
+    label: Mapped[str | None] = mapped_column(String(120))  # "Cámara: Perspectiva Central 01" (A05)
+    status: Mapped[PhotoStatus] = mapped_column(Enum(PhotoStatus, name="photo_status"), default=PhotoStatus.PROCESSING)
+    # Plan Fase 2: se archiva (no se borra) si ya se usó en renders
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de banquetes/servicios (SRS §6, DEC P-7)
@@ -513,6 +528,7 @@ class AiJob(Base):
     provider: Mapped[AiProvider] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False))  # con el que empezó
     provider_used: Mapped[AiProvider | None] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False))  # tras un respaldo
     ref_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    payload: Mapped[dict | None] = mapped_column(JSONB)  # lo que se pidió; la fuente de verdad frente al callback
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     result: Mapped[dict | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)

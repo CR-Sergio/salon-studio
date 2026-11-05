@@ -9,6 +9,7 @@ from app import ai
 from app.models import AiJob, AiJobKind, AiJobStatus, AiProvider, AiProviderConfig, Tenant, User, UserRole
 from app.routers.ai_admin import percentile
 from app.security import create_token, hash_password
+from tests.conftest import callback
 
 API_KEY = "rpa_SECRETO_COMPLETO_0123456789ABCDEF"
 P = "/api/v1/platform/ai"
@@ -31,25 +32,6 @@ def config_rows(db):
     db.commit()
 
 
-@pytest.fixture
-def queue(monkeypatch):
-    """La cola de Redis se reemplaza por una lista: cada elemento es el mensaje firmado ya verificado."""
-    sent = []
-
-    def push(message: bytes):
-        m = json.loads(message)
-        assert ai.verify(m["body"].encode(), m["signature"])
-        sent.append(json.loads(m["body"]))
-
-    monkeypatch.setattr(ai, "push", push)
-    return sent
-
-
-def callback(client, job_id, **body):
-    raw = json.dumps(body).encode()
-    return client.post(f"/api/v1/internal/ai-jobs/{job_id}/result", content=raw, headers={"X-Signature": ai.sign(raw)})
-
-
 def pass_test(client, owner, queue, provider="CLOUD_RUNPOD"):
     job = client.post(f"{P}/providers/{provider}/test", headers=owner).json()
     version = queue[-1]["payload"]["credentials_version"]
@@ -70,8 +52,22 @@ def test_credenciales_cifradas_y_nunca_completas(client, owner, queue, db):
     pass_test(client, owner, queue)
     for url in (P, f"{P}/jobs/{queue[-1]['job_id']}"):
         assert API_KEY not in client.get(url, headers=owner).text, url
-    # solo viaja dentro del mensaje firmado hacia ai-pipeline
-    assert queue[-1]["provider"]["config"]["api_key"] == API_KEY
+    # tampoco viaja en claro por la cola: va cifrada y solo ai-pipeline la descifra
+    entry = queue[-1]["provider"]
+    assert API_KEY not in json.dumps(entry) and ai.decrypt(entry["credentials"])["api_key"] == API_KEY
+
+
+def test_callback_ligado_al_trabajo_y_sin_repeticiones(client, owner, queue):
+    set_creds(client, owner)
+    a = client.post(f"{P}/providers/CLOUD_RUNPOD/test", headers=owner).json()
+    b = client.post(f"{P}/providers/LOCAL/test", headers=owner).json()
+    raw = json.dumps({"job_id": b["id"], "status": "DONE", "result": {"credentials_version": 99}}).encode()
+    r = client.post(f"/api/v1/internal/ai-jobs/{a['id']}/result", content=raw, headers={"X-Signature": ai.sign(raw)})
+    assert r.status_code == 400  # una firma válida de otro trabajo no sirve
+    assert callback(client, a["id"], status="FAILED", error="x").status_code == 200
+    assert callback(client, a["id"], status="DONE", result={}).status_code == 409  # ya terminó
+    overview = client.get(P, headers=owner).json()
+    assert next(p for p in overview["providers"] if p["name"] == "CLOUD_RUNPOD")["tested"] is False
 
 
 def test_no_se_activa_un_proveedor_sin_prueba(client, owner, queue):
@@ -170,6 +166,7 @@ def test_firma_y_metricas(client, owner, queue, db, make_user):
     m = next(x for x in client.get(P, headers=owner).json()["metrics"] if x["kind"] == "PREPROCESS")
     assert (m["provider"], m["count"], m["avg_ms"], m["p50_ms"], m["p95_ms"]) == ("LOCAL", 5, 3800, 3000, 9000)
     assert percentile([], 95) is None
+    assert (percentile(list(range(1, 101)), 95), percentile([5], 95)) == (95, 5)  # rango más cercano: ceil(p·n)
 
 
 def test_cola_caida_marca_el_trabajo(monkeypatch, db, make_user):

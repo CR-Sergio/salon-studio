@@ -50,7 +50,8 @@ def _enum(name):
 
 
 def test_enums_del_srs():
-    assert _enum("area_type") == ["MESAS", "ENTRADA", "PISTA"]
+    # MESAS, ENTRADA y PISTA del SRS + JARDIN aprobado (DEC P-28)
+    assert _enum("area_type") == ["MESAS", "ENTRADA", "PISTA", "JARDIN"]
     # NEW, QUALIFIED y WON del SRS + etapas aprobadas en DECISIONES
     assert _enum("lead_stage") == ["NEW", "CONTACTED", "APPOINTMENT", "PROPOSAL_SENT", "QUALIFIED", "WON", "LOST"]
 

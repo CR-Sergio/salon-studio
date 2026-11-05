@@ -49,3 +49,38 @@ def test_endpoint_pdf(client, setup):  # noqa: F811
     else:
         assert r.status_code == 503 and "motor de PDF" in r.json()["detail"]
     assert client.get(f"{Q}/{qid}/pdf").status_code == 401
+
+
+def test_pdf_sin_modulo_de_ia_sale_sin_renders(client, setup, db, monkeypatch):  # noqa: F811
+    """DEC 06/11/2026, degradación limpia: sin AMBIENTACION_IA no hay renders en el PDF, y apagarlo no los borra."""
+    import uuid
+
+    from sqlalchemy import select
+
+    from app.models import AIRenderCache, Tenant, User
+    from app.routers import quotations
+
+    h = setup["h"]
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
+    db.add(AIRenderCache(quotation_id=uuid.UUID(qid), selected_items_json={}, rendered_image_url="s3://salon-fotos/r/1.jpg"))
+    db.commit()
+    seen = []
+    monkeypatch.setattr(quotations, "to_pdf", lambda html: b"%PDF-falso")
+    monkeypatch.setattr(quotations, "quotation_html", lambda *a, renders=(), **kw: seen.append(list(renders)) or "<p></p>")
+    assert client.get(f"{Q}/{qid}/pdf", headers=h).status_code == 200
+    db.get(Tenant, db.scalar(select(User.tenant_id).limit(1))).modules = []
+    db.commit()
+    assert client.get(f"{Q}/{qid}/pdf", headers=h).status_code == 200
+    assert seen == [["https://internal.s3/get/r/1.jpg"], []]
+    assert db.query(AIRenderCache).count() == 1  # el render sigue guardado
+
+
+def test_html_con_renders_lleva_la_leyenda(client, setup):  # noqa: F811
+    from app.schemas import QuotationOut
+
+    h = setup["h"]
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
+    q = QuotationOut(**client.get(f"{Q}/{qid}", headers=h).json())
+    html = quotation_html(q, "S", "C", None, None, [], renders=["https://x/a.jpg?firma=1&b=2"])
+    assert 'src="https://x/a.jpg?firma=1&amp;b=2"' in html and "Representación ilustrativa generada con IA" in html
+    assert "Ambientación propuesta" not in quotation_html(q, "S", "C", None, None, [])

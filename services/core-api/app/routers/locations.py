@@ -1,6 +1,6 @@
 """Recintos · SRS §4 LOCATIONS (geo_coordinates PostGIS) · Operativo §5 Fase A "Alta de salones" · DEC P-2.
 
-Las fotos de cada recinto (POST /locations/{id}/photos) son de la Fase 2.
+Las fotos de cada recinto (POST /locations/{id}/photos) están en routers/photos.py (Fase 2 · Sprint 5).
 """
 import uuid
 

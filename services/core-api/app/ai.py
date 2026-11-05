@@ -4,8 +4,8 @@ El resto del sistema solo llama a `submit(...)`: no sabe qué proveedor ejecuta 
 - El proveedor se decide al encolar (tenant forzado > global) y queda guardado en el trabajo:
   un cambio en caliente no mueve los trabajos en curso; los nuevos usan el activo.
 - Respaldo automático (opcional): el otro proveedor viaja en el trabajo, si ya pasó la prueba de conexión.
-- Las credenciales se guardan cifradas (Fernet, llave AI_CREDENTIALS_KEY en .env) y solo viajan dentro del
-  mensaje firmado hacia ai-pipeline, que es quien habla con la nube.
+- Las credenciales se guardan cifradas (Fernet, llave AI_CREDENTIALS_KEY en .env) y viajan cifradas tal cual
+  dentro del mensaje firmado: solo ai-pipeline, que comparte la llave y habla con la nube, las descifra.
 """
 import hashlib
 import hmac
@@ -102,7 +102,8 @@ def push(message: bytes) -> None:
 
 # ---------- despacho ----------
 def provider_entry(db: Session, provider: AiProvider) -> dict:
-    return {"name": provider.value, "config": decrypt(get_config(db, provider).credentials_encrypted)}
+    """Nunca en claro por la cola: va el token cifrado que ya está en la base."""
+    return {"name": provider.value, "credentials": get_config(db, provider).credentials_encrypted}
 
 
 def resolve(db: Session, tenant_id: uuid.UUID | None) -> tuple[AiProvider, AiProvider | None]:
@@ -122,7 +123,7 @@ def submit(db: Session, kind: AiJobKind, payload: dict, tenant_id: uuid.UUID | N
            provider: AiProvider | None = None) -> AiJob:
     """Crea el trabajo y lo encola. `provider` fuerza uno (prueba de conexión); si no, se resuelve."""
     primary, fallback = (provider, None) if provider else resolve(db, tenant_id)
-    job = AiJob(tenant_id=tenant_id, kind=kind, provider=primary, ref_id=ref_id, status=AiJobStatus.QUEUED)
+    job = AiJob(tenant_id=tenant_id, kind=kind, provider=primary, ref_id=ref_id, payload=payload, status=AiJobStatus.QUEUED)
     db.add(job)
     db.flush()
     tenant = db.get(Tenant, tenant_id) if tenant_id else None

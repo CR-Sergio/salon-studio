@@ -14,12 +14,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import clock
+from app import clock, modules, storage
 from app.activity import log
 from app.agenda import active_hold, ensure_date_free
 from app.db import get_db
 from app.models import (
-    Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Payment, Quotation, QuotationItem,
+    AIRenderCache, Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Module, Payment, Quotation, QuotationItem,
     QuotationStatus, Tenant, User,
 )
 from app.pdf import quotation_html, to_pdf
@@ -325,15 +325,25 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     return _out(db, q, q.breakdown_json)
 
 
+def _render_urls(db: Session, tenant: Tenant, quotation_id: uuid.UUID) -> list[str]:
+    """Degradación limpia (DEC 06/11/2026): sin AMBIENTACION_IA el PDF sale sin renders; los renders no se borran."""
+    if Module.AMBIENTACION_IA.value not in modules.effective(tenant):
+        return []
+    urls = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == quotation_id,
+                                                                     AIRenderCache.rendered_image_url.is_not(None)))
+    return [storage.presign(storage.key_of(u), "internal", "get", 300) for u in urls]
+
+
 @router.get("/{quotation_id}/pdf", summary="Cotización en PDF (SRS §6 Fase 1 · Operativo §2.2)",
             responses={200: {"content": {"application/pdf": {}}}, 503: {"description": "Sin motor de PDF en este servidor"}})
 def quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = get_quotation(quotation_id, user, db)
     lead = db.get(Lead, q.lead_id)
     location = db.get(Location, q.location_id) if q.location_id else None
-    html = quotation_html(q, db.get(Tenant, user.tenant_id).name, " ".join(filter(None, [lead.first_name, lead.last_name])),
+    tenant = db.get(Tenant, user.tenant_id)
+    html = quotation_html(q, tenant.name, " ".join(filter(None, [lead.first_name, lead.last_name])),
                           lead.event_type.value if lead.event_type else None, location.name if location else None,
-                          get_rules(db, user.tenant_id).cancellation_policy_json or [])
+                          get_rules(db, user.tenant_id).cancellation_policy_json or [], renders=_render_urls(db, tenant, q.id))
     try:
         content = to_pdf(html)
     except OSError:  # WeasyPrint sin Pango (p. ej. Windows sin GTK): corre en la imagen Docker
