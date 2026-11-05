@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salón Studio · Bot Comercial WhatsApp (Agendar Visita)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b141a;
+      color: #1a1c1b;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-serif-heading {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+    /* WhatsApp Background Doodle Pattern */
+    .wa-bg {
+      background-color: #efeae2;
+      background-image: 
+        radial-gradient(circle at 10% 20%, rgba(18, 28, 42, 0.03) 2px, transparent 2px),
+        radial-gradient(circle at 80% 80%, rgba(18, 28, 42, 0.03) 2px, transparent 2px),
+        radial-gradient(circle at 40% 60%, rgba(123, 88, 17, 0.02) 2px, transparent 2px);
+      background-size: 32px 32px;
+    }
+    /* Hide scrollbars but keep smooth scroll */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#0d1418] flex items-center justify-center p-0 md:p-6 lg:p-10 select-none">
+
+  <!-- Desktop Presentation Wrap -->
+  <div class="w-full flex flex-col items-center">
+    
+    <!-- Context Indicator / Device Frame -->
+    <div class="relative w-[390px] h-[844px] max-h-[100vh] bg-black rounded-[48px] shadow-[0_25px_60px_rgba(0,0,0,0.6),0_0_0_10px_#1e242b] flex flex-col overflow-hidden border-[4px] border-[#2d3843]">
+      
+      <!-- iPhone Dynamic Island / Speaker notch -->
+      <div class="absolute top-0 left-0 right-0 h-10 z-40 flex items-center justify-between px-7 text-white text-[13px] font-semibold tracking-tight pointer-events-none">
+        <span>09:42</span>
+        <div class="w-24 h-5 bg-black rounded-full flex items-center justify-center">
+          <div class="w-2.5 h-2.5 rounded-full bg-[#111] mr-2"></div>
+          <div class="w-2 h-2 rounded-full bg-[#1e293b]"></div>
+        </div>
+        <div class="flex items-center gap-1.5 text-white">
+          <span class="material-symbols-outlined text-[15px]">signal_cellular_4_bar</span>
+          <span class="material-symbols-outlined text-[15px]">wifi</span>
+          <span class="material-symbols-outlined text-[16px]">battery_full</span>
+        </div>
+      </div>
+
+      <!-- WhatsApp Header -->
+      <header class="pt-10 pb-2.5 px-3 bg-[#075e54] text-white flex items-center justify-between z-30 shadow-sm shrink-0">
+        <div class="flex items-center gap-1 min-w-0">
+          <button class="p-1 -ml-1 text-white hover:opacity-80 transition-opacity">
+            <span class="material-symbols-outlined text-[24px]">arrow_back</span>
+          </button>
+          
+          <!-- Avatar Salón Gran Imperial -->
+          <div class="relative w-10 h-10 rounded-full bg-[#121c2a] border border-[#d4af37]/40 flex items-center justify-center text-[#fdcd7c] font-serif-heading font-bold text-[15px] shrink-0 shadow-inner">
+            <span>GI</span>
+            <div class="absolute bottom-0 right-0 w-3 h-3 bg-[#25d366] border-2 border-[#075e54] rounded-full"></div>
+          </div>
+
+          <div class="ml-2 min-w-0 flex flex-col">
+            <div class="flex items-center gap-1">
+              <h1 class="font-semibold text-[15px] leading-tight text-white truncate">Salón Gran Imperial</h1>
+              <!-- Verified badge -->
+              <span class="material-symbols-outlined text-[#25d366] text-[15px] shrink-0 fill-1 font-bold" style="font-variation-settings: 'FILL' 1;">verified</span>
+            </div>
+            <p class="text-[12px] text-[#dcf8c6] font-normal leading-tight flex items-center gap-1 truncate">
+              <span>Cuenta de empresa oficial</span>
+              <span>•</span>
+              <span class="text-white/90">En línea</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 text-white shrink-0 pr-1">
+          <button class="p-1 hover:opacity-80 transition-opacity"><span class="material-symbols-outlined text-[20px]">videocam</span></button>
+          <button class="p-1 hover:opacity-80 transition-opacity"><span class="material-symbols-outlined text-[20px]">call</span></button>
+          <button class="p-1 hover:opacity-80 transition-opacity"><span class="material-symbols-outlined text-[20px]">more_vert</span></button>
+        </div>
+      </header>
+
+      <!-- Subheader Context Banner -->
+      <div class="bg-[#121c2a] text-[#f4f4f1] text-[12px] px-3.5 py-1.5 flex items-center justify-between border-b border-[#7b5811]/30 shrink-0">
+        <div class="flex items-center gap-1.5 truncate">
+          <span class="w-2 h-2 rounded-full bg-[#fdcd7c]"></span>
+          <span class="text-[#fdcd7c] font-medium">Boda Nupcial</span>
+          <span class="text-[#dadad8]">•</span>
+          <span class="truncate text-white/90">Atelier Banquetería & Galas</span>
+        </div>
+        <span class="bg-[#fdcd7c] text-[#78550e] font-semibold text-[12px] px-2 py-0.5 rounded-full shrink-0">Respuesta inmediata</span>
+      </div>
+
+      <!-- Chat Canvas (Scrollable Body) -->
+      <main class="flex-1 wa-bg px-2.5 py-3 overflow-y-auto space-y-3 no-scrollbar text-[14px]">
+        
+        <!-- Date pill -->
+        <div class="flex justify-center mb-1">
+          <span class="bg-[#ffffff]/85 shadow-sm text-[#44474c] text-[12px] font-medium px-3 py-0.5 rounded-md border border-[#dadad8]/40">
+            HOY • 24 DE OCTUBRE DE 2026
+          </span>
+        </div>
+
+        <!-- System Security Pill -->
+        <div class="bg-[#fff9d9]/95 border border-[#eedaa2] text-[#44474c] rounded-lg p-2 text-center text-[12px] leading-relaxed shadow-xs mx-3">
+          <span class="inline-flex items-center justify-center text-[#78550e] mr-1">
+            <span class="material-symbols-outlined text-[14px]">lock</span>
+          </span>
+          <span>Canal comercial verificado de <strong>Salón Gran Imperial</strong> sincronizado con la disponibilidad de salones de Salón Studio.</span>
+        </div>
+
+        <!-- 1. Prospect message: User Response -->
+        <div class="flex justify-end">
+          <div class="max-w-[85%] bg-[#d9fdd3] text-[#1a1c1b] rounded-2xl rounded-tr-xs p-3 shadow-xs border border-[#bbf7d0]/40 relative">
+            <p class="text-[14px] leading-snug">
+              20 de marzo 2027, unos 250, presupuesto 400 mil
+            </p>
+            <div class="flex items-center justify-end gap-1 mt-1 text-[#44474c] text-[12px]">
+              <span>09:41</span>
+              <span class="material-symbols-outlined text-[#34b7f1] text-[14px]">done_all</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Bot Message: Available & Free 48h hold + Gala Render Card + Action Buttons -->
+        <div class="flex justify-start">
+          <div class="max-w-[92%] bg-[#ffffff] text-[#1a1c1b] rounded-2xl rounded-tl-xs shadow-sm border border-[#dadad8]/60 overflow-hidden">
+            
+            <!-- Bot Header Info in bubble -->
+            <div class="p-3 pb-2">
+              <div class="flex items-center gap-1.5 mb-1.5">
+                <span class="material-symbols-outlined text-[#7b5811] text-[15px]">sparkles</span>
+                <span class="text-[12px] font-bold text-[#7b5811] tracking-wide uppercase">Disponibilidad Confirmada</span>
+                <span class="ml-auto bg-[#fdcd7c] text-[#78550e] font-semibold text-[12px] px-2 py-0.5 rounded-full">Bloqueo 48 h</span>
+              </div>
+              <p class="text-[14px] leading-relaxed text-[#1a1c1b]">
+                ¡Buenas noticias! El <strong class="text-[#121c2a]">sábado 20/03/2027</strong> el <strong class="text-[#7b5811]">Salón Gran Imperial</strong> está disponible para su recepción de 250 invitados.
+              </p>
+              <div class="mt-2 bg-[#f4f4f1] rounded-lg p-2.5 border-l-[3px] border-[#7b5811] text-[13px] text-[#44474c]">
+                <p class="font-medium text-[#1a1c1b]">Apartado de cortesía activo:</p>
+                <p class="text-[12px] mt-0.5">Te lo aparto <strong>48 h sin costo</strong> mientras calibran su propuesta personalizada y fecha.</p>
+              </div>
+            </div>
+
+            <!-- Image Card (Haute Ballroom Photo) -->
+            <div class="relative px-2 pb-1">
+              <div class="rounded-xl overflow-hidden border border-[#dadad8] bg-[#f9f9f6]">
+                <div class="relative h-44 w-full">
+                  <img src="https://lh3.googleusercontent.com/aida/AEtjO1WcCG2B59GIjM7SGon8Ah2ZoAW40nQ-Sz87j4jb3pTS3XQmWJh8fKujbdhJE3MuUplkNUIz_4o7dx6oaazHhEO6zmnc_gNXud9M0cOCPhdih4ODqlUgAEUx2D5TEKNvez0tX4ZZLrQlMaZi62iyP63UUuJIaXYZcXKiETVLjInt05VJlqcF130Fd0mmfgdbCzlBd99GpXmNIvkvsZ-qauBJJ9ENwUvoqqWq3mIjtOJORprNDKi4O6GWjg" alt="Salón Gran Imperial montado para gala de bodas" class="w-full h-full object-cover">
+                  <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent"></div>
+                  
+                  <div class="absolute top-2 left-2 bg-[#121c2a]/85 backdrop-blur-xs text-[#fdcd7c] text-[12px] font-semibold px-2 py-0.5 rounded-md flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[13px]">palette</span>
+                    <span>Montaje Gala Nuptial</span>
+                  </div>
+
+                  <div class="absolute bottom-2 left-2 right-2 text-white">
+                    <p class="font-serif-heading text-[15px] font-medium leading-tight drop-shadow-sm">Salón Gran Imperial & Jardín Principal</p>
+                    <p class="text-[12px] text-[#dadad8] mt-0.5 flex items-center justify-between">
+                      <span>Capacidad banquete: 250 - 500 comensales</span>
+                      <span class="italic text-[12px] text-white/80">Representación ilustrativa</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div class="bg-[#f9f9f6] p-2 flex items-center justify-between text-[12px] text-[#44474c] border-t border-[#dadad8]/40">
+                  <span class="flex items-center gap-1">
+                    <span class="material-symbols-outlined text-[14px] text-[#7b5811]">photo_camera</span>
+                    <span>Foto real con mantelería y mobiliario en stock</span>
+                  </span>
+                  <span class="text-[#78550e] font-semibold">Catálogo 2026/2027</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Timestamp in card -->
+            <div class="px-3 py-1 flex justify-end text-[#44474c] text-[12px]">
+              <span>09:41</span>
+            </div>
+
+            <!-- Native WhatsApp Action Buttons -->
+            <div class="border-t border-[#dadad8]/70 divide-y divide-[#dadad8]/70 bg-[#ffffff]">
+              <!-- Primary Button (Touched by Prospect) -->
+              <div class="w-full py-2.5 px-3 flex items-center justify-center gap-2 text-[#7b5811] font-bold text-[14px] bg-[#fdf8f0]">
+                <span class="material-symbols-outlined text-[18px]">calendar_month</span>
+                <span>Agendar visita</span>
+                <span class="ml-1 text-[12px] bg-[#7b5811] text-white px-1.5 py-0.2 rounded font-medium">Seleccionado</span>
+              </div>
+              <div class="w-full py-2.5 px-3 flex items-center justify-center gap-2 text-[#121c2a] font-semibold text-[14px] hover:bg-[#f4f4f1] transition-colors">
+                <span class="material-symbols-outlined text-[18px]">receipt_long</span>
+                <span>Ver paquetes</span>
+              </div>
+              <div class="w-full py-2.5 px-3 flex items-center justify-center gap-2 text-[#121c2a] font-semibold text-[14px] hover:bg-[#f4f4f1] transition-colors">
+                <span class="material-symbols-outlined text-[18px]">support_agent</span>
+                <span>Hablar con un asesor</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- 3. Prospect Action: "Agendar visita" Tap -->
+        <div class="flex justify-end">
+          <div class="max-w-[85%] bg-[#d9fdd3] text-[#1a1c1b] rounded-2xl rounded-tr-xs p-3 shadow-xs border border-[#bbf7d0]/40">
+            <div class="flex items-center gap-1.5 text-[#7b5811] font-semibold text-[13px] mb-0.5">
+              <span class="material-symbols-outlined text-[15px]">event</span>
+              <span>Respuesta rápida enviada:</span>
+            </div>
+            <p class="text-[14px] font-bold text-[#121c2a]">Agendar visita</p>
+            <div class="flex items-center justify-end gap-1 mt-1 text-[#44474c] text-[12px]">
+              <span>09:42</span>
+              <span class="material-symbols-outlined text-[#34b7f1] text-[14px]">done_all</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Bot: Slot Selection List -->
+        <div class="flex justify-start">
+          <div class="max-w-[90%] bg-[#ffffff] text-[#1a1c1b] rounded-2xl rounded-tl-xs p-3 shadow-sm border border-[#dadad8]/60">
+            <div class="flex items-center gap-1.5 mb-1">
+              <span class="material-symbols-outlined text-[#7b5811] text-[16px]">schedule</span>
+              <span class="text-[12px] font-bold text-[#78550e] uppercase">Horarios Presenciales Disponibles</span>
+            </div>
+            <p class="text-[14px] leading-relaxed">
+              Excelente. Contamos con recorridos guiados por la coordinadora Mariana Garza para conocer el salón y opciones de mantelería:
+            </p>
+
+            <!-- Native Interactive List Message Options -->
+            <div class="mt-3 space-y-2">
+              
+              <!-- Option 1 -->
+              <div class="border border-[#dadad8] rounded-xl p-2.5 flex items-center justify-between bg-[#f9f9f6]">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[14px] text-[#121c2a]">Jueves 17:00 hrs</span>
+                    <span class="text-[12px] bg-[#f4f4f1] text-[#44474c] px-2 py-0.5 rounded font-medium">Recorrido vespertino</span>
+                  </div>
+                  <p class="text-[12px] text-[#44474c] mt-0.5">29/10/2026 • Iluminación de gala encendida</p>
+                </div>
+                <div class="w-5 h-5 rounded-full border-2 border-[#dadad8] flex items-center justify-center"></div>
+              </div>
+
+              <!-- Option 2 (Selected) -->
+              <div class="border-2 border-[#7b5811] rounded-xl p-2.5 flex items-center justify-between bg-[#fdf8f0] shadow-xs">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[14px] text-[#78550e]">Sábado 11:00 hrs</span>
+                    <span class="text-[12px] bg-[#fdcd7c] text-[#78550e] px-2 py-0.5 rounded-full font-bold">Opción elegida</span>
+                  </div>
+                  <p class="text-[12px] text-[#44474c] mt-0.5">31/10/2026 • Incluye cata rápida de mesa muestra</p>
+                </div>
+                <div class="w-5 h-5 rounded-full bg-[#7b5811] flex items-center justify-center text-white">
+                  <span class="material-symbols-outlined text-[14px] font-bold">check</span>
+                </div>
+              </div>
+
+              <!-- Option 3 -->
+              <div class="border border-[#dadad8] rounded-xl p-2.5 flex items-center justify-between bg-[#f9f9f6]">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-[14px] text-[#121c2a]">Sábado 13:00 hrs</span>
+                    <span class="text-[12px] bg-[#f4f4f1] text-[#44474c] px-2 py-0.5 rounded font-medium">Luz de mediodía</span>
+                  </div>
+                  <p class="text-[12px] text-[#44474c] mt-0.5">31/10/2026 • Recorrido jardín y recinto</p>
+                </div>
+                <div class="w-5 h-5 rounded-full border-2 border-[#dadad8] flex items-center justify-center"></div>
+              </div>
+
+            </div>
+
+            <div class="flex justify-end mt-2 text-[#44474c] text-[12px]">
+              <span>09:42</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. Prospect Selection Message -->
+        <div class="flex justify-end">
+          <div class="max-w-[85%] bg-[#d9fdd3] text-[#1a1c1b] rounded-2xl rounded-tr-xs p-3 shadow-xs border border-[#bbf7d0]/40">
+            <div class="flex items-center gap-1.5 text-[#78550e] font-semibold text-[12px] mb-0.5">
+              <span class="material-symbols-outlined text-[14px]">done</span>
+              <span>Opción seleccionada:</span>
+            </div>
+            <p class="text-[14px] font-bold text-[#121c2a]">Sábado 11:00 hrs</p>
+            <div class="flex items-center justify-end gap-1 mt-1 text-[#44474c] text-[12px]">
+              <span>09:42</span>
+              <span class="material-symbols-outlined text-[#34b7f1] text-[14px]">done_all</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. Bot: Final Appointment Confirmation & How to get there -->
+        <div class="flex justify-start">
+          <div class="max-w-[92%] bg-[#ffffff] text-[#1a1c1b] rounded-2xl rounded-tl-xs shadow-sm border border-[#dadad8]/60 overflow-hidden">
+            
+            <div class="p-3 pb-2">
+              <div class="flex items-center gap-1.5 mb-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#25d366]"></span>
+                <span class="text-[12px] font-bold text-[#121c2a] uppercase tracking-wide">Cita Presencial Confirmada</span>
+                <span class="ml-auto bg-[#f4f4f1] text-[#121c2a] font-semibold text-[12px] px-2 py-0.5 rounded">Folio CITA-842</span>
+              </div>
+
+              <p class="text-[14px] leading-relaxed text-[#1a1c1b]">
+                ¡Listo! Tu cita ha quedado agendada con éxito para conocer las instalaciones del <strong class="text-[#7b5811]">Salón Gran Imperial</strong>.
+              </p>
+
+              <!-- Luxury Appointment Summary Card -->
+              <div class="mt-2.5 bg-[#f9f9f6] border border-[#dadad8] rounded-xl p-3 space-y-2">
+                
+                <div class="flex items-start gap-2.5">
+                  <span class="material-symbols-outlined text-[#7b5811] text-[20px] shrink-0 mt-0.5">event_available</span>
+                  <div>
+                    <p class="text-[12px] text-[#44474c] font-medium">Fecha y hora:</p>
+                    <p class="text-[14px] font-bold text-[#121c2a]">Sábado 31 de octubre de 2026 • 11:00 hrs</p>
+                  </div>
+                </div>
+
+                <div class="h-px bg-[#dadad8]/60"></div>
+
+                <div class="flex items-start gap-2.5">
+                  <span class="material-symbols-outlined text-[#7b5811] text-[20px] shrink-0 mt-0.5">location_on</span>
+                  <div>
+                    <p class="text-[12px] text-[#44474c] font-medium">Ubicación del recinto:</p>
+                    <p class="text-[13px] font-bold text-[#121c2a]">Av. de la Paz 450, Col. San Ángel</p>
+                    <p class="text-[12px] text-[#44474c]">San Pedro Garza García, N.L. • Valet parking en acceso principal</p>
+                  </div>
+                </div>
+
+                <div class="h-px bg-[#dadad8]/60"></div>
+
+                <div class="flex items-start gap-2.5">
+                  <span class="material-symbols-outlined text-[#7b5811] text-[20px] shrink-0 mt-0.5">person</span>
+                  <div>
+                    <p class="text-[12px] text-[#44474c] font-medium">Anfitriona asignada:</p>
+                    <p class="text-[13px] font-bold text-[#121c2a]">Lic. Mariana Garza <span class="font-normal text-[#44474c] text-[12px]">(Coordinadora General)</span></p>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Automated Reminder Notification -->
+              <div class="mt-2.5 bg-[#eff6ff] border border-[#bfdbfe] rounded-lg p-2.5 flex items-center gap-2 text-[12px] text-[#1e3a8a]">
+                <span class="material-symbols-outlined text-[18px] text-[#2563eb] shrink-0">notifications_active</span>
+                <span class="font-medium leading-tight">Te enviaremos un recordatorio por este mismo chat un día antes (30/10/2026).</span>
+              </div>
+
+            </div>
+
+            <!-- Timestamp in confirmation -->
+            <div class="px-3 py-1 flex justify-end text-[#44474c] text-[12px]">
+              <span>09:43</span>
+            </div>
+
+            <!-- Native Button: How to get there -->
+            <div class="border-t border-[#dadad8]/70 bg-[#ffffff] divide-y divide-[#dadad8]/70">
+              <div class="w-full py-2.5 px-3 flex items-center justify-center gap-2 text-[#7b5811] font-bold text-[14px] bg-[#ffffff] hover:bg-[#f4f4f1] transition-colors cursor-pointer">
+                <span class="material-symbols-outlined text-[19px]">directions</span>
+                <span>Cómo llegar</span>
+              </div>
+              <div class="w-full py-2 px-3 flex items-center justify-center gap-2 text-[#44474c] font-medium text-[12px] bg-[#f9f9f6]">
+                <span class="material-symbols-outlined text-[14px]">lock_clock</span>
+                <span>Apartado de fecha garantizado hasta el 26/10/2026 09:41 hrs</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </main>
+
+      <!-- WhatsApp Native Input Bar -->
+      <footer class="bg-[#f0f2f5] p-2 flex items-center gap-2 z-30 shrink-0 border-t border-[#dadad8]">
+        <button class="p-1.5 text-[#54656f] hover:text-[#121c2a]"><span class="material-symbols-outlined text-[24px]">mood</span></button>
+        <button class="p-1.5 text-[#54656f] hover:text-[#121c2a]"><span class="material-symbols-outlined text-[24px]">attach_file</span></button>
+        
+        <div class="flex-1 bg-white rounded-full px-3.5 py-1.5 flex items-center justify-between border border-[#dadad8] shadow-2xs">
+          <span class="text-[#8696a0] text-[14px]">Escribe un mensaje...</span>
+          <button class="text-[#54656f]"><span class="material-symbols-outlined text-[20px]">photo_camera</span></button>
+        </div>
+
+        <button class="w-10 h-10 rounded-full bg-[#00a884] text-white flex items-center justify-center shadow-xs shrink-0 active:scale-95 transition-transform">
+          <span class="material-symbols-outlined text-[20px]">mic</span>
+        </button>
+      </footer>
+
+      <!-- iPhone Home Indicator -->
+      <div class="h-3.5 bg-[#f0f2f5] flex items-center justify-center shrink-0">
+        <div class="w-32 h-1 bg-[#1a1c1b]/30 rounded-full"></div>
+      </div>
+
+    </div>
+
+    <!-- Presentation Context Badge -->
+    <div class="mt-4 text-center text-[#dadad8] text-[13px] flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-[#7b5811]"></span>
+      <span class="font-medium">Salón Studio v3.4</span>
+      <span>•</span>
+      <span>Flujo WhatsApp Comercial & Agendamiento Presencial</span>
+      <span>•</span>
+      <span class="text-[#fdcd7c]">Haute Hospitality Atelier</span>
+    </div>
+
+  </div>
+
+</body>
+</html>

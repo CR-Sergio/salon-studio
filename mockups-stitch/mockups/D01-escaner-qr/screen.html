@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>Salón Studio · Escáner de Acceso QR (Recepción)</title>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'atelier-bg': '#F9F9F6',
+            'atelier-surface': '#F4F4F1',
+            'atelier-card': '#FFFFFF',
+            'atelier-text': '#1A1C1B',
+            'atelier-muted': '#44474C',
+            'atelier-navy': '#121C2A',
+            'atelier-gold': '#7B5811',
+            'atelier-badge-gold': '#FDCD7C',
+            'atelier-badge-text': '#78550E',
+            'atelier-error': '#BA1A1A',
+          },
+          fontFamily: {
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+<style>
+    body {
+      background-color: #0b1017;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      color: #FFFFFF;
+    }
+
+    /* Laser Scanner Animation */
+    @keyframes scanMove {
+      0% {
+        top: 6%;
+        opacity: 0.9;
+      }
+      50% {
+        top: 92%;
+        opacity: 1;
+      }
+      100% {
+        top: 6%;
+        opacity: 0.9;
+      }
+    }
+
+    .scanner-laser {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      height: 3px;
+      background: linear-gradient(90deg, rgba(253, 205, 124, 0) 0%, #FDCD7C 30%, #FFFFFF 50%, #FDCD7C 70%, rgba(253, 205, 124, 0) 100%);
+      box-shadow: 0 0 16px 3px rgba(253, 205, 124, 0.85);
+      border-radius: 9999px;
+      animation: scanMove 2.6s ease-in-out infinite;
+    }
+
+    /* Pulse for offline indicator */
+    @keyframes livePulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.75; }
+    }
+    .pulse-dot {
+      animation: livePulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    /* Custom tap highlights */
+    .touch-target {
+      min-height: 52px;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body class="p-0 sm:p-4 select-none">
+<!-- Mobile Device Shell (390px) -->
+<main class="w-[390px] h-[844px] max-h-[100vh] bg-black text-white relative rounded-[44px] overflow-hidden shadow-2xl flex flex-col border-[6px] border-[#222831]">
+<!-- Dynamic Island / Top Hardware Bar -->
+<div class="absolute top-0 inset-x-0 h-11 z-50 flex items-center justify-between px-7 pointer-events-none">
+<span class="text-[13px] font-bold tracking-tight text-white/90">20:14</span>
+<div class="w-28 h-5 bg-black rounded-full mx-auto -mt-1 shadow-inner"></div>
+<div class="flex items-center gap-1.5 text-white/90">
+<span class="material-symbols-outlined text-[15px]">signal_cellular_off</span>
+<span class="material-symbols-outlined text-[15px]">wifi_off</span>
+<span class="material-symbols-outlined text-[16px] text-green-400">battery_horiz_075</span>
+</div>
+</div>
+<!-- Live Camera Feed Background Simulation -->
+<div class="absolute inset-0 z-0 overflow-hidden">
+<!-- Darkened realistic reception hall / nighttime venue lighting ambience -->
+<img alt="Cámara de acceso en directo" class="w-full h-full object-cover filter brightness-[0.42] contrast-[1.18] saturate-[1.25]" src="https://www.gstatic.com/labs-code/stitch/stitch-placeholder-300x300.svg"/>
+<!-- Vignette & Camera Grid Overlay -->
+<div class="absolute inset-0 bg-gradient-to-b from-black/85 via-black/40 to-black/90 pointer-events-none"></div>
+<!-- Subtle camera framing guides -->
+<div class="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_45%,rgba(0,0,0,0.65)_100%)] pointer-events-none"></div>
+</div>
+<!-- TOP HEADER: Event Context & Offline Status (High Contrast Night Mode) -->
+<header class="relative z-30 pt-12 px-4 pb-3 flex flex-col gap-2 bg-gradient-to-b from-black via-black/85 to-transparent">
+<!-- Top Actions & Event Title -->
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-[#121C2A] border border-[#7B5811]/40 flex items-center justify-center text-[#FDCD7C] font-serif font-bold text-sm shadow">
+            S
+          </div>
+<div>
+<h1 class="text-[15px] font-bold text-white tracking-tight leading-tight flex items-center gap-1.5">
+              Boda Camila &amp; Andrés
+              <span class="text-white/40 font-normal">·</span>
+<span class="text-[#FDCD7C] font-semibold text-[13px]">Puerta principal</span>
+</h1>
+<p class="text-[12px] text-white/70 font-medium">Recepción Salón Gran Imperial</p>
+</div>
+</div>
+<!-- Quick Switch / Help -->
+<button aria-label="Ajustes de puerta" class="w-10 h-10 rounded-xl bg-white/10 active:bg-white/20 border border-white/15 flex items-center justify-center text-white/90" type="button">
+<span class="material-symbols-outlined text-[20px]">door_front</span>
+</button>
+</div>
+<!-- Offline Banner Indicator (Sin conexión · lista descargada) -->
+<div class="flex items-center justify-between px-3 py-2 rounded-xl bg-[#121C2A]/90 border border-white/15 backdrop-blur-md">
+<div class="flex items-center gap-2">
+<div class="relative flex items-center justify-center">
+<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 block"></span>
+<span class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-dot absolute"></span>
+</div>
+<span class="text-[12px] font-semibold text-white tracking-tight">Sin conexión · lista descargada</span>
+</div>
+<span class="text-[12px] font-bold text-[#FDCD7C] bg-[#7B5811]/40 px-2 py-0.5 rounded-md border border-[#FDCD7C]/30">
+          220 invitados
+        </span>
+</div>
+<!-- KPI Llegadas Banner (Grande, Alto Contraste) -->
+<div class="mt-1 px-4 py-3 rounded-2xl bg-black/60 border border-[#7B5811]/50 backdrop-blur-md shadow-lg flex items-center justify-between">
+<div>
+<span class="text-[12px] font-bold text-white/70 uppercase tracking-wider block">Llegadas registradas</span>
+<div class="flex items-baseline gap-2 mt-0.5">
+<span class="text-[26px] font-extrabold text-white tracking-tight font-sans">186</span>
+<span class="text-[15px] font-semibold text-white/60">/ 214 confirmados</span>
+</div>
+</div>
+<!-- Progress Circular Indicator -->
+<div class="flex flex-col items-end">
+<span class="text-[13px] font-bold text-[#FDCD7C] bg-[#78550E]/80 border border-[#FDCD7C]/40 px-2.5 py-1 rounded-full">
+            87% aforo
+          </span>
+<span class="text-[12px] font-medium text-white/50 mt-1">28 faltantes</span>
+</div>
+</div>
+</header>
+<!-- CENTER AREA: QR SCANNER RETICLE -->
+<section aria-label="Visor del escáner QR" class="relative z-20 flex-1 flex flex-col items-center justify-center px-6">
+<!-- Instructional Prompt Pill -->
+<div class="mb-4 px-4 py-2 rounded-full bg-black/70 border border-white/20 backdrop-blur-md shadow-md flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-[#FDCD7C]">center_focus_strong</span>
+<span class="text-[13px] font-bold text-white tracking-tight">Apunta al código QR del invitado</span>
+</div>
+<!-- QR Golden Reticle (Marco de Escaneo Dorado) -->
+<div class="relative w-[240px] h-[240px] flex items-center justify-center">
+<!-- Animated Laser Line -->
+<div class="scanner-laser"></div>
+<!-- 4 Golden Corners (#7B5811 / #FDCD7C) -->
+<!-- Top Left -->
+<div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-[#FDCD7C] rounded-tl-xl shadow-[0_0_12px_rgba(253,205,124,0.6)]"></div>
+<!-- Top Right -->
+<div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-[#FDCD7C] rounded-tr-xl shadow-[0_0_12px_rgba(253,205,124,0.6)]"></div>
+<!-- Bottom Left -->
+<div class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-[#FDCD7C] rounded-bl-xl shadow-[0_0_12px_rgba(253,205,124,0.6)]"></div>
+<!-- Bottom Right -->
+<div class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-[#FDCD7C] rounded-br-xl shadow-[0_0_12px_rgba(253,205,124,0.6)]"></div>
+<!-- Inner Target Crosshair -->
+<div class="w-12 h-12 border border-white/20 rounded-lg flex items-center justify-center">
+<div class="w-2 h-2 rounded-full bg-[#FDCD7C]/60"></div>
+</div>
+<!-- Subtle simulated QR watermark in viewfinder -->
+<div class="absolute inset-8 border border-dashed border-white/15 rounded-lg flex items-center justify-center opacity-40 pointer-events-none">
+<span class="material-symbols-outlined text-[64px] text-white/20">qr_code_2</span>
+</div>
+</div>
+<!-- Last scanned quick badge feedback -->
+<div class="mt-4 px-3.5 py-1.5 rounded-xl bg-[#121C2A]/85 border border-[#7B5811]/40 backdrop-blur-md flex items-center gap-2 shadow">
+<span class="material-symbols-outlined text-[16px] text-emerald-400">check_circle</span>
+<p class="text-[12px] font-semibold text-white/90">
+          Último acceso: <span class="text-white font-bold">Luis Martínez</span> <span class="text-[#FDCD7C] font-medium">(Mesa 7)</span>
+</p>
+</div>
+</section>
+<!-- BOTTOM CONTROLS: One-hand Ergonomics, Large Touch Buttons -->
+<footer class="relative z-30 px-4 pb-7 pt-2 flex flex-col gap-3 bg-gradient-to-t from-black via-black/95 to-transparent">
+<!-- Action Buttons Row (Linterna + Buscar por nombre) -->
+<div class="grid grid-cols-5 gap-3">
+<!-- Flashlight / Linterna Toggle (1 Column) -->
+<button class="col-span-2 touch-target rounded-2xl bg-[#121C2A] active:bg-[#1f2e42] border border-[#FDCD7C]/30 text-white flex items-center justify-center gap-2.5 px-3 shadow-lg transition-transform active:scale-[0.98]" id="torch-toggle" type="button">
+<span class="w-9 h-9 rounded-xl bg-[#7B5811]/40 border border-[#FDCD7C]/40 flex items-center justify-center text-[#FDCD7C]">
+<span class="material-symbols-outlined text-[22px]">flashlight_on</span>
+</span>
+<div class="text-left">
+<span class="block text-[14px] font-bold text-white leading-tight">Linterna</span>
+<span class="block text-[12px] text-emerald-400 font-semibold">Activada</span>
+</div>
+</button>
+<!-- Search by Name / Manual Lookup (3 Columns - Primary Dark Button) -->
+<button class="col-span-3 touch-target rounded-2xl bg-[#7B5811] active:bg-[#64460d] border border-[#FDCD7C]/60 text-white flex items-center justify-center gap-2.5 px-4 shadow-[0_4px_16px_rgba(123,88,17,0.45)] transition-transform active:scale-[0.98]" type="button">
+<span class="material-symbols-outlined text-[24px] text-[#FDCD7C]">search</span>
+<div class="text-left">
+<span class="block text-[15px] font-extrabold text-white leading-tight">Buscar por nombre</span>
+<span class="block text-[12px] text-[#FDCD7C] font-medium">Búsqueda manual rápida</span>
+</div>
+</button>
+</div>
+<!-- Offline Status Banner & Last Sync Indicator (Verde Claro) -->
+<div class="w-full py-2.5 px-3.5 rounded-xl bg-[#0e1d13] border border-emerald-500/40 flex items-center justify-between text-emerald-300 shadow-sm">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-emerald-400">cloud_done</span>
+<span class="text-[12px] font-bold tracking-tight text-emerald-200">Funciona sin internet</span>
+</div>
+<div class="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-300/80">
+<span class="material-symbols-outlined text-[14px]">history</span>
+<span>Última sincronización 18:42</span>
+</div>
+</div>
+<!-- Bottom Home Bar Indicator -->
+<div class="w-32 h-1 bg-white/30 rounded-full mx-auto mt-0.5"></div>
+</footer>
+</main>
+</body>
+</html>

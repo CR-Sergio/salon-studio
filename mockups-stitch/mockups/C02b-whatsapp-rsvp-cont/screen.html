@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salón Studio · Continuación RSVP WhatsApp (Selección de Platillo y Alergias)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              bg: '#F9F9F6',
+              card: '#FFFFFF',
+              surface: '#F4F4F1',
+              text: '#1A1C1B',
+              secondary: '#44474C',
+              night: '#121C2A',
+              gold: '#7B5811',
+              badgeBg: '#FDCD7C',
+              badgeText: '#78550E',
+              error: '#BA1A1A'
+            },
+            wa: {
+              header: '#075E54',
+              teal: '#128C7E',
+              lightGreen: '#25D366',
+              bubbleIn: '#FFFFFF',
+              bubbleOut: '#E7FCE3',
+              chatBg: '#EFEAE2',
+              checkBlue: '#34B7F1',
+              bubbleBorder: '#E1DDD5',
+              btnBorder: '#E6E6E6',
+              btnText: '#00A884',
+              timestamp: '#667781'
+            }
+          },
+          fontFamily: {
+            serif: ['Playfair Display', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #0b1118;
+      color: #1A1C1B;
+    }
+    .wa-doodle-bg {
+      background-color: #ECE5DD;
+      background-image: radial-gradient(#d5ccc2 1px, transparent 1px), radial-gradient(#d5ccc2 1px, #ECE5DD 1px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-3 sm:p-6 bg-slate-950">
+
+  <!-- Frame Contenedor Exterior -->
+  <div class="w-full max-w-[420px] flex flex-col items-center">
+
+    <!-- Tarjeta Mockup Teléfono (390px nativo de pantalla) -->
+    <div class="w-[390px] h-[844px] bg-black rounded-[48px] p-3 shadow-2xl ring-1 ring-white/10 relative flex flex-col overflow-hidden">
+      
+      <!-- Marco Pantalla iPhone / Teléfono -->
+      <div class="w-full h-full bg-[#ECE5DD] rounded-[38px] flex flex-col overflow-hidden relative border border-black/40">
+
+        <!-- Barra Superior de Estado (Status Bar) -->
+        <div class="h-11 bg-[#075E54] text-white flex items-center justify-between px-6 shrink-0 text-xs font-semibold select-none z-20">
+          <span>09:43</span>
+          <!-- Dynamic Island / Notchtip sutil -->
+          <div class="w-20 h-4 bg-black/40 rounded-full"></div>
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbolsOutlined text-[15px]">signal_cellular_alt</span>
+            <span class="material-symbols-outlined text-[15px]">wifi</span>
+            <span class="material-symbols-outlined text-[15px]">battery_full</span>
+          </div>
+        </div>
+
+        <!-- WhatsApp Header -->
+        <header class="bg-[#075E54] text-white px-3 py-2 flex items-center gap-2.5 shadow-md z-20 shrink-0">
+          <button class="p-1 hover:bg-white/10 rounded-full transition-colors flex items-center text-white" aria-label="Atrás">
+            <span class="material-symbols-outlined text-xl">arrow_back</span>
+          </button>
+          
+          <!-- Avatar Salón Gran Imperial -->
+          <div class="relative shrink-0">
+            <div class="w-10 h-10 rounded-full bg-[#121C2A] border border-[#FDCD7C]/40 flex items-center justify-center text-[#FDCD7C] font-serif font-bold text-sm tracking-wide shadow-inner">
+              GI
+            </div>
+            <div class="w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-[#075E54] absolute -bottom-0.5 -right-0.5"></div>
+          </div>
+
+          <!-- Nombre de Empresa y Verificación -->
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1">
+              <h1 class="text-sm font-bold truncate leading-tight text-white">Salón Gran Imperial</h1>
+              <span class="material-symbols-outlined text-emerald-400 text-base" title="Empresa verificada">verified</span>
+            </div>
+            <p class="text-[12px] text-emerald-100/90 truncate leading-tight">En línea · RSVP Salón Studio</p>
+          </div>
+
+          <!-- Acciones de cabecera -->
+          <div class="flex items-center gap-2 text-white">
+            <button class="p-1.5 hover:bg-white/10 rounded-full transition-colors" aria-label="Llamar">
+              <span class="material-symbols-outlined text-[20px]">call</span>
+            </button>
+            <button class="p-1.5 hover:bg-white/10 rounded-full transition-colors" aria-label="Menú">
+              <span class="material-symbols-outlined text-[20px]">more_vert</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Barra de Contexto del Evento e Indicador de Flujo -->
+        <div class="bg-[#121C2A] text-white px-3.5 py-1.5 flex items-center justify-between text-[12px] font-medium border-b border-black/20 shrink-0 z-10 shadow-sm">
+          <div class="flex items-center gap-1.5 text-stone-200 truncate">
+            <span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+            <span class="truncate font-semibold">Boda Camila & Andrés</span>
+            <span class="text-stone-400 font-normal">· 20/03/2027</span>
+          </div>
+          <!-- Indicador pedido: "Confirmado en 3 toques" -->
+          <div class="flex items-center gap-1 bg-[#FDCD7C] text-[#78550E] px-2 py-0.5 rounded-full font-bold text-[12px] shrink-0 shadow-sm">
+            <span class="material-symbols-outlined text-[13px]">bolt</span>
+            <span>Confirmado en 3 toques</span>
+          </div>
+        </div>
+
+        <!-- Área de Conversación (Chat Canvas) -->
+        <main class="flex-1 wa-doodle-bg overflow-y-auto px-3 py-3 space-y-3 no-scrollbar relative flex flex-col">
+          
+          <!-- Separador de Fecha -->
+          <div class="flex justify-center my-0.5">
+            <span class="bg-[#FFFFFF]/90 backdrop-blur-sm text-stone-600 text-[12px] font-medium px-3 py-0.5 rounded-full shadow-sm border border-stone-200">
+              HOY · 24/10/2026
+            </span>
+          </div>
+
+          <!-- Mensaje enviado por Luis (Confirmar asistencia - Toque 1 ya enviado) -->
+          <div class="flex justify-end">
+            <div class="max-w-[82%] bg-[#E7FCE3] rounded-2xl rounded-tr-none px-3.5 py-2 shadow-sm border border-[#D0F0C8] relative">
+              <div class="flex items-center gap-1.5 text-emerald-900 font-semibold text-xs mb-0.5">
+                <span class="material-symbols-outlined text-[15px] text-emerald-700">check_circle</span>
+                <span>Confirmar asistencia</span>
+              </div>
+              <p class="text-[13px] text-stone-800 leading-snug">
+                ¡Confirmado! Cuenten conmigo para la boda de Camila & Andrés.
+              </p>
+              <div class="flex items-center justify-end gap-1 mt-1 text-[12px] text-[#667781]">
+                <span>09:42</span>
+                <span class="material-symbols-outlined text-sm text-[#34B7F1] leading-none">done_all</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOT MENSAJE 1: Selección de Platillo (Toque 2) -->
+          <div class="flex justify-start">
+            <div class="max-w-[88%] bg-[#FFFFFF] rounded-2xl rounded-tl-none shadow-sm border border-stone-200 overflow-hidden">
+              
+              <!-- Encabezado de cortesía bot con sello Salón Studio -->
+              <div class="px-3.5 pt-3 pb-2">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-[12px] font-bold tracking-wide uppercase text-[#78550E] bg-[#FDCD7C]/40 px-2 py-0.5 rounded">
+                    Paso 1 de 2 · Banquete Nupcial
+                  </span>
+                  <span class="text-[12px] text-stone-400">4 tiempos</span>
+                </div>
+                <p class="text-[14px] text-[#1A1C1B] font-medium leading-snug">
+                  ¡Qué gusto, <span class="font-bold">Luis</span>! ¿Qué platillo prefieres para tu servicio de banquete?
+                </p>
+                <p class="text-[12px] text-[#44474C] mt-1 leading-normal">
+                  Diseñado por el chef ejecutivo de Salón Gran Imperial para garantizar tu asignación en mesa.
+                </p>
+              </div>
+
+              <!-- Lista Interactiva de Opciones (WhatsApp List / Card Menu) -->
+              <div class="border-t border-stone-100 bg-[#F4F4F1]/60 px-2 py-2 space-y-1.5">
+                
+                <!-- Opción 1: Medallón de res -->
+                <div class="bg-white border border-stone-200 rounded-lg p-2.5 flex items-center justify-between opacity-80">
+                  <div class="min-w-0 pr-2">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[13px] font-semibold text-stone-800">Medallón de res al Oporto</span>
+                    </div>
+                    <p class="text-[12px] text-stone-500 truncate">Corte fino con mousseline de papa trufada</p>
+                  </div>
+                  <span class="text-[12px] font-semibold text-stone-400 px-2 py-1 rounded bg-stone-100">Elegir</span>
+                </div>
+
+                <!-- Opción 2: Filete de salmón (SELECCIONADA POR LUIS) -->
+                <div class="bg-amber-50/70 border-2 border-[#7B5811] rounded-lg p-2.5 flex items-center justify-between shadow-sm">
+                  <div class="min-w-0 pr-2">
+                    <div class="flex items-center gap-1.5">
+                      <span class="material-symbols-outlined text-[#7B5811] text-[16px]">restaurant</span>
+                      <span class="text-[13px] font-bold text-[#7B5811]">Filete de salmón</span>
+                      <span class="text-[12px] font-bold bg-[#7B5811] text-white px-1.5 py-0.2 rounded text-[11px]">Elegido</span>
+                    </div>
+                    <p class="text-[12px] text-stone-600 font-medium">Glaseado cítrico con reducción de naranja y espárragos</p>
+                  </div>
+                  <span class="material-symbols-outlined text-[#7B5811] text-xl">check_circle</span>
+                </div>
+
+                <!-- Opción 3: Menú vegano -->
+                <div class="bg-white border border-stone-200 rounded-lg p-2 flex items-center justify-between opacity-75">
+                  <div class="min-w-0 pr-2">
+                    <span class="text-[13px] font-semibold text-stone-800">Menú vegano (Risotto silvestre)</span>
+                    <p class="text-[12px] text-stone-500 truncate">Portobello y aceite de trufa blanca</p>
+                  </div>
+                  <span class="text-[12px] font-semibold text-stone-400 px-2 py-1 rounded bg-stone-100">Elegir</span>
+                </div>
+
+                <!-- Opción 4: Menú infantil -->
+                <div class="bg-white border border-stone-200 rounded-lg p-2 flex items-center justify-between opacity-75">
+                  <div class="min-w-0 pr-2">
+                    <span class="text-[13px] font-semibold text-stone-800">Menú infantil especial</span>
+                    <p class="text-[12px] text-stone-500 truncate">Pechuga crocante artesanal con puré</p>
+                  </div>
+                  <span class="text-[12px] font-semibold text-stone-400 px-2 py-1 rounded bg-stone-100">Elegir</span>
+                </div>
+
+              </div>
+
+              <!-- Pie de mensaje con timestamp -->
+              <div class="px-3 py-1.5 bg-white flex justify-between items-center text-[12px] text-[#667781] border-t border-stone-100">
+                <span class="text-[12px] text-stone-400 flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[13px]">tune</span>
+                  Lista interactiva WhatsApp
+                </span>
+                <span>09:42</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- RESPUESTA DE LUIS: Elección de Platillo -->
+          <div class="flex justify-end">
+            <div class="max-w-[82%] bg-[#E7FCE3] rounded-2xl rounded-tr-none px-3.5 py-2 shadow-sm border border-[#D0F0C8]">
+              <div class="flex items-center gap-1.5 text-[#78550E] font-bold text-[13px] mb-0.5">
+                <span class="material-symbols-outlined text-[16px] text-[#7B5811]">check</span>
+                <span>Filete de salmón</span>
+              </div>
+              <p class="text-[12px] text-stone-700">
+                Selección de platillo registrada para mi asiento de comensal.
+              </p>
+              <div class="flex items-center justify-end gap-1 mt-1 text-[12px] text-[#667781]">
+                <span>09:42</span>
+                <span class="material-symbols-outlined text-sm text-[#34B7F1] leading-none">done_all</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOT MENSAJE 2: Alergias o Silla de Bebé (Toque 3) -->
+          <div class="flex justify-start">
+            <div class="max-w-[88%] bg-[#FFFFFF] rounded-2xl rounded-tl-none shadow-sm border border-stone-200 overflow-hidden">
+              <div class="px-3.5 pt-3 pb-2.5">
+                <div class="flex items-center gap-1.5 mb-1.5">
+                  <span class="text-[12px] font-bold tracking-wide uppercase text-stone-600 bg-stone-100 px-2 py-0.5 rounded">
+                    Paso 2 de 2 · Requerimientos
+                  </span>
+                  <span class="text-[12px] text-amber-700 bg-amber-50 font-medium px-2 py-0.5 rounded">Opcional</span>
+                </div>
+                <p class="text-[14px] text-[#1A1C1B] font-medium leading-snug">
+                  ¿Tienes alguna alergia o necesitas silla para bebé? <span class="text-stone-500 font-normal">(opcional)</span>
+                </p>
+                <p class="text-[12px] text-[#44474C] mt-1 leading-normal">
+                  Notificamos al maître y a cocina para preparar tu servicio sin contratiempos.
+                </p>
+              </div>
+
+              <!-- Botones de Respuesta Rápida de WhatsApp -->
+              <div class="border-t border-stone-100 divide-y divide-stone-100 bg-white">
+                
+                <!-- Botón: "No, todo bien" (SELECCIONADO POR LUIS) -->
+                <div class="w-full py-2.5 px-3 flex items-center justify-center gap-1.5 text-[#00A884] font-bold text-[13px] bg-emerald-50/60 border-l-4 border-[#00A884]">
+                  <span class="material-symbols-outlined text-[17px]">task_alt</span>
+                  <span>No, todo bien</span>
+                  <span class="text-[12px] font-semibold text-emerald-700 ml-1">(Pulsado)</span>
+                </div>
+
+                <!-- Botón: "Sí, quiero indicarlo" -->
+                <div class="w-full py-2.5 px-3 flex items-center justify-center gap-1.5 text-stone-500 font-semibold text-[13px] opacity-70">
+                  <span class="material-symbols-outlined text-[17px]">edit_note</span>
+                  <span>Sí, quiero indicarlo</span>
+                </div>
+
+              </div>
+
+              <div class="px-3 py-1.5 bg-[#F9F9F6] flex justify-end text-[12px] text-[#667781] border-t border-stone-100">
+                <span>09:43</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- RESPUESTA DE LUIS: Toca "No, todo bien" -->
+          <div class="flex justify-end">
+            <div class="max-w-[82%] bg-[#E7FCE3] rounded-2xl rounded-tr-none px-3.5 py-2 shadow-sm border border-[#D0F0C8]">
+              <div class="flex items-center gap-1.5 text-emerald-800 font-bold text-[13px]">
+                <span class="material-symbols-outlined text-[16px] text-emerald-600">thumb_up</span>
+                <span>No, todo bien</span>
+              </div>
+              <div class="flex items-center justify-end gap-1 mt-1 text-[12px] text-[#667781]">
+                <span>09:43</span>
+                <span class="material-symbols-outlined text-sm text-[#34B7F1] leading-none">done_all</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- BOT MENSAJE 3: Confirmación Final y Generación de Pase -->
+          <div class="flex justify-start">
+            <div class="max-w-[90%] bg-[#FFFFFF] rounded-2xl rounded-tl-none shadow-md border border-[#FDCD7C]/60 overflow-hidden ring-1 ring-[#FDCD7C]/40">
+              
+              <!-- Cabecera de Éxito -->
+              <div class="bg-gradient-to-r from-[#121C2A] to-[#1f2e42] p-3 text-white">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[#FDCD7C] text-lg">celebration</span>
+                    <span class="font-bold text-xs uppercase tracking-wider text-[#FDCD7C]">RSVP Completado</span>
+                  </div>
+                  <span class="bg-white/10 text-white text-[12px] px-2 py-0.5 rounded-full font-medium">Folio #RSVP-782</span>
+                </div>
+                <h3 class="font-serif text-base font-bold text-white mt-1">¡Listo! Tu pase de acceso llega en el siguiente mensaje 🎉</h3>
+              </div>
+
+              <!-- Resumen de Comensal Confirmado -->
+              <div class="p-3 bg-white space-y-2.5">
+                <div class="bg-[#F4F4F1] rounded-xl p-2.5 border border-stone-200 text-xs">
+                  <div class="flex justify-between items-center pb-1.5 border-b border-stone-200">
+                    <span class="text-stone-500 font-medium">Invitado confirmado:</span>
+                    <span class="font-bold text-[#1A1C1B] text-[13px]">Luis Martínez</span>
+                  </div>
+                  <div class="flex justify-between items-center py-1 border-b border-stone-200">
+                    <span class="text-stone-500 font-medium">Platillo seleccionado:</span>
+                    <span class="font-bold text-[#7B5811]">Filete de salmón glaseado</span>
+                  </div>
+                  <div class="flex justify-between items-center pt-1">
+                    <span class="text-stone-500 font-medium">Restricciones dietéticas:</span>
+                    <span class="font-medium text-emerald-700 flex items-center gap-1">
+                      <span class="material-symbols-outlined text-[13px]">check_circle</span>
+                      Sin restricciones
+                    </span>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-2 bg-amber-50/80 border border-[#FDCD7C] rounded-lg p-2 text-[12px] text-[#78550E]">
+                  <span class="material-symbols-outlined text-[17px] text-[#7B5811] shrink-0 mt-0.5">qr_code_2</span>
+                  <span>Generando tu código QR criptográfico para escaneo directo en la recepción de <strong>Salón Gran Imperial</strong>...</span>
+                </div>
+              </div>
+
+              <!-- Pie con Timestamp -->
+              <div class="px-3 py-1.5 bg-[#F9F9F6] flex justify-between items-center text-[12px] text-[#667781] border-t border-stone-100">
+                <span class="text-[12px] text-stone-400">Verificado por Salón Studio SaaS</span>
+                <span>09:43</span>
+              </div>
+
+            </div>
+          </div>
+
+          <div class="h-2"></div>
+        </main>
+
+        <!-- Barra Inferior de Entrada de WhatsApp -->
+        <footer class="bg-[#F0F2F5] px-2.5 py-2 flex items-center gap-2 border-t border-stone-200 shrink-0 z-20">
+          <button class="text-stone-500 hover:text-stone-700 p-1" aria-label="Emoji">
+            <span class="material-symbols-outlined text-2xl">sentiment_satisfied</span>
+          </button>
+          <button class="text-stone-500 hover:text-stone-700 p-1" aria-label="Adjuntar">
+            <span class="material-symbols-outlined text-2xl">attach_file</span>
+          </button>
+          
+          <div class="flex-1 bg-white rounded-full px-3.5 py-2 flex items-center justify-between text-xs text-stone-400 border border-stone-200 shadow-inner">
+            <span>Mensaje...</span>
+            <span class="material-symbols-outlined text-stone-400 text-lg">photo_camera</span>
+          </div>
+
+          <!-- Botón de Enviar / Micrófono -->
+          <div class="w-10 h-10 rounded-full bg-[#00A884] text-white flex items-center justify-center shadow-md">
+            <span class="material-symbols-outlined text-xl">mic</span>
+          </div>
+        </footer>
+
+        <!-- Barra de inicio de iPhone (Home Indicator) -->
+        <div class="h-4 bg-[#F0F2F5] flex justify-center items-center pb-1">
+          <div class="w-32 h-1 bg-stone-400 rounded-full"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Leyenda y metadatos de diseño bajo el mockup -->
+    <div class="mt-3 text-center text-xs text-stone-400 flex items-center justify-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+      <span>Salón Studio v3.4 · Continuación Flujo RSVP en 3 Toques · Haute Hospitality Atelier</span>
+    </div>
+
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salón Studio · Pase Digital WhatsApp</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons CDN -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              gold: '#7B5811',
+              goldLight: '#FDCD7C',
+              goldText: '#78550E',
+              midnight: '#121C2A',
+              bg: '#F9F9F6',
+              surface: '#F4F4F1',
+              textPrimary: '#1A1C1B',
+              textSecondary: '#44474C',
+              error: '#BA1A1A'
+            },
+            wa: {
+              teal: '#005C4B',
+              tealDark: '#075E54',
+              headerBg: '#075E54',
+              green: '#25D366',
+              chatBg: '#EFEAE2',
+              outgoingBubble: '#E7FFDB',
+              incomingBubble: '#FFFFFF',
+              checkBlue: '#53BDEB'
+            }
+          },
+          fontFamily: {
+            playfair: ['"Playfair Display"', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* WhatsApp Chat Wallpaper Pattern Doodle effect */
+    .whatsapp-bg {
+      background-color: #ECE5DD;
+      background-image: 
+        radial-gradient(circle at 10% 20%, rgba(0, 0, 0, 0.03) 1px, transparent 1px),
+        radial-gradient(circle at 90% 80%, rgba(0, 0, 0, 0.03) 1px, transparent 1px),
+        repeating-linear-gradient(45deg, transparent, transparent 12px, rgba(0,0,0,0.015) 12px, rgba(0,0,0,0.015) 24px);
+    }
+    /* Ticket perforation serrated edge */
+    .ticket-perforation-left {
+      position: absolute;
+      left: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background-color: #FFFFFF;
+      box-shadow: inset -2px 0 2px rgba(0,0,0,0.06);
+    }
+    .ticket-perforation-right {
+      position: absolute;
+      right: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background-color: #FFFFFF;
+      box-shadow: inset 2px 0 2px rgba(0,0,0,0.06);
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-brand-textPrimary font-sans min-h-screen flex items-center justify-center p-3 sm:p-6 antialiased selection:bg-brand-gold selection:text-white">
+
+  <!-- Frame Exterior Dispositivo Móvil (390px viewport estándar) -->
+  <div class="w-full max-w-[390px] h-[844px] bg-[#121212] rounded-[48px] p-[10px] shadow-2xl relative border-4 border-[#2D3239] flex flex-col overflow-hidden">
+    
+    <!-- Notch / Dynamic Island -->
+    <div class="absolute top-3 left-1/2 -translate-x-1/2 w-32 h-6 bg-black rounded-full z-50 flex items-center justify-end px-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-[#1a2333]/80 mr-1"></div>
+      <div class="w-2.5 h-2.5 rounded-full bg-[#081528] ring-1 ring-[#1e293b]"></div>
+    </div>
+
+    <!-- Pantalla Interna del Smartphone -->
+    <div class="w-full h-full bg-[#ECE5DD] rounded-[38px] flex flex-col overflow-hidden relative">
+
+      <!-- Status Bar iOS -->
+      <div class="h-10 bg-wa-headerBg w-full flex items-center justify-between px-6 pt-1 text-white text-xs font-semibold z-40 select-none">
+        <span>09:41</span>
+        <div class="flex items-center space-x-1.5 text-sm">
+          <i class="ph-bold ph-signal-high"></i>
+          <i class="ph-bold ph-wifi-high"></i>
+          <i class="ph-bold ph-battery-full text-base"></i>
+        </div>
+      </div>
+
+      <!-- WhatsApp App Header -->
+      <header class="bg-wa-headerBg text-white px-3 py-2 flex items-center justify-between shadow-md z-30 select-none">
+        <div class="flex items-center space-x-2">
+          <button class="p-1 hover:bg-black/10 rounded-full transition-colors flex items-center" aria-label="Volver">
+            <i class="ph-bold ph-arrow-left text-lg text-white"></i>
+          </button>
+          
+          <!-- Avatar Salón Gran Imperial -->
+          <div class="relative">
+            <div class="w-9 h-9 rounded-full bg-brand-midnight border border-brand-gold/60 flex items-center justify-center text-brand-goldLight font-semibold text-sm shadow">
+              GI
+            </div>
+            <!-- Indicador en línea -->
+            <span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-wa-green border-2 border-wa-headerBg rounded-full"></span>
+          </div>
+
+          <!-- Información de la Empresa Verificada -->
+          <div class="flex flex-col">
+            <div class="flex items-center space-x-1">
+              <span class="text-[15px] font-semibold tracking-tight leading-tight">Salón Gran Imperial</span>
+              <svg class="w-4 h-4 text-emerald-400 fill-current" viewBox="0 0 24 24">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+              </svg>
+            </div>
+            <span class="text-[12px] text-white/80 leading-tight">Cuenta de empresa oficial</span>
+          </div>
+        </div>
+
+        <div class="flex items-center space-x-3 text-white text-lg pr-1">
+          <button class="p-1.5 hover:bg-black/10 rounded-full" aria-label="Llamada"><i class="ph-bold ph-phone"></i></button>
+          <button class="p-1.5 hover:bg-black/10 rounded-full" aria-label="Opciones"><i class="ph-bold ph-dots-three-vertical"></i></button>
+        </div>
+      </header>
+
+      <!-- Subheader Contextual del Evento -->
+      <div class="bg-brand-midnight text-white px-3.5 py-1.5 flex items-center justify-between text-[12px] border-b border-brand-gold/30 z-20 shadow-sm">
+        <div class="flex items-center space-x-1.5 truncate">
+          <span class="w-1.5 h-1.5 rounded-full bg-brand-goldLight"></span>
+          <span class="text-brand-goldLight font-medium">Boda Camila & Andrés</span>
+          <span class="text-white/40">·</span>
+          <span class="text-white/80 truncate">Recepción Nupcial</span>
+        </div>
+        <span class="text-brand-goldLight font-bold bg-white/10 px-2 py-0.5 rounded text-[12px] shrink-0">
+          20/03/2027
+        </span>
+      </div>
+
+      <!-- WhatsApp Conversation Stream -->
+      <main class="flex-1 whatsapp-bg overflow-y-auto px-2.5 py-3 space-y-3 relative text-[14px]">
+
+        <!-- Fecha Centrada -->
+        <div class="flex justify-center my-1">
+          <span class="bg-white/90 text-brand-textSecondary text-[12px] font-medium px-3 py-0.5 rounded-full shadow-sm border border-stone-200/60 uppercase tracking-wider">
+            Hoy · 20 de marzo de 2027
+          </span>
+        </div>
+
+        <!-- Banner de Cifrado y Verificación Comercial -->
+        <div class="bg-[#FFF9EA] border border-amber-200/80 rounded-xl p-2.5 shadow-xs text-center mx-2 text-[12px] text-[#78550E] flex items-center space-x-2">
+          <i class="ph-fill ph-lock-key text-base text-brand-gold shrink-0"></i>
+          <span class="leading-snug text-left">
+            Salón Gran Imperial verificado por Salón Studio. Tu pase de acceso incluye asignación garantizada de mesa y servicios de alta gala.
+          </span>
+        </div>
+
+        <!-- MENSAJE 1: PASE DIGITAL DE ACCESO (TARJETA TIPO BOLETO ELEGANTE) -->
+        <div class="flex flex-col items-start max-w-[340px] drop-shadow-sm">
+          <div class="bg-white rounded-2xl overflow-hidden border border-stone-200/80 w-full relative">
+            
+            <!-- Encabezado del Boleto / Banner Superior Haute Hospitality -->
+            <div class="bg-brand-midnight text-white p-3.5 border-b-2 border-brand-gold relative overflow-hidden">
+              <div class="absolute -right-4 -bottom-4 w-20 h-20 rounded-full bg-brand-gold/10 pointer-events-none"></div>
+              
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center space-x-1.5">
+                  <i class="ph-fill ph-ticket text-brand-goldLight text-base"></i>
+                  <span class="text-[12px] font-bold tracking-widest uppercase text-brand-goldLight">Pase Oficial de Acceso</span>
+                </div>
+                <!-- Badge Estado -->
+                <span class="bg-brand-goldLight text-brand-goldText text-[12px] font-bold px-2 py-0.5 rounded-full flex items-center space-x-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-brand-gold"></span>
+                  <span>Confirmado</span>
+                </span>
+              </div>
+
+              <!-- Nombre del Invitado -->
+              <h2 class="font-playfair text-[20px] font-semibold text-white tracking-tight leading-tight">
+                Pase de acceso · Luis Martínez
+              </h2>
+              <p class="text-[12px] text-stone-300 mt-0.5">Invitado de honor · Familia del Novio</p>
+            </div>
+
+            <!-- Cuerpo del Boleto: Detalles del Evento -->
+            <div class="p-3.5 bg-brand-bg space-y-3">
+              
+              <!-- Fila con información de Boda, Fecha y Hora -->
+              <div class="bg-white rounded-xl p-3 border border-stone-200/90 shadow-2xs space-y-2">
+                <div class="flex items-start justify-between">
+                  <div>
+                    <span class="text-[12px] text-brand-textSecondary block uppercase font-medium">Celebración Nupcial</span>
+                    <span class="font-bold text-[15px] text-brand-midnight">Camila & Andrés</span>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-[12px] text-brand-textSecondary block uppercase font-medium">Recepción</span>
+                    <span class="font-bold text-[15px] text-brand-gold">19:00 h</span>
+                  </div>
+                </div>
+
+                <div class="pt-2 border-t border-dashed border-stone-200 flex items-center justify-between text-[12px] text-brand-textSecondary">
+                  <span class="flex items-center space-x-1">
+                    <i class="ph ph-calendar-check text-brand-gold font-bold"></i>
+                    <span class="font-semibold text-brand-textPrimary">20/03/2027</span>
+                  </span>
+                  <span class="flex items-center space-x-1">
+                    <i class="ph ph-buildings text-brand-gold font-bold"></i>
+                    <span>Salón Gran Imperial</span>
+                  </span>
+                </div>
+              </div>
+
+              <!-- Fila de Destacados: Mesa Asignada & Cupo -->
+              <div class="grid grid-cols-2 gap-2.5">
+                <!-- Mesa 7 -->
+                <div class="bg-white rounded-xl p-2.5 border-2 border-brand-gold/30 text-center shadow-2xs flex flex-col justify-center items-center">
+                  <span class="text-[12px] uppercase font-bold text-brand-textSecondary tracking-wider">Ubicación</span>
+                  <span class="font-playfair text-[24px] font-bold text-brand-midnight leading-none my-1">Mesa 7</span>
+                  <span class="text-[12px] text-brand-gold font-medium bg-brand-goldLight/20 px-2 py-0.5 rounded-full">Zona Poniente</span>
+                </div>
+
+                <!-- 1 Persona -->
+                <div class="bg-white rounded-xl p-2.5 border border-stone-200 text-center shadow-2xs flex flex-col justify-center items-center">
+                  <span class="text-[12px] uppercase font-bold text-brand-textSecondary tracking-wider">Acceso Válido</span>
+                  <span class="font-bold text-[20px] text-brand-midnight leading-none my-1">1 persona</span>
+                  <span class="text-[12px] text-stone-500 font-normal">Pase intransferible</span>
+                </div>
+              </div>
+
+              <!-- Perforación Decorativa Boleto -->
+              <div class="relative py-1 flex items-center justify-center">
+                <div class="w-full border-t-2 border-dashed border-stone-300"></div>
+                <div class="ticket-perforation-left"></div>
+                <div class="ticket-perforation-right"></div>
+              </div>
+
+              <!-- Código QR Grande, Nítido y Centrado -->
+              <div class="bg-white rounded-xl p-3.5 border border-stone-200 flex flex-col items-center justify-center text-center shadow-2xs">
+                <span class="text-[12px] font-semibold text-brand-textSecondary uppercase tracking-wider mb-2">
+                  Escanear en recepción perimetral
+                </span>
+                
+                <!-- SVG de Código QR Nítido y Estilizado -->
+                <div class="p-2.5 bg-white border-2 border-stone-800 rounded-xl shadow-inner relative group">
+                  <svg class="w-40 h-40 text-brand-midnight" viewBox="0 0 160 160" fill="currentColor">
+                    <!-- Patrones de QR funcionales y limpios -->
+                    <!-- Top-Left Finder -->
+                    <rect x="10" y="10" width="40" height="40" rx="4" fill="#121C2A"/>
+                    <rect x="18" y="18" width="24" height="24" rx="2" fill="#FFFFFF"/>
+                    <rect x="24" y="24" width="12" height="12" rx="1" fill="#7B5811"/>
+                    
+                    <!-- Top-Right Finder -->
+                    <rect x="110" y="10" width="40" height="40" rx="4" fill="#121C2A"/>
+                    <rect x="118" y="18" width="24" height="24" rx="2" fill="#FFFFFF"/>
+                    <rect x="124" y="24" width="12" height="12" rx="1" fill="#7B5811"/>
+                    
+                    <!-- Bottom-Left Finder -->
+                    <rect x="10" y="110" width="40" height="40" rx="4" fill="#121C2A"/>
+                    <rect x="18" y="118" width="24" height="24" rx="2" fill="#FFFFFF"/>
+                    <rect x="24" y="124" width="12" height="12" rx="1" fill="#7B5811"/>
+                    
+                    <!-- Alignment Pattern Bottom-Right -->
+                    <rect x="114" y="114" width="24" height="24" rx="3" fill="#121C2A"/>
+                    <rect x="120" y="120" width="12" height="12" rx="2" fill="#FFFFFF"/>
+                    <rect x="124" y="124" width="4" height="4" fill="#7B5811"/>
+                    
+                    <!-- Timing Patterns & Sync -->
+                    <rect x="56" y="26" width="6" height="6" fill="#121C2A"/>
+                    <rect x="68" y="26" width="6" height="6" fill="#121C2A"/>
+                    <rect x="80" y="26" width="6" height="6" fill="#121C2A"/>
+                    <rect x="92" y="26" width="6" height="6" fill="#121C2A"/>
+                    <rect x="26" y="56" width="6" height="6" fill="#121C2A"/>
+                    <rect x="26" y="68" width="6" height="6" fill="#121C2A"/>
+                    <rect x="26" y="80" width="6" height="6" fill="#121C2A"/>
+                    <rect x="26" y="92" width="6" height="6" fill="#121C2A"/>
+
+                    <!-- Data Matrix Density Blocks -->
+                    <rect x="56" y="56" width="8" height="8" fill="#121C2A"/>
+                    <rect x="70" y="56" width="14" height="8" fill="#121C2A"/>
+                    <rect x="90" y="56" width="8" height="8" fill="#7B5811"/>
+                    <rect x="104" y="56" width="12" height="8" fill="#121C2A"/>
+                    
+                    <rect x="56" y="70" width="14" height="8" fill="#7B5811"/>
+                    <rect x="76" y="70" width="8" height="8" fill="#121C2A"/>
+                    <rect x="90" y="70" width="18" height="8" fill="#121C2A"/>
+                    <rect x="114" y="70" width="8" height="8" fill="#7B5811"/>
+                    <rect x="128" y="70" width="14" height="8" fill="#121C2A"/>
+
+                    <rect x="56" y="84" width="8" height="8" fill="#121C2A"/>
+                    <rect x="70" y="84" width="18" height="8" fill="#121C2A"/>
+                    <rect x="94" y="84" width="8" height="8" fill="#7B5811"/>
+                    <rect x="108" y="84" width="14" height="8" fill="#121C2A"/>
+                    <rect x="128" y="84" width="8" height="8" fill="#121C2A"/>
+
+                    <rect x="56" y="98" width="12" height="8" fill="#7B5811"/>
+                    <rect x="74" y="98" width="8" height="8" fill="#121C2A"/>
+                    <rect x="88" y="98" width="14" height="8" fill="#121C2A"/>
+                    <rect x="108" y="98" width="8" height="8" fill="#121C2A"/>
+                    <rect x="122" y="98" width="14" height="8" fill="#7B5811"/>
+
+                    <rect x="56" y="112" width="14" height="8" fill="#121C2A"/>
+                    <rect x="76" y="112" width="8" height="8" fill="#121C2A"/>
+                    <rect x="90" y="112" width="18" height="8" fill="#121C2A"/>
+
+                    <rect x="56" y="126" width="8" height="8" fill="#7B5811"/>
+                    <rect x="70" y="126" width="14" height="8" fill="#121C2A"/>
+                    <rect x="90" y="126" width="8" height="8" fill="#121C2A"/>
+                    <rect x="104" y="126" width="8" height="8" fill="#121C2A"/>
+
+                    <rect x="56" y="140" width="14" height="8" fill="#121C2A"/>
+                    <rect x="76" y="140" width="18" height="8" fill="#7B5811"/>
+                    <rect x="100" y="140" width="8" height="8" fill="#121C2A"/>
+                  </svg>
+
+                  <!-- Icono de Salón en el Centro del QR -->
+                  <div class="absolute inset-0 m-auto w-8 h-8 bg-white border border-brand-gold rounded-full flex items-center justify-center shadow-xs">
+                    <span class="text-brand-gold font-bold text-xs">GI</span>
+                  </div>
+                </div>
+
+                <div class="mt-2 flex items-center space-x-2 text-[12px] text-stone-500 font-mono">
+                  <span>ID: GI-2027-0320-LMAR</span>
+                  <span class="text-stone-300">|</span>
+                  <span class="text-emerald-700 font-semibold flex items-center">
+                    <i class="ph ph-shield-check mr-0.5"></i> Válido
+                  </span>
+                </div>
+              </div>
+
+              <!-- Nota de Menú Asignado -->
+              <div class="bg-white rounded-lg p-2.5 border border-stone-200 text-[12px] flex items-center justify-between">
+                <span class="text-brand-textSecondary font-medium">Platillo confirmado:</span>
+                <span class="text-brand-midnight font-bold">Medallón de Res al Oporto</span>
+              </div>
+
+            </div>
+
+            <!-- Footer Burbuja WhatsApp: Hora y Estado -->
+            <div class="px-3 pb-1.5 pt-0.5 flex justify-end items-center space-x-1 text-[11px] text-stone-400">
+              <span>09:41</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- MENSAJE 2: UBICACIÓN DE GOOGLE MAPS CON BOTÓN "CÓMO LLEGAR" -->
+        <div class="flex flex-col items-start max-w-[340px] drop-shadow-sm">
+          <div class="bg-white rounded-2xl overflow-hidden border border-stone-200/80 w-full">
+            
+            <!-- Vista Previa de Google Maps Estilizada -->
+            <div class="relative h-32 bg-stone-100 overflow-hidden border-b border-stone-200">
+              <!-- Render mapa cartográfico sobrio con carreteras y pin -->
+              <svg class="w-full h-full object-cover" viewBox="0 0 340 130" fill="none">
+                <!-- Fondo del mapa -->
+                <rect width="340" height="130" fill="#E8ECE9"/>
+                <!-- Áreas verdes / Parque Arboledas -->
+                <path d="M0 0 H120 V50 C90 70 40 40 0 60 Z" fill="#D3E2D7"/>
+                <path d="M220 70 C260 50 300 80 340 60 V130 H210 Z" fill="#D3E2D7"/>
+                <!-- Ríos o lago decorativo -->
+                <path d="M0 110 Q80 100 140 130 H0 Z" fill="#C5DCE6"/>
+                <!-- Calles y Avenidas principales -->
+                <path d="M-10 40 L350 40" stroke="#FFFFFF" stroke-width="10"/>
+                <path d="M-10 40 L350 40" stroke="#FFFAEB" stroke-width="6"/>
+                <path d="M160 -10 L160 140" stroke="#FFFFFF" stroke-width="12"/>
+                <path d="M160 -10 L160 140" stroke="#FFFAEB" stroke-width="8"/>
+                <path d="M40 40 L160 130" stroke="#FFFFFF" stroke-width="6"/>
+                <path d="M160 40 L300 -10" stroke="#FFFFFF" stroke-width="6"/>
+                <!-- Anillo vial circundante -->
+                <circle cx="160" cy="40" r="14" fill="#FFFFFF"/>
+                <circle cx="160" cy="40" r="8" fill="#F4F4F1"/>
+                
+                <!-- Pin de Ubicación Salón Gran Imperial -->
+                <g transform="translate(145, 12)">
+                  <ellipse cx="15" cy="38" rx="8" ry="3" fill="rgba(0,0,0,0.2)"/>
+                  <path d="M15 0 C7.8 0 2 5.8 2 13 C2 23 15 38 15 38 C15 38 28 23 28 13 C28 5.8 22.2 0 15 0 Z" fill="#7B5811"/>
+                  <circle cx="15" cy="13" r="6" fill="#FDCD7C"/>
+                  <circle cx="15" cy="13" r="2.5" fill="#121C2A"/>
+                </g>
+
+                <!-- Etiqueta de la avenida -->
+                <text x="175" y="36" font-family="'Plus Jakarta Sans', sans-serif" font-size="9" font-weight="700" fill="#44474C">Av. Ricardo Margáin 450</text>
+                <text x="175" y="47" font-family="'Plus Jakarta Sans', sans-serif" font-size="8" font-weight="500" fill="#78550E">San Pedro Garza García</text>
+              </svg>
+
+              <!-- Chip superpuesto de Maps -->
+              <div class="absolute top-2 left-2 bg-white/95 backdrop-blur-xs px-2 py-1 rounded-md shadow-xs border border-stone-200 flex items-center space-x-1.5 text-[11px] font-semibold text-brand-textPrimary">
+                <i class="ph-bold ph-map-pin text-brand-gold text-xs"></i>
+                <span>Google Maps</span>
+              </div>
+            </div>
+
+            <!-- Detalles de Ubicación -->
+            <div class="p-3 bg-white">
+              <div class="flex items-start justify-between">
+                <div>
+                  <h3 class="font-bold text-[14px] text-brand-midnight leading-tight">Salón Gran Imperial</h3>
+                  <p class="text-[12px] text-brand-textSecondary mt-0.5 leading-snug">
+                    Av. Ricardo Margáin Zozaya 450, Valle del Campestre, San Pedro Garza García, N.L.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Referencia de llegada y Valet Parking -->
+              <div class="mt-2.5 pt-2 border-t border-stone-100 flex items-center justify-between text-[12px] text-stone-600">
+                <span class="flex items-center space-x-1 text-emerald-800 font-medium">
+                  <i class="ph-fill ph-car text-xs"></i>
+                  <span>Valet parking en puerta</span>
+                </span>
+                <span class="text-stone-400">·</span>
+                <span class="font-medium text-brand-gold">Entrada Principal</span>
+              </div>
+            </div>
+
+            <!-- Botón Interactivo de WhatsApp: "Cómo llegar" -->
+            <div class="border-t border-stone-200 bg-stone-50/50">
+              <button class="w-full min-h-[44px] py-2.5 px-3 flex items-center justify-center space-x-2 text-brand-gold font-bold text-[14px] hover:bg-brand-gold/5 active:bg-brand-gold/10 transition-colors">
+                <i class="ph-bold ph-navigation-arrow text-base"></i>
+                <span>Cómo llegar</span>
+              </button>
+            </div>
+
+            <!-- Timestamp mensaje -->
+            <div class="px-3 pb-1.5 pt-0.5 flex justify-end items-center space-x-1 text-[11px] text-stone-400 bg-white">
+              <span>09:41</span>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- MENSAJE 3: MENSAJE FINAL CON INDICACIONES Y BOTONES RÁPIDOS -->
+        <div class="flex flex-col items-start max-w-[340px] drop-shadow-sm space-y-2">
+          
+          <!-- Burbuja de Texto -->
+          <div class="bg-white rounded-2xl p-3 border border-stone-200/80 w-full relative">
+            <p class="text-[14px] text-brand-textPrimary leading-relaxed">
+              Guarda este mensaje. Si tienes dudas el día del evento, escríbeme aquí. ¡Te esperamos para celebrar a Camila & Andrés! 🥂
+            </p>
+            
+            <div class="mt-1 flex justify-end items-center space-x-1 text-[11px] text-stone-400">
+              <span>09:42</span>
+            </div>
+          </div>
+
+          <!-- Botones de Respuesta Rápida de WhatsApp (Quick Reply Buttons) -->
+          <div class="w-full space-y-1.5 pt-0.5">
+            
+            <!-- Botón 1: Código de vestimenta -->
+            <button class="w-full min-h-[44px] bg-white rounded-xl py-2 px-3 border border-stone-300 text-brand-midnight text-[13px] font-semibold flex items-center justify-center space-x-2 shadow-xs hover:bg-stone-50 active:scale-[0.98] transition-all">
+              <i class="ph ph-sparkle text-brand-gold text-base"></i>
+              <span>Código de vestimenta</span>
+            </button>
+
+            <!-- Botón 2: Estacionamiento -->
+            <button class="w-full min-h-[44px] bg-white rounded-xl py-2 px-3 border border-stone-300 text-brand-midnight text-[13px] font-semibold flex items-center justify-center space-x-2 shadow-xs hover:bg-stone-50 active:scale-[0.98] transition-all">
+              <i class="ph ph-car-profile text-brand-gold text-base"></i>
+              <span>Estacionamiento</span>
+            </button>
+
+            <!-- Botón 3: ¿Cuál es mi mesa? -->
+            <button class="w-full min-h-[44px] bg-white rounded-xl py-2 px-3 border border-stone-300 text-brand-midnight text-[13px] font-semibold flex items-center justify-center space-x-2 shadow-xs hover:bg-stone-50 active:scale-[0.98] transition-all">
+              <i class="ph ph-chair text-brand-gold text-base"></i>
+              <span>¿Cuál es mi mesa?</span>
+            </button>
+
+          </div>
+
+        </div>
+
+        <!-- Espaciador final para scroll cómodo -->
+        <div class="h-3"></div>
+
+      </main>
+
+      <!-- Barra Inferior de Entrada de WhatsApp -->
+      <footer class="bg-[#F0F2F5] px-2 py-2 flex items-center space-x-1.5 border-t border-stone-300/70 z-30 select-none">
+        <button class="p-2 text-stone-600 hover:text-stone-800 rounded-full" aria-label="Emojis">
+          <i class="ph-bold ph-smiley text-xl"></i>
+        </button>
+        
+        <!-- Campo de Mensaje Falso / Deshabilitado -->
+        <div class="flex-1 bg-white rounded-2xl h-10 px-3 flex items-center justify-between border border-stone-200 text-stone-400 text-[14px]">
+          <span class="truncate">Escribe un mensaje</span>
+          <div class="flex items-center space-x-2 text-stone-500">
+            <button class="hover:text-stone-700" aria-label="Adjuntar"><i class="ph-bold ph-paperclip text-lg"></i></button>
+            <button class="hover:text-stone-700" aria-label="Cámara"><i class="ph-bold ph-camera text-lg"></i></button>
+          </div>
+        </div>
+
+        <!-- Botón de Audio -->
+        <button class="w-10 h-10 rounded-full bg-wa-headerBg text-white flex items-center justify-center shadow-sm shrink-0 active:scale-95 transition-transform" aria-label="Mensaje de voz">
+          <i class="ph-fill ph-microphone text-lg"></i>
+        </button>
+      </footer>
+
+      <!-- Home Bar Indicator iOS -->
+      <div class="bg-[#F0F2F5] pb-1.5 pt-0.5 flex justify-center w-full">
+        <div class="w-32 h-1 bg-black/40 rounded-full"></div>
+      </div>
+
+    </div>
+  </div>
+
+</body>
+</html>

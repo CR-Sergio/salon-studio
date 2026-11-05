@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salón Studio · Propuesta & Pago Camila y Andrés</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              bg: '#F9F9F6',
+              surface: '#FFFFFF',
+              surfaceAlt: '#F4F4F1',
+              dark: '#121C2A',
+              gold: '#7B5811',
+              goldHover: '#67490E',
+              badgeBg: '#FDCD7C',
+              badgeText: '#78550E',
+              textPrimary: '#1A1C1B',
+              textSecondary: '#44474C',
+              border: '#E4E2DC',
+              error: '#BA1A1A'
+            }
+          },
+          fontFamily: {
+            title: ['"Playfair Display"', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    /* Comparison Slider Range */
+    .slider-handle {
+      pointer-events: auto;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      appearance: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #7B5811;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      cursor: ew-resize;
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #7B5811;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      cursor: ew-resize;
+    }
+  </style>
+</head>
+<body class="bg-[#F9F9F6] text-[#1A1C1B] font-sans antialiased min-h-screen pb-28">
+
+  <!-- Mobile Container: exactly 390px centered preview with clean framing -->
+  <div class="max-w-[390px] mx-auto min-h-screen bg-[#F9F9F6] border-x border-[#E4E2DC]/60 relative shadow-xl">
+
+    <!-- Top App Bar / Brand Header -->
+    <header class="sticky top-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E4E2DC] px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-full bg-[#121C2A] text-[#FDCD7C] flex items-center justify-center font-title font-bold text-base shadow-sm">
+          S
+        </div>
+        <div>
+          <span class="block text-[13px] font-bold tracking-wider text-[#121C2A] uppercase">Salón Studio</span>
+          <span class="block text-[12px] text-[#44474C] -mt-0.5">Banquetería & Galas</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold bg-[#FDCD7C] text-[#78550E]">
+          COT-1049
+        </span>
+        <a href="https://wa.me/" class="w-9 h-9 rounded-full bg-[#F4F4F1] hover:bg-[#E4E2DC] flex items-center justify-center text-[#121C2A] transition-colors" title="Contacto con coordinadora">
+          <span class="material-symbols-outlined text-[20px]">chat</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="p-4 space-y-4">
+
+      <!-- PORTADA: Tarjeta de Bienvenida y Datos del Evento -->
+      <section class="bg-[#FFFFFF] rounded-[12px] p-5 border border-[#E4E2DC] shadow-[0_2px_8px_rgba(0,0,0,0.04)] relative overflow-hidden">
+        <div class="absolute -right-12 -top-12 w-32 h-32 bg-[#FDCD7C]/15 rounded-full blur-2xl pointer-events-none"></div>
+
+        <div class="flex items-center justify-between mb-3">
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#FDCD7C] text-[#78550E]">
+            <span class="material-symbols-outlined text-[14px]">verified</span>
+            Propuesta Oficial
+          </span>
+          <span class="text-[12px] font-medium text-[#44474C] flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px] text-[#7B5811]">schedule</span>
+            Vigente hasta 29/11/2026
+          </span>
+        </div>
+
+        <h1 class="font-title text-[24px] leading-tight font-bold text-[#1A1C1B] mb-2">
+          Propuesta para Camila & Andrés
+        </h1>
+        <p class="text-[14px] text-[#44474C] mb-4">
+          Celebración nupcial diseñada a medida con banquetería de alta gala y ambientación integral.
+        </p>
+
+        <!-- Datos clave en Grid -->
+        <div class="grid grid-cols-2 gap-2 pt-3 border-t border-[#F4F4F1]">
+          <div class="bg-[#F4F4F1] p-2.5 rounded-[10px]">
+            <div class="flex items-center gap-1 text-[12px] text-[#44474C] mb-0.5">
+              <span class="material-symbols-outlined text-[15px] text-[#7B5811]">apartment</span>
+              <span>Recinto</span>
+            </div>
+            <p class="text-[14px] font-bold text-[#1A1C1B]">Salón Gran Imperial</p>
+          </div>
+
+          <div class="bg-[#F4F4F1] p-2.5 rounded-[10px]">
+            <div class="flex items-center gap-1 text-[12px] text-[#44474C] mb-0.5">
+              <span class="material-symbols-outlined text-[15px] text-[#7B5811]">calendar_month</span>
+              <span>Fecha</span>
+            </div>
+            <p class="text-[14px] font-bold text-[#1A1C1B]">20/03/2027</p>
+          </div>
+
+          <div class="bg-[#F4F4F1] p-2.5 rounded-[10px]">
+            <div class="flex items-center gap-1 text-[12px] text-[#44474C] mb-0.5">
+              <span class="material-symbols-outlined text-[15px] text-[#7B5811]">groups</span>
+              <span>Aforo cotizado</span>
+            </div>
+            <p class="text-[14px] font-bold text-[#1A1C1B]">220 invitados</p>
+          </div>
+
+          <div class="bg-[#F4F4F1] p-2.5 rounded-[10px]">
+            <div class="flex items-center gap-1 text-[12px] text-[#44474C] mb-0.5">
+              <span class="material-symbols-outlined text-[15px] text-[#7B5811]">person</span>
+              <span>Coordinadora</span>
+            </div>
+            <p class="text-[14px] font-bold text-[#1A1C1B]">Mariana Garza</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPARADOR ANTES / DESPUÉS (FOTOS REALES) -->
+      <section class="bg-[#FFFFFF] rounded-[12px] p-4 border border-[#E4E2DC] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[#7B5811] text-[18px]">photo_camera</span>
+            <h2 class="text-[15px] font-bold text-[#1A1C1B]">Ambientación del Salón</h2>
+          </div>
+          <span class="text-[12px] font-medium text-[#7B5811] bg-[#FDCD7C]/30 px-2 py-0.5 rounded-full">
+            Interactivo 2D
+          </span>
+        </div>
+        <p class="text-[13px] text-[#44474C] mb-3">
+          Desliza el divisor central para comparar el espacio base y el montaje proyectado para tu gala.
+        </p>
+
+        <!-- Interactive Comparison Container -->
+        <div class="relative w-full aspect-[4/3] rounded-[10px] overflow-hidden select-none border border-[#E4E2DC] bg-[#121C2A]">
+          <!-- Before: Salón Vacío -->
+          <div class="absolute inset-0">
+            <img src="https://lh3.googleusercontent.com/aida/AEtjO1UDQ_STKqP2b6sQEr-VhBb-seizVk_EJEx3g1mCnbXpiARBvW1ByK4f4pWKGNGozEuO-ts36RvN1iBOARqFXR-IDQTAw-W-X8AI_Dkupj4jFYMe52rQVyTmNwlBQoNx7yKAqyp1rMcBqGepelXLwRK95dToOl2v_xm7lXG79UlSuvnX4Xtte443BE-5MAvh5Z7sBeYp41n424f5ebrkQL56pocQx2fCfgYdark_tz7gf7uCplPtokQakS8" alt="Salón Gran Imperial vacío antes del montaje" class="w-full h-full object-cover">
+            <div class="absolute top-2.5 left-2.5 bg-[#121C2A]/85 text-[#FFFFFF] text-[12px] font-semibold px-2 py-1 rounded backdrop-blur-sm flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+              Así está hoy (Base vacía)
+            </div>
+          </div>
+
+          <!-- After: Salón Decorado (Clipped by slider percentage) -->
+          <div id="after-layer" class="absolute inset-0 overflow-hidden" style="width: 50%;">
+            <div class="w-[356px] h-full relative">
+              <img src="https://lh3.googleusercontent.com/aida/AEtjO1WcCG2B59GIjM7SGon8Ah2ZoAW40nQ-Sz87j4jb3pTS3XQmWJh8fKujbdhJE3MuUplkNUIz_4o7dx6oaazHhEO6zmnc_gNXud9M0cOCPhdih4ODqlUgAEUx2D5TEKNvez0tX4ZZLrQlMaZi62iyP63UUuJIaXYZcXKiETVLjInt05VJlqcF130Fd0mmfgdbCzlBd99GpXmNIvkvsZ-qauBJJ9ENwUvoqqWq3mIjtOJORprNDKi4O6GWjg" alt="Salón Gran Imperial con montaje de gala de boda" class="absolute inset-0 w-full h-full object-cover">
+            </div>
+            <div class="absolute top-2.5 left-2.5 bg-[#7B5811]/90 text-[#FFFFFF] text-[12px] font-semibold px-2 py-1 rounded backdrop-blur-sm flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#FDCD7C]"></span>
+              Así se verá (Tu boda)
+            </div>
+          </div>
+
+          <!-- Divider Line & Handle -->
+          <div id="slider-line" class="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_10px_rgba(0,0,0,0.5)] z-20 pointer-events-none" style="left: 50%;">
+            <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-[#7B5811] text-white border-2 border-white shadow-lg flex items-center justify-center pointer-events-none">
+              <span class="material-symbols-outlined text-[16px]">drag_indicator</span>
+            </div>
+          </div>
+
+          <!-- Invisible Range Input for Dragging -->
+          <input type="range" min="0" max="100" value="50" id="comparison-slider" class="absolute inset-0 opacity-0 cursor-ew-resize w-full h-full z-30 m-0 p-0" aria-label="Comparar antes y después de la decoración">
+        </div>
+
+        <!-- Leyenda requerida -->
+        <div class="mt-2.5 flex items-center justify-between text-[12px] text-[#44474C]">
+          <span class="flex items-center gap-1 italic">
+            <span class="material-symbols-outlined text-[14px] text-[#7B5811]">info</span>
+            Representación ilustrativa a partir de fotos 2D e insumos del catálogo
+          </span>
+          <span class="font-medium text-[#7B5811]">50% / 50%</span>
+        </div>
+      </section>
+
+      <!-- DESGLOSE PLEGABLE POR SECCIONES CON TOTALES -->
+      <section class="bg-[#FFFFFF] rounded-[12px] p-4 border border-[#E4E2DC] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <div class="flex items-center justify-between mb-3 pb-2 border-b border-[#F4F4F1]">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[#7B5811] text-[18px]">receipt_long</span>
+            <h2 class="text-[15px] font-bold text-[#1A1C1B]">Desglose de la Propuesta</h2>
+          </div>
+          <span class="text-[12px] font-semibold text-[#44474C]">4 secciones</span>
+        </div>
+
+        <div class="space-y-2.5">
+          <!-- Acordeón 1: Renta del Recinto -->
+          <details class="group bg-[#F9F9F6] rounded-[10px] border border-[#E4E2DC] overflow-hidden" open>
+            <summary class="flex items-center justify-between p-3 cursor-pointer list-none select-none font-semibold text-[14px] text-[#1A1C1B]">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-[#FDCD7C]/40 text-[#78550E] flex items-center justify-center text-[12px] font-bold">1</span>
+                <span>Renta del Recinto</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-bold text-[#121C2A]">$120,000.00</span>
+                <span class="material-symbols-outlined text-[18px] text-[#44474C] transition-transform group-open:rotate-180">expand_more</span>
+              </div>
+            </summary>
+            <div class="px-3 pb-3 pt-1 text-[13px] text-[#44474C] border-t border-[#E4E2DC]/60 space-y-1.5 bg-[#FFFFFF]">
+              <div class="flex justify-between items-start pt-1">
+                <div>
+                  <p class="font-medium text-[#1A1C1B]">Salón Gran Imperial & Jardines</p>
+                  <p class="text-[12px] text-[#44474C]">12 horas exclusivas, montaje matutino y climatización</p>
+                </div>
+                <span class="font-semibold text-[#1A1C1B]">$120,000.00</span>
+              </div>
+            </div>
+          </details>
+
+          <!-- Acordeón 2: Banquete y Bebidas -->
+          <details class="group bg-[#F9F9F6] rounded-[10px] border border-[#E4E2DC] overflow-hidden" open>
+            <summary class="flex items-center justify-between p-3 cursor-pointer list-none select-none font-semibold text-[14px] text-[#1A1C1B]">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-[#FDCD7C]/40 text-[#78550E] flex items-center justify-center text-[12px] font-bold">2</span>
+                <span>Banquete & Bebidas</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-bold text-[#121C2A]">$198,000.00</span>
+                <span class="material-symbols-outlined text-[18px] text-[#44474C] transition-transform group-open:rotate-180">expand_more</span>
+              </div>
+            </summary>
+            <div class="px-3 pb-3 pt-1 text-[13px] text-[#44474C] border-t border-[#E4E2DC]/60 space-y-2 bg-[#FFFFFF]">
+              <div class="flex justify-between items-start pt-1">
+                <div>
+                  <p class="font-medium text-[#1A1C1B]">Menú Gala 4 Tiempos (220 pax)</p>
+                  <p class="text-[12px] text-[#44474C]">$650.00 MXN por persona</p>
+                </div>
+                <span class="font-semibold text-[#1A1C1B]">$143,000.00</span>
+              </div>
+              <div class="flex justify-between items-start border-t border-[#F4F4F1] pt-1.5">
+                <div>
+                  <p class="font-medium text-[#1A1C1B]">Barra Libre Internacional Premium (8 hrs)</p>
+                  <p class="text-[12px] text-[#44474C]">$250.00 MXN por comensal con mixología</p>
+                </div>
+                <span class="font-semibold text-[#1A1C1B]">$55,000.00</span>
+              </div>
+            </div>
+          </details>
+
+          <!-- Acordeón 3: Mobiliario & Decoración -->
+          <details class="group bg-[#F9F9F6] rounded-[10px] border border-[#E4E2DC] overflow-hidden">
+            <summary class="flex items-center justify-between p-3 cursor-pointer list-none select-none font-semibold text-[14px] text-[#1A1C1B]">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-[#FDCD7C]/40 text-[#78550E] flex items-center justify-center text-[12px] font-bold">3</span>
+                <span>Mobiliario & Estilismo</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-bold text-[#121C2A]">$66,500.00</span>
+                <span class="material-symbols-outlined text-[18px] text-[#44474C] transition-transform group-open:rotate-180">expand_more</span>
+              </div>
+            </summary>
+            <div class="px-3 pb-3 pt-1 text-[13px] text-[#44474C] border-t border-[#E4E2DC]/60 space-y-1.5 bg-[#FFFFFF]">
+              <div class="flex justify-between pt-1">
+                <span class="text-[#1A1C1B]">220 Sillas Crossback Roble Envejecido</span>
+                <span class="font-medium">$40,700.00</span>
+              </div>
+              <div class="flex justify-between text-[12px]">
+                <span class="text-[#44474C]">22 Manteles Velvet Terracota</span>
+                <span class="font-medium">$10,780.00</span>
+              </div>
+              <div class="flex justify-between text-[12px]">
+                <span class="text-[#44474C]">Centros de mesa imperiales altos</span>
+                <span class="font-medium">$15,020.00</span>
+              </div>
+            </div>
+          </details>
+
+          <!-- Acordeón 4: Producción & Servicio -->
+          <details class="group bg-[#F9F9F6] rounded-[10px] border border-[#E4E2DC] overflow-hidden">
+            <summary class="flex items-center justify-between p-3 cursor-pointer list-none select-none font-semibold text-[14px] text-[#1A1C1B]">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-[#FDCD7C]/40 text-[#78550E] flex items-center justify-center text-[12px] font-bold">4</span>
+                <span>Producción & Logística</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[13px] font-bold text-[#121C2A]">$44,000.00</span>
+                <span class="material-symbols-outlined text-[18px] text-[#44474C] transition-transform group-open:rotate-180">expand_more</span>
+              </div>
+            </summary>
+            <div class="px-3 pb-3 pt-1 text-[13px] text-[#44474C] border-t border-[#E4E2DC]/60 space-y-1 bg-[#FFFFFF]">
+              <div class="flex justify-between pt-1">
+                <span class="text-[#1A1C1B]">Staff de sala, capitanes y sommeliers</span>
+                <span class="font-medium">$26,000.00</span>
+              </div>
+              <div class="flex justify-between text-[12px]">
+                <span class="text-[#44474C]">Iluminación arquitectónica cálida</span>
+                <span class="font-medium">$18,000.00</span>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- Resumen de Costos y Total Final -->
+        <div class="mt-4 pt-3 border-t border-[#E4E2DC] space-y-1.5">
+          <div class="flex justify-between text-[13px] text-[#44474C]">
+            <span>Suma de conceptos:</span>
+            <span class="font-semibold text-[#1A1C1B]">$428,500.00 MXN</span>
+          </div>
+          <div class="flex justify-between text-[13px] text-[#78550E]">
+            <span class="flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px]">discount</span>
+              Cortesía de contratación anticipada (8%):
+            </span>
+            <span class="font-semibold">-$25,440.00 MXN</span>
+          </div>
+          <div class="flex justify-between text-[13px] text-[#44474C]">
+            <span>Subtotal neto:</span>
+            <span class="font-semibold text-[#1A1C1B]">$403,060.00 MXN</span>
+          </div>
+          <div class="flex justify-between text-[13px] text-[#44474C]">
+            <span>IVA trasladado (16%):</span>
+            <span class="font-semibold text-[#1A1C1B]">$64,489.60 MXN</span>
+          </div>
+
+          <!-- Total con IVA destacado -->
+          <div class="mt-3 p-3.5 bg-[#121C2A] text-white rounded-[10px] flex items-center justify-between shadow-sm">
+            <div>
+              <span class="text-[12px] uppercase tracking-wider text-[#FDCD7C] font-semibold block">Total Inversión Gala</span>
+              <span class="text-[12px] text-white/70">Impuestos y servicios incluidos</span>
+            </div>
+            <div class="text-right">
+              <span class="text-[20px] font-bold tracking-tight text-white block">$467,549.60</span>
+              <span class="text-[12px] text-[#FDCD7C] font-medium">MXN</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ESQUEMA DE PAGOS EN LÍNEA DE TIEMPO (30% / 40% / 30%) -->
+      <section class="bg-[#FFFFFF] rounded-[12px] p-4 border border-[#E4E2DC] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[#7B5811] text-[18px]">timeline</span>
+            <h2 class="text-[15px] font-bold text-[#1A1C1B]">Esquema de Pagos</h2>
+          </div>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold bg-[#FDCD7C] text-[#78550E]">
+            3 Hitos oficiales
+          </span>
+        </div>
+        <p class="text-[13px] text-[#44474C] mb-4">
+          Estructura fraccionada para garantizar apartado de fecha, insumos y montaje de sala.
+        </p>
+
+        <!-- Barra Proporcional de Pagos -->
+        <div class="w-full h-2.5 rounded-full bg-[#F4F4F1] flex overflow-hidden mb-4">
+          <div class="w-[30%] bg-[#7B5811]" title="Anticipo 30%"></div>
+          <div class="w-[40%] bg-[#121C2A]" title="2° Pago 40%"></div>
+          <div class="w-[30%] bg-[#FDCD7C]" title="Liquidación 30%"></div>
+        </div>
+
+        <!-- Línea de tiempo vertical -->
+        <div class="space-y-3 relative before:absolute before:left-3.5 before:top-2 before:bottom-3 before:w-0.5 before:bg-[#E4E2DC]">
+
+          <!-- Hito 1: Hoy / Anticipo (Activo para pagar) -->
+          <div class="relative flex items-start gap-3 pl-1">
+            <div class="w-6 h-6 rounded-full bg-[#7B5811] text-white flex items-center justify-center text-[12px] font-bold z-10 shadow-sm ring-4 ring-[#FFFFFF]">
+              1
+            </div>
+            <div class="flex-1 bg-[#F9F9F6] border-2 border-[#7B5811] rounded-[10px] p-3 shadow-xs">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[12px] font-bold uppercase tracking-wider text-[#7B5811]">Hito 1 · Anticipo (30%)</span>
+                <span class="px-2 py-0.5 text-[12px] font-bold bg-[#FDCD7C] text-[#78550E] rounded-md">Al confirmar hoy</span>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <span class="text-[16px] font-bold text-[#1A1C1B]">$140,264.88 <span class="text-[12px] font-normal text-[#44474C]">MXN</span></span>
+                <span class="text-[12px] text-[#7B5811] font-semibold flex items-center gap-0.5">
+                  <span class="material-symbols-outlined text-[13px]">lock</span>
+                  Bloquea la fecha
+                </span>
+              </div>
+              <p class="text-[12px] text-[#44474C] mt-1">
+                Bloquea el 20/03/2027 en exclusiva y cancela opciones concurrentes.
+              </p>
+            </div>
+          </div>
+
+          <!-- Hito 2: Segundo Pago -->
+          <div class="relative flex items-start gap-3 pl-1">
+            <div class="w-6 h-6 rounded-full bg-[#121C2A] text-white flex items-center justify-center text-[12px] font-bold z-10 shadow-sm ring-4 ring-[#FFFFFF]">
+              2
+            </div>
+            <div class="flex-1 bg-[#FFFFFF] border border-[#E4E2DC] rounded-[10px] p-3">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[12px] font-semibold text-[#121C2A]">Hito 2 · Segundo Pago (40%)</span>
+                <span class="text-[12px] font-medium text-[#44474C]">20/12/2026 (90 días antes)</span>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <span class="text-[15px] font-semibold text-[#1A1C1B]">$187,019.84 <span class="text-[12px] font-normal text-[#44474C]">MXN</span></span>
+                <span class="text-[12px] text-[#44474C]">Reserva insumos</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hito 3: Liquidación Final -->
+          <div class="relative flex items-start gap-3 pl-1">
+            <div class="w-6 h-6 rounded-full bg-[#FDCD7C] text-[#78550E] flex items-center justify-center text-[12px] font-bold z-10 shadow-sm ring-4 ring-[#FFFFFF]">
+              3
+            </div>
+            <div class="flex-1 bg-[#FFFFFF] border border-[#E4E2DC] rounded-[10px] p-3">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[12px] font-semibold text-[#121C2A]">Hito 3 · Liquidación (30%)</span>
+                <span class="text-[12px] font-medium text-[#44474C]">05/03/2027 (15 días antes)</span>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <span class="text-[15px] font-semibold text-[#1A1C1B]">$140,264.88 <span class="text-[12px] font-normal text-[#44474C]">MXN</span></span>
+                <span class="text-[12px] text-[#44474C]">Orden de montaje</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- TÉRMINOS Y POLÍTICA DE CANCELACIÓN (CASILLA REQUERIDA) -->
+      <section class="bg-[#FFFFFF] rounded-[12px] p-4 border border-[#E4E2DC] shadow-[0_2px_8px_rgba(0,0,0,0.04)]">
+        <label class="flex items-start gap-3 cursor-pointer group">
+          <input type="checkbox" id="terms-checkbox" checked class="mt-1 w-5 h-5 rounded border-[#E4E2DC] text-[#7B5811] focus:ring-[#7B5811] accent-[#7B5811] cursor-pointer">
+          <span class="text-[13px] text-[#1A1C1B] leading-relaxed select-none">
+            Acepto los <a href="#terminos" class="underline font-semibold text-[#7B5811] hover:text-[#67490E]">términos del contrato</a> y la <a href="#politica" class="underline font-semibold text-[#7B5811] hover:text-[#67490E]">política de cancelación</a> de Salón Gran Imperial para bodas y galas.
+          </span>
+        </label>
+      </section>
+
+      <!-- CTA PRINCIPAL: BOTÓN DORADO GRANDE -->
+      <section class="space-y-3">
+        <button id="pay-button" class="w-full min-h-[52px] py-3.5 px-4 rounded-[12px] bg-[#7B5811] hover:bg-[#67490E] active:scale-[0.99] text-white font-bold text-[15px] flex items-center justify-center gap-2 shadow-md transition-all duration-150">
+          <span class="material-symbols-outlined text-[20px]">lock</span>
+          <span>Aceptar y pagar anticipo $140,264.88 MXN</span>
+        </button>
+
+        <!-- Nota requerida -->
+        <div class="flex items-center justify-center gap-1.5 text-[12px] font-medium text-[#78550E] bg-[#FDCD7C]/30 py-2 px-3 rounded-[10px] text-center border border-[#FDCD7C]">
+          <span class="material-symbols-outlined text-[15px] text-[#78550E]">lock_clock</span>
+          <span>Tu fecha queda bloqueada de inmediato al recibir el anticipo</span>
+        </div>
+      </section>
+
+      <!-- MÉTODOS DE PAGO DISPONIBLES (TARJETA, SPEI, OXXO) -->
+      <section class="bg-[#FFFFFF] rounded-[12px] p-4 border border-[#E4E2DC] shadow-[0_2px_8px_rgba(0,0,0,0.04)] space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-[14px] font-bold text-[#1A1C1B]">Métodos de Pago Disponibles</h3>
+          <span class="text-[12px] text-[#44474C] flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px] text-green-700">shield</span>
+            Encriptación 256-bit
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <!-- Tarjeta -->
+          <div class="border border-[#7B5811] bg-[#F9F9F6] rounded-[10px] p-2.5 text-center flex flex-col items-center justify-center gap-1">
+            <span class="material-symbols-outlined text-[#7B5811] text-[22px]">credit_card</span>
+            <span class="text-[12px] font-bold text-[#1A1C1B]">Tarjeta</span>
+            <span class="text-[12px] text-[#44474C]">Débito / Crédito</span>
+          </div>
+
+          <!-- SPEI -->
+          <div class="border border-[#E4E2DC] hover:border-[#7B5811] rounded-[10px] p-2.5 text-center flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors">
+            <span class="material-symbols-outlined text-[#121C2A] text-[22px]">account_balance</span>
+            <span class="text-[12px] font-bold text-[#1A1C1B]">SPEI</span>
+            <span class="text-[12px] text-[#44474C]">Sin comisión</span>
+          </div>
+
+          <!-- OXXO Pay -->
+          <div class="border border-[#E4E2DC] hover:border-[#7B5811] rounded-[10px] p-2.5 text-center flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors">
+            <span class="material-symbols-outlined text-[#121C2A] text-[22px]">storefront</span>
+            <span class="text-[12px] font-bold text-[#1A1C1B]">OXXO Pay</span>
+            <span class="text-[12px] text-[#44474C]">Efectivo 24/7</span>
+          </div>
+        </div>
+
+        <!-- Respaldo institucional -->
+        <div class="pt-2 text-center text-[12px] text-[#44474C] flex items-center justify-center gap-2">
+          <span>Comprobante fiscal CFDI 4.0 emitido automáticamente</span>
+        </div>
+      </section>
+
+      <!-- ATENCIÓN PERSONALIZADA / WHATSAPP -->
+      <section class="bg-[#F4F4F1] rounded-[12px] p-3.5 border border-[#E4E2DC] flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-full bg-[#121C2A] text-[#FDCD7C] flex items-center justify-center font-bold text-sm">
+            MG
+          </div>
+          <div>
+            <p class="text-[13px] font-bold text-[#1A1C1B]">Mariana Garza</p>
+            <p class="text-[12px] text-[#44474C]">Coordinadora de tu evento</p>
+          </div>
+        </div>
+        <a href="https://wa.me/" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-[#FFFFFF] border border-[#E4E2DC] text-[12px] font-bold text-[#121C2A] hover:bg-[#121C2A] hover:text-white transition-colors shadow-xs">
+          <span class="material-symbols-outlined text-[16px] text-green-600">chat</span>
+          Resolver dudas
+        </a>
+      </section>
+
+    </main>
+
+    <!-- Sticky Bottom Bar for Mobile Ergonomics -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-[#FFFFFF]/95 backdrop-blur-md border-t border-[#E4E2DC] p-3 z-50 flex items-center justify-between shadow-2xl">
+      <div>
+        <span class="text-[12px] text-[#44474C] block font-medium">Anticipo requerido hoy</span>
+        <div class="flex items-baseline gap-1">
+          <span class="text-[17px] font-bold text-[#1A1C1B]">$140,264.88</span>
+          <span class="text-[12px] text-[#44474C] font-semibold">MXN</span>
+        </div>
+      </div>
+      <button onclick="document.getElementById('pay-button').scrollIntoView({behavior:'smooth'})" class="min-h-[44px] px-5 py-2.5 rounded-[10px] bg-[#7B5811] hover:bg-[#67490E] active:scale-95 text-white font-bold text-[14px] shadow-sm transition-all flex items-center gap-1.5">
+        <span>Pagar ahora</span>
+        <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Interactive JavaScript for 2D Comparison Slider -->
+  <script>
+    const slider = document.getElementById('comparison-slider');
+    const afterLayer = document.getElementById('after-layer');
+    const sliderLine = document.getElementById('slider-line');
+
+    if (slider && afterLayer && sliderLine) {
+      slider.addEventListener('input', function(e) {
+        const val = e.target.value;
+        afterLayer.style.width = val + '%';
+        sliderLine.style.left = val + '%';
+      });
+    }
+
+    // Toggle button active state based on checkbox
+    const checkbox = document.getElementById('terms-checkbox');
+    const payBtn = document.getElementById('pay-button');
+    if (checkbox && payBtn) {
+      checkbox.addEventListener('change', function() {
+        if (!this.checked) {
+          payBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          payBtn.setAttribute('disabled', 'true');
+        } else {
+          payBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+          payBtn.removeAttribute('disabled');
+        }
+      });
+    }
+  </script>
+</body>
+</html>

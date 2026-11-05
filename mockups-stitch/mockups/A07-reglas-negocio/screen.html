@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="es" class="h-full bg-[#F9F9F6]">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Reglas de Negocio — Salón Studio Banquetería &amp; Galas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              bg: '#F9F9F6',
+              surface: '#F4F4F1',
+              card: '#FFFFFF',
+              text: '#1A1C1B',
+              secondary: '#44474C',
+              navy: '#121C2A',
+              gold: '#7B5811',
+              goldHover: '#65470B',
+              badgeBg: '#FDCD7C',
+              badgeText: '#78550E',
+              error: '#BA1A1A',
+              border: '#E3E0DA',
+              borderLight: '#ECEAE4',
+            }
+          },
+          fontFamily: {
+            title: ['Playfair Display', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="h-full bg-brand-bg text-brand-text font-sans antialiased text-[14px] leading-relaxed selection:bg-brand-badgeBg selection:text-brand-badgeText">
+
+  <!-- ==================== SIDEBAR FIJO (260px) ==================== -->
+  <aside class="fixed top-0 left-0 h-screen w-[260px] bg-brand-navy text-white flex flex-col justify-between z-30 select-none border-r border-[#1E2C3F]">
+    <div class="flex flex-col h-full justify-between p-5 overflow-y-auto">
+      <div class="space-y-6">
+        <!-- Logo / Marca -->
+        <div class="pt-2 px-2">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-brand-gold text-white flex items-center justify-center shadow-sm">
+              <span class="font-title text-xl font-bold italic">S</span>
+            </div>
+            <div>
+              <h1 class="font-title text-[19px] tracking-wide text-white leading-tight font-semibold">Salón Studio</h1>
+              <p class="text-[11px] tracking-[0.16em] text-[#D2C5B3] uppercase font-semibold mt-0.5">BANQUETERÍA &amp; GALAS</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Botón + Nuevo Lead -->
+        <div class="px-1">
+          <button class="w-full flex items-center justify-center gap-2 bg-brand-gold hover:bg-brand-goldHover text-white py-2.5 px-4 rounded-[8px] text-[13px] font-semibold transition-colors shadow-sm">
+            <span class="material-symbols-outlined text-[18px]">add</span>
+            <span>+ Nuevo Lead</span>
+          </button>
+        </div>
+
+        <!-- Navegación: OPERACIONES -->
+        <nav class="space-y-1">
+          <p class="px-3 text-[11px] font-bold tracking-wider text-[#8A99AD] uppercase mb-2">OPERACIONES</p>
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <span class="material-symbols-outlined text-[20px]">dashboard</span>
+            <span>Dashboard</span>
+          </a>
+          <a href="#" class="flex items-center justify-between px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <div class="flex items-center gap-3">
+              <span class="material-symbols-outlined text-[20px]">contacts</span>
+              <span>CRM de Leads</span>
+            </div>
+            <span class="bg-brand-badgeBg text-brand-badgeText text-[11px] font-bold px-2 py-0.5 rounded-full">IA activo</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <span class="material-symbols-outlined text-[20px]">calculate</span>
+            <span>Cotizador</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <span class="material-symbols-outlined text-[20px]">calendar_today</span>
+            <span>Calendario</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <span class="material-symbols-outlined text-[20px]">auto_awesome</span>
+            <span>Ambientación IA</span>
+          </a>
+        </nav>
+
+        <!-- Navegación: CONFIGURACIÓN -->
+        <nav class="space-y-1 pt-2">
+          <p class="px-3 text-[11px] font-bold tracking-wider text-[#8A99AD] uppercase mb-2">CONFIGURACIÓN</p>
+          <!-- Activo: Reglas de Negocio -->
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] bg-white/10 text-white font-semibold border-l-2 border-brand-gold text-[13px]">
+            <span class="material-symbols-outlined text-[20px] text-brand-badgeBg" style="font-variation-settings: 'FILL' 1;">tune</span>
+            <span>Reglas de Negocio</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <span class="material-symbols-outlined text-[20px]">palette</span>
+            <span>Catálogo de Decoración</span>
+          </a>
+          <a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-[8px] text-[#C2CEE0] hover:text-white hover:bg-white/5 font-medium transition-colors text-[13px]">
+            <span class="material-symbols-outlined text-[20px]">apartment</span>
+            <span>Recintos</span>
+          </a>
+        </nav>
+      </div>
+
+      <!-- Footer Menú Lateral -->
+      <div class="pt-5 border-t border-[#1E2C3F] space-y-3">
+        <div class="p-3 bg-[#1A2637] rounded-[10px] border border-[#27384F]">
+          <div class="flex items-center justify-between text-[12px] text-white font-semibold">
+            <span>Capacidad del mes</span>
+            <span class="text-brand-badgeBg font-bold">84%</span>
+          </div>
+          <p class="text-[12px] text-[#9FB0C7] mt-0.5">6 fechas disponibles</p>
+          <div class="w-full h-1.5 bg-[#0F1722] rounded-full overflow-hidden mt-2">
+            <div class="h-full bg-brand-gold rounded-full" style="width: 84%"></div>
+          </div>
+        </div>
+        <div class="flex items-center justify-between px-2 text-[12px] text-[#8A99AD]">
+          <span class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[15px]">settings</span>
+            Configuración general
+          </span>
+          <span class="font-mono text-[11px]">v3.2</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== TOPBAR (Fija h-16, a la derecha de 260px) ==================== -->
+  <header class="fixed top-0 left-[260px] right-0 h-16 z-20 bg-brand-card border-b border-brand-border flex items-center justify-between px-8 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+    <!-- Selector y Buscador -->
+    <div class="flex items-center gap-5 flex-1 max-w-2xl">
+      <!-- Selector de recinto -->
+      <div class="relative">
+        <button class="flex items-center gap-2.5 px-3 py-1.5 bg-brand-surface border border-brand-border rounded-[8px] text-[13px] font-semibold text-brand-text hover:border-brand-gold transition-colors">
+          <span class="material-symbols-outlined text-brand-gold text-[18px]">domain</span>
+          <span>Salón Gran Imperial / Jardín Principal</span>
+          <span class="material-symbols-outlined text-brand-secondary text-[18px]">expand_more</span>
+        </button>
+      </div>
+
+      <!-- Buscador -->
+      <div class="relative flex-1">
+        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-brand-secondary text-[19px]">search</span>
+        <input type="text" placeholder="Buscar novios, empresa o folio…" class="w-full h-9 pl-9 pr-4 bg-brand-bg border border-brand-border rounded-[8px] text-[13px] text-brand-text placeholder:text-brand-secondary focus:outline-none focus:border-brand-gold focus:ring-1 focus:ring-brand-gold transition-all"/>
+      </div>
+    </div>
+
+    <!-- Acciones Derecha -->
+    <div class="flex items-center gap-4">
+      <button class="flex items-center gap-1.5 bg-brand-gold hover:bg-brand-goldHover text-white px-3.5 py-2 rounded-[8px] text-[13px] font-semibold transition-colors shadow-sm">
+        <span class="material-symbols-outlined text-[18px]">add</span>
+        <span>+ Nuevo lead</span>
+      </button>
+
+      <div class="h-6 w-px bg-brand-border"></div>
+
+      <!-- Campana de Notificaciones -->
+      <button class="relative p-2 text-brand-secondary hover:text-brand-text hover:bg-brand-surface rounded-[8px] transition-colors" title="Notificaciones">
+        <span class="material-symbols-outlined text-[21px]">notifications</span>
+        <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-gold"></span>
+      </button>
+
+      <!-- Perfil Usuario Mariana Garza -->
+      <div class="flex items-center gap-3 pl-2 border-l border-brand-border">
+        <div class="w-9 h-9 rounded-full bg-[#E5D7BE] text-brand-gold flex items-center justify-center font-bold text-[13px] border border-brand-border">
+          MG
+        </div>
+        <div class="text-left">
+          <p class="text-[13px] font-semibold text-brand-text leading-tight">Mariana Garza</p>
+          <p class="text-[12px] text-brand-secondary leading-tight mt-0.5">Gerencia General</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+  <main class="ml-[260px] pt-16 pb-28 min-h-screen px-8 bg-brand-bg">
+    <div class="max-w-[1200px] mx-auto py-8">
+
+      <!-- Cabecera de Página -->
+      <div class="flex items-start justify-between pb-6 border-b border-brand-border">
+        <div>
+          <div class="flex items-center gap-3">
+            <h2 class="font-title text-[30px] font-bold text-brand-text tracking-tight">Reglas de negocio</h2>
+            <span class="inline-flex items-center gap-1 bg-brand-badgeBg text-brand-badgeText px-2.5 py-0.5 rounded-full text-[12px] font-bold">
+              <span class="w-1.5 h-1.5 rounded-full bg-brand-badgeText"></span>
+              v3.2 activa
+            </span>
+          </div>
+          <p class="text-[14px] text-brand-secondary mt-1">
+            Se aplican automáticamente en el cotizador, el calendario y el bot de reservaciones.
+          </p>
+        </div>
+
+        <button class="inline-flex items-center gap-2 bg-brand-card border border-brand-border text-brand-text hover:bg-brand-surface px-4 py-2 rounded-[8px] text-[13px] font-semibold transition-colors shadow-sm">
+          <span class="material-symbols-outlined text-[18px] text-brand-secondary">history</span>
+          <span>Historial de versiones</span>
+        </button>
+      </div>
+
+      <!-- Barra de Pestañas -->
+      <div class="mt-6 border-b border-brand-border">
+        <nav class="flex space-x-2 -mb-px">
+          <!-- Pestaña Activa: Pagos y apartados -->
+          <button class="flex items-center gap-2 px-5 py-3 border-b-2 border-brand-navy text-brand-navy font-bold text-[14px] bg-brand-card rounded-t-[8px]">
+            <span class="material-symbols-outlined text-[19px] text-brand-gold" style="font-variation-settings: 'FILL' 1;">payments</span>
+            <span>Pagos y apartados</span>
+          </button>
+          <button class="flex items-center gap-2 px-5 py-3 border-b-2 border-transparent text-brand-secondary hover:text-brand-text font-semibold text-[14px] transition-colors">
+            <span class="material-symbols-outlined text-[19px]">event_busy</span>
+            <span>Cancelación</span>
+          </button>
+          <button class="flex items-center gap-2 px-5 py-3 border-b-2 border-transparent text-brand-secondary hover:text-brand-text font-semibold text-[14px] transition-colors">
+            <span class="material-symbols-outlined text-[19px]">loyalty</span>
+            <span>Descuentos y cupones</span>
+          </button>
+          <button class="flex items-center gap-2 px-5 py-3 border-b-2 border-transparent text-brand-secondary hover:text-brand-text font-semibold text-[14px] transition-colors">
+            <span class="material-symbols-outlined text-[19px]">groups</span>
+            <span>Aforo y extras</span>
+          </button>
+          <button class="flex items-center gap-2 px-5 py-3 border-b-2 border-transparent text-brand-secondary hover:text-brand-text font-semibold text-[14px] transition-colors">
+            <span class="material-symbols-outlined text-[19px]">receipt_long</span>
+            <span>Impuestos</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- ==================== CONTENIDO TAB ACTIVA ==================== -->
+      <div class="mt-8 space-y-8">
+
+        <!-- 1) TARJETA: Esquema de pagos predeterminado -->
+        <div class="bg-brand-card rounded-[12px] border border-brand-border p-7 shadow-[0_2px_6px_rgba(0,0,0,0.03)]">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-brand-borderLight">
+            <div>
+              <h3 class="text-[16px] font-bold text-brand-text flex items-center gap-2">
+                <span class="material-symbols-outlined text-brand-gold text-[21px]">account_balance_wallet</span>
+                Esquema de pagos predeterminado
+              </h3>
+              <p class="text-[14px] text-brand-secondary mt-0.5">
+                Distribución fraccionada del cobro requerida para bodas, XV años y galas.
+              </p>
+            </div>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 bg-brand-surface rounded-full border border-brand-border text-[12px] font-semibold text-brand-secondary">
+              <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+              <span>Suma total: 100% de la cotización</span>
+            </div>
+          </div>
+
+          <!-- Barra Visual de Proporciones -->
+          <div class="mt-5 p-4 bg-brand-surface rounded-[10px] border border-brand-border">
+            <div class="flex justify-between items-center text-[12px] font-semibold text-brand-secondary mb-2">
+              <span>Proporción cronológica de cobro</span>
+              <span class="text-brand-text">30% · 40% · 30% = 100% Total MXN</span>
+            </div>
+            <div class="h-4 w-full flex rounded-[6px] overflow-hidden gap-1 p-0.5 bg-brand-card border border-brand-border">
+              <div class="h-full bg-brand-gold rounded-[4px]" style="width: 30%" title="30% Anticipo"></div>
+              <div class="h-full bg-brand-navy rounded-[4px]" style="width: 40%" title="40% 2.º Pago"></div>
+              <div class="h-full bg-[#B29255] rounded-[4px]" style="width: 30%" title="30% Liquidación"></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-6 mt-3 text-[12px]">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-[3px] bg-brand-gold"></span>
+                <span class="text-brand-text font-medium">Anticipo (30%)</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-[3px] bg-brand-navy"></span>
+                <span class="text-brand-text font-medium">2.º pago (40%)</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-[3px] bg-[#B29255]"></span>
+                <span class="text-brand-text font-medium">Liquidación final (30%)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3 Campos Editables -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-6">
+            <!-- 1. Anticipo -->
+            <div class="p-5 rounded-[10px] border border-brand-border bg-brand-card hover:border-brand-gold transition-colors">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[12px] font-bold text-brand-secondary uppercase tracking-wider">Paso 1 · Anticipo</span>
+                <span class="bg-brand-badgeBg/40 text-brand-badgeText px-2 py-0.5 rounded text-[11px] font-bold">Al firmar</span>
+              </div>
+              <div class="relative flex items-center mb-2">
+                <input type="number" value="30" class="w-full h-11 px-3 bg-brand-bg border border-brand-border rounded-[8px] text-[16px] font-bold text-brand-text focus:outline-none focus:border-brand-gold focus:ring-1 focus:ring-brand-gold"/>
+                <span class="absolute right-4 text-brand-secondary font-bold text-[14px]">%</span>
+              </div>
+              <p class="text-[14px] font-semibold text-brand-text">Anticipo al firmar contrato</p>
+              <p class="text-[12px] text-brand-secondary mt-1">
+                Bloquea de inmediato la fecha en el calendario y desactiva cotizaciones provisionales concurrentes.
+              </p>
+            </div>
+
+            <!-- 2. Segundo Pago -->
+            <div class="p-5 rounded-[10px] border border-brand-border bg-brand-card hover:border-brand-gold transition-colors">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[12px] font-bold text-brand-secondary uppercase tracking-wider">Paso 2 · 2.º Pago</span>
+                <span class="bg-brand-surface text-brand-navy px-2 py-0.5 rounded text-[11px] font-bold">90 días</span>
+              </div>
+              <div class="relative flex items-center mb-2">
+                <input type="number" value="40" class="w-full h-11 px-3 bg-brand-bg border border-brand-border rounded-[8px] text-[16px] font-bold text-brand-text focus:outline-none focus:border-brand-gold focus:ring-1 focus:ring-brand-gold"/>
+                <span class="absolute right-4 text-brand-secondary font-bold text-[14px]">%</span>
+              </div>
+              <p class="text-[14px] font-semibold text-brand-text">A 90 días naturales del evento</p>
+              <p class="text-[12px] text-brand-secondary mt-1">
+                Garantiza insumos mayores de banquetería, apartado de mobiliario y reservación con proveedores.
+              </p>
+            </div>
+
+            <!-- 3. Liquidación -->
+            <div class="p-5 rounded-[10px] border border-brand-border bg-brand-card hover:border-brand-gold transition-colors">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-[12px] font-bold text-brand-secondary uppercase tracking-wider">Paso 3 · Liquidación</span>
+                <span class="bg-brand-navy text-white px-2 py-0.5 rounded text-[11px] font-bold">15 días</span>
+              </div>
+              <div class="relative flex items-center mb-2">
+                <input type="number" value="30" class="w-full h-11 px-3 bg-brand-bg border border-brand-border rounded-[8px] text-[16px] font-bold text-brand-text focus:outline-none focus:border-brand-gold focus:ring-1 focus:ring-brand-gold"/>
+                <span class="absolute right-4 text-brand-secondary font-bold text-[14px]">%</span>
+              </div>
+              <p class="text-[14px] font-semibold text-brand-text">15 días antes del evento</p>
+              <p class="text-[12px] text-brand-secondary mt-1">
+                Requisito indispensable para emitir la orden de servicio final, roles de servicio y accesos a recinto.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2) GRID: Apartado tentativo & Vigencia de cotización -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+          <!-- Apartado Tentativo -->
+          <div class="bg-brand-card rounded-[12px] border border-brand-border p-6 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="material-symbols-outlined text-brand-gold text-[21px]">schedule</span>
+                <h3 class="text-[16px] font-bold text-brand-text">Apartado tentativo</h3>
+              </div>
+              <p class="text-[13px] text-brand-secondary mb-4">
+                Configura el tiempo que un lead puede reservar una fecha sin comprobar depósito en firme.
+              </p>
+
+              <!-- Campo Numérico 48 Horas -->
+              <div class="p-4 bg-brand-surface rounded-[10px] border border-brand-border mb-4">
+                <label class="block text-[12px] font-bold text-brand-secondary mb-1.5 uppercase tracking-wide">
+                  Mantener la fecha apartada sin anticipo
+                </label>
+                <div class="flex items-center gap-3">
+                  <div class="relative flex-1">
+                    <input type="number" value="48" class="w-full h-11 px-3 bg-brand-card border border-brand-border rounded-[8px] text-[15px] font-bold text-brand-text focus:outline-none focus:border-brand-gold focus:ring-1 focus:ring-brand-gold"/>
+                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-brand-secondary text-[12px] font-semibold">Horas</span>
+                  </div>
+                  <span class="material-symbols-outlined text-brand-secondary text-[22px]">hourglass_bottom</span>
+                </div>
+                <p class="text-[12px] text-brand-secondary mt-2">
+                  <strong class="text-brand-text">Automatización:</strong> Al cumplirse 48 horas sin comprobante, el sistema libera el recinto en el calendario e informa a la lista de espera.
+                </p>
+              </div>
+            </div>
+
+            <!-- Toggle Extensión 24 h -->
+            <div class="pt-3 border-t border-brand-borderLight">
+              <label class="flex items-start gap-3 cursor-pointer select-none">
+                <div class="relative inline-flex items-center h-6 rounded-full w-11 transition-colors bg-brand-gold flex-shrink-0 mt-0.5">
+                  <span class="inline-block w-4 h-4 transform translate-x-6 bg-white rounded-full transition-transform"></span>
+                </div>
+                <div>
+                  <span class="text-[14px] font-semibold text-brand-text block">
+                    Permitir una extensión de 24 h previa autorización del ejecutivo
+                  </span>
+                  <span class="text-[12px] text-brand-secondary block mt-0.5">
+                    Habilita un botón de prórroga manual en la ficha del lead sin penalizar la prioridad de venta.
+                  </span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Vigencia de Cotización -->
+          <div class="bg-brand-card rounded-[12px] border border-brand-border p-6 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2 mb-2">
+                <span class="material-symbols-outlined text-brand-gold text-[21px]">mark_email_read</span>
+                <h3 class="text-[16px] font-bold text-brand-text">Vigencia de cotización</h3>
+              </div>
+              <p class="text-[13px] text-brand-secondary mb-4">
+                Periodo garantizado de precios de menú, renta y servicios complementarios para el cliente.
+              </p>
+
+              <!-- Campo 15 Días -->
+              <div class="p-4 bg-brand-surface rounded-[10px] border border-brand-border mb-4">
+                <label class="block text-[12px] font-bold text-brand-secondary mb-1.5 uppercase tracking-wide">
+                  Días de validez para propuestas interactivas y PDF
+                </label>
+                <div class="flex items-center gap-3">
+                  <div class="relative flex-1">
+                    <input type="number" value="15" class="w-full h-11 px-3 bg-brand-card border border-brand-border rounded-[8px] text-[15px] font-bold text-brand-text focus:outline-none focus:border-brand-gold focus:ring-1 focus:ring-brand-gold"/>
+                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-brand-secondary text-[12px] font-semibold">Días naturales</span>
+                  </div>
+                  <span class="material-symbols-outlined text-brand-secondary text-[22px]">calendar_month</span>
+                </div>
+                <p class="text-[12px] text-brand-secondary mt-2">
+                  <strong class="text-brand-text">Expiración:</strong> Al cumplirse 15 días, el enlace de propuesta enviado por WhatsApp solicita actualización tarifaria al ejecutivo.
+                </p>
+              </div>
+            </div>
+
+            <div class="pt-3 border-t border-brand-borderLight flex items-center justify-between text-[12px] text-brand-secondary">
+              <span class="flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[17px] text-brand-gold">verified</span>
+                Protección contractual de costos de menú y proveedores activa
+              </span>
+              <span class="font-bold text-brand-navy">MXN</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ==================== VISTA RESUMEN DE LAS DEMÁS REGLAS ==================== -->
+        <div class="pt-4">
+          <div class="flex items-center justify-between mb-5">
+            <div>
+              <h3 class="text-[18px] font-bold text-brand-text font-sans">Resumen de reglas vigentes</h3>
+              <p class="text-[13px] text-brand-secondary">Políticas subsidiarias integradas en los cálculos automáticos del portal.</p>
+            </div>
+            <span class="text-[12px] font-semibold text-brand-gold flex items-center gap-1 cursor-pointer hover:underline">
+              Explorar parámetros avanzados
+              <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+            <!-- 1. Política de Cancelación -->
+            <div class="bg-brand-card rounded-[12px] border border-brand-border p-5 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-brand-borderLight mb-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-brand-gold text-[20px]">event_busy</span>
+                    <h4 class="text-[16px] font-bold text-brand-text">Cancelación</h4>
+                  </div>
+                  <span class="text-[11px] font-semibold text-brand-secondary bg-brand-surface px-2 py-0.5 rounded">Reembolsos</span>
+                </div>
+
+                <table class="w-full text-left text-[12px]">
+                  <thead class="bg-brand-surface text-brand-secondary font-bold uppercase">
+                    <tr>
+                      <th class="py-2 px-2.5 rounded-l">Anticipación</th>
+                      <th class="py-2 px-2.5 text-right rounded-r">Reembolso</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-brand-borderLight">
+                    <tr>
+                      <td class="py-2.5 px-2.5 text-brand-text">Más de 90 días naturales</td>
+                      <td class="py-2.5 px-2.5 text-right font-bold text-emerald-700">80%</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-2.5 text-brand-text">30 a 90 días naturales</td>
+                      <td class="py-2.5 px-2.5 text-right font-bold text-amber-700">50%</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-2.5 text-brand-text">Menos de 30 días</td>
+                      <td class="py-2.5 px-2.5 text-right font-bold text-brand-error">0% (Sin reembolso)</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pt-3 border-t border-brand-borderLight mt-3 flex items-center justify-between text-[12px] text-brand-secondary">
+                <span>Aplica sobre monto total pagado</span>
+                <span class="font-bold text-brand-gold cursor-pointer hover:underline">Editar escala</span>
+              </div>
+            </div>
+
+            <!-- 2. Descuentos por Volumen -->
+            <div class="bg-brand-card rounded-[12px] border border-brand-border p-5 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-brand-borderLight mb-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-brand-gold text-[20px]">trending_down</span>
+                    <h4 class="text-[16px] font-bold text-brand-text">Descuentos por volumen</h4>
+                  </div>
+                  <span class="bg-brand-navy text-white text-[11px] font-bold px-2 py-0.5 rounded-full">Automático</span>
+                </div>
+
+                <table class="w-full text-left text-[12px]">
+                  <thead class="bg-brand-surface text-brand-secondary font-bold uppercase">
+                    <tr>
+                      <th class="py-2 px-2.5 rounded-l">Rango de invitados</th>
+                      <th class="py-2 px-2.5 text-right rounded-r">Descuento</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-brand-borderLight">
+                    <tr>
+                      <td class="py-2.5 px-2.5 text-brand-text font-medium">150 a 199 invitados</td>
+                      <td class="py-2.5 px-2.5 text-right font-bold text-brand-gold">−5%</td>
+                    </tr>
+                    <tr>
+                      <td class="py-2.5 px-2.5 text-brand-text font-medium">200 o más invitados</td>
+                      <td class="py-2.5 px-2.5 text-right font-bold text-brand-gold">−8%</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div class="p-2.5 bg-brand-surface rounded-[8px] mt-3 text-[12px] text-brand-secondary">
+                  Aplica automáticamente en el cotizador sobre el precio de cubierto de banquete.
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-brand-borderLight mt-3 flex items-center justify-between text-[12px] text-brand-secondary">
+                <span>Base: invitados confirmados</span>
+                <span class="font-bold text-brand-gold cursor-pointer hover:underline">Configurar</span>
+              </div>
+            </div>
+
+            <!-- 3. Cupones de Temporada -->
+            <div class="bg-brand-card rounded-[12px] border border-brand-border p-5 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-brand-borderLight mb-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-brand-gold text-[20px]">loyalty</span>
+                    <h4 class="text-[16px] font-bold text-brand-text">Cupones</h4>
+                  </div>
+                  <span class="text-[11px] font-semibold text-brand-secondary bg-brand-surface px-2 py-0.5 rounded">2 activos</span>
+                </div>
+
+                <div class="space-y-2.5">
+                  <div class="p-2.5 bg-brand-surface rounded-[8px] border border-brand-border">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-[12px] font-bold px-2 py-0.5 bg-brand-card rounded border border-brand-border text-brand-text">BODA-OTOÑO26</span>
+                      <span class="font-bold text-brand-gold text-[12px]">10% OFF</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[12px] text-brand-secondary mt-1.5">
+                      <span>Vigencia: 30/11/2026</span>
+                      <span class="font-semibold text-brand-text">8 de 15 usados</span>
+                    </div>
+                  </div>
+
+                  <div class="p-2.5 bg-brand-surface rounded-[8px] border border-brand-border">
+                    <div class="flex items-center justify-between">
+                      <span class="font-mono text-[12px] font-bold px-2 py-0.5 bg-brand-card rounded border border-brand-border text-brand-text">EXPO-GALA</span>
+                      <span class="font-bold text-brand-gold text-[12px]">5% OFF</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[12px] text-brand-secondary mt-1.5">
+                      <span>Vigencia: 15/01/2027</span>
+                      <span class="font-semibold text-brand-text">22 de 30 usados</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-brand-borderLight mt-3 flex items-center justify-between text-[12px] text-brand-secondary">
+                <span>No acumulables entre sí</span>
+                <span class="font-bold text-brand-gold cursor-pointer hover:underline">+ Crear cupón</span>
+              </div>
+            </div>
+
+            <!-- 4. Aforo y Excedentes -->
+            <div class="bg-brand-card rounded-[12px] border border-brand-border p-5 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-brand-borderLight mb-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-brand-gold text-[20px]">groups</span>
+                    <h4 class="text-[16px] font-bold text-brand-text">Aforo y extras</h4>
+                  </div>
+                  <span class="text-[11px] font-semibold text-brand-secondary bg-brand-surface px-2 py-0.5 rounded">Operativo</span>
+                </div>
+
+                <div class="space-y-3">
+                  <div class="p-3 bg-brand-surface rounded-[8px]">
+                    <p class="text-[12px] text-brand-secondary font-medium">Tolerancia en banquete</p>
+                    <p class="text-[14px] font-bold text-brand-text mt-0.5">+5% sin costo adicional</p>
+                    <p class="text-[12px] text-brand-secondary mt-0.5">Margen de cocina preparado para invitados no confirmados.</p>
+                  </div>
+                  <div class="p-3 bg-brand-surface rounded-[8px]">
+                    <p class="text-[12px] text-brand-secondary font-medium">Costo por persona excedente</p>
+                    <p class="text-[15px] font-bold text-brand-gold mt-0.5">$1,150 MXN</p>
+                    <p class="text-[12px] text-brand-secondary mt-0.5">Incluye menú de 4 tiempos gala y servicio completo.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-brand-borderLight mt-3 flex items-center justify-between text-[12px] text-brand-secondary">
+                <span>Límite físico: 500 personas</span>
+                <span class="font-bold text-brand-gold cursor-pointer hover:underline">Ajustar aforos</span>
+              </div>
+            </div>
+
+            <!-- 5. Horas Extra y Penalizaciones -->
+            <div class="bg-brand-card rounded-[12px] border border-brand-border p-5 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-brand-borderLight mb-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-brand-gold text-[20px]">more_time</span>
+                    <h4 class="text-[16px] font-bold text-brand-text">Horas extra</h4>
+                  </div>
+                  <span class="text-[11px] font-semibold text-brand-secondary bg-brand-surface px-2 py-0.5 rounded">Tarifario</span>
+                </div>
+
+                <div class="space-y-2 text-[12px]">
+                  <div class="flex items-center justify-between py-2 border-b border-brand-borderLight">
+                    <div>
+                      <p class="font-bold text-brand-text">Salón</p>
+                      <p class="text-[12px] text-brand-secondary">Planta de luz y staff</p>
+                    </div>
+                    <span class="font-bold text-brand-text text-[13px]">$12,500 <span class="text-[11px] font-normal text-brand-secondary">MXN/h</span></span>
+                  </div>
+                  <div class="flex items-center justify-between py-2 border-b border-brand-borderLight">
+                    <div>
+                      <p class="font-bold text-brand-text">Barra libre</p>
+                      <p class="text-[12px] text-brand-secondary">Mixología y bartenders</p>
+                    </div>
+                    <span class="font-bold text-brand-text text-[13px]">$4,800 <span class="text-[11px] font-normal text-brand-secondary">MXN/h</span></span>
+                  </div>
+                  <div class="flex items-center justify-between py-2">
+                    <div>
+                      <p class="font-bold text-brand-error">Desalojo tardío</p>
+                      <p class="text-[12px] text-brand-secondary">Proveedores post 03:30 AM</p>
+                    </div>
+                    <span class="font-bold text-brand-error text-[13px]">$6,000 <span class="text-[11px] font-normal text-brand-secondary">MXN</span></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-brand-borderLight mt-3 flex items-center justify-between text-[12px] text-brand-secondary">
+                <span>Cargo directo a cuenta final</span>
+                <span class="font-bold text-brand-gold cursor-pointer hover:underline">Modificar tarifas</span>
+              </div>
+            </div>
+
+            <!-- 6. Recargos e Impuestos -->
+            <div class="bg-brand-card rounded-[12px] border border-brand-border p-5 shadow-[0_2px_6px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between pb-3 border-b border-brand-borderLight mb-3">
+                  <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-brand-gold text-[20px]">receipt_long</span>
+                    <h4 class="text-[16px] font-bold text-brand-text">Recargos e impuestos</h4>
+                  </div>
+                  <span class="text-[11px] font-semibold text-brand-secondary bg-brand-surface px-2 py-0.5 rounded">Fiscal</span>
+                </div>
+
+                <div class="space-y-3">
+                  <div class="p-3 bg-brand-surface rounded-[8px]">
+                    <div class="flex items-center justify-between">
+                      <p class="text-[12px] text-brand-secondary font-medium">Recargo por fecha festiva oficial</p>
+                      <span class="font-bold text-brand-gold text-[13px]">+20%</span>
+                    </div>
+                    <p class="text-[12px] text-brand-secondary mt-1">Aplica sobre renta de salón en días no laborables de ley y fin de año.</p>
+                  </div>
+                  <div class="p-3 bg-brand-surface rounded-[8px]">
+                    <div class="flex items-center justify-between">
+                      <p class="text-[12px] text-brand-secondary font-medium">IVA general de banquetes</p>
+                      <span class="font-bold text-brand-text text-[13px]">16%</span>
+                    </div>
+                    <p class="text-[12px] text-brand-secondary mt-1">Desglosado formalmente en cotizaciones, contratos y recibos fiscales.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-brand-borderLight mt-3 flex items-center justify-between text-[12px] text-brand-secondary">
+                <span>Régimen General de Ley</span>
+                <span class="font-bold text-brand-gold cursor-pointer hover:underline">Detalle fiscal</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== BARRA FIJA INFERIOR (Cambios sin guardar) ==================== -->
+  <aside class="fixed bottom-0 left-[260px] right-0 z-40 bg-brand-card/95 backdrop-blur-md border-t border-brand-border py-3.5 px-8 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+    <div class="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <!-- Indicador de Cambios Sin Guardar -->
+      <div class="flex items-center gap-3">
+        <span class="flex h-3 w-3 relative">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-gold opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-3 w-3 bg-brand-gold"></span>
+        </span>
+        <div>
+          <p class="text-[14px] font-bold text-brand-text leading-tight">
+            Tienes cambios sin guardar en Esquema de pagos y Apartado tentativo
+          </p>
+          <p class="text-[12px] text-brand-secondary leading-tight mt-0.5">
+            Modificado hace 2 min por Mariana Garza · Se sincronizarán las cotizaciones pendientes de firma
+          </p>
+        </div>
+      </div>
+
+      <!-- Acciones: Descartar / Guardar Cambios -->
+      <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
+        <button class="px-4 py-2 rounded-[8px] border border-brand-border bg-brand-card text-brand-text hover:bg-brand-surface text-[13px] font-semibold transition-colors shadow-sm">
+          Descartar
+        </button>
+        <button class="flex items-center gap-2 px-6 py-2 rounded-[8px] bg-brand-gold hover:bg-brand-goldHover text-white text-[13px] font-bold transition-all shadow-sm active:scale-95">
+          <span class="material-symbols-outlined text-[18px]">check</span>
+          <span>Guardar cambios</span>
+        </button>
+      </div>
+    </div>
+  </aside>
+
+</body>
+</html>

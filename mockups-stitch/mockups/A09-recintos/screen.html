@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-background text-on-surface" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Salón Studio · Recintos y zonas</title>
+<!-- Google Fonts: Playfair Display & Plus Jakarta Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&amp;family=Plus Jakarta Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "secondary": "#555f6f",
+            "on-secondary-fixed": "#121c2a",
+            "surface-variant": "#e2e3e0",
+            "primary-fixed-dim": "#eebf70",
+            "error": "#ba1a1a",
+            "on-error-container": "#93000a",
+            "on-surface": "#1a1c1b",
+            "tertiary": "#5f4100",
+            "surface-dim": "#dadad8",
+            "surface-container-highest": "#e2e3e0",
+            "surface-tint": "#7b5811",
+            "on-primary": "#ffffff",
+            "on-primary-fixed": "#271900",
+            "inverse-surface": "#2f3130",
+            "on-primary-fixed-variant": "#5f4100",
+            "on-tertiary": "#ffffff",
+            "primary-container": "#7b5811",
+            "error-container": "#ffdad6",
+            "surface-container-high": "#e8e8e6",
+            "on-tertiary-container": "#ffd286",
+            "on-tertiary-fixed": "#271900",
+            "primary-fixed": "#ffdeab",
+            "inverse-on-surface": "#f1f1ef",
+            "outline": "#807566",
+            "secondary-container": "#d9e3f7",
+            "on-secondary-fixed-variant": "#3d4757",
+            "secondary-fixed-dim": "#bdc7da",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#d9e3f7",
+            "on-secondary-container": "#5b6576",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "on-background": "#1a1c1b",
+            "surface-container": "#eeeeec",
+            "surface": "#f9f9f7",
+            "primary": "#5f4100",
+            "on-primary-container": "#ffd286",
+            "background": "#f9f9f7",
+            "tertiary-fixed-dim": "#eebf70",
+            "surface-container-low": "#f4f4f1",
+            "inverse-primary": "#eebf70",
+            "outline-variant": "#d2c5b3",
+            "tertiary-container": "#7b5811",
+            "on-error": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "on-surface-variant": "#4e4538",
+            "tertiary-fixed": "#ffdeaa",
+            "surface-bright": "#f9f9f7"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "gutter": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "margin": "2rem",
+            "space-xl": "2rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "title-md": ["Plus Jakarta Sans"],
+            "headline-sm": ["Playfair Display"],
+            "headline-xl": ["Playfair Display"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-md": ["Playfair Display"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-xl-mobile": ["Playfair Display"],
+            "body-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "500" }],
+            "headline-xl": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-xl-mobile": ["30px", { "lineHeight": "38px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #d2c5b3;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="h-full overflow-hidden bg-background font-body-md text-on-surface antialiased flex">
+<!-- 1. BARRA LATERAL FIJA (SideNav Component Anchored to Shared JSON) -->
+<aside class="fixed top-0 left-0 h-screen w-[260px] flex flex-col justify-between z-30 bg-inverse-surface border-r border-outline-variant/20">
+<div class="w-[260px] h-full flex flex-col px-4 py-6 justify-between custom-scroll overflow-y-auto">
+<div>
+<!-- Brand Header -->
+<div class="px-2 mb-6 flex items-center space-x-3">
+<div class="w-10 h-10 rounded-lg bg-[#121c2a] border border-[#7b5811]/40 flex items-center justify-center text-[#ffdeab] shadow-sm">
+<span class="material-symbols-outlined text-[22px]" data-icon="apartment">apartment</span>
+</div>
+<div>
+<div class="font-headline-md text-[19px] tracking-tight text-surface-container-lowest uppercase leading-none">Salón Studio</div>
+<div class="text-[10px] tracking-wider font-bold text-[#ffdeab] uppercase mt-1">BANQUETERÍA &amp; GALAS</div>
+</div>
+</div>
+<!-- + Nuevo Lead CTA Button inside Sidebar -->
+<button class="w-full mb-6 py-2.5 px-3 bg-[#7b5811] hover:bg-[#63460b] text-on-primary rounded-lg font-label-md text-label-md transition-all duration-150 active:scale-[0.99] flex items-center justify-center space-x-2 shadow-sm">
+<span class="material-symbols-outlined text-[18px]" data-icon="add">add</span>
+<span>+ Nuevo Lead</span>
+</button>
+<!-- Navigation Sections -->
+<div class="space-y-5">
+<!-- Grupo: OPERACIONES -->
+<div>
+<p class="px-3 text-[11px] font-bold uppercase tracking-wider text-secondary-fixed-dim/70 mb-2">Operaciones</p>
+<nav class="space-y-1">
+<a class="flex items-center space-x-3 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="dashboard">dashboard</span>
+<span class="font-label-md text-label-md">Dashboard</span>
+</a>
+<a class="flex items-center justify-between py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<div class="flex items-center space-x-3">
+<span class="material-symbols-outlined text-[19px]" data-icon="contacts">contacts</span>
+<span class="font-label-md text-label-md">CRM de Leads</span>
+</div>
+<span class="bg-[#7b5811]/30 text-[#ffdeab] text-[10px] font-bold px-1.5 py-0.5 rounded border border-[#7b5811]/50">IA activo</span>
+</a>
+<a class="flex items-center space-x-3 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="calculate">calculate</span>
+<span class="font-label-md text-label-md">Cotizador</span>
+</a>
+<a class="flex items-center space-x-3 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="calendar_today">calendar_today</span>
+<span class="font-label-md text-label-md">Calendario</span>
+</a>
+<a class="flex items-center space-x-3 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="auto_awesome">auto_awesome</span>
+<span class="font-label-md text-label-md">Ambientación IA</span>
+</a>
+</nav>
+</div>
+<!-- Grupo: CONFIGURACIÓN -->
+<div>
+<p class="px-3 text-[11px] font-bold uppercase tracking-wider text-secondary-fixed-dim/70 mb-2">Configuración</p>
+<nav class="space-y-1">
+<a class="flex items-center space-x-3 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="tune">tune</span>
+<span class="font-label-md text-label-md">Reglas de Negocio</span>
+</a>
+<a class="flex items-center space-x-3 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 rounded-lg transition-colors font-medium" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="palette">palette</span>
+<span class="font-label-md text-label-md">Catálogo de Decoración</span>
+</a>
+<!-- Recintos: ACTIVO (Match strictly style_active_navigation) -->
+<a class="flex items-center space-x-3 py-2 px-3 bg-primary-container/20 text-primary-fixed border-l-2 border-primary-fixed font-bold pl-3 rounded-r-lg transition-all" href="#">
+<span class="material-symbols-outlined text-[19px]" data-icon="apartment">apartment</span>
+<span class="font-label-md text-label-md">Recintos</span>
+</a>
+</nav>
+</div>
+</div>
+</div>
+<!-- Footer SideBar Cards -->
+<div class="pt-4 border-t border-outline-variant/15 space-y-3">
+<div class="p-3 bg-on-secondary-fixed/50 rounded-lg border border-outline-variant/20">
+<div class="flex items-center justify-between mb-1.5">
+<span class="flex items-center space-x-1.5 text-[#ffdeab] text-label-sm font-label-sm">
+<span class="material-symbols-outlined text-[16px]" data-icon="pie_chart">pie_chart</span>
+<span>Capacidad Mensual: 84%</span>
+</span>
+<span class="text-[11px] text-surface-container-highest/80 font-medium">6 libres</span>
+</div>
+<div class="w-full bg-[#121c2a] rounded-full h-1.5 overflow-hidden">
+<div class="bg-[#eebf70] h-1.5 rounded-full" style="width: 84%"></div>
+</div>
+<p class="text-[11px] text-secondary-fixed-dim mt-1.5">6 fechas disponibles para galas</p>
+</div>
+<a class="flex items-center space-x-2.5 px-2 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest transition-colors font-label-md text-label-md" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="settings">settings</span>
+<span>Configuración del Sistema</span>
+</a>
+</div>
+</div>
+</aside>
+<!-- Canvas Principal -->
+<div class="ml-[260px] flex-1 flex flex-col h-screen overflow-hidden bg-background">
+<!-- 2. BARRA SUPERIOR (TopNavBar Component Anchored to Shared JSON) -->
+<header class="h-16 bg-surface-container-lowest border-b border-outline-variant/30 flex items-center justify-between px-8 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex-shrink-0">
+<!-- Selector y Buscador -->
+<div class="flex items-center space-x-6">
+<!-- Recinto Selector Dropdown -->
+<div class="flex items-center space-x-2 bg-surface-container-low py-1.5 px-3 rounded-lg border border-outline-variant/50 cursor-pointer hover:bg-surface-variant transition-colors">
+<span class="material-symbols-outlined text-[#7b5811] text-[18px]" data-icon="location_on">location_on</span>
+<span class="font-label-md text-label-md text-on-surface">Salón Gran Imperial / Jardín Principal</span>
+<span class="material-symbols-outlined text-secondary text-[18px]" data-icon="expand_more">expand_more</span>
+</div>
+<!-- Search Bar on left -->
+<div class="relative w-80">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-secondary text-[18px]" data-icon="search">search</span>
+<input class="w-full h-10 pl-9 pr-4 py-2 bg-white text-body-md font-body-md rounded-lg border border-outline-variant/40 focus:border-[#7b5811] focus:ring-1 focus:ring-[#7b5811] placeholder:text-secondary/60 text-on-surface outline-none transition-all" placeholder="Buscar novios, empresa o folio..." type="text"/>
+</div>
+</div>
+<!-- Trailing Action Cluster -->
+<div class="flex items-center space-x-4">
+<button class="px-4 py-2 bg-[#7b5811] hover:bg-[#63460b] text-white rounded-lg font-label-md text-label-md flex items-center space-x-1.5 transition-all shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-[18px]" data-icon="add">add</span>
+<span>+ Nuevo lead</span>
+</button>
+<button class="p-2 text-secondary hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors relative" title="Notificaciones">
+<span class="material-symbols-outlined text-[22px]" data-icon="notifications">notifications</span>
+<span class="w-2 h-2 bg-error rounded-full absolute top-2 right-2"></span>
+</button>
+<button class="p-2 text-secondary hover:text-on-surface hover:bg-surface-container-low rounded-lg transition-colors" title="Ayuda">
+<span class="material-symbols-outlined text-[22px]" data-icon="help_outline">help_outline</span>
+</button>
+<div class="h-6 w-px bg-outline-variant/40"></div>
+<!-- Perfil Usuario -->
+<div class="flex items-center space-x-3 pl-1 cursor-pointer">
+<div class="w-9 h-9 rounded-full bg-[#121c2a] text-[#ffdeab] flex items-center justify-center font-title-md text-[13px] border border-[#7b5811]/30">
+            MG
+          </div>
+<div class="text-left hidden lg:block">
+<p class="font-label-md text-label-md text-on-surface leading-snug">Mariana Garza</p>
+<p class="text-[11px] text-secondary font-medium">Gerencia General</p>
+</div>
+</div>
+</div>
+</header>
+<!-- ÁREA PRINCIPAL CON SCROLL -->
+<main class="flex-1 overflow-y-auto custom-scroll p-8 space-y-8">
+<!-- 3. ENCABEZADO PRINCIPAL -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline-variant/30 pb-6">
+<div>
+<div class="flex items-center space-x-2 text-label-sm text-[#7b5811] font-semibold uppercase tracking-wider mb-1">
+<span>Atelier Arquitectónico</span>
+<span>·</span>
+<span>Patrimonio &amp; Galas</span>
+</div>
+<!-- Título exclusivamente en Playfair Display -->
+<h1 class="font-headline-xl text-headline-xl text-on-surface font-semibold tracking-tight">Recintos y zonas</h1>
+<p class="font-body-md text-body-md text-secondary mt-1 max-w-3xl">
+            Gestión de dimensiones estructurales, croquis de distribución y banco de fotografías 2D reales que calibran el cotizador dinámico y el motor de ambientación inteligente.
+          </p>
+</div>
+<div class="flex items-center space-x-3">
+<button class="px-3.5 py-2.5 bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant/50 text-on-surface rounded-lg font-label-md text-label-md flex items-center space-x-2 transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="tune">tune</span>
+<span>Reglas de aforo</span>
+</button>
+<button class="px-4 py-2.5 bg-[#7b5811] hover:bg-[#63460b] text-white rounded-lg font-label-md text-label-md flex items-center space-x-2 shadow-sm transition-all active:scale-95">
+<span class="material-symbols-outlined text-[19px]" data-icon="add_circle">add_circle</span>
+<span>+ Registrar espacio</span>
+</button>
+</div>
+</div>
+<!-- 4. FILA HORIZONTAL DE TARJETAS DE RECINTOS -->
+<div>
+<div class="flex items-center justify-between mb-4">
+<h2 class="font-title-md text-title-md text-on-surface flex items-center space-x-2">
+<span>Espacios Registrados</span>
+<span class="text-xs bg-surface-container-highest px-2 py-0.5 rounded-full text-secondary font-medium">4 recintos</span>
+</h2>
+<span class="text-label-sm font-label-sm text-secondary">Selecciona para inspeccionar croquis y banco visual</span>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+<!-- Salón Gran Imperial (ACTIVO / SELECCIONADO) -->
+<div class="bg-surface-container-lowest rounded-xl border-2 border-[#7b5811] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] relative cursor-pointer hover:shadow-md transition-all">
+<div class="absolute top-6 right-6 z-10">
+<span class="bg-emerald-50 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+<span>4 de 4 fotos listas</span>
+</span>
+</div>
+<div class="relative h-36 rounded-lg overflow-hidden mb-3 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Grand luxury ballroom in Mexico City with colonial high coffered ceilings, warm crystal chandeliers, pristine architectural empty hall ready for banquet setups with floor-to-ceiling French windows and polished travertine stone floors in warm champagne tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBiag_qLvdDeJ_FXTCdP-Q_yFhpI0-X3A2KFEKjzHEl5jYSVgG5Ztu2ANCmFY6OnOEi9szkY6hSo4k63HO-K68ef7NyQo690bQUsbPTx0vE-uHqk45EWAZX6sCRdZiaMVTMkXDM7ofLjugn1AL2Bnx__0aZkMzqctlUBWCd40Hxb6_8lghpk5SLA4Q5YJdLzHvWMRnG3VqkfkwmkZJXWnfygaw0IZu-BeFAWk1v86VBf08W7hTIIsAWmxu9HMjrxXp5ZwTQIlrSLVY"/>
+<div class="absolute bottom-2 left-2 bg-[#121c2a]/80 text-[#ffdeab] px-2 py-0.5 rounded text-[11px] font-semibold backdrop-blur-sm">
+                Principal
+              </div>
+</div>
+<div class="flex items-center justify-between">
+<h3 class="font-title-md text-title-md text-on-surface">Salón Gran Imperial</h3>
+<span class="material-symbols-outlined text-[#7b5811] text-[18px]" data-icon="check_circle">check_circle</span>
+</div>
+<div class="mt-2 pt-2 border-t border-outline-variant/30 flex items-center justify-between text-body-md text-secondary text-[13px]">
+<span>540 m² útiles</span>
+<span class="font-medium text-on-surface">500 banq · 650 cóctel</span>
+</div>
+</div>
+<!-- Jardín & Kiosco -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-4 hover:border-[#7b5811]/60 transition-all cursor-pointer shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex justify-end mb-2">
+<span class="bg-amber-50 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded-full border border-amber-200 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+<span>2 listas, 1 pendiente</span>
+</span>
+</div>
+<div class="relative h-32 rounded-lg overflow-hidden mb-3 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Expansive lush Mexican hacienda garden with a historic forged iron gazebo surrounded by ancient jacaranda trees, manicured emerald lawns, and terracotta stone walkways in afternoon warm cinematic golden hour light." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBBUXklS2eq0iQDApWtWiy4D7PWezAh3LXOTSLdpUk1eF1QkzQbyyxf6Q3dlS74u5eoss4oztolBrN9nZqdtiF2nROrXuwJKbnmSlzPxPGbzng68vw0sDp6ZRmd7FvSLbP78fDrzoj7iEDDI50xC6gWmcP4_gQGEWfHR-2-HJGZUAZ2t4JjnZJzOwCtAOgVS2QhYuKTD4h3ySZjId8aDeF2R29A0Ypaykt6lyqcab3ve4zR1fOEuM8UpuGwSRlk5VS_HyQjJHUxaXM"/>
+</div>
+<h3 class="font-title-md text-title-md text-on-surface">Jardín &amp; Kiosco</h3>
+<div class="mt-2 pt-2 border-t border-outline-variant/30 flex items-center justify-between text-body-md text-secondary text-[13px]">
+<span>420 m² exteriores</span>
+<span class="font-medium text-on-surface">350 banq · 480 cóctel</span>
+</div>
+</div>
+<!-- Terraza Los Arcos -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-4 hover:border-[#7b5811]/60 transition-all cursor-pointer shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex justify-end mb-2">
+<span class="bg-emerald-50 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+<span>2 de 2 listas</span>
+</span>
+</div>
+<div class="relative h-32 rounded-lg overflow-hidden mb-3 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Colonial quarry stone archway terrace overlooking an internal fountain courtyard, adorned with hanging iron lanterns, stone pavement, and elegant open-air gala architectural structure bathed in soft Mexican twilight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBQDJm5GKyWLYP0xN1GAEIeOik6Vwc8n3_dQK3ZCMDicImAnPlSKF4E-o5e4XEWdZ8geU8ViLxmGlKndzPbhkYZah3q75HYCksmjzNbuODFxx_jZCQGGg2gp2QH90l39ctsoMD-amIsUTBIiARXE4KlL-zRrTAPQbXrksiKF5npZto4rcSVou6R6hAsxwBZ7QnPB7lzSP8c6p5HDItusvGKnsLHyvdZ6o9DTOpYKM7w3M9CkQD4NBmsbEi_fCAc_K1pdUPQJQLdSeg"/>
+</div>
+<h3 class="font-title-md text-title-md text-on-surface">Terraza Los Arcos</h3>
+<div class="mt-2 pt-2 border-t border-outline-variant/30 flex items-center justify-between text-body-md text-secondary text-[13px]">
+<span>210 m² semicubiertos</span>
+<span class="font-medium text-on-surface">180 banq · 250 cóctel</span>
+</div>
+</div>
+<!-- Cava de degustación -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-4 hover:border-[#7b5811]/60 transition-all cursor-pointer shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex justify-end mb-2">
+<span class="bg-emerald-50 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+<span>1 de 1 lista</span>
+</span>
+</div>
+<div class="relative h-32 rounded-lg overflow-hidden mb-3 bg-surface-container">
+<img class="w-full h-full object-cover" data-alt="Intimate underground wine cellar with exposed brick barrel-vaulted ceiling, curated oak wine barrels, warm amber sconce lighting, and a long solid walnut tasting table designed for VIP dinners." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDFbs8fpGUhK7dyDVgnhweD7JMnQaet0sENcH7Yce1k1zaZ8oxwg7Elf3vwSiuWrpPqTWKoiXLOBunhmOCXSsHV8BXV2cjKutQql6d__UvlVotDAxF80IvGvVUbFLha-bm1ENm-ggK2QpheBcHxeBOF-dIwrg4FNCmyd8CPfkbZxuwqouKNg_p2LiJ7Dt1RuaNFYWpwngpK6ugNOf3_3mvmkCOrDEx8KebvAKBj10Qz6P66pd4bTHPS3jJ4DFLlsmQ2eznz0zoZzbI"/>
+</div>
+<h3 class="font-title-md text-title-md text-on-surface">Cava de degustación</h3>
+<div class="mt-2 pt-2 border-t border-outline-variant/30 flex items-center justify-between text-body-md text-secondary text-[13px]">
+<span>85 m² privados</span>
+<span class="font-medium text-on-surface">24 banq · 40 cóctel</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 5. FICHA TÉCNICA Y CROQUIS ARQUITECTÓNICO DEL RECINTO SELECCIONADO -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-6">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline-variant/30 pb-4">
+<div class="flex items-center space-x-3">
+<div class="w-8 h-8 rounded-full bg-[#7b5811]/15 text-[#7b5811] flex items-center justify-center font-bold">
+<span class="material-symbols-outlined text-[20px]" data-icon="architecture">architecture</span>
+</div>
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">Ficha técnica &amp; Croquis 2D: Salón Gran Imperial</h2>
+<p class="text-label-sm text-secondary">Cálculos base para diagramación de montajes y simulador de banquetería</p>
+</div>
+</div>
+<button class="px-3.5 py-1.5 bg-surface-container-low hover:bg-surface-container border border-outline-variant text-on-surface rounded-lg font-label-md text-label-md flex items-center space-x-1.5 self-start sm:self-auto transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="edit">edit</span>
+<span>Editar plano arquitectónico</span>
+</button>
+</div>
+<!-- 5 Métricas clave en tarjetas -->
+<div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+<div class="bg-surface-container-low p-3.5 rounded-lg border border-outline-variant/30">
+<div class="text-secondary text-label-sm font-label-sm uppercase flex items-center space-x-1">
+<span class="material-symbols-outlined text-[15px] text-[#7b5811]" data-icon="chair_alt">chair_alt</span>
+<span>Aforo Banquete</span>
+</div>
+<div class="font-title-md text-[20px] text-on-surface mt-1 font-bold">500 personas</div>
+<div class="text-[12px] text-secondary mt-0.5">50 mesas redondas de 10 pax</div>
+</div>
+<div class="bg-surface-container-low p-3.5 rounded-lg border border-outline-variant/30">
+<div class="text-secondary text-label-sm font-label-sm uppercase flex items-center space-x-1">
+<span class="material-symbols-outlined text-[15px] text-[#7b5811]" data-icon="local_bar">local_bar</span>
+<span>Aforo Cóctel</span>
+</div>
+<div class="font-title-md text-[20px] text-on-surface mt-1 font-bold">650 invitados</div>
+<div class="text-[12px] text-secondary mt-0.5">Formato de pie / salas lounge</div>
+</div>
+<div class="bg-surface-container-low p-3.5 rounded-lg border border-outline-variant/30">
+<div class="text-secondary text-label-sm font-label-sm uppercase flex items-center space-x-1">
+<span class="material-symbols-outlined text-[15px] text-[#7b5811]" data-icon="square_foot">square_foot</span>
+<span>Superficie Total</span>
+</div>
+<div class="font-title-md text-[20px] text-on-surface mt-1 font-bold">540 m² útiles</div>
+<div class="text-[12px] text-secondary mt-0.5">100% climatizado (HVAC)</div>
+</div>
+<div class="bg-surface-container-low p-3.5 rounded-lg border border-outline-variant/30">
+<div class="text-secondary text-label-sm font-label-sm uppercase flex items-center space-x-1">
+<span class="material-symbols-outlined text-[15px] text-[#7b5811]" data-icon="straighten">straighten</span>
+<span>Medidas Planta</span>
+</div>
+<div class="font-title-md text-[20px] text-on-surface mt-1 font-bold">30 m × 18 m</div>
+<div class="text-[12px] text-secondary mt-0.5">Relación rectangular simétrica</div>
+</div>
+<div class="bg-surface-container-low p-3.5 rounded-lg border border-outline-variant/30">
+<div class="text-secondary text-label-sm font-label-sm uppercase flex items-center space-x-1">
+<span class="material-symbols-outlined text-[15px] text-[#7b5811]" data-icon="height">height</span>
+<span>Altura Libre Techo</span>
+</div>
+<div class="font-title-md text-[20px] text-on-surface mt-1 font-bold">6.20 metros</div>
+<div class="text-[12px] text-secondary mt-0.5">Libre a candiles &amp; truss</div>
+</div>
+</div>
+<!-- Plano a escala de la planta (Croquis 2D Técnico Nítido) -->
+<div class="bg-surface-container-low/60 rounded-xl p-6 border border-outline-variant/40">
+<div class="flex items-center justify-between mb-4">
+<div class="flex items-center space-x-2">
+<span class="font-label-md text-label-md text-on-surface font-bold">Planta Arquitectónica 2D</span>
+<span class="text-xs bg-[#121c2a] text-white px-2 py-0.5 rounded font-mono">Escala 1:100</span>
+</div>
+<div class="flex items-center space-x-4 text-label-sm text-secondary">
+<span class="flex items-center space-x-1">
+<span class="w-3 h-3 bg-[#7b5811]/20 border border-[#7b5811] rounded-sm"></span>
+<span>Zonas banquetes</span>
+</span>
+<span class="flex items-center space-x-1">
+<span class="w-3 h-3 bg-[#121c2a]/20 border border-[#121c2a] rounded-sm"></span>
+<span>Tarimas e infraestructura</span>
+</span>
+</div>
+</div>
+<!-- SVG Blueprint Canvas -->
+<div class="w-full bg-white rounded-lg border border-outline-variant/50 p-4 shadow-inner overflow-x-auto">
+<svg class="w-full min-w-[700px] h-[340px]" fill="none" viewbox="0 0 900 440" xmlns="http://www.w3.org/2000/svg">
+<!-- Grid background sutil -->
+<pattern height="20" id="archgrid" patternunits="userSpaceOnUse" width="20">
+<path d="M 20 0 L 0 0 0 20" fill="none" stroke="#E5E5DF" stroke-width="0.7"></path>
+</pattern>
+<rect fill="url(#archgrid)" height="440" width="900"></rect>
+<!-- Muros exteriores del Salón (30m x 18m) -->
+<rect fill="#FCFCFA" height="340" stroke="#121C2A" stroke-width="3" width="760" x="70" y="45"></rect>
+<!-- Cotas Principales Exteriores -->
+<!-- Cota Horizontal Superior: 30.00 m -->
+<line stroke="#7B5811" stroke-width="1.5" x1="70" x2="830" y1="25" y2="25"></line>
+<line stroke="#7B5811" stroke-width="1.5" x1="70" x2="70" y1="20" y2="30"></line>
+<line stroke="#7B5811" stroke-width="1.5" x1="830" x2="830" y1="20" y2="30"></line>
+<text fill="#7B5811" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" text-anchor="middle" x="450" y="21">30.00 METROS (EJE LONGITUDINAL)</text>
+<!-- Cota Vertical Lateral: 18.00 m -->
+<line stroke="#7B5811" stroke-width="1.5" x1="45" x2="45" y1="45" y2="385"></line>
+<line stroke="#7B5811" stroke-width="1.5" x1="40" x2="50" y1="45" y2="45"></line>
+<line stroke="#7B5811" stroke-width="1.5" x1="40" x2="50" y1="385" y2="385"></line>
+<text fill="#7B5811" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" text-anchor="middle" transform="rotate(-90 35 220)" x="35" y="220">18.00 METROS</text>
+<!-- Escenario Principal (6.00 m x 4.00 m) al Fondo (Norte) -->
+<rect fill="#121C2A" height="75" rx="2" width="180" x="360" y="47"></rect>
+<text fill="#FFFFFF" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" text-anchor="middle" x="450" y="85">ESCENARIO PRINCIPAL</text>
+<text fill="#EEBF70" font-family="Plus Jakarta Sans" font-size="10" text-anchor="middle" x="450" y="103">6.00 m × 4.00 m · H: 0.80 m</text>
+<!-- Pista de Baile de Madera (8.00 m x 8.00 m) -->
+<rect fill="#F4F4F1" height="135" stroke="#7B5811" stroke-dasharray="4 2" stroke-width="1.5" width="150" x="375" y="150"></rect>
+<!-- Pattern madera simplificado en líneas -->
+<line stroke="#D2C5B3" stroke-width="1" x1="405" x2="405" y1="150" y2="285"></line>
+<line stroke="#D2C5B3" stroke-width="1" x1="435" x2="435" y1="150" y2="285"></line>
+<line stroke="#D2C5B3" stroke-width="1" x1="465" x2="465" y1="150" y2="285"></line>
+<line stroke="#D2C5B3" stroke-width="1" x1="495" x2="495" y1="150" y2="285"></line>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="12" font-weight="700" text-anchor="middle" x="450" y="215">PISTA DE BAILE</text>
+<text fill="#555F6F" font-family="Plus Jakarta Sans" font-size="10" text-anchor="middle" x="450" y="232">Duela de Nogal · 8.00 m × 8.00 m</text>
+<!-- Ala Poniente (Mesas M01 a M06) -->
+<g id="ala-poniente">
+<rect fill="#7B5811" fill-opacity="0.04" height="290" rx="6" stroke="#7B5811" stroke-dasharray="3 3" stroke-opacity="0.3" width="240" x="90" y="70"></rect>
+<text fill="#7B5811" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" text-anchor="middle" x="210" y="90">ALA PONIENTE (MESAS M01 - M25)</text>
+<!-- Mesas representadas en círculos técnicos -->
+<circle cx="150" cy="140" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="150" y="144">M01</text>
+<circle cx="250" cy="140" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="250" y="144">M02</text>
+<circle cx="150" cy="225" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="150" y="229">M03</text>
+<circle cx="250" cy="225" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="250" y="229">M04</text>
+<circle cx="150" cy="305" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="150" y="309">M05</text>
+<circle cx="250" cy="305" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="250" y="309">M06</text>
+</g>
+<!-- Ala Oriente (Mesas M26 a M50) -->
+<g id="ala-oriente">
+<rect fill="#7B5811" fill-opacity="0.04" height="290" rx="6" stroke="#7B5811" stroke-dasharray="3 3" stroke-opacity="0.3" width="240" x="570" y="70"></rect>
+<text fill="#7B5811" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" text-anchor="middle" x="690" y="90">ALA ORIENTE (MESAS M26 - M50)</text>
+<circle cx="630" cy="140" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="630" y="144">M21</text>
+<circle cx="730" cy="140" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="730" y="144">M22</text>
+<circle cx="630" cy="225" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="630" y="229">M23</text>
+<circle cx="730" cy="225" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="730" y="229">M24</text>
+<circle cx="630" cy="305" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="630" y="309">M25</text>
+<circle cx="730" cy="305" fill="#FFFFFF" r="24" stroke="#7B5811" stroke-width="1.5"></circle>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="10" font-weight="600" text-anchor="middle" x="730" y="309">M26</text>
+</g>
+<!-- Barra de Mixología Central Trasera -->
+<rect fill="#E8E8E6" height="42" rx="3" stroke="#807566" stroke-width="1.5" width="170" x="365" y="320"></rect>
+<text fill="#1A1C1B" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" text-anchor="middle" x="450" y="345">BARRA DE MIXOLOGÍA (10 METROS)</text>
+<!-- Accesos Técnicos y Puertas Dobles de Foyer -->
+<!-- Acceso Cocina (Lateral) -->
+<rect fill="#BA1A1A" height="50" width="10" x="825" y="110"></rect>
+<text fill="#BA1A1A" font-family="Plus Jakarta Sans" font-size="9" font-weight="700" text-anchor="end" x="815" y="138">ACCESO A COCINA</text>
+<!-- Puertas Dobles de Acceso al Foyer (Sur) -->
+<rect fill="#121C2A" height="10" width="100" x="400" y="380"></rect>
+<text fill="#121C2A" font-family="Plus Jakarta Sans" font-size="11" font-weight="700" text-anchor="middle" x="450" y="410">PUERTAS DOBLES · ACCESO AL FOYER Y RECEPCIÓN</text>
+</svg>
+</div>
+<!-- Nota explicativa requerida -->
+<div class="mt-4 flex items-start space-x-2.5 bg-surface-container p-3 rounded-lg border border-outline-variant/30 text-body-md text-secondary">
+<span class="material-symbols-outlined text-[#7b5811] text-[18px] mt-0.5" data-icon="info">info</span>
+<p class="text-[13px] leading-relaxed">
+<strong class="text-on-surface">Vínculo de datos del recinto:</strong> Este plano alimenta el croquis 2D interactivo del anfitrión y la asignación de mesas en cotizaciones. Cualquier cambio en las cotas o posición de la pista recalculará automáticamente la capacidad máxima permitida por protección civil.
+            </p>
+</div>
+</div>
+</div>
+<!-- 6. SECCIÓN: FOTOS BASE PARA AMBIENTACIÓN CON IA -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-6">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-outline-variant/30 pb-4">
+<div>
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-[#7b5811] text-[20px]" data-icon="auto_awesome">auto_awesome</span>
+<h2 class="font-title-md text-title-md text-on-surface">Fotos base para ambientación con IA</h2>
+</div>
+<p class="text-label-sm text-secondary mt-0.5">Capturas 2D en perspectiva real del salón vacío. La IA proyectará mantelería, flores, candiles y sillas sobre estas tomas.</p>
+</div>
+<span class="text-xs bg-[#7b5811]/10 text-[#7b5811] px-2.5 py-1 rounded-full font-bold">Motor Haute Neural v3.2</span>
+</div>
+<!-- Tarjetas por perspectiva / zona -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+<!-- 1. Mesas y Banquete (Lista) -->
+<div class="border border-outline-variant/50 rounded-xl p-3.5 bg-surface-container-lowest flex flex-col justify-between hover:border-[#7b5811]/60 transition-all">
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-md text-label-md text-on-surface">Mesas y Banquete</span>
+<span class="bg-emerald-50 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded-full border border-emerald-200 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+<span>Lista</span>
+</span>
+</div>
+<p class="text-[12px] text-secondary mb-3">Ángulo Esquina Noreste</p>
+<div class="relative h-44 rounded-lg overflow-hidden bg-surface-container-low mb-3">
+<img class="w-full h-full object-cover" data-alt="Completely empty Mexican luxury banquet hall viewed from the northeast wide corner angle showing high polished stone flooring, exposed colonial ceiling beams with golden chandeliers, neutral warm beige walls bathed in clear natural daylight, 2D interior perspective ready for event staging." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDh102bMaUTabl-JYMMpzP45eFqNyBQqFwtC0YDYDbujyT0PANnfO5Gjo8aPrjTgNIoi3tlABmxgPMvv-OpeRkrShA0MREMJDYhTF24CHYxOW_G7DmnTkromH9wCxAWdYRzFKaX6WxAFatosVdUImIujqGIhzziNY9Eb2eIU4X45CS6VEZu22A7aV-vCPbMaoCNStM4JqQ2tK_iK5VLxD11Y9XaQf8zytNCdFuvJqwr5U7JmIKJ-IfLOPyjr_ol_xMdHye4TvZSjQ4"/>
+</div>
+<div class="text-[12px] text-secondary space-y-1">
+<div class="flex justify-between">
+<span>Resolución:</span>
+<span class="font-medium text-on-surface">4096 × 2732 px</span>
+</div>
+<div class="flex justify-between">
+<span>Iluminación:</span>
+<span class="font-medium text-on-surface">Luz de día neutra</span>
+</div>
+</div>
+</div>
+<button class="mt-4 w-full py-1.5 px-3 bg-surface-container-low hover:bg-surface-container text-on-surface text-label-sm font-label-sm rounded-lg border border-outline-variant/40 flex items-center justify-center space-x-1 transition-colors">
+<span class="material-symbols-outlined text-[16px]" data-icon="visibility">visibility</span>
+<span>Ver simulación previa</span>
+</button>
+</div>
+<!-- 2. Pista y Escenario (Procesando) -->
+<div class="border border-outline-variant/50 rounded-xl p-3.5 bg-surface-container-lowest flex flex-col justify-between hover:border-[#7b5811]/60 transition-all">
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-md text-label-md text-on-surface">Pista y Escenario</span>
+<span class="bg-sky-50 text-sky-800 text-[11px] font-bold px-2 py-0.5 rounded-full border border-sky-200 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-sky-600 animate-pulse"></span>
+<span>Procesando...</span>
+</span>
+</div>
+<p class="text-[12px] text-secondary mb-3">Ángulo Frente a Escenario</p>
+<div class="relative h-44 rounded-lg overflow-hidden bg-surface-container mb-3 flex flex-col items-center justify-center p-4 text-center">
+<img class="w-full h-full object-cover opacity-40" data-alt="Wide perspective shot facing the grand stage in a high-end Mexican gala ballroom with polished dark wooden parquet dance floor in foreground, stage platform in background, grand arches and architectural uplighting in an empty hall setup." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCVFgDlAjA9eGZnjx9NMbQDLCmXwGq_OEmuiCA1rLumNjA_6NuYRI7MnAzcNrNAoQXevdbqMoXLeVX80GnTjGhrjvWrbq4fo7T3dGyD83B1KrDnys30xrRu7T8KZOT5WfqoWHpaVH4Ncazp-MpRbZAYBxO6epFWGS13Y256zDGVJM_iyDlmoENMrraZW-ApGfKyT02rfR5PeLwbn2gP5DTcoDlwzuC56U4N7OZhN4Lngtvb_ebqNNmIp_nVJmhnpt82L-18j9GjAtw"/>
+<div class="absolute inset-0 bg-[#121c2a]/40 backdrop-blur-[2px] flex flex-col items-center justify-center p-4">
+<span class="material-symbols-outlined text-[#ffdeab] text-[28px] animate-spin mb-2" data-icon="sync">sync</span>
+<p class="text-white text-xs font-bold">Segmentando planos 2D...</p>
+<div class="w-32 bg-white/30 rounded-full h-1.5 mt-2">
+<div class="bg-[#ffdeab] h-1.5 rounded-full" style="width: 68%"></div>
+</div>
+</div>
+</div>
+<div class="text-[12px] text-secondary space-y-1">
+<div class="flex justify-between">
+<span>Tiempo restante:</span>
+<span class="font-medium text-on-surface">Aprox. 45 seg</span>
+</div>
+<div class="flex justify-between">
+<span>Perspectiva:</span>
+<span class="font-medium text-on-surface">Centrada frontal</span>
+</div>
+</div>
+</div>
+<button class="mt-4 w-full py-1.5 px-3 bg-surface-container-low text-secondary/50 text-label-sm font-label-sm rounded-lg border border-outline-variant/20 flex items-center justify-center space-x-1 cursor-not-allowed" disabled="">
+<span>Calibrando perspectiva...</span>
+</button>
+</div>
+<!-- 3. Entrada y Foyer (Alerta / Rechazada) -->
+<div class="border border-error/40 rounded-xl p-3.5 bg-error-container/20 flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-md text-label-md text-on-surface">Entrada y Foyer</span>
+<span class="bg-error-container text-error text-[11px] font-bold px-2 py-0.5 rounded-full border border-error/30 flex items-center space-x-1">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+<span>Rehacer foto</span>
+</span>
+</div>
+<p class="text-[12px] text-secondary mb-3">Ángulo Puertas Principales</p>
+<div class="relative h-44 rounded-lg overflow-hidden bg-surface-container-high mb-3 border border-error/30">
+<img class="w-full h-full object-cover" data-alt="Spacious Mexican colonial hall entrance foyer with carved wooden double doors where banquet chairs are temporarily stacked on one side and vendor boxes rest on the floor under daylight, flagged for removal." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC3zauDa6Q6d9BJ-JUh_YzSz24GH9WR82DjctTZF0aTyx9kaNE_B4aUc-nbN_mdGeECwZmzoR4mM37otxmHHxUp8_RmiwQyq74G5dIOAnETlEw-Di9cTEZmH5I8tEL4VMxlLKF5SfEnttC75dEwFCw-OGkZE8TCCr0KIDOOoOM0ZfVF6jqtFPi9QnqFIJ5dgUcnnLqE718s-fWxh4dCbw8ieH558eswWkW0ZgKOuSEinqE8lCJJzSS82Ih3hRZtwuWhqs9_8y72QD4"/>
+<div class="absolute inset-0 bg-error/10 border-2 border-dashed border-error rounded-lg flex items-end p-2">
+<div class="bg-white/95 text-error text-[11px] font-semibold px-2 py-1 rounded shadow flex items-center space-x-1">
+<span class="material-symbols-outlined text-[14px]" data-icon="warning">warning</span>
+<span>Hay muebles apilados en la escena</span>
+</div>
+</div>
+</div>
+<p class="text-[12px] text-on-surface-variant font-medium leading-tight">
+                El salón debe estar 100% desocupado para que la IA inserte arreglos florales correctamente.
+              </p>
+</div>
+<button class="mt-4 w-full py-1.5 px-3 bg-[#ba1a1a] hover:bg-[#93000a] text-white text-label-sm font-label-sm rounded-lg flex items-center justify-center space-x-1.5 transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[16px]" data-icon="upload">upload</span>
+<span>Subir otra foto</span>
+</button>
+</div>
+<!-- 4. Tarjeta de Carga: Agregar nueva perspectiva -->
+<div class="border-2 border-dashed border-[#7b5811]/40 rounded-xl p-4 bg-surface-container-low/40 flex flex-col justify-between hover:bg-surface-container-low transition-colors">
+<div>
+<div class="flex items-center space-x-1.5 mb-2 text-[#7b5811]">
+<span class="material-symbols-outlined text-[20px]" data-icon="add_photo_alternate">add_photo_alternate</span>
+<span class="font-label-md text-label-md font-bold">Agregar nueva perspectiva</span>
+</div>
+<p class="text-[12px] text-secondary mb-3">Añade ángulos para permitir al cliente recorrer el salón montado digitalmente.</p>
+<!-- Dropzone interior -->
+<div class="border border-outline-variant/60 rounded-lg p-3 text-center bg-white mb-3 cursor-pointer hover:border-[#7b5811]">
+<span class="material-symbols-outlined text-secondary text-[24px] mb-1" data-icon="cloud_upload">cloud_upload</span>
+<p class="text-[12px] font-semibold text-on-surface">Arrastra una imagen aquí</p>
+<p class="text-[11px] text-secondary">o presiona para examinar</p>
+</div>
+<!-- Requisitos claros y en español simple -->
+<div class="space-y-1.5 text-[11px] text-secondary">
+<p class="font-bold text-on-surface uppercase text-[10px] tracking-wider">Requisitos de la toma:</p>
+<div class="flex items-center space-x-1.5">
+<span class="material-symbols-outlined text-emerald-700 text-[14px]" data-icon="check">check</span>
+<span>Salón 100% vacío (sin sillas, mesas ni cajas)</span>
+</div>
+<div class="flex items-center space-x-1.5">
+<span class="material-symbols-outlined text-emerald-700 text-[14px]" data-icon="check">check</span>
+<span>Buena luz natural o iluminación encendida</span>
+</div>
+<div class="flex items-center space-x-1.5">
+<span class="material-symbols-outlined text-emerald-700 text-[14px]" data-icon="check">check</span>
+<span>Foto horizontal (formato paisaje)</span>
+</div>
+<div class="flex items-center space-x-1.5">
+<span class="material-symbols-outlined text-emerald-700 text-[14px]" data-icon="check">check</span>
+<span>Tomada desde la entrada o esquina amplia</span>
+</div>
+</div>
+</div>
+<button class="mt-4 w-full py-2 px-3 bg-[#7b5811] hover:bg-[#63460b] text-white text-label-sm font-label-sm rounded-lg flex items-center justify-center space-x-1.5 transition-colors shadow-sm">
+<span class="material-symbols-outlined text-[16px]" data-icon="attach_file">attach_file</span>
+<span>Seleccionar archivo JPEG o PNG</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 7. SECCIÓN: ZONAS CONFIGURADAS EN ESTE RECINTO -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-4">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline-variant/30 pb-4">
+<div>
+<h2 class="font-title-md text-title-md text-on-surface">Zonas configuradas en este recinto</h2>
+<p class="text-label-sm text-secondary">Habilita o restringe áreas específicas para el generador de conceptos visuales y cálculo por metro cuadrado</p>
+</div>
+<button class="px-3.5 py-2 bg-[#121c2a] hover:bg-[#1a293d] text-white rounded-lg font-label-md text-label-md flex items-center space-x-1.5 transition-colors">
+<span class="material-symbols-outlined text-[17px]" data-icon="add">add</span>
+<span>+ Agregar zona personalizada</span>
+</button>
+</div>
+<!-- Tabla refinada de zonas -->
+<div class="overflow-x-auto rounded-lg border border-outline-variant/40">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low text-secondary text-[12px] font-bold uppercase tracking-wider border-b border-outline-variant/40">
+<th class="py-3 px-4">Zona / Área</th>
+<th class="py-3 px-4">Superficie</th>
+<th class="py-3 px-4">Capacidad / Mobiliario Asignado</th>
+<th class="py-3 px-4 text-center">Visibilidad en Ambientación IA</th>
+<th class="py-3 px-4 text-right">Acciones</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/30 text-body-md text-on-surface text-[13px]">
+<!-- Fila 1: Mesas / Banquete -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3.5 px-4 font-semibold text-on-surface flex items-center space-x-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-[#7b5811]"></span>
+<span>Mesas / Banquete</span>
+</td>
+<td class="py-3.5 px-4 font-mono font-medium">320 m²</td>
+<td class="py-3.5 px-4 text-secondary">
+                  50 mesas redondas (diámetro 1.80 m) hasta 500 pax
+                </td>
+<td class="py-3.5 px-4 text-center">
+<!-- Toggle Switch Activo -->
+<label class="inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#7b5811]"></div>
+<span class="ml-2 text-xs font-semibold text-[#7b5811]">Activo</span>
+</label>
+</td>
+<td class="py-3.5 px-4 text-right space-x-2">
+<button class="p-1 text-secondary hover:text-[#7b5811] transition-colors" title="Editar zona">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1 text-secondary hover:text-error transition-colors" title="Eliminar zona">
+<span class="material-symbols-outlined text-[18px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<!-- Fila 2: Pista y escenario -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3.5 px-4 font-semibold text-on-surface flex items-center space-x-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-[#121c2a]"></span>
+<span>Pista y escenario</span>
+</td>
+<td class="py-3.5 px-4 font-mono font-medium">110 m²</td>
+<td class="py-3.5 px-4 text-secondary">
+                  Tarima de orquesta (6x4 m) y duela de nogal (8x8 m)
+                </td>
+<td class="py-3.5 px-4 text-center">
+<label class="inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#7b5811]"></div>
+<span class="ml-2 text-xs font-semibold text-[#7b5811]">Activo</span>
+</label>
+</td>
+<td class="py-3.5 px-4 text-right space-x-2">
+<button class="p-1 text-secondary hover:text-[#7b5811] transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1 text-secondary hover:text-error transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<!-- Fila 3: Entrada / Photo Booth -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3.5 px-4 font-semibold text-on-surface flex items-center space-x-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-[#807566]"></span>
+<span>Entrada / Photo Booth</span>
+</td>
+<td class="py-3.5 px-4 font-mono font-medium">60 m²</td>
+<td class="py-3.5 px-4 text-secondary">
+                  Foyer de bienvenida, mampara floral y mesa de libros
+                </td>
+<td class="py-3.5 px-4 text-center">
+<label class="inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#7b5811]"></div>
+<span class="ml-2 text-xs font-semibold text-[#7b5811]">Activo</span>
+</label>
+</td>
+<td class="py-3.5 px-4 text-right space-x-2">
+<button class="p-1 text-secondary hover:text-[#7b5811] transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1 text-secondary hover:text-error transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+<!-- Fila 4: Barra de mixología -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-3.5 px-4 font-semibold text-on-surface flex items-center space-x-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-[#bdc7da]"></span>
+<span>Barra de mixología</span>
+</td>
+<td class="py-3.5 px-4 font-mono font-medium">50 m²</td>
+<td class="py-3.5 px-4 text-secondary">
+                  Estación de coctelería iluminada y contrabarra de 10 m lineales
+                </td>
+<td class="py-3.5 px-4 text-center">
+<label class="inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-11 h-6 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#7b5811]"></div>
+<span class="ml-2 text-xs font-semibold text-[#7b5811]">Activo</span>
+</label>
+</td>
+<td class="py-3.5 px-4 text-right space-x-2">
+<button class="p-1 text-secondary hover:text-[#7b5811] transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1 text-secondary hover:text-error transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="delete">delete</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="flex items-center justify-between pt-2 text-[12px] text-secondary">
+<p>Superficie asignada: <strong class="text-on-surface">540 m² de 540 m² (100% zonificado)</strong></p>
+<div class="flex items-center space-x-4">
+<button class="hover:text-[#7b5811] font-semibold transition-colors">Exportar reporte de capacidades (PDF)</button>
+<span>·</span>
+<button class="hover:text-[#7b5811] font-semibold transition-colors">Historial de versiones de planta</button>
+</div>
+</div>
+</div>
+<!-- Espacio final de respiración -->
+<div class="h-6"></div>
+</main>
+</div>
+</body></html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salón Studio · Validación QR en Puerta (Acceso Válido vs Inválido)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'studio-bg': '#0B111A',
+            'studio-surface': '#121C2A',
+            'gold-primary': '#7B5811',
+            'gold-light': '#FDCD7C',
+            'gold-dark': '#78550E',
+            'gold-border': '#D4AF37',
+            'error-red': '#BA1A1A',
+            'valid-green': '#137333',
+            'valid-green-bg': '#0A3818',
+            'invalid-red-bg': '#4A0C0C',
+          },
+          fontFamily: {
+            serif: ['"Playfair Display"', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #070B11;
+      color: #F9F9F6;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-8 px-4 md:px-8 flex flex-col items-center justify-center">
+
+  <!-- Header Institucional Contextual -->
+  <header class="w-full max-w-5xl mb-8 text-center flex flex-col items-center">
+    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#121C2A] border border-[#23354C] text-[#FDCD7C] text-xs font-semibold tracking-wide uppercase mb-3">
+      <span class="material-symbols-outlined text-sm">qr_code_scanner</span>
+      Recepción Nocturna en Puerta · Salón Studio Móvil
+    </div>
+    <h1 class="font-serif text-3xl md:text-4xl font-bold text-[#F9F9F6] tracking-tight mb-2">
+      Control de Acceso y Validación de Pases
+    </h1>
+    <p class="text-sm md:text-base text-gray-400 max-w-2xl">
+      Estados inmediatos de respuesta para el personal en puerta con operación táctil a una mano (390px), alto contraste lumínico y sincronización sin conexión.
+    </p>
+  </header>
+
+  <!-- Contenedor Comparativo: 2 Teléfonos Lado a Lado -->
+  <main class="w-full max-w-5xl flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-12">
+
+    <!-- TELÉFONO 1: ACCESO VÁLIDO (FONDO VERDE COMPLETO) -->
+    <section class="flex flex-col items-center">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider">Estado 1: Pase Verificado con Éxito</span>
+      </div>
+
+      <!-- Smartphone Frame (390px de ancho) -->
+      <div class="w-[390px] h-[820px] rounded-[48px] p-3 bg-[#1E293B] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8),0_0_30px_rgba(16,185,129,0.2)] border-4 border-slate-700 relative flex flex-col overflow-hidden">
+        
+        <!-- Pantalla Interior con Fondo Verde Completo -->
+        <div class="w-full h-full rounded-[38px] bg-gradient-to-b from-[#0F5128] via-[#0B3D1E] to-[#072813] text-white flex flex-col justify-between p-5 relative overflow-hidden select-none">
+          
+          <!-- Dynamic Island / Notificación superior de hardware -->
+          <div class="absolute top-2 left-1/2 -translate-x-1/2 w-28 h-4 bg-black/60 rounded-full z-20"></div>
+
+          <!-- Barra Superior Obligatoria -->
+          <div class="pt-4 pb-2 z-10">
+            <!-- Info Boda y Puerta -->
+            <div class="flex items-center justify-between border-b border-white/20 pb-3">
+              <div>
+                <p class="text-xs font-semibold text-emerald-200 uppercase tracking-wider">Boda Camila & Andrés</p>
+                <div class="flex items-center gap-1.5 text-sm font-bold text-white">
+                  <span class="material-symbols-outlined text-base text-[#FDCD7C]">door_front</span>
+                  <span>Puerta principal</span>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/30 border border-emerald-400/30 text-[11px] font-semibold text-emerald-300">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  20:14 hrs
+                </span>
+              </div>
+            </div>
+
+            <!-- Indicador Sin Conexión -->
+            <div class="mt-2.5 flex items-center justify-between px-3 py-1.5 rounded-xl bg-black/25 border border-white/10 backdrop-blur-sm">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-sm text-emerald-300">cloud_done</span>
+                <span class="text-xs font-medium text-emerald-100">Sin conexión · lista descargada</span>
+              </div>
+              <span class="text-xs font-bold text-[#FDCD7C] bg-[#FDCD7C]/20 px-2 py-0.5 rounded-md">220 invitados</span>
+            </div>
+          </div>
+
+          <!-- Contenido Central: Aprobación y Mesa Enorme -->
+          <div class="flex-1 flex flex-col items-center justify-center my-2 text-center z-10">
+            
+            <!-- Palomita Grande Animada/Destacada -->
+            <div class="w-20 h-20 rounded-full bg-emerald-400/20 border-4 border-emerald-400 flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-3">
+              <span class="material-symbols-outlined text-5xl text-emerald-300 font-black">check</span>
+            </div>
+
+            <!-- Saludo al Invitado -->
+            <span class="inline-block px-3 py-1 rounded-full bg-emerald-950/60 border border-emerald-400/40 text-xs font-bold tracking-wide text-emerald-200 uppercase mb-1">
+              Acceso Confirmado · Pase 1 de 1
+            </span>
+            <h2 class="text-2xl font-bold text-white tracking-tight leading-tight">
+              ¡Bienvenido,<br>Luis Martínez!
+            </h2>
+            <p class="text-xs text-emerald-200/90 font-medium mt-1">Familia del Novio · Invitado de Honor</p>
+
+            <!-- TARJETA ENORME DE MESA (ASIGNACIÓN VISUAL RÁPIDA) -->
+            <div class="w-full mt-4 bg-white/10 backdrop-blur-md border-2 border-emerald-300/40 rounded-2xl p-4 shadow-xl text-center">
+              <span class="text-xs font-bold tracking-widest uppercase text-emerald-200">Asignación de Comensal</span>
+              <div class="text-5xl font-extrabold text-white tracking-tight py-1 my-0.5 drop-shadow-md">
+                MESA 7
+              </div>
+              
+              <!-- Platillo Asignado -->
+              <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-900/60 border border-emerald-400/30 text-xs font-semibold text-emerald-100 mt-1">
+                <span class="material-symbols-outlined text-sm text-[#FDCD7C]">restaurant</span>
+                <span>Platillo: <strong class="text-white font-bold">Salmón Glaseado Cítrico</strong></span>
+              </div>
+            </div>
+
+            <!-- ALERTA DESTACADA EN ÁMBAR: ALERGIA / RESTRICCIÓN -->
+            <div class="w-full mt-3 bg-[#FDCD7C] text-[#553C04] rounded-xl p-3 shadow-lg border border-amber-300 flex items-center gap-3 text-left">
+              <div class="w-10 h-10 rounded-full bg-amber-400/40 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-2xl text-[#78550E]">warning</span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-extrabold uppercase tracking-wide text-[#78550E]">Protocolo de Alergia</span>
+                  <span class="text-[10px] font-bold bg-[#78550E] text-white px-1.5 py-0.5 rounded">Urgente</span>
+                </div>
+                <p class="text-sm font-bold leading-snug">
+                  Alergia a nueces · avisar al mesero
+                </p>
+                <p class="text-[11px] font-medium text-[#78550E]/90 mt-0.5">Notificación enviada a la jefa de sala en tiempo real</p>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Botón de Acción Táctil Inferior (Grande para una mano: min 56px) -->
+          <div class="pt-2 pb-1 z-10">
+            <button class="w-full h-14 bg-white text-[#0B3D1E] hover:bg-emerald-50 active:scale-[0.98] transition-all rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 shadow-2xl">
+              <span class="material-symbols-outlined text-2xl">qr_code_scanner</span>
+              <span>Siguiente invitado</span>
+            </button>
+            <p class="text-center text-[11px] text-emerald-200/70 mt-2 font-medium">Toque en cualquier parte para reactivar cámara</p>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- TELÉFONO 2: PASE NO VÁLIDO (FONDO ROJO COMPLETO) -->
+    <section class="flex flex-col items-center">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="w-3 h-3 rounded-full bg-rose-500 animate-ping"></span>
+        <span class="text-xs font-bold text-rose-400 uppercase tracking-wider">Estado 2: Incidencia o Acceso Denegado</span>
+      </div>
+
+      <!-- Smartphone Frame (390px de ancho) -->
+      <div class="w-[390px] h-[820px] rounded-[48px] p-3 bg-[#1E293B] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.8),0_0_30px_rgba(225,29,72,0.25)] border-4 border-slate-700 relative flex flex-col overflow-hidden">
+        
+        <!-- Pantalla Interior con Fondo Rojo Completo -->
+        <div class="w-full h-full rounded-[38px] bg-gradient-to-b from-[#8E1111] via-[#630B0B] to-[#3E0606] text-white flex flex-col justify-between p-5 relative overflow-hidden select-none">
+          
+          <!-- Dynamic Island / Notificación superior de hardware -->
+          <div class="absolute top-2 left-1/2 -translate-x-1/2 w-28 h-4 bg-black/60 rounded-full z-20"></div>
+
+          <!-- Barra Superior Obligatoria -->
+          <div class="pt-4 pb-2 z-10">
+            <!-- Info Boda y Puerta -->
+            <div class="flex items-center justify-between border-b border-white/20 pb-3">
+              <div>
+                <p class="text-xs font-semibold text-rose-200 uppercase tracking-wider">Boda Camila & Andrés</p>
+                <div class="flex items-center gap-1.5 text-sm font-bold text-white">
+                  <span class="material-symbols-outlined text-base text-[#FDCD7C]">door_front</span>
+                  <span>Puerta principal</span>
+                </div>
+              </div>
+              <div class="text-right">
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/30 border border-rose-400/30 text-[11px] font-semibold text-rose-300">
+                  <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                  20:14 hrs
+                </span>
+              </div>
+            </div>
+
+            <!-- Indicador Sin Conexión -->
+            <div class="mt-2.5 flex items-center justify-between px-3 py-1.5 rounded-xl bg-black/25 border border-white/10 backdrop-blur-sm">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-sm text-rose-300">cloud_done</span>
+                <span class="text-xs font-medium text-rose-100">Sin conexión · lista descargada</span>
+              </div>
+              <span class="text-xs font-bold text-[#FDCD7C] bg-[#FDCD7C]/20 px-2 py-0.5 rounded-md">220 invitados</span>
+            </div>
+          </div>
+
+          <!-- Contenido Central: Alerta de Invalidez y Registro Previo -->
+          <div class="flex-1 flex flex-col items-center justify-center my-2 text-center z-10">
+            
+            <!-- Ícono Grande de Alerta / Stop -->
+            <div class="w-20 h-20 rounded-full bg-rose-500/25 border-4 border-rose-400 flex items-center justify-center shadow-lg shadow-rose-950/70 mb-3 animate-bounce">
+              <span class="material-symbols-outlined text-5xl text-rose-200 font-black">block</span>
+            </div>
+
+            <!-- Título de Rechazo -->
+            <span class="inline-block px-3 py-1 rounded-full bg-black/40 border border-rose-400/40 text-xs font-bold tracking-wide text-rose-300 uppercase mb-2">
+              Acceso Denegado · Código Duplicado
+            </span>
+            <h2 class="text-2xl font-bold text-white tracking-tight leading-tight">
+              Pase No Válido
+            </h2>
+
+            <!-- TARJETA DESTACADA CON DETALLE DEL REGISTRO PREVIO -->
+            <div class="w-full mt-4 bg-black/30 backdrop-blur-md border-2 border-rose-300/40 rounded-2xl p-4 shadow-xl text-center">
+              <div class="flex items-center justify-center gap-2 text-rose-200 text-xs font-semibold uppercase tracking-wider mb-1">
+                <span class="material-symbols-outlined text-base">history</span>
+                <span>Registro Detectado</span>
+              </div>
+
+              <!-- Mensaje Requerido Explícito -->
+              <div class="text-xl md:text-2xl font-black text-rose-100 py-1 leading-snug">
+                Este pase ya se usó a las 19:12
+              </div>
+              
+              <div class="mt-2 pt-2 border-t border-rose-400/20 text-xs text-rose-200 flex flex-col gap-1">
+                <div class="flex justify-between items-center text-xs">
+                  <span class="text-rose-300">Portador original:</span>
+                  <span class="font-bold text-white">Luis Martínez (Mesa 7)</span>
+                </div>
+                <div class="flex justify-between items-center text-xs">
+                  <span class="text-rose-300">Punto de acceso:</span>
+                  <span class="font-bold text-white">Puerta Foyer Jardín</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Indicación de Contingencia para el Guardia/Recepcionista -->
+            <div class="w-full mt-3 bg-white/10 border border-white/20 rounded-xl p-3 text-left flex items-start gap-2.5">
+              <span class="material-symbols-outlined text-lg text-rose-300 shrink-0 mt-0.5">info</span>
+              <p class="text-xs text-rose-100 leading-relaxed font-normal">
+                Verifique identificación física si el invitado argumenta tener pase para más acompañantes o error de captura.
+              </p>
+            </div>
+
+          </div>
+
+          <!-- Botones de Acción Táctiles Inferiores (Uso con una mano) -->
+          <div class="pt-2 pb-1 z-10 flex flex-col gap-2.5">
+            <!-- Botón 1: Buscar por nombre -->
+            <button class="w-full h-14 bg-white text-[#8E1111] hover:bg-rose-50 active:scale-[0.98] transition-all rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 shadow-2xl">
+              <span class="material-symbols-outlined text-2xl">person_search</span>
+              <span>Buscar por nombre</span>
+            </button>
+
+            <!-- Botón 2: Llamar al coordinador -->
+            <button class="w-full h-12 bg-black/40 hover:bg-black/60 border border-white/30 text-white active:scale-[0.98] transition-all rounded-xl font-bold text-sm flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-xl text-[#FDCD7C]">call</span>
+              <span>Llamar a Mariana Garza (Coordinadora)</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Leyenda inferior de estándares -->
+  <footer class="mt-8 text-center text-xs text-gray-500 max-w-lg">
+    <p>Salón Studio · Haute Hospitality Atelier © 2026-2027 · San Pedro Garza García, N.L.</p>
+    <p class="mt-1">Control de acceso sin conexión · Cumple con WCAG AA para entornos con poca luz.</p>
+  </footer>
+
+</body>
+</html>

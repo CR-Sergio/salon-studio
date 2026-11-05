@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Salón Studio · Encuesta Post-Evento WhatsApp (Salón Gran Imperial)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #0f172a;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .font-serif-title {
+      font-family: 'Playfair Display', serif;
+    }
+    /* WhatsApp custom subtle doodle background */
+    .wa-bg {
+      background-color: #efeae2;
+      background-image: radial-gradient(#d1c7b7 0.75px, transparent 0.75px), radial-gradient(#d1c7b7 0.75px, #efeae2 0.75px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+    }
+    /* Hide scrollbars but keep scrollable */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="p-4 md:p-8">
+
+  <!-- Contenedor Maqueta Móvil 390px -->
+  <div class="w-[390px] h-[844px] bg-[#121b22] rounded-[48px] shadow-2xl overflow-hidden flex flex-col relative border-[8px] border-[#2d3748] ring-1 ring-white/10">
+
+    <!-- Notch / Dynamic Island & Status Bar -->
+    <div class="bg-[#075E54] text-white pt-3 px-6 pb-2 flex justify-between items-center text-[13px] font-semibold tracking-tight z-20">
+      <span>11:15</span>
+      <div class="w-24 h-4 bg-black/60 rounded-full mx-auto"></div>
+      <div class="flex items-center gap-1.5 text-white">
+        <span class="material-symbols-outlined text-[16px]">signal_cellular_4_bar</span>
+        <span class="material-symbols-outlined text-[16px]">wifi</span>
+        <span class="material-symbols-outlined text-[18px]">battery_full</span>
+      </div>
+    </div>
+
+    <!-- WhatsApp Header -->
+    <div class="bg-[#075E54] text-white px-3 py-2.5 flex items-center justify-between shadow-md z-20">
+      <div class="flex items-center gap-2">
+        <button class="text-white hover:opacity-80 p-0.5">
+          <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+        </button>
+        <!-- Avatar Empresa -->
+        <div class="relative">
+          <div class="w-10 h-10 rounded-full bg-[#121C2A] border border-[#FDCD7C]/50 flex items-center justify-center text-[#FDCD7C] font-serif-title font-bold text-base shadow-sm">
+            GI
+          </div>
+          <span class="absolute bottom-0 right-0 w-3 h-3 bg-[#25D366] rounded-full border-2 border-[#075E54]"></span>
+        </div>
+        <div class="flex flex-col">
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-[15px] font-semibold leading-tight tracking-tight text-white flex items-center gap-1">
+              Salón Gran Imperial
+              <span class="material-symbols-outlined text-[#25D366] text-[17px]" title="Empresa Verificada">verified</span>
+            </h1>
+          </div>
+          <p class="text-[12px] text-white/80 leading-none">Cuenta de empresa oficial · En línea</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 text-white">
+        <button class="hover:opacity-80"><span class="material-symbols-outlined text-[22px]">call</span></button>
+        <button class="hover:opacity-80"><span class="material-symbols-outlined text-[22px]">more_vert</span></button>
+      </div>
+    </div>
+
+    <!-- Sub-banner Contexto Salón Studio -->
+    <div class="bg-[#121C2A] text-white px-4 py-1.5 flex items-center justify-between text-[12px] border-b border-white/10 z-10">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-[#FDCD7C]"></span>
+        <span class="font-medium text-[#F9F9F6]">Boda Camila & Andrés</span>
+      </div>
+      <span class="text-[#FDCD7C] font-medium">Post-evento · 21/03/2027</span>
+    </div>
+
+    <!-- Chat Messages Scroll Area -->
+    <div class="flex-1 wa-bg overflow-y-auto px-3 py-3 space-y-3 no-scrollbar text-[#1A1C1B]">
+
+      <!-- Indicador Fecha -->
+      <div class="flex justify-center my-1">
+        <span class="bg-[#FFFFFF]/90 text-[#44474C] text-[12px] font-medium px-3 py-1 rounded-full shadow-sm border border-stone-200">
+          HOY · DÍA SIGUIENTE AL EVENTO
+        </span>
+      </div>
+
+      <!-- Aviso cifrado / Verificación oficial -->
+      <div class="bg-[#FDCD7C]/25 border border-[#FDCD7C] rounded-[12px] p-2.5 mx-2 text-center shadow-xs">
+        <p class="text-[12px] text-[#78550E] font-medium leading-relaxed flex items-center justify-center gap-1">
+          <span class="material-symbols-outlined text-[15px]">verified_user</span>
+          Encuesta de calidad oficial coordinada por <strong>Salón Studio</strong>.
+        </p>
+      </div>
+
+      <!-- BOT MENSAJE 1: Tarjeta con Encuesta de Satisfacción General (1-5 Estrellas) -->
+      <div class="flex flex-col items-start max-w-[92%]">
+        <div class="bg-[#FFFFFF] rounded-[12px] rounded-tl-none shadow-sm border border-[#E2E8F0]/70 overflow-hidden w-full">
+          <!-- Mini cabecera con estilo Haute Hospitality -->
+          <div class="bg-[#F4F4F1] p-3 border-b border-stone-200 flex items-center justify-between">
+            <span class="text-[12px] font-semibold text-[#7B5811] uppercase tracking-wider flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px]">hotel_class</span>
+              Experiencia Nupcial
+            </span>
+            <span class="bg-[#FDCD7C] text-[#78550E] text-[12px] font-bold px-2 py-0.5 rounded-full">
+              Post-Evento
+            </span>
+          </div>
+
+          <div class="p-3.5 space-y-2">
+            <p class="text-[14px] leading-relaxed text-[#1A1C1B]">
+              ¡Muchas felicidades a los recién casados! 🥂 Fue un honor ser anfitriones de la <strong>Boda Camila & Andrés</strong> anoche en el Salón Gran Imperial.
+            </p>
+            <p class="text-[14px] leading-relaxed text-[#1A1C1B] font-medium">
+              ¡Gracias por celebrar con nosotros! ¿Cómo calificarías tu experiencia general en una escala de 1 a 5 estrellas?
+            </p>
+          </div>
+
+          <!-- Botón nativo de WhatsApp tipo Lista Interactiva -->
+          <div class="border-t border-stone-100 bg-[#FAF9F7] p-2">
+            <div class="w-full py-2.5 px-3 bg-[#FFFFFF] border border-[#7B5811]/30 rounded-[10px] text-center text-[#7B5811] font-semibold text-[13px] flex items-center justify-center gap-2 shadow-xs cursor-pointer">
+              <span class="material-symbols-outlined text-[18px]">list</span>
+              <span>Ver opciones (1 a 5 estrellas)</span>
+            </div>
+          </div>
+
+          <div class="px-3 pb-1.5 flex justify-end">
+            <span class="text-[12px] text-[#44474C]">10:30 hrs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESPUESTA USUARIO 1: Seleccionó 5 estrellas -->
+      <div class="flex justify-end">
+        <div class="bg-[#E7FFDB] text-[#1A1C1B] rounded-[12px] rounded-tr-none px-3.5 py-2 max-w-[85%] shadow-sm border border-[#D0ECC2]">
+          <p class="text-[14px] font-semibold text-[#1A1C1B] flex items-center gap-1">
+            ⭐⭐⭐⭐⭐ 5 - Excelente (Inolvidable)
+          </p>
+          <div class="flex items-center justify-end gap-1 mt-0.5">
+            <span class="text-[12px] text-[#44474C]">10:32 hrs</span>
+            <span class="material-symbols-outlined text-[15px] text-[#34B7F1]">done_all</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOT MENSAJE 2: ¿Qué fue lo que más te gustó? con Botones de Respuesta Rápida -->
+      <div class="flex flex-col items-start max-w-[92%]">
+        <div class="bg-[#FFFFFF] rounded-[12px] rounded-tl-none shadow-sm border border-[#E2E8F0]/70 overflow-hidden w-full">
+          <div class="p-3.5 space-y-1.5">
+            <p class="text-[14px] leading-relaxed text-[#1A1C1B]">
+              ¡Nos alegra inmensamente! ✨ Nuestro equipo de sala y banquetes estuvo encantado de acompañarlos.
+            </p>
+            <p class="text-[14px] leading-relaxed text-[#1A1C1B] font-medium">
+              ¿Qué fue lo que más te gustó?
+            </p>
+          </div>
+
+          <!-- Botones interactivos nativos de WhatsApp -->
+          <div class="border-t border-stone-200 divide-y divide-stone-200 bg-[#FAF9F7]">
+            <div class="py-2.5 px-3 text-center text-[#00A884] font-semibold text-[13px] hover:bg-stone-50 flex items-center justify-center gap-1.5 cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">restaurant</span>
+              Banquete
+            </div>
+            <div class="py-2.5 px-3 text-center text-[#00A884] font-semibold text-[13px] hover:bg-stone-50 flex items-center justify-center gap-1.5 cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">palette</span>
+              Decoración
+            </div>
+            <div class="py-2.5 px-3 text-center text-[#00A884] font-semibold text-[13px] hover:bg-stone-50 flex items-center justify-center gap-1.5 cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">support_agent</span>
+              Atención del personal
+            </div>
+          </div>
+
+          <div class="px-3 pb-1.5 flex justify-end">
+            <span class="text-[12px] text-[#44474C]">10:33 hrs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESPUESTA USUARIO 2: Seleccionó "Banquete" -->
+      <div class="flex justify-end">
+        <div class="bg-[#E7FFDB] text-[#1A1C1B] rounded-[12px] rounded-tr-none px-3.5 py-2 max-w-[85%] shadow-sm border border-[#D0ECC2]">
+          <p class="text-[14px] font-semibold text-[#1A1C1B] flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-[#7B5811]">restaurant</span>
+            Banquete
+          </p>
+          <div class="flex items-center justify-end gap-1 mt-0.5">
+            <span class="text-[12px] text-[#44474C]">10:34 hrs</span>
+            <span class="material-symbols-outlined text-[15px] text-[#34B7F1]">done_all</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOT MENSAJE 3: Sugerencia de mejora opcional -->
+      <div class="flex flex-col items-start max-w-[88%]">
+        <div class="bg-[#FFFFFF] rounded-[12px] rounded-tl-none p-3 shadow-sm border border-[#E2E8F0]/70">
+          <p class="text-[14px] leading-relaxed text-[#1A1C1B]">
+            ¡El chef ejecutivo y su equipo estarán felices de escucharlo! El medallón al oporto fue todo un éxito. 🍽️
+          </p>
+          <p class="text-[14px] leading-relaxed text-[#1A1C1B] mt-1 font-medium">
+            ¿Algo que podamos mejorar? (opcional)
+          </p>
+          <div class="flex justify-end mt-1">
+            <span class="text-[12px] text-[#44474C]">10:34 hrs</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESPUESTA USUARIO 3: Comentario corto del usuario -->
+      <div class="flex justify-end">
+        <div class="bg-[#E7FFDB] text-[#1A1C1B] rounded-[12px] rounded-tr-none px-3.5 py-2.5 max-w-[88%] shadow-sm border border-[#D0ECC2]">
+          <p class="text-[14px] leading-relaxed text-[#1A1C1B]">
+            Todo estuvo perfecto, solo que el aire acondicionado en la zona del foyer se sentía un poco frío al inicio, pero lo regularon rápido. ¡Mil gracias!
+          </p>
+          <div class="flex items-center justify-end gap-1 mt-1">
+            <span class="text-[12px] text-[#44474C]">10:36 hrs</span>
+            <span class="material-symbols-outlined text-[15px] text-[#34B7F1]">done_all</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOT MENSAJE 4: Agradecimiento y Solicitud de Reseña en Google -->
+      <div class="flex flex-col items-start max-w-[94%]">
+        <div class="bg-[#FFFFFF] rounded-[12px] rounded-tl-none shadow-md border border-[#E2E8F0] overflow-hidden w-full">
+          
+          <!-- Encabezado de cortesía y marca -->
+          <div class="bg-[#F4F4F1] px-3.5 py-2.5 border-b border-stone-200 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+              <span class="text-[12px] font-semibold text-[#121C2A] tracking-wide">Salón Gran Imperial · Reseñas</span>
+            </div>
+            <div class="flex items-center text-amber-500">
+              <span class="material-symbols-outlined text-[15px] fill-current">star</span>
+              <span class="material-symbols-outlined text-[15px] fill-current">star</span>
+              <span class="material-symbols-outlined text-[15px] fill-current">star</span>
+              <span class="material-symbols-outlined text-[15px] fill-current">star</span>
+              <span class="material-symbols-outlined text-[15px] fill-current">star</span>
+            </div>
+          </div>
+
+          <div class="p-3.5 space-y-2">
+            <p class="text-[14px] leading-relaxed text-[#1A1C1B]">
+              Tomamos nota inmediata sobre la climatización del foyer para perfeccionar cada recepción. 📋
+            </p>
+            <p class="text-[14px] leading-relaxed text-[#1A1C1B]">
+              Tu opinión es muy valiosa para que otras parejas conozcan la experiencia en nuestro recinto:
+            </p>
+            <p class="text-[14px] font-semibold text-[#7B5811] leading-snug">
+              ¿Nos dejarías una reseña en Google? Solo toma 1 minuto y nos ayuda enormemente.
+            </p>
+          </div>
+
+          <!-- Botón oficial de acción interactiva WhatsApp (Call to Action Button) -->
+          <div class="border-t border-stone-200 bg-[#FAF9F7] p-2.5">
+            <a href="#" class="w-full py-3 px-4 bg-[#7B5811] text-[#FFFFFF] rounded-[10px] font-semibold text-[14px] flex items-center justify-center gap-2 shadow-sm hover:bg-[#684a0e] transition-colors duration-150 min-h-[44px]">
+              <span class="material-symbols-outlined text-[18px]">rate_review</span>
+              <span>Escribir reseña en Google</span>
+              <span class="material-symbols-outlined text-[16px] opacity-80">open_in_new</span>
+            </a>
+            <p class="text-[12px] text-center text-[#44474C] mt-1.5">
+              Enlace verificado a Google Business Profile
+            </p>
+          </div>
+
+          <div class="px-3 pb-1.5 flex justify-end">
+            <span class="text-[12px] text-[#44474C]">10:37 hrs</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- WhatsApp Bottom Input Bar -->
+    <div class="bg-[#F0F2F5] px-2 py-2 flex items-center gap-2 border-t border-stone-300 z-20">
+      <div class="flex-1 bg-[#FFFFFF] rounded-full px-3 py-2 flex items-center gap-2 border border-stone-200 shadow-inner">
+        <span class="material-symbols-outlined text-[#54656F] text-[20px]">mood</span>
+        <input type="text" placeholder="Escribe un mensaje..." class="w-full bg-transparent text-[14px] text-[#1A1C1B] focus:outline-none placeholder:text-[#54656F]" readonly />
+        <span class="material-symbols-outlined text-[#54656F] text-[20px]">attach_file</span>
+        <span class="material-symbols-outlined text-[#54656F] text-[20px]">photo_camera</span>
+      </div>
+      <button class="w-10 h-10 rounded-full bg-[#00A884] text-white flex items-center justify-center shadow-md shrink-0">
+        <span class="material-symbols-outlined text-[20px]">mic</span>
+      </button>
+    </div>
+
+  </div>
+
+</body>
+</html>

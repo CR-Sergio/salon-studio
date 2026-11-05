@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-background" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Salón Studio - Ambientación IA</title>
+<!-- Google Fonts: Playfair Display & Plus Jakarta Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined (Exact Link Mandate) -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS with Forms & Container Queries -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Verbatim Tailwind Config -->
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-surface": "#1a1c1b",
+            "on-secondary": "#ffffff",
+            "on-surface-variant": "#4e4538",
+            "inverse-surface": "#2f3130",
+            "on-primary": "#ffffff",
+            "surface-container-high": "#e8e8e6",
+            "on-secondary-fixed-variant": "#3d4757",
+            "primary-fixed": "#ffdeab",
+            "on-primary-fixed": "#271900",
+            "on-error": "#ffffff",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "on-background": "#1a1c1b",
+            "inverse-primary": "#eebf70",
+            "on-secondary-container": "#5b6576",
+            "secondary": "#555f6f",
+            "secondary-container": "#d9e3f7",
+            "on-secondary-fixed": "#121c2a",
+            "outline": "#807566",
+            "tertiary-fixed-dim": "#eebf70",
+            "tertiary-container": "#7b5811",
+            "surface": "#f9f9f7",
+            "on-tertiary-container": "#ffd286",
+            "on-tertiary": "#ffffff",
+            "outline-variant": "#d2c5b3",
+            "secondary-fixed": "#d9e3f7",
+            "on-primary-fixed-variant": "#5f4100",
+            "surface-container": "#eeeeec",
+            "surface-tint": "#7b5811",
+            "on-error-container": "#93000a",
+            "surface-variant": "#e2e3e0",
+            "secondary-fixed-dim": "#bdc7da",
+            "error": "#ba1a1a",
+            "inverse-on-surface": "#f1f1ef",
+            "on-tertiary-fixed": "#271900",
+            "background": "#f9f9f7",
+            "tertiary": "#5f4100",
+            "surface-dim": "#dadad8",
+            "surface-container-low": "#f4f4f1",
+            "error-container": "#ffdad6",
+            "primary": "#5f4100",
+            "tertiary-fixed": "#ffdeaa",
+            "on-primary-container": "#ffd286",
+            "surface-container-highest": "#e2e3e0",
+            "surface-bright": "#f9f9f7",
+            "surface-container-lowest": "#ffffff",
+            "primary-fixed-dim": "#eebf70",
+            "primary-container": "#7b5811"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xl": "2rem",
+            "space-sm": "0.5rem",
+            "space-xs": "0.25rem",
+            "gutter": "1.5rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "margin": "2rem"
+          },
+          "fontFamily": {
+            "label-sm": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "headline-lg": ["Playfair Display"],
+            "headline-xl-mobile": ["Playfair Display"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "headline-md": ["Playfair Display"],
+            "body-md": ["Plus Jakarta Sans"],
+            "headline-xl": ["Playfair Display"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "headline-sm": ["Playfair Display"],
+            "label-md": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "600" }],
+            "headline-xl-mobile": ["30px", { "lineHeight": "38px", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "500" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "headline-xl": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "500" }],
+            "label-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    /* Hide scrollbars cleanly for neat atelier look */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="h-full bg-background text-on-surface font-body-md text-body-md antialiased overflow-x-hidden">
+<!-- ========================================================================= -->
+<!-- SHARED COMPONENT: SideNavBar (Fixed desktop 260px)                         -->
+<!-- ========================================================================= -->
+<aside class="fixed top-0 left-0 h-screen w-[260px] flex flex-col justify-between z-30 bg-inverse-surface border-r border-outline-variant/20">
+<div class="w-[260px] h-full flex flex-col px-4 py-6 justify-between">
+<!-- Top Brand Anchor & CTA -->
+<div>
+<div class="px-3 pb-6 flex items-center gap-3 border-b border-outline-variant/15">
+<div class="w-10 h-10 rounded-lg bg-tertiary-container flex items-center justify-center text-primary-fixed shadow-sm">
+<span class="material-symbols-outlined text-headline-sm" data-icon="apartment">apartment</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-md text-headline-md tracking-tight text-surface-container-lowest uppercase">Salón Studio</span>
+<span class="font-label-sm text-label-sm text-secondary-fixed-dim tracking-wider uppercase">BANQUETERÍA &amp; GALAS</span>
+</div>
+</div>
+<!-- CTA Nuevo Lead -->
+<div class="pt-4 pb-2">
+<button class="w-full py-2.5 px-4 bg-tertiary-container hover:bg-tertiary text-on-primary rounded-lg font-label-md text-label-md flex items-center justify-center gap-2 cursor-pointer transition-all duration-150 active:scale-[0.99] shadow-sm">
+<span class="material-symbols-outlined text-body-md" data-icon="add">add</span>
+<span>+ Nuevo Lead</span>
+</button>
+</div>
+<!-- Navigation Tab Cluster (8 Tabs from JSON) -->
+<nav class="mt-4 flex flex-col space-y-1">
+<!-- 1. Dashboard -->
+<a class="h-10 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="dashboard">dashboard</span>
+<span class="font-label-md text-label-md">Dashboard</span>
+</a>
+<!-- 2. CRM de Leads -->
+<a class="h-10 rounded-lg flex items-center justify-between text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3 pr-2" href="#">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-headline-sm" data-icon="contacts">contacts</span>
+<span class="font-label-md text-label-md">CRM de Leads</span>
+</div>
+<span class="bg-primary-fixed text-on-primary-fixed text-[10px] font-bold px-1.5 py-0.5 rounded-full">IA activo</span>
+</a>
+<!-- 3. Cotizador -->
+<a class="h-10 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="calculate">calculate</span>
+<span class="font-label-md text-label-md">Cotizador</span>
+</a>
+<!-- 4. Calendario -->
+<a class="h-10 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="calendar_today">calendar_today</span>
+<span class="font-label-md text-label-md">Calendario</span>
+</a>
+<!-- 5. Ambientación IA (ACTIVE DESTINATION TAB) -->
+<a class="h-10 rounded-lg flex items-center gap-3 bg-primary-container/20 text-primary-fixed border-l-2 border-primary-fixed font-bold pl-3 cursor-pointer transition-all duration-150 active:scale-[0.99]" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="auto_awesome" data-weight="fill" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+<span class="font-label-md text-label-md">Ambientación IA</span>
+</a>
+<!-- 6. Reglas de Negocio -->
+<a class="h-10 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="tune">tune</span>
+<span class="font-label-md text-label-md">Reglas de Negocio</span>
+</a>
+<!-- 7. Catálogo de Decoración -->
+<a class="h-10 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="palette">palette</span>
+<span class="font-label-md text-label-md">Catálogo de Decoración</span>
+</a>
+<!-- 8. Recintos -->
+<a class="h-10 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer font-medium pl-3" href="#">
+<span class="material-symbols-outlined text-headline-sm" data-icon="apartment">apartment</span>
+<span class="font-label-md text-label-md">Recintos</span>
+</a>
+</nav>
+</div>
+<!-- Bottom System / Status Cluster -->
+<div class="pt-4 border-t border-outline-variant/15 flex flex-col space-y-2">
+<div class="p-3 bg-surface-container-lowest/5 rounded-lg border border-outline-variant/10">
+<div class="flex items-center justify-between text-secondary-fixed-dim">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-body-md" data-icon="pie_chart">pie_chart</span>
+<span class="font-label-sm text-label-sm">Capacidad Mensual: 84%</span>
+</div>
+<span class="text-[11px] text-tertiary-fixed font-bold">6 disp.</span>
+</div>
+<div class="w-full bg-on-secondary-fixed-variant/40 h-1.5 rounded-full mt-2 overflow-hidden">
+<div class="bg-tertiary-fixed h-full rounded-full w-[84%]"></div>
+</div>
+</div>
+<a class="h-9 rounded-lg flex items-center gap-3 text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 pl-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-body-md" data-icon="settings">settings</span>
+<span class="font-label-md text-label-md">Configuración del Sistema</span>
+</a>
+</div>
+</div>
+</aside>
+<!-- ========================================================================= -->
+<!-- SHARED COMPONENT: TopNavBar (Fixed desktop)                                -->
+<!-- ========================================================================= -->
+<header class="fixed top-0 left-[260px] right-0 h-16 z-20 bg-surface-container-lowest border-b border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex justify-between items-center h-full px-8 w-full">
+<!-- Left: Venue Selector & Search Bar -->
+<div class="flex items-center gap-6">
+<!-- Recinto context pill selector -->
+<div class="flex items-center gap-2 px-3 py-1.5 bg-surface-container-low rounded-lg border border-outline-variant/30">
+<span class="material-symbols-outlined text-primary text-body-md" data-icon="apartment">apartment</span>
+<span class="font-label-md text-label-md font-bold text-on-surface">Salón Gran Imperial</span>
+<span class="text-outline-variant">/</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Jardín Principal</span>
+<span class="material-symbols-outlined text-body-md text-outline" data-icon="expand_more">expand_more</span>
+</div>
+<!-- Search Bar -->
+<div class="relative w-80">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-body-md" data-icon="search">search</span>
+<input class="w-full h-9 pl-9 pr-4 bg-surface rounded-lg border border-outline-variant/40 text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all" placeholder="Buscar novios, empresa o folio..." type="text"/>
+</div>
+</div>
+<!-- Right: Navigation Links & Actions -->
+<div class="flex items-center gap-5"><button class="h-9 px-4 bg-tertiary-container hover:bg-tertiary text-on-primary rounded-lg font-label-md text-label-md flex items-center gap-1.5 transition-all shadow-sm active:scale-95 whitespace-nowrap"><span class="material-symbols-outlined text-body-md" data-icon="add">add</span><span>+ Nuevo lead</span></button><div class="flex items-center gap-2"><button class="w-9 h-9 rounded-lg hover:bg-surface-container-low text-on-surface-variant flex items-center justify-center transition-colors relative"><span class="material-symbols-outlined text-headline-sm" data-icon="notifications">notifications</span><span class="w-2 h-2 rounded-full bg-error absolute top-2 right-2"></span></button><button class="w-9 h-9 rounded-lg hover:bg-surface-container-low text-on-surface-variant flex items-center justify-center transition-colors"><span class="material-symbols-outlined text-headline-sm" data-icon="help_outline">help_outline</span></button></div><div class="flex items-center gap-3 pl-3 border-l border-outline-variant/30"><div class="w-9 h-9 rounded-full bg-on-secondary-fixed text-surface-container-lowest flex items-center justify-center font-bold text-label-md">MG</div><div class="hidden lg:flex flex-col text-left"><span class="font-label-md text-label-md text-on-surface leading-tight font-semibold">Mariana Garza</span><span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-[#25D366]"></span>Gerencia General</span></div></div></div>
+</div>
+</header>
+<!-- ========================================================================= -->
+<!-- MAIN WORKBENCH CANVAS (Responsive 12-column layout target)                -->
+<!-- ========================================================================= -->
+<main class="ml-[260px] pt-20 pb-12 px-8 min-h-screen bg-background">
+<div class="max-w-[1600px] mx-auto space-y-6">
+<!-- ===================================================================== -->
+<!-- SECTION 1: HEADER & LIVE SALE ACTIONS                                 -->
+<!-- ===================================================================== -->
+<section class="flex flex-col xl:flex-row xl:items-center justify-between gap-4 pb-2 border-b border-outline-variant/30">
+<div>
+<div class="flex items-center gap-3 flex-wrap">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Ambientación IA</h1>
+<span class="bg-[#FDCD7C] text-[#78550E] font-label-sm text-label-sm px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm">
+<span class="w-2 h-2 rounded-full bg-[#78550E] animate-pulse"></span>
+              Cita de venta en vivo · Salón Gran Imperial
+            </span>
+</div>
+<p class="mt-1 font-body-md text-body-md text-on-surface-variant flex items-center gap-2">
+<span>Cotización COT-1049</span>
+<span class="text-outline-variant">•</span>
+<span class="font-semibold text-on-surface">Boda Camila &amp; Andrés</span>
+<span class="text-outline-variant">•</span>
+<span>220 invitados</span>
+<span class="text-outline-variant">•</span>
+<span>14/11/2026</span>
+</p>
+</div>
+<!-- Action Cluster: Guardar, Adjuntar, WhatsApp -->
+<div class="flex items-center gap-3 flex-wrap">
+<button class="h-10 px-4 bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant/40 rounded-lg text-on-surface font-label-md text-label-md flex items-center gap-2 transition-all shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-body-md" data-icon="save">save</span>
+<span>Guardar combinación</span>
+</button>
+<button class="h-10 px-4 bg-on-secondary-fixed hover:bg-on-secondary-fixed/90 text-surface-container-lowest rounded-lg font-label-md text-label-md flex items-center gap-2 transition-all shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-body-md" data-icon="attach_file">attach_file</span>
+<span>Adjuntar a cotización</span>
+</button>
+<button class="h-10 px-4 bg-[#25D366] hover:bg-[#20ba5a] text-surface-container-lowest font-label-md text-label-md rounded-lg flex items-center gap-2 transition-all shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-body-md" data-icon="send">send</span>
+<span>Enviar por WhatsApp</span>
+</button>
+</div>
+</section>
+<!-- ===================================================================== -->
+<!-- SECTION 2: ZONE NAVIGATION & CAMERA PERSPECTIVE BAR                  -->
+<!-- ===================================================================== -->
+<section class="flex flex-col md:flex-row items-center justify-between gap-4 bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex items-center gap-4 flex-wrap w-full md:w-auto">
+<div class="flex items-center gap-2 text-on-surface-variant font-label-md text-label-md px-2">
+<span class="material-symbols-outlined text-primary" data-icon="place">place</span>
+<span class="font-bold text-on-surface">Salón Gran Imperial</span>
+</div>
+<div class="h-5 w-px bg-outline-variant/40 hidden sm:block"></div>
+<!-- Zone Pills -->
+<div class="flex items-center gap-2 flex-wrap">
+<!-- Mesas / Banquete (ACTIVE) -->
+<button class="px-4 py-2 rounded-lg bg-on-secondary-fixed text-primary-fixed font-label-md text-label-md border border-primary-fixed/30 flex items-center gap-2 shadow-sm">
+<span class="material-symbols-outlined text-body-md" data-icon="table_restaurant">table_restaurant</span>
+<span>Mesas / Banquete</span>
+</button>
+<!-- Pista y escenario -->
+<button class="px-3.5 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors flex items-center gap-2">
+<span class="material-symbols-outlined text-body-md" data-icon="theater_comedy">theater_comedy</span>
+<span>Pista y escenario</span>
+</button>
+<!-- Entrada / Photo booth -->
+<button class="px-3.5 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors flex items-center gap-2">
+<span class="material-symbols-outlined text-body-md" data-icon="photo_camera">photo_camera</span>
+<span>Entrada / Photo booth</span>
+</button>
+<!-- Jardín -->
+<button class="px-3.5 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface-variant font-label-md text-label-md transition-colors flex items-center gap-2">
+<span class="material-symbols-outlined text-body-md" data-icon="yard">yard</span>
+<span>Jardín</span>
+</button>
+</div>
+</div>
+<!-- Camera Perspective Selector -->
+<div class="flex items-center gap-2 w-full md:w-auto justify-end">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Cámara:</span>
+<div class="relative">
+<select class="h-9 pl-3 pr-8 bg-surface-container-low hover:bg-surface-container border border-outline-variant/40 rounded-lg font-label-md text-label-md text-on-surface appearance-none cursor-pointer focus:ring-1 focus:ring-primary focus:outline-none">
+<option>Perspectiva Central 01</option>
+<option>Vista Panorámica Mezzanine</option>
+<option>Primer Plano Mesa Novios</option>
+<option>Acceso Principal Galería</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-outline pointer-events-none text-body-md" data-icon="expand_more">expand_more</span>
+</div>
+</div>
+</section>
+<!-- ===================================================================== -->
+<!-- SECTION 3: 2-COLUMN COMPARISON WORKBENCH                              -->
+<!-- ===================================================================== -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<!-- =================================================================== -->
+<!-- LEFT COLUMN (~70% -> 8 of 12 cols): COMPARISON SLIDER & VARIATIONS   -->
+<!-- =================================================================== -->
+<div class="lg:col-span-8 flex flex-col space-y-6">
+<!-- Comparison Viewport Container -->
+<div class="relative w-full aspect-[16/9] md:aspect-[16/10] bg-surface-container-lowest rounded-xl overflow-hidden border border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)] select-none group" id="slider-container">
+<!-- BEFORE IMAGE (Empty Hall https://lh3.googleusercontent.com/aida/AEtjO1UDQ_STKqP2b6sQEr-VhBb-seizVk_EJEx3g1mCnbXpiARBvW1ByK4f4pWKGNGozEuO-ts36RvN1iBOARqFXR-IDQTAw-W-X8AI_Dkupj4jFYMe52rQVyTmNwlBQoNx7yKAqyp1rMcBqGepelXLwRK95dToOl2v_xm7lXG79UlSuvnX4Xtte443BE-5MAvh5Z7sBeYp41n424f5ebrkQL56pocQx2fCfgYdark_tz7gf7uCplPtokQakS8) Base Layer -->
+<img alt="Foto real vacía del Salón Gran Imperial" class="absolute inset-0 w-full h-full object-cover pointer-events-none" src="https://lh3.googleusercontent.com/aida/AEtjO1UDQ_STKqP2b6sQEr-VhBb-seizVk_EJEx3g1mCnbXpiARBvW1ByK4f4pWKGNGozEuO-ts36RvN1iBOARqFXR-IDQTAw-W-X8AI_Dkupj4jFYMe52rQVyTmNwlBQoNx7yKAqyp1rMcBqGepelXLwRK95dToOl2v_xm7lXG79UlSuvnX4Xtte443BE-5MAvh5Z7sBeYp41n424f5ebrkQL56pocQx2fCfgYdark_tz7gf7uCplPtokQakS8"/>
+<!-- AFTER IMAGE (Decorated Banquet https://lh3.googleusercontent.com/aida/AEtjO1WcCG2B59GIjM7SGon8Ah2ZoAW40nQ-Sz87j4jb3pTS3XQmWJh8fKujbdhJE3MuUplkNUIz_4o7dx6oaazHhEO6zmnc_gNXud9M0cOCPhdih4ODqlUgAEUx2D5TEKNvez0tX4ZZLrQlMaZi62iyP63UUuJIaXYZcXKiETVLjInt05VJlqcF130Fd0mmfgdbCzlBd99GpXmNIvkvsZ-qauBJJ9ENwUvoqqWq3mIjtOJORprNDKi4O6GWjg) Clipped Overlay -->
+<div class="absolute inset-0 overflow-hidden pointer-events-none" id="slider-clip" style="clip-path: polygon(52% 0%, 100% 0%, 100% 100%, 52% 100%);">
+<img alt="Render IA decorado para boda en Salón Gran Imperial" class="absolute inset-0 w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida/AEtjO1WcCG2B59GIjM7SGon8Ah2ZoAW40nQ-Sz87j4jb3pTS3XQmWJh8fKujbdhJE3MuUplkNUIz_4o7dx6oaazHhEO6zmnc_gNXud9M0cOCPhdih4ODqlUgAEUx2D5TEKNvez0tX4ZZLrQlMaZi62iyP63UUuJIaXYZcXKiETVLjInt05VJlqcF130Fd0mmfgdbCzlBd99GpXmNIvkvsZ-qauBJJ9ENwUvoqqWq3mIjtOJORprNDKi4O6GWjg"/>
+</div>
+<!-- Top Overlay Indicators -->
+<div class="absolute top-4 left-4 z-10">
+<span class="px-3 py-1.5 bg-on-secondary-fixed/90 backdrop-blur-md text-surface-container-lowest font-label-sm text-label-sm rounded-full shadow-md flex items-center gap-1.5 border border-surface-container-lowest/15">
+<span class="w-2 h-2 rounded-full bg-secondary-fixed"></span>
+                Foto real vacía (Espacio Base)
+              </span>
+</div>
+<div class="absolute top-4 right-4 z-10 flex items-center gap-2">
+<span class="px-3 py-1.5 bg-[#FDCD7C] text-[#78550E] font-label-sm text-label-sm rounded-full shadow-md flex items-center gap-1.5 font-bold border border-[#78550E]/20">
+<span class="material-symbols-outlined text-label-sm" data-icon="auto_awesome">auto_awesome</span>
+                Render IA decorado (Venta)
+              </span>
+<button class="px-3 py-1.5 bg-surface-container-lowest/90 hover:bg-surface-container-lowest backdrop-blur-md text-on-surface font-label-sm text-label-sm rounded-full shadow-md flex items-center gap-1.5 transition-all border border-outline-variant/30 cursor-pointer">
+<span class="material-symbols-outlined text-body-md" data-icon="fullscreen">fullscreen</span>
+<span>Modo presentación</span>
+</button>
+</div>
+<!-- Interactive Draggable Split Divider Line -->
+<div class="absolute top-0 bottom-0 z-20 flex flex-col items-center cursor-ew-resize select-none" id="slider-divider" style="left: 52%; transform: translateX(-50%);">
+<!-- Vertical Hairline -->
+<div class="w-0.5 h-full bg-surface-container-lowest shadow-[0_0_10px_rgba(0,0,0,0.5)]"></div>
+<!-- Draggable Central Handle Grip -->
+<div class="absolute top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-surface-container-lowest border border-outline-variant/40 shadow-xl flex items-center justify-center text-primary hover:scale-105 active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-headline-sm" data-icon="swap_horiz">swap_horiz</span>
+</div>
+<!-- Interactive Floating Micro-Badge -->
+<div class="absolute bottom-12 bg-on-secondary-fixed/90 backdrop-blur-md text-surface-container-lowest text-[11px] font-medium font-label-sm px-2.5 py-1 rounded-full whitespace-nowrap shadow-lg border border-surface-container-lowest/15 pointer-events-none">
+                Arrastra para comparar el antes y después
+              </div>
+</div>
+<!-- Bottom Left Clean Attribution Legend -->
+<div class="absolute bottom-4 left-4 z-10 max-w-md">
+<p class="font-label-sm text-[11px] text-surface-container-lowest/90 bg-on-secondary-fixed/70 backdrop-blur-md px-3 py-1.5 rounded-lg border border-surface-container-lowest/10 leading-tight">
+                Representación ilustrativa generada con IA a partir de fotos 2D del recinto y mobiliario en stock
+              </p>
+</div>
+</div>
+<!-- Progress / Render Generation Action Strip -->
+<div class="bg-surface-container-lowest p-4 rounded-xl border border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-3">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-lg bg-surface-container-low flex items-center justify-center text-tertiary-container">
+<span class="material-symbols-outlined text-body-md animate-spin" data-icon="sync">sync</span>
+</div>
+<div>
+<div class="flex items-center gap-2">
+<span class="font-label-md text-label-md font-bold text-on-surface">Render en alta calidad</span>
+<span class="text-outline-variant">•</span>
+<span class="font-label-sm text-label-sm text-tertiary-container font-semibold">78% completado</span>
+</div>
+<p class="font-label-sm text-label-sm text-on-surface-variant text-[12px]">12 segundos restantes para visualización fotorrealista</p>
+</div>
+</div>
+<!-- Action buttons -->
+<div class="flex items-center gap-2.5">
+<button class="h-9 px-3.5 bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md rounded-lg border border-outline-variant/30 flex items-center gap-1.5 transition-colors">
+<span class="material-symbols-outlined text-body-md text-primary" data-icon="bolt">bolt</span>
+<span>Vista previa rápida (≈3 s)</span>
+</button>
+<button class="h-9 px-4 bg-tertiary-container hover:bg-tertiary text-on-primary font-label-md text-label-md rounded-lg flex items-center gap-1.5 transition-all shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-body-md" data-icon="auto_awesome">auto_awesome</span>
+<span>Generar render en alta calidad</span>
+</button>
+</div>
+</div>
+<!-- Golden Accent Loading Bar -->
+<div class="w-full bg-surface-container h-2 rounded-full overflow-hidden">
+<div class="bg-tertiary-container h-full rounded-full w-[78%] transition-all duration-300"></div>
+</div>
+</div>
+<!-- Section: Renders guardados de esta sesión (4 variantes) -->
+<div class="space-y-3">
+<div class="flex items-center justify-between">
+<h2 class="font-title-md text-title-md text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-body-md" data-icon="photo_library">photo_library</span>
+<span>Renders guardados de esta sesión (4 variantes)</span>
+</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Clic en cualquier variante para previsualizar</span>
+</div>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+<!-- Card 1: Montaje Terracota & Crossback (ACTIVE) -->
+<div class="bg-surface-container-lowest rounded-xl p-2.5 border-2 border-primary shadow-sm cursor-pointer hover:shadow-md transition-all group flex flex-col">
+<div class="relative w-full aspect-[4/3] rounded-lg overflow-hidden mb-2 bg-surface-container-low">
+<img alt="Montaje Terracota &amp; Crossback" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" src="https://lh3.googleusercontent.com/aida/AEtjO1WcCG2B59GIjM7SGon8Ah2ZoAW40nQ-Sz87j4jb3pTS3XQmWJh8fKujbdhJE3MuUplkNUIz_4o7dx6oaazHhEO6zmnc_gNXud9M0cOCPhdih4ODqlUgAEUx2D5TEKNvez0tX4ZZLrQlMaZi62iyP63UUuJIaXYZcXKiETVLjInt05VJlqcF130Fd0mmfgdbCzlBd99GpXmNIvkvsZ-qauBJJ9ENwUvoqqWq3mIjtOJORprNDKi4O6GWjg"/>
+<span class="absolute top-1.5 left-1.5 px-2 py-0.5 bg-primary text-on-primary font-label-sm text-[10px] rounded-full font-bold">
+                    Actual
+                  </span>
+</div>
+<div class="flex flex-col flex-1 justify-between">
+<span class="font-label-md text-label-md font-bold text-on-surface leading-snug line-clamp-1">Montaje Terracota &amp; Crossback</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px] mt-1">Hoy 11:40 hrs</span>
+</div>
+</div>
+<!-- Card 2: Gala Champagne & Tiffany -->
+<div class="bg-surface-container-lowest rounded-xl p-2.5 border border-outline-variant/30 shadow-sm cursor-pointer hover:border-primary/50 hover:shadow-md transition-all group flex flex-col">
+<div class="relative w-full aspect-[4/3] rounded-lg overflow-hidden mb-2 bg-surface-container-low">
+<div class="w-full h-full bg-cover bg-center group-hover:scale-105 transition-transform duration-300" data-alt="A lavish ballroom reception with round tables featuring ivory satin champagne tablecloths, gold tiffany chairs, crystal glassware, and tall blooming white floral displays under glistening chandeliers in warm atmospheric lighting." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBZ0zen440PBzTcGQm0dbybFnwuFZoUnlf0_ocF_vrkfMRUa554s2sJOhMZpjX9ET9TmNUVSaHQ5LJOs-coKU_Iu7_lVkA0tPAlCgqa39JCb_y9YGSNedcEoiB0JO9o-v1yR14Go8G88Qrkl0AlXzUnhRD6AdofvSxJuPyq0QE5-FhaPStXwK-NACjCCQPiaXLo9M-R6DyV6a7DVKayVe5tnZ6V6fytEc1ZCOZc7s4p7pbQWEfbLQ0HNJ_9pcF0fIYEUrDzJjLDARA')"></div>
+<span class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[14px]" data-icon="visibility">visibility</span>
+</span>
+</div>
+<div class="flex flex-col flex-1 justify-between">
+<span class="font-label-md text-label-md font-bold text-on-surface leading-snug line-clamp-1">Gala Champagne &amp; Tiffany</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px] mt-1">Hoy 11:25 hrs</span>
+</div>
+</div>
+<!-- Card 3: Brocado Marfil & Candelabros -->
+<div class="bg-surface-container-lowest rounded-xl p-2.5 border border-outline-variant/30 shadow-sm cursor-pointer hover:border-primary/50 hover:shadow-md transition-all group flex flex-col">
+<div class="relative w-full aspect-[4/3] rounded-lg overflow-hidden mb-2 bg-surface-container-low">
+<div class="w-full h-full bg-cover bg-center group-hover:scale-105 transition-transform duration-300" data-alt="An elegant evening banquet setting with ivory damask brocade linens, classical candelabras with glowing taper candles, understated floral accents, and refined dinnerware in an architectural heritage hall." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBaxU0cRFbYdJI4ZzYROaOpgTrruTRJicv1o_pQ6aml5-q_B4czNRvXcVvy5mAeqQFvJD2-HA7RYd3grd1U8oP79ACKhd945Hp6Pb9omMQnAdCdnrSLcMdin1bXtVYnSBGUVQuF8uy_y6J5meF4e0YlHsTioEOs0D6t8a3hahQdb8sfYs95zXVYjlx2f2VZ3AawCy1UWR1bnk9sEHiP1GopeF4O7Z-CwDwl-xi9EMhQxrRwFAjU3iyVUmqZZwJl6tiPBxezY8N0MXQ')"></div>
+<span class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[14px]" data-icon="visibility">visibility</span>
+</span>
+</div>
+<div class="flex flex-col flex-1 justify-between">
+<span class="font-label-md text-label-md font-bold text-on-surface leading-snug line-clamp-1">Brocado Marfil &amp; Candelabros</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px] mt-1">Hoy 11:10 hrs</span>
+</div>
+</div>
+<!-- Card 4: Noche Verde Esmeralda & Velas -->
+<div class="bg-surface-container-lowest rounded-xl p-2.5 border border-outline-variant/30 shadow-sm cursor-pointer hover:border-primary/50 hover:shadow-md transition-all group flex flex-col">
+<div class="relative w-full aspect-[4/3] rounded-lg overflow-hidden mb-2 bg-surface-container-low">
+<div class="w-full h-full bg-cover bg-center group-hover:scale-105 transition-transform duration-300" data-alt="A nocturnal gala ballroom decorated with rich emerald green velvet table cloths, intimate ambient candle arrays, botanical greenery accents, and gold cutlery under high architectural arches." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDPyZxhmUYWzYwc8d4qDyBDqZMkahewcuI0hFpOg4v0RPdif7Xy0fCuAJ5yIRuMzHlzskIX49Eb3r5UgBW0M80ADzhRqK_ICtD31lk1hy7MplYbAernh-1iQ6I-nRGaIqzsyihOvmO_VCfydyRQBI2AvCc4uKp7GJtqOggNo9-JXijBZp3RlonKSR7SRQSJIQZlnLe7_KjakMlmzZf-fRdfgzk0Mw_spiUOX0FnMNqiBOgim1ZgMY8fdNTtSzDWJjLOkFpfVe0-S08')"></div>
+<span class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-outline">
+<span class="material-symbols-outlined text-[14px]" data-icon="visibility">visibility</span>
+</span>
+</div>
+<div class="flex flex-col flex-1 justify-between">
+<span class="font-label-md text-label-md font-bold text-on-surface leading-snug line-clamp-1">Noche Verde Esmeralda &amp; Velas</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant text-[11px] mt-1">18/11/2026</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- =================================================================== -->
+<!-- RIGHT COLUMN (~30% -> 4 of 12 cols): LAYER CONTROLS & LIVE COST     -->
+<!-- =================================================================== -->
+<div class="lg:col-span-4 flex flex-col space-y-4">
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden">
+<!-- Panel Header -->
+<div class="p-4 border-b border-outline-variant/20 flex items-center justify-between bg-surface-container-low/50">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-body-md" data-icon="layers">layers</span>
+<span class="font-title-md text-title-md text-on-surface">Capas de la zona Mesas</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-body-md" data-icon="restart_alt">restart_alt</span>
+<span>Restablecer base</span>
+</button>
+</div>
+<!-- Layer Items Container -->
+<div class="p-4 space-y-5">
+<!-- 1. Mantelería -->
+<div class="space-y-2.5">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">1. Mantelería</label>
+<span class="font-label-sm text-label-sm font-semibold text-primary">Velvet Terracota</span>
+</div>
+<div class="grid grid-cols-4 gap-2">
+<!-- Swatch 1 (Selected) -->
+<div class="flex flex-col items-center gap-1.5 p-1.5 rounded-lg border-2 border-tertiary-container bg-surface-container-low cursor-pointer">
+<div class="w-full aspect-square rounded bg-[#B85D3B] relative shadow-inner flex items-center justify-center">
+<span class="material-symbols-outlined text-surface-container-lowest text-body-md" data-icon="check">check</span>
+</div>
+<span class="font-label-sm text-[10px] text-on-surface font-semibold text-center leading-tight">Velvet Terracota</span>
+</div>
+<!-- Swatch 2 -->
+<div class="flex flex-col items-center gap-1.5 p-1.5 rounded-lg border border-outline-variant/40 hover:border-primary/40 bg-surface-container-lowest cursor-pointer transition-colors">
+<div class="w-full aspect-square rounded bg-[#E6DAC3] shadow-inner"></div>
+<span class="font-label-sm text-[10px] text-on-surface-variant text-center leading-tight">Liso Champán</span>
+</div>
+<!-- Swatch 3 -->
+<div class="flex flex-col items-center gap-1.5 p-1.5 rounded-lg border border-outline-variant/40 hover:border-primary/40 bg-surface-container-lowest cursor-pointer transition-colors">
+<div class="w-full aspect-square rounded bg-[#EFEFE9] border border-outline-variant/30 shadow-inner"></div>
+<span class="font-label-sm text-[10px] text-on-surface-variant text-center leading-tight">Brocado Marfil</span>
+</div>
+<!-- Swatch 4 -->
+<div class="flex flex-col items-center gap-1.5 p-1.5 rounded-lg border border-outline-variant/40 hover:border-primary/40 bg-surface-container-lowest cursor-pointer transition-colors">
+<div class="w-full aspect-square rounded bg-[#D4AF37] shadow-inner"></div>
+<span class="font-label-sm text-[10px] text-on-surface-variant text-center leading-tight">Lentejuela Oro</span>
+</div>
+</div>
+</div>
+<!-- 2. Sillas de Banquete (220 unidades) -->
+<div class="space-y-2.5 pt-3 border-t border-outline-variant/20">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">2. Sillas de Banquete (220 u.)</label>
+<span class="font-label-sm text-label-sm text-outline">Incluye cojinería</span>
+</div>
+<div class="space-y-2">
+<!-- Option 1: Crossback Roble (Selected) -->
+<div class="flex items-center justify-between p-2.5 rounded-lg border-2 border-primary bg-primary-container/10 cursor-pointer">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded bg-surface-container flex items-center justify-center text-primary font-bold">
+<span class="material-symbols-outlined text-body-md" data-icon="chair">chair</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md font-bold text-on-surface">Crossback Roble Envejecido</span>
+<span class="text-[11px] text-tertiary font-semibold">Incluido en paquete de gala</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-primary text-body-md" data-icon="check_circle">check_circle</span>
+</div>
+<!-- Option 2: Tiffany Dorada Clásica -->
+<div class="flex items-center justify-between p-2.5 rounded-lg border border-outline-variant/30 hover:border-primary/40 bg-surface-container-lowest cursor-pointer transition-colors">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-body-md" data-icon="chair">chair</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Tiffany Dorada Clásica</span>
+<span class="text-[11px] text-on-surface-variant">+$25 MXN c/u</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-body-md" data-icon="radio_button_unchecked">radio_button_unchecked</span>
+</div>
+<!-- Option 3: Ghost Acrílica Transparente -->
+<div class="flex items-center justify-between p-2.5 rounded-lg border border-outline-variant/30 hover:border-primary/40 bg-surface-container-lowest cursor-pointer transition-colors">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-body-md" data-icon="chair">chair</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-on-surface">Ghost Acrílica Transparente</span>
+<span class="text-[11px] text-on-surface-variant">+$45 MXN c/u</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-body-md" data-icon="radio_button_unchecked">radio_button_unchecked</span>
+</div>
+</div>
+</div>
+<!-- 3. Vajilla y Cristalería -->
+<div class="space-y-2.5 pt-3 border-t border-outline-variant/20">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">3. Vajilla y Cristalería</label>
+<span class="font-label-sm text-label-sm font-semibold text-primary">Filo de Oro</span>
+</div>
+<div class="space-y-1.5">
+<div class="p-2.5 rounded-lg border-2 border-primary bg-primary-container/10 flex items-center justify-between cursor-pointer">
+<span class="font-label-md text-label-md font-bold text-on-surface">Base Filo de Oro &amp; Cristalería Tallada</span>
+<span class="font-label-sm text-label-sm text-tertiary font-bold">Activo</span>
+</div>
+<div class="p-2.5 rounded-lg border border-outline-variant/30 hover:border-primary/40 flex items-center justify-between cursor-pointer transition-colors">
+<span class="font-label-md text-label-md text-on-surface-variant">Cerámica Artesanal Gris</span>
+<span class="font-label-sm text-label-sm text-outline">Estándar</span>
+</div>
+<div class="p-2.5 rounded-lg border border-outline-variant/30 hover:border-primary/40 flex items-center justify-between cursor-pointer transition-colors">
+<span class="font-label-md text-label-md text-on-surface-variant">Mármol Blanco Carrara</span>
+<span class="font-label-sm text-label-sm text-outline">+$35 MXN</span>
+</div>
+</div>
+</div>
+<!-- 4. Centros de Mesa -->
+<div class="space-y-2.5 pt-3 border-t border-outline-variant/20">
+<div class="flex items-center justify-between">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">4. Centros de Mesa</label>
+<span class="font-label-sm text-label-sm text-outline">22 mesas</span>
+</div>
+<div class="p-2.5 rounded-lg border-2 border-primary bg-primary-container/10 flex items-center gap-3 cursor-pointer">
+<div class="w-8 h-8 rounded bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-body-md" data-icon="filter_vintage">filter_vintage</span>
+</div>
+<div class="flex flex-col flex-1">
+<span class="font-label-md text-label-md font-bold text-on-surface">Centro Imperial Alto Herrería Dorada</span>
+<span class="text-[11px] text-on-surface-variant">Rosas terracota, durazno y follaje eucalipto</span>
+</div>
+<span class="material-symbols-outlined text-primary text-body-md" data-icon="check">check</span>
+</div>
+<div class="grid grid-cols-2 gap-2 text-[12px]">
+<button class="p-2 rounded-lg border border-outline-variant/30 hover:border-primary/40 text-left font-label-sm text-on-surface-variant transition-colors">
+                    Bajo Cilíndrico con Velas
+                  </button>
+<button class="p-2 rounded-lg border border-outline-variant/30 hover:border-primary/40 text-left font-label-sm text-on-surface-variant transition-colors">
+                    Guía Viva de Follaje
+                  </button>
+</div>
+</div>
+<!-- 5. Iluminación y Candelabros -->
+<div class="space-y-2.5 pt-3 border-t border-outline-variant/20">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">5. Iluminación y Candelabros</label>
+<div class="grid grid-cols-2 gap-2">
+<button class="p-2 rounded-lg border-2 border-primary bg-primary-container/10 font-label-md text-label-md font-bold text-primary flex items-center gap-1.5 justify-center">
+<span class="material-symbols-outlined text-body-md" data-icon="light_mode">light_mode</span>
+<span>Cálida (2700K)</span>
+</button>
+<button class="p-2 rounded-lg border border-outline-variant/30 hover:border-primary/40 font-label-md text-label-md text-on-surface-variant flex items-center gap-1.5 justify-center transition-colors">
+<span class="material-symbols-outlined text-body-md" data-icon="local_fire_department">local_fire_department</span>
+<span>Ámbar Velas</span>
+</button>
+<button class="p-2 rounded-lg border border-outline-variant/30 hover:border-primary/40 font-label-md text-label-md text-on-surface-variant flex items-center gap-1.5 justify-center transition-colors">
+<span class="material-symbols-outlined text-body-md" data-icon="wb_sunny">wb_sunny</span>
+<span>Luz de Día</span>
+</button>
+<button class="p-2 rounded-lg border border-outline-variant/30 hover:border-primary/40 font-label-md text-label-md text-on-surface-variant flex items-center gap-1.5 justify-center transition-colors">
+<span class="material-symbols-outlined text-body-md" data-icon="celebration">celebration</span>
+<span>RGB Fiesta</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Sticky Footwell: LIVE COST CARD & BUDGET CTA -->
+<div class="p-4 bg-surface-container-low border-t border-outline-variant/30 space-y-3">
+<div class="flex items-baseline justify-between">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Decoración seleccionada:</span>
+<div class="font-title-md text-headline-sm font-bold text-on-surface tracking-tight">+$42,500 MXN</div>
+</div>
+<span class="bg-[#FDCD7C] text-[#78550E] font-label-sm text-label-sm px-2.5 py-0.5 rounded-full font-bold">
+                  En catálogo
+                </span>
+</div>
+<div class="flex items-center justify-between text-[12px] font-body-md text-on-surface-variant pt-1 border-t border-outline-variant/20">
+<span>$193 MXN por invitado (220 personas)</span>
+<a class="text-primary font-semibold hover:underline flex items-center gap-0.5" href="#">
+<span>Ver desglose</span>
+<span class="material-symbols-outlined text-[14px]" data-icon="chevron_right">chevron_right</span>
+</a>
+</div>
+<!-- Primary Atelier CTA -->
+<button class="w-full h-11 bg-tertiary-container hover:bg-tertiary text-on-primary font-label-md text-title-md rounded-lg flex items-center justify-center gap-2 transition-all shadow-md active:scale-[0.99] cursor-pointer">
+<span class="material-symbols-outlined text-title-md" data-icon="check_circle">check_circle</span>
+<span>✓ Aplicar cambios al presupuesto</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- ========================================================================= -->
+<!-- LIGHTWEIGHT INTERACTIVE JAVASCRIPT FOR SPLIT SLIDER DRAG                  -->
+<!-- ========================================================================= -->
+<script>
+    (function initComparisonSlider() {
+      const container = document.getElementById('slider-container');
+      const divider = document.getElementById('slider-divider');
+      const clipLayer = document.getElementById('slider-clip');
+
+      if (!container || !divider || !clipLayer) return;
+
+      let isDragging = false;
+
+      function updateSliderPosition(clientX) {
+        const rect = container.getBoundingClientRect();
+        let offsetX = clientX - rect.left;
+        if (offsetX < 0) offsetX = 0;
+        if (offsetX > rect.width) offsetX = rect.width;
+
+        const percentage = (offsetX / rect.width) * 100;
+        divider.style.left = `${percentage}%`;
+        // Clip reveals left image on left, right image on right
+        clipLayer.style.clipPath = `polygon(${percentage}% 0%, 100% 0%, 100% 100%, ${percentage}% 100%)`;
+      }
+
+      function startDrag(e) {
+        isDragging = true;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        updateSliderPosition(clientX);
+      }
+
+      function onMove(e) {
+        if (!isDragging) return;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        updateSliderPosition(clientX);
+      }
+
+      function stopDrag() {
+        isDragging = false;
+      }
+
+      divider.addEventListener('mousedown', startDrag);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', stopDrag);
+
+      divider.addEventListener('touchstart', startDrag, { passive: true });
+      window.addEventListener('touchmove', onMove, { passive: true });
+      window.addEventListener('touchend', stopDrag);
+
+      // Also allow clicking anywhere on container to move the divider
+      container.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return; // Ignore pill clicks
+        updateSliderPosition(e.clientX);
+      });
+    })();
+  </script>
+</body></html>

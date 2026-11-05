@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+
+<html lang="es-MX"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Salón Studio · Portal del Anfitrión · Croquis de mesas</title>
+<!-- Fonts Google -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Config verbatim matching Design Tokens -->
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-container": "#ffd286",
+            "tertiary-fixed-dim": "#eebf70",
+            "on-surface": "#1a1c1b",
+            "outline": "#807566",
+            "on-secondary": "#ffffff",
+            "on-error": "#ffffff",
+            "surface-dim": "#dadad8",
+            "surface-tint": "#7b5811",
+            "primary-fixed-dim": "#eebf70",
+            "surface-container-low": "#f4f4f1",
+            "surface-container-lowest": "#ffffff",
+            "on-background": "#1a1c1b",
+            "tertiary-container": "#7b5811",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#3d4757",
+            "on-error-container": "#93000a",
+            "secondary-fixed-dim": "#bdc7da",
+            "primary-container": "#7b5811",
+            "on-primary-fixed-variant": "#5f4100",
+            "background": "#f9f9f7",
+            "inverse-on-surface": "#f1f1ef",
+            "on-secondary-container": "#5b6576",
+            "primary-fixed": "#ffdeab",
+            "primary": "#5f4100",
+            "on-primary-container": "#ffd286",
+            "error-container": "#ffdad6",
+            "inverse-primary": "#eebf70",
+            "on-surface-variant": "#4e4538",
+            "surface-variant": "#e2e3e0",
+            "secondary": "#555f6f",
+            "tertiary-fixed": "#ffdeaa",
+            "on-secondary-fixed": "#121c2a",
+            "surface-container-highest": "#e2e3e0",
+            "surface": "#f9f9f7",
+            "on-tertiary-fixed": "#271900",
+            "surface-container-high": "#e8e8e6",
+            "secondary-container": "#d9e3f7",
+            "on-primary-fixed": "#271900",
+            "error": "#ba1a1a",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "surface-bright": "#f9f9f7",
+            "on-primary": "#ffffff",
+            "outline-variant": "#d2c5b3",
+            "surface-container": "#eeeeec",
+            "inverse-surface": "#2f3130",
+            "tertiary": "#5f4100",
+            "secondary-fixed": "#d9e3f7"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "2rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "gutter": "1.5rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "body-lg": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-md": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"],
+            "headline-sm": ["Playfair Display"],
+            "body-md": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "headline-xl-mobile": ["Playfair Display"],
+            "headline-xl": ["Playfair Display"]
+          },
+          "fontSize": {
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "500" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "600" }],
+            "headline-xl-mobile": ["30px", { "lineHeight": "38px", "fontWeight": "600" }],
+            "headline-xl": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    /* Metric blueprint architectural grid */
+    .bg-architectural-grid {
+      background-size: 24px 24px, 120px 120px;
+      background-image: 
+        linear-gradient(to right, rgba(210, 197, 179, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(210, 197, 179, 0.22) 1px, transparent 1px),
+        linear-gradient(to right, rgba(123, 88, 17, 0.12) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(123, 88, 17, 0.12) 1px, transparent 1px);
+    }
+    
+    /* Scrollbars with parchment tone */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F4F4F1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D2C5B3;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #807566;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body-md antialiased min-h-screen flex flex-col selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- ========================================================================= -->
+<!-- 1. BARRA SUPERIOR DEL PORTAL DEL ANFITRIÓN                                 -->
+<!-- ========================================================================= -->
+<header class="bg-surface-container-lowest border-b border-outline-variant/30 sticky top-0 z-30 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+<div class="w-full px-6 h-18 flex items-center justify-between gap-4">
+<!-- Lado Izquierdo: Logotipo y Badge -->
+<div class="flex items-center gap-4 min-w-[320px]">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded bg-on-secondary-fixed text-primary-fixed flex items-center justify-center border border-primary-container/40 shadow-sm">
+<span class="material-symbols-outlined text-xl" data-icon="chair_alt">chair_alt</span>
+</div>
+<div class="leading-none">
+<span class="font-headline-md text-headline-sm tracking-tight text-on-secondary-fixed font-semibold">Salón Studio</span>
+<span class="block text-[10px] tracking-wider text-outline font-semibold font-label-sm uppercase mt-0.5">Atelier de Eventos</span>
+</div>
+</div>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-label-sm font-label-sm bg-surface-container-low text-on-surface-variant border border-outline-variant/40">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+          Portal del Anfitrión
+        </span>
+</div>
+<!-- Centro: Identificador del Evento & Pestañas de Navegación Superior -->
+<div class="flex flex-col items-center justify-center">
+<!-- Título del Evento con detalles clave -->
+<div class="flex items-center gap-2 mb-1">
+<span class="material-symbols-outlined text-primary-container text-base" data-icon="favorite">favorite</span>
+<span class="font-body-md text-body-md font-semibold text-on-secondary-fixed">Boda Camila &amp; Andrés</span>
+<span class="text-outline-variant">·</span>
+<span class="text-body-md font-body-md text-on-surface-variant">20/03/2027</span>
+<span class="text-outline-variant">·</span>
+<span class="inline-flex items-center gap-1 text-label-sm font-label-sm font-medium px-2 py-0.5 rounded bg-surface-container-low text-on-surface-variant">
+<span class="material-symbols-outlined text-xs" data-icon="apartment">apartment</span> Salón Gran Imperial
+          </span>
+</div>
+<!-- Pestañas Superiores -->
+<nav class="flex items-center gap-7 pt-1">
+<a class="text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-colors py-1.5" href="#">
+            Mi evento
+          </a>
+<a class="text-label-md font-label-md text-on-secondary-fixed font-bold border-b-2 border-primary-container text-primary-container pb-1 pt-1 flex items-center gap-1.5" href="#">
+<span class="material-symbols-outlined text-base" data-icon="schema">schema</span>
+            Croquis de mesas
+          </a>
+<a class="text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-colors py-1.5 flex items-center gap-1" href="#">
+            Invitados
+            <span class="px-1.5 py-0.2 rounded-full text-[11px] bg-surface-container-low text-on-surface-variant font-semibold">220</span>
+</a>
+<a class="text-label-md font-label-md text-on-surface-variant hover:text-on-surface transition-colors py-1.5" href="#">
+            Propuesta y pagos
+          </a>
+</nav>
+</div>
+<!-- Lado Derecho: Asistencia de Coordinación & Perfil -->
+<div class="flex items-center justify-end gap-3.5 min-w-[320px]">
+<!-- Contacto Coordinadora -->
+<button class="inline-flex items-center gap-2 px-3 py-1.5 bg-surface-container-low hover:bg-surface-variant text-on-secondary-fixed rounded text-label-sm font-label-sm border border-outline-variant/50 transition-colors">
+<span class="material-symbols-outlined text-primary-container text-base" data-icon="support_agent">support_agent</span>
+<div class="text-left leading-tight">
+<span class="block text-[11px] text-outline">Coordinadora asignada</span>
+<span class="font-bold text-on-secondary-fixed">Mariana Garza</span>
+</div>
+</button>
+<!-- Divisor sutil -->
+<div class="h-8 w-px bg-outline-variant/40"></div>
+<!-- Perfil Anfitriona -->
+<div class="flex items-center gap-2.5 pl-1">
+<div class="relative">
+<img class="w-9 h-9 rounded-full object-cover border border-outline-variant" data-alt="Fotografía de perfil editorial en primer plano de Camila Herrera para el atelier de bodas, luz suave y vestimenta contemporánea elegante con fondo cálido apergaminado acorde a Salón Studio." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCXfQAXN88kKlhStv98uZRS3RtVbzX7-5XA1jsfPUyjAMbj8xBEpPtyeeDuZgAonzVksa5GkminZI2dCIWl31lza3XcF_ghRb0tQ7iD3yCjdnIeiVB6qmpUIOkXPFTSTD3oD2kliiYhTO-Zm700zweshj1IlocDdZYy0TESNi5WRl2tJX-BSPqGfQ-7n6_LAVlMVWSFKEJ8-vifSs-DsSX_5CGw8l__zLLDPpism9PBNk2AFaFPvJOUe9TjQjxXmmPRLWzKCHUbe8w"/>
+<span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-primary-container border-2 border-surface-container-lowest"></span>
+</div>
+<div class="text-left">
+<span class="block text-label-sm font-label-sm font-bold text-on-secondary-fixed">Camila Herrera</span>
+<span class="block text-[11px] text-outline font-label-sm">Novia anfitriona</span>
+</div>
+<button class="text-on-surface-variant hover:text-on-surface p-1 rounded hover:bg-surface-container-low">
+<span class="material-symbols-outlined text-lg" data-icon="expand_more">expand_more</span>
+</button>
+</div>
+</div>
+</div>
+</header>
+<!-- ========================================================================= -->
+<!-- 2. BARRA DE HERRAMIENTAS Y RESUMEN OPERATIVO                              -->
+<!-- ========================================================================= -->
+<section class="bg-surface-container-lowest border-b border-outline-variant/30 px-6 py-2.5 flex items-center justify-between gap-4">
+<!-- Grupo Herramientas de Edición -->
+<div class="flex items-center gap-2">
+<!-- Botones de inserción rápida -->
+<div class="flex items-center bg-surface-container-low p-1 rounded-lg border border-outline-variant/40 gap-1">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-container-lowest text-on-secondary-fixed rounded shadow-sm text-label-sm font-label-sm font-semibold hover:border-primary-container border border-outline-variant/30 transition-all">
+<span class="material-symbols-outlined text-primary-container text-base" data-icon="add_circle">add_circle</span>
+          Redonda 10 pax
+        </button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-on-surface-variant hover:text-on-secondary-fixed rounded text-label-sm font-label-sm hover:bg-surface-container-highest transition-colors">
+<span class="material-symbols-outlined text-base" data-icon="table_restaurant">table_restaurant</span>
+          Rectangular 8-12 pax
+        </button>
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-on-surface-variant hover:text-on-secondary-fixed rounded text-label-sm font-label-sm hover:bg-surface-container-highest transition-colors">
+<span class="material-symbols-outlined text-amber-700 text-base" data-icon="stars">stars</span>
+          Mesa de Honor VIP
+        </button>
+</div>
+<div class="h-6 w-px bg-outline-variant/40 mx-1"></div>
+<!-- Controles de manipulación y zoom -->
+<div class="flex items-center gap-1 bg-surface-container-low p-1 rounded-lg border border-outline-variant/40">
+<button class="p-1.5 text-on-surface-variant hover:text-on-secondary-fixed hover:bg-surface-container-lowest rounded transition-colors" title="Rotar 45° sentido horario">
+<span class="material-symbols-outlined text-lg" data-icon="rotate_right">rotate_right</span>
+</button>
+<button class="p-1.5 text-on-surface-variant hover:text-on-secondary-fixed hover:bg-surface-container-lowest rounded transition-colors" title="Deshacer acción">
+<span class="material-symbols-outlined text-lg" data-icon="undo">undo</span>
+</button>
+<button class="p-1.5 text-on-surface-variant hover:text-on-secondary-fixed hover:bg-surface-container-lowest rounded transition-colors" title="Rehacer acción">
+<span class="material-symbols-outlined text-lg" data-icon="redo">redo</span>
+</button>
+<div class="h-4 w-px bg-outline-variant/40 mx-0.5"></div>
+<button class="p-1.5 text-on-surface-variant hover:text-on-secondary-fixed hover:bg-surface-container-lowest rounded transition-colors" title="Alejar zoom">
+<span class="material-symbols-outlined text-lg" data-icon="remove">remove</span>
+</button>
+<span class="px-2 text-label-sm font-label-sm font-semibold text-on-secondary-fixed">100%</span>
+<button class="p-1.5 text-on-surface-variant hover:text-on-secondary-fixed hover:bg-surface-container-lowest rounded transition-colors" title="Acercar zoom">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+</div>
+<!-- Alerta Operativa de Ergonomía Banquetera -->
+<div class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#FFDAD6]/40 border border-[#BA1A1A]/30">
+<span class="material-symbols-outlined text-error text-lg" data-icon="warning">warning</span>
+<div class="text-label-sm font-label-sm text-[#BA1A1A]">
+<span class="font-bold">Alerta de servicio:</span> Pasillo de meseros estrecho (&lt; 1.2 m) entre mesas 7 y 8.
+      </div>
+<button class="ml-1 text-[11px] underline font-bold text-error hover:text-black">
+        Ajustar
+      </button>
+</div>
+<!-- Contador Resumen de Asientos y Mesas -->
+<div class="flex items-center gap-3 bg-surface-container-low px-3.5 py-1.5 rounded-lg border border-outline-variant/40">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary-container text-base" data-icon="table_bar">table_bar</span>
+<span class="text-label-sm font-label-sm text-on-secondary-fixed font-bold">22 mesas montadas</span>
+</div>
+<span class="text-outline-variant">·</span>
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-base" data-icon="person_check">person_check</span>
+<span class="text-label-sm font-label-sm text-on-surface"><strong>196/220</strong> asientos asignados</span>
+</div>
+<span class="text-outline-variant">·</span>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-label-sm font-label-sm bg-[#FDCD7C] text-[#78550E] font-bold">24 sin asignar</span>
+</div>
+</section>
+<!-- ========================================================================= -->
+<!-- CONTENEDOR PRINCIPAL: LIENZO (30m x 18m) + PANEL DERECHO INVITADOS         -->
+<!-- ========================================================================= -->
+<main class="flex-1 flex overflow-hidden">
+<!-- ÁREA DEL CROQUIS ARQUITECTÓNICO 2D (IZQUIERDA / CENTRO) -->
+<section class="flex-1 flex flex-col bg-background relative overflow-y-auto">
+<!-- Barra de Cotas Métricas Superiores (Eje X: 30.00 m) -->
+<div class="h-7 bg-surface-container-low border-b border-outline-variant/40 flex items-center justify-between px-10 text-[11px] text-outline font-label-sm font-semibold sticky top-0 z-10 shadow-sm">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-xs" data-icon="straighten">straighten</span>
+<span>PLANO ARQUITECTÓNICO SALÓN GRAN IMPERIAL · ESCALA TÉCNICA 1:100</span>
+</div>
+<div class="flex items-center gap-4">
+<span>0.00 m</span>
+<span class="text-outline-variant">|---|---|---|---|</span>
+<span>7.50 m</span>
+<span class="text-outline-variant">|---|---|---|---|</span>
+<span class="text-primary-container font-bold">Eje central 15.00 m</span>
+<span class="text-outline-variant">|---|---|---|---|</span>
+<span>22.50 m</span>
+<span class="text-outline-variant">|---|---|---|---|</span>
+<span class="font-bold text-on-secondary-fixed">Longitud total: 30.00 m</span>
+</div>
+</div>
+<!-- Lienzo de Dibujo con Cuadrícula Métrica y Elementos Arquitectónicos Reales -->
+<div class="p-6 relative flex-1 flex flex-col items-center">
+<!-- Contenedor del Salón (Representación física 30m x 18m en proporciones de atelier) -->
+<div class="w-full max-w-[1040px] bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm relative p-8 bg-architectural-grid overflow-hidden min-h-[620px] flex flex-col justify-between">
+<!-- Cotas Perimetrales y Señalización Exterior -->
+<div class="absolute top-2 left-6 right-6 flex justify-between items-center text-[10px] text-outline font-mono uppercase tracking-wider pointer-events-none">
+<span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span> SALIDA EMERGENCIA NORTE 1</span>
+<span class="bg-surface-container-low px-2 py-0.5 rounded border border-outline-variant/40 text-on-surface-variant font-sans">Pasillo de servicio perimetral reglamentario (2.20 m)</span>
+<span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span> SALIDA EMERGENCIA NORTE 2</span>
+</div>
+<!-- 1. ESCENARIO PRINCIPAL / DJ / MÚSICA AL FONDO CENTRO -->
+<div class="w-full flex justify-center mt-2 mb-4">
+<div class="w-96 py-2.5 px-4 bg-on-secondary-fixed text-surface-container-lowest rounded-lg border border-outline-variant/50 text-center shadow-sm relative">
+<div class="flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-primary-fixed text-lg" data-icon="speaker_group">speaker_group</span>
+<span class="text-label-sm font-label-sm uppercase tracking-widest text-primary-fixed font-bold">Escenario Principal · Tarima Músicos &amp; Audio</span>
+</div>
+<span class="block text-[11px] text-secondary-fixed-dim mt-0.5">Dimensiones: 10.00 m × 3.50 m · Altura libre 4.20 m</span>
+<div class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-surface-container-low text-[10px] text-on-surface-variant px-2 rounded border border-outline-variant/40">
+                Frente acústico calibrado
+              </div>
+</div>
+</div>
+<!-- 2. ZONA CENTRAL: MESA DE HONOR VIP + PISTA DE BAILE CENTRAL (8m x 8m) -->
+<div class="flex items-center justify-center gap-10 my-2 relative z-10">
+<!-- Bloque Mesas Laterales Oeste (Mesas 1 a 4) -->
+<div class="grid grid-cols-2 gap-7">
+<!-- Mesa 01 -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary-container flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-on-secondary-fixed">Mesa 01</span>
+<span class="text-[11px] text-on-surface-variant font-medium">10/10</span>
+</div>
+<!-- Sillas perimetrales simbólicas -->
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-outline-variant pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-surface-container-highest px-1 rounded text-on-surface-variant font-medium whitespace-nowrap">Familia novio</span>
+</div>
+<!-- Mesa 02 -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary-container flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-on-secondary-fixed">Mesa 02</span>
+<span class="text-[11px] text-on-surface-variant font-medium">10/10</span>
+</div>
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-outline-variant pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-surface-container-highest px-1 rounded text-on-surface-variant font-medium whitespace-nowrap">Tíos novio</span>
+</div>
+<!-- Mesa 03 -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary-container flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-on-secondary-fixed">Mesa 03</span>
+<span class="text-[11px] text-on-surface-variant font-medium">9/10</span>
+</div>
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-outline-variant pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-[#FDCD7C] text-[#78550E] px-1 rounded font-bold whitespace-nowrap">1 libre</span>
+</div>
+<!-- Mesa 04 -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary-container flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-on-secondary-fixed">Mesa 04</span>
+<span class="text-[11px] text-on-surface-variant font-medium">10/10</span>
+</div>
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-outline-variant pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-surface-container-highest px-1 rounded text-on-surface-variant font-medium whitespace-nowrap">Amigos novio</span>
+</div>
+</div>
+<!-- EJE CENTRAL: MESA DE HONOR + PISTA DE BAILE -->
+<div class="flex flex-col items-center gap-4">
+<!-- MESA DE HONOR VIP (Rectangular 12 pax) -->
+<div class="w-80 p-2.5 bg-surface-container-lowest rounded-lg border-2 border-primary-container shadow-md relative">
+<div class="flex items-center justify-between mb-1 px-1">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary-container text-base" data-icon="hotel_class">hotel_class</span>
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed uppercase tracking-wider">Mesa de Honor VIP</span>
+</div>
+<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FDCD7C] text-[#78550E]">
+                    12 / 12 pax
+                  </span>
+</div>
+<div class="text-[11px] text-center text-outline font-medium">Novios Camila &amp; Andrés · Padrinos de velación y corte nupcial</div>
+<!-- Representación de puestos con badges alineados -->
+<div class="flex justify-between mt-2 pt-1 border-t border-outline-variant/30 text-[10px] text-on-secondary-fixed font-semibold">
+<span class="px-1.5 py-0.5 bg-surface-container-low rounded border border-outline-variant/30">Andrés (Novio)</span>
+<span class="px-1.5 py-0.5 bg-primary-fixed text-on-primary-fixed rounded border border-primary-container/40">Camila (Novia)</span>
+<span class="px-1.5 py-0.5 bg-surface-container-low rounded border border-outline-variant/30">Padrinos</span>
+</div>
+</div>
+<!-- PISTA DE BAILE MADERA (8m x 8m) -->
+<div class="w-64 h-64 bg-amber-50/50 rounded-xl border-2 border-outline-variant flex flex-col items-center justify-center p-3 relative shadow-inner">
+<div class="absolute inset-2 border border-dashed border-outline-variant/70 rounded-lg pointer-events-none"></div>
+<span class="material-symbols-outlined text-3xl text-outline mb-1" data-icon="radio_button_checked">radio_button_checked</span>
+<span class="font-headline-sm text-headline-sm text-on-secondary-fixed font-medium">Pista de Baile</span>
+<span class="text-label-sm font-label-sm text-outline mt-0.5">Madera Tzalam · 8.00 m × 8.00 m</span>
+<span class="text-[10px] text-outline font-mono mt-2 bg-surface-container-lowest/80 px-2 py-0.5 rounded border border-outline-variant/40">Área libre 64 m²</span>
+</div>
+</div>
+<!-- Bloque Mesas Laterales Este (Mesas 5 a 8) -->
+<div class="grid grid-cols-2 gap-7">
+<!-- MESA 05 (SELECCIONADA ACTIVA DESTACADA) -->
+<div class="relative group cursor-pointer z-20">
+<div class="w-24 h-24 rounded-full bg-surface-container-lowest border-2 border-primary-container ring-4 ring-primary-container/20 flex flex-col items-center justify-center transition-all shadow-md">
+<span class="text-label-sm font-bold text-primary-container flex items-center gap-0.5">
+<span class="material-symbols-outlined text-sm" data-icon="check_circle">check_circle</span>
+                    Mesa 05
+                  </span>
+<span class="text-label-sm font-extrabold text-on-secondary-fixed">10/10 pax</span>
+<span class="text-[9px] uppercase tracking-wider text-outline font-semibold">Seleccionada</span>
+</div>
+<!-- Radio perimetral de sillas destacadas con nombres miniatura -->
+<div class="absolute -inset-4 rounded-full border border-primary-container/40 pointer-events-none"></div>
+<div class="absolute -top-3 left-1/2 -translate-x-1/2 text-[9px] bg-primary-container text-white px-2 py-0.5 rounded-full font-bold shadow-sm whitespace-nowrap">
+                  Familia novia
+                </div>
+</div>
+<!-- Mesa 06 -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border border-outline-variant hover:border-primary-container flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-on-secondary-fixed">Mesa 06</span>
+<span class="text-[11px] text-on-surface-variant font-medium">10/10</span>
+</div>
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-outline-variant pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-surface-container-highest px-1 rounded text-on-surface-variant font-medium whitespace-nowrap">Primos novia</span>
+</div>
+<!-- Mesa 07 (En alerta de pasillo) -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border-2 border-error/50 flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-error flex items-center gap-0.5">
+<span class="material-symbols-outlined text-xs" data-icon="warning">warning</span>
+                    Mesa 07
+                  </span>
+<span class="text-[11px] text-on-surface-variant font-medium">10/10</span>
+</div>
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-error/40 pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-error-container text-error px-1 rounded font-bold whitespace-nowrap">Pasillo 1.1m</span>
+</div>
+<!-- Mesa 08 (En alerta de pasillo) -->
+<div class="relative group cursor-pointer">
+<div class="w-20 h-20 rounded-full bg-surface-container-low border-2 border-error/50 flex flex-col items-center justify-center transition-all shadow-sm">
+<span class="text-label-sm font-bold text-error flex items-center gap-0.5">
+<span class="material-symbols-outlined text-xs" data-icon="warning">warning</span>
+                    Mesa 08
+                  </span>
+<span class="text-[11px] text-on-surface-variant font-medium">10/10</span>
+</div>
+<div class="absolute inset-0 -m-1.5 rounded-full border border-dashed border-error/40 pointer-events-none"></div>
+<span class="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[9px] bg-surface-container-highest px-1 rounded text-on-surface-variant font-medium whitespace-nowrap">Colegio novia</span>
+</div>
+</div>
+</div>
+<!-- 3. SECTOR SUR: FILA DE MESAS (09 a 22) + BARRA MIXOLOGÍA & ENTRADA PRINCIPAL -->
+<div class="flex items-end justify-between mt-3 pt-3 border-t border-outline-variant/30 gap-6">
+<!-- Barra de Mixología de Autor -->
+<div class="w-64 p-3 bg-surface-container-low rounded-lg border border-outline-variant flex items-center gap-3">
+<div class="w-10 h-10 rounded bg-on-secondary-fixed text-primary-fixed flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-xl" data-icon="local_bar">local_bar</span>
+</div>
+<div class="leading-tight">
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Barra Mixología de Autor</span>
+<span class="text-[11px] text-outline block">Cócteles nupciales · 6.00 m</span>
+</div>
+</div>
+<!-- Muestra representativa de Mesas de amigos y trabajo (Mesas 09 a 16) -->
+<div class="flex items-center gap-4 overflow-x-auto py-1">
+<div class="w-16 h-16 rounded-full bg-surface-container-low border border-outline-variant flex flex-col items-center justify-center shrink-0 text-center">
+<span class="text-[11px] font-bold text-on-secondary-fixed">M-09</span>
+<span class="text-[10px] text-outline">10/10</span>
+</div>
+<div class="w-16 h-16 rounded-full bg-surface-container-low border border-outline-variant flex flex-col items-center justify-center shrink-0 text-center">
+<span class="text-[11px] font-bold text-on-secondary-fixed">M-10</span>
+<span class="text-[10px] text-outline">10/10</span>
+</div>
+<div class="w-16 h-16 rounded-full bg-surface-container-low border border-outline-variant flex flex-col items-center justify-center shrink-0 text-center">
+<span class="text-[11px] font-bold text-on-secondary-fixed">M-11</span>
+<span class="text-[10px] text-outline">9/10</span>
+</div>
+<div class="w-16 h-16 rounded-full bg-surface-container-low border border-outline-variant flex flex-col items-center justify-center shrink-0 text-center">
+<span class="text-[11px] font-bold text-on-secondary-fixed">M-12</span>
+<span class="text-[10px] text-outline">10/10</span>
+</div>
+<div class="w-16 h-16 rounded-full bg-surface-container-low border border-outline-variant flex flex-col items-center justify-center shrink-0 text-center">
+<span class="text-[11px] font-bold text-on-secondary-fixed">M-13 a 22</span>
+<span class="text-[10px] text-outline">Completo</span>
+</div>
+</div>
+<!-- Foyer y Entrada Principal de Invitados -->
+<div class="w-64 p-3 bg-surface-container-low rounded-lg border border-outline-variant flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary-container text-xl" data-icon="meeting_room">meeting_room</span>
+<div>
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Entrada Principal</span>
+<span class="text-[11px] text-outline block">Foyer y Recepción</span>
+</div>
+</div>
+<span class="text-[10px] font-bold bg-surface-container-highest px-2 py-0.5 rounded text-on-surface">3.50 m</span>
+</div>
+</div>
+<!-- Leyenda de Pasillos de Servicio en el fondo -->
+<div class="absolute bottom-1 left-8 right-8 flex justify-between text-[10px] text-outline font-medium pointer-events-none">
+<span>◄ Pasillo perimetral de meseros hacia cocina</span>
+<span>Acceso directo a estación de servicio sur ►</span>
+</div>
+</div>
+</div>
+<!-- ========================================================================= -->
+<!-- 5. PANEL INFERIOR DETALLADO DE LA MESA ACTIVA (MESA 05)                   -->
+<!-- ========================================================================= -->
+<section class="bg-surface-container-lowest border-t border-outline-variant/40 px-6 py-4 shadow-sm z-20">
+<!-- Cabecera de la Mesa Activa -->
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-3">
+<div class="w-8 h-8 rounded-full bg-primary-container text-white flex items-center justify-center font-bold text-label-sm">
+              5
+            </div>
+<div>
+<div class="flex items-center gap-2">
+<h3 class="font-title-md text-title-md text-on-secondary-fixed">Mesa 5 · Familia de la novia</h3>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-label-sm bg-[#FDCD7C] text-[#78550E] font-bold">
+<span class="material-symbols-outlined text-xs" data-icon="check">check</span>
+                  10/10 asientos asignados
+                </span>
+<span class="text-outline-variant">·</span>
+<span class="text-label-sm font-label-sm text-outline">Ubicación preferente junto a pista de baile</span>
+</div>
+</div>
+</div>
+<!-- Acciones de la mesa -->
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-container-low hover:bg-surface-variant text-on-secondary-fixed rounded text-label-sm font-label-sm border border-outline-variant/40 transition-colors">
+<span class="material-symbols-outlined text-base" data-icon="sync_alt">sync_alt</span>
+              Reordenar asientos
+            </button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface-container-low hover:bg-surface-variant text-on-secondary-fixed rounded text-label-sm font-label-sm border border-outline-variant/40 transition-colors">
+<span class="material-symbols-outlined text-base" data-icon="drag_pan">drag_pan</span>
+              Mover mesa
+            </button>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-on-secondary-fixed hover:bg-black text-white rounded text-label-sm font-label-sm font-semibold transition-colors">
+<span class="material-symbols-outlined text-base" data-icon="description">description</span>
+              Ver ficha de mesa
+            </button>
+</div>
+</div>
+<!-- Grid Horizontal / Carrusel de Asientos de la Mesa 5 (10 Pax) -->
+<div class="grid grid-cols-5 gap-3">
+<!-- Asiento 1 -->
+<div class="p-2.5 bg-surface-container-low rounded-lg border border-outline-variant/50 flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<span class="text-[11px] font-bold text-outline uppercase font-mono">Puesto 01</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">Mamá</span>
+</div>
+<div class="my-1.5">
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Sra. Rosaura Alatorre</span>
+<span class="text-[11px] text-outline block">Madre de la novia</span>
+</div>
+<div class="pt-1.5 border-t border-outline-variant/30 flex items-center justify-between text-[11px]">
+<span class="text-on-secondary-fixed font-medium truncate">Medallón de Res al Oporto</span>
+<span class="text-[10px] text-emerald-700 font-semibold">Menú Estándar</span>
+</div>
+</div>
+<!-- Asiento 2 -->
+<div class="p-2.5 bg-surface-container-low rounded-lg border border-outline-variant/50 flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<span class="text-[11px] font-bold text-outline uppercase font-mono">Puesto 02</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-primary-fixed text-on-primary-fixed">Papá</span>
+</div>
+<div class="my-1.5">
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Don Fernando Herrera</span>
+<span class="text-[11px] text-outline block">Padre de la novia</span>
+</div>
+<div class="pt-1.5 border-t border-outline-variant/30 flex items-center justify-between text-[11px]">
+<span class="text-on-secondary-fixed font-medium truncate">Medallón de Res al Oporto</span>
+<span class="text-[10px] text-emerald-700 font-semibold">Menú Estándar</span>
+</div>
+</div>
+<!-- Asiento 3 -->
+<div class="p-2.5 bg-surface-container-low rounded-lg border border-outline-variant/50 flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<span class="text-[11px] font-bold text-outline uppercase font-mono">Puesto 03</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface">Abuela</span>
+</div>
+<div class="my-1.5">
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Abuela Carmela Vélez</span>
+<span class="text-[11px] text-outline block">Familia directa</span>
+</div>
+<div class="pt-1.5 border-t border-outline-variant/30 flex items-center justify-between text-[11px]">
+<span class="text-on-secondary-fixed font-medium truncate">Salmón Glaseado Cítrico</span>
+<span class="text-[10px] text-amber-800 font-bold bg-amber-100 px-1 rounded">Bajo sodio</span>
+</div>
+</div>
+<!-- Asiento 4 -->
+<div class="p-2.5 bg-surface-container-low rounded-lg border border-outline-variant/50 flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<span class="text-[11px] font-bold text-outline uppercase font-mono">Puesto 04</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface">Hermana</span>
+</div>
+<div class="my-1.5">
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Valentina Herrera</span>
+<span class="text-[11px] text-outline block">Dama de honor</span>
+</div>
+<div class="pt-1.5 border-t border-outline-variant/30 flex items-center justify-between text-[11px]">
+<span class="text-on-secondary-fixed font-medium truncate">Risotto Silvestre Vegano</span>
+<span class="text-[10px] text-emerald-800 font-bold bg-emerald-100 px-1 rounded">Vegano</span>
+</div>
+</div>
+<!-- Asiento 5 -->
+<div class="p-2.5 bg-surface-container-low rounded-lg border border-outline-variant/50 flex flex-col justify-between">
+<div class="flex items-start justify-between">
+<span class="text-[11px] font-bold text-outline uppercase font-mono">Puesto 05</span>
+<span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface">Cuñado</span>
+</div>
+<div class="my-1.5">
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed block">Rodrigo Peñaloza</span>
+<span class="text-[11px] text-outline block">Familia novia</span>
+</div>
+<div class="pt-1.5 border-t border-outline-variant/30 flex items-center justify-between text-[11px]">
+<span class="text-on-secondary-fixed font-medium truncate">Medallón de Res al Oporto</span>
+<span class="text-[10px] text-rose-800 font-bold bg-rose-100 px-1 rounded">Sin gluten</span>
+</div>
+</div>
+</div>
+</section>
+</section>
+<!-- ========================================================================= -->
+<!-- 4. PANEL LATERAL DERECHO: INVITADOS SIN ASIGNAR (24)                      -->
+<!-- ========================================================================= -->
+<aside class="w-[360px] bg-surface-container-lowest border-l border-outline-variant/40 flex flex-col justify-between shrink-0 shadow-sm z-20">
+<!-- Encabezado del Panel Lateral -->
+<div class="p-4 border-b border-outline-variant/30">
+<div class="flex items-center justify-between mb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary-container text-xl" data-icon="group_add">group_add</span>
+<h2 class="font-title-md text-title-md text-on-secondary-fixed">Invitados sin asignar</h2>
+</div>
+<span class="px-2.5 py-0.5 rounded-full text-label-sm font-label-sm font-bold bg-[#FDCD7C] text-[#78550E]">
+            24 pendientes
+          </span>
+</div>
+<!-- Buscador Rápido de Invitados -->
+<div class="relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-lg" data-icon="search">search</span>
+<input class="w-full h-10 pl-9 pr-3 rounded bg-surface-container-low border border-outline-variant text-body-md font-body-md text-on-surface focus:outline-none focus:ring-1 focus:ring-primary-container placeholder:text-outline/70" placeholder="Buscar por nombre o familia..." type="text"/>
+</div>
+</div>
+<!-- Grupos Colapsables con Tarjetas de Invitados -->
+<div class="flex-1 overflow-y-auto p-4 space-y-4">
+<!-- GRUPO 1: Familia novia (6 pendientes) -->
+<div class="border border-outline-variant/40 rounded-lg overflow-hidden bg-surface-container-lowest">
+<div class="bg-surface-container-low px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-surface-variant transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-primary-container" data-icon="expand_more">expand_more</span>
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed">Familia novia</span>
+</div>
+<span class="text-[11px] font-semibold text-outline">6 pendientes</span>
+</div>
+<div class="p-2.5 space-y-2">
+<!-- Invitado Tarjeta -->
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Tía Sofía Alatorre</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Familia directa materna</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-amber-800 bg-amber-50 px-1 rounded border border-amber-200">Salmón Cítrico</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors" title="Asignar a mesa seleccionada">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+<!-- Invitado Tarjeta -->
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Mauricio Alatorre</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Primo hermano</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-emerald-800 bg-emerald-50 px-1 rounded border border-emerald-200">Res Oporto</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors" title="Asignar a mesa seleccionada">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+</div>
+</div>
+<!-- GRUPO 2: Familia novio (8 pendientes) -->
+<div class="border border-outline-variant/40 rounded-lg overflow-hidden bg-surface-container-lowest">
+<div class="bg-surface-container-low px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-surface-variant transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-primary-container" data-icon="expand_more">expand_more</span>
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed">Familia novio</span>
+</div>
+<span class="text-[11px] font-semibold text-outline">8 pendientes</span>
+</div>
+<div class="p-2.5 space-y-2">
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Santiago Mora</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Hermano del novio</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-emerald-800 bg-emerald-50 px-1 rounded border border-emerald-200">Res Oporto</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Elena González</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Tía paterna</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-purple-800 bg-purple-50 px-1 rounded border border-purple-200">Vegano</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+</div>
+</div>
+<!-- GRUPO 3: Amigos universidad (7 pendientes) -->
+<div class="border border-outline-variant/40 rounded-lg overflow-hidden bg-surface-container-lowest">
+<div class="bg-surface-container-low px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-surface-variant transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-primary-container" data-icon="expand_more">expand_more</span>
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed">Amigos universidad</span>
+</div>
+<span class="text-[11px] font-semibold text-outline">7 pendientes</span>
+</div>
+<div class="p-2.5 space-y-2">
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Diego Valdés</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Generación 2018</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-emerald-800 bg-emerald-50 px-1 rounded border border-emerald-200">Res Oporto</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Paola Cárdenas</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Arquitectura</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-amber-800 bg-amber-50 px-1 rounded border border-amber-200">Salmón Cítrico</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+</div>
+</div>
+<!-- GRUPO 4: Trabajo (3 pendientes) -->
+<div class="border border-outline-variant/40 rounded-lg overflow-hidden bg-surface-container-lowest">
+<div class="bg-surface-container-low px-3 py-2 flex items-center justify-between cursor-pointer hover:bg-surface-variant transition-colors">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-primary-container" data-icon="expand_more">expand_more</span>
+<span class="text-label-sm font-label-sm font-bold text-on-secondary-fixed">Colegas de trabajo</span>
+</div>
+<span class="text-[11px] font-semibold text-outline">3 pendientes</span>
+</div>
+<div class="p-2.5 space-y-2">
+<div class="p-2.5 rounded bg-surface-container-lowest border border-outline-variant/40 hover:border-primary-container transition-all flex items-center justify-between group">
+<div>
+<span class="block text-label-sm font-label-sm font-bold text-on-surface">Ing. Roberto Garza</span>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="text-[11px] text-outline">Director de Proyecto</span>
+<span class="text-outline-variant">·</span>
+<span class="text-[10px] text-emerald-800 bg-emerald-50 px-1 rounded border border-emerald-200">Res Oporto</span>
+</div>
+</div>
+<button class="p-1 rounded bg-surface-container-low group-hover:bg-primary-container group-hover:text-white text-on-surface-variant transition-colors">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Pie del Panel: Acción Automática por Grupo -->
+<div class="p-4 border-t border-outline-variant/40 bg-surface-container-low">
+<button class="w-full py-2.5 px-4 bg-surface-container-lowest hover:bg-surface-container-highest text-on-secondary-fixed rounded-lg border border-outline-variant font-label-sm text-label-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99]">
+<span class="material-symbols-outlined text-primary-container text-lg" data-icon="auto_awesome">auto_awesome</span>
+          Asignar automáticamente por grupo
+        </button>
+<span class="block text-[11px] text-outline text-center mt-2">
+          Respeta afinidad familiar, preferencias de menú y cupos por mesa
+        </span>
+</div>
+</aside>
+</main>
+</body></html>

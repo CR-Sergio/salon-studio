@@ -1,0 +1,158 @@
+{
+  "projectId": "3288318476888535446",
+  "pantallas": {
+    "A01-dashboard": {
+      "screenId": "6c250afa33f94c21afbefb9adccad865",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T14:50:35.297Z"
+    },
+    "A03-ficha-lead": {
+      "screenId": "7ab7f5b5a2d449269e4cd75f166bc9f0",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T14:52:35.226Z"
+    },
+    "A02-crm-kanban": {
+      "screenId": "97e9f12ac88643e2a3a5b7977c6941d4",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T14:53:29.146Z"
+    },
+    "A06-cotizador": {
+      "screenId": "08ae488ee58a4d938632d7313ae0d73a",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T14:57:04.639Z"
+    },
+    "A04-calendario": {
+      "screenId": "109315a1a9e24070a492ce54a190f705",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T14:57:29.040Z",
+      "historial": [
+        "5df9c2201168485a884fb44954123221"
+      ],
+      "editadoEn": "2026-11-05T03:08:54.271Z"
+    },
+    "A07-reglas-negocio": {
+      "screenId": "8e2aedfd0504486a96b509358a62a4c9",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:03:58.603Z"
+    },
+    "A05-visualizador-ia": {
+      "screenId": "87ea455f71964745ad4400039197d9d1",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:20:36.784Z",
+      "historial": [
+        "4e531e9eb4464ecc80913e2f36f9ba6f"
+      ],
+      "editadoEn": "2026-11-05T03:09:32.051Z"
+    },
+    "A08-catalogo": {
+      "screenId": "27033f1340554a998a1f2c1ab7532378",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:23:37.533Z"
+    },
+    "A09-recintos": {
+      "screenId": "42cb2939568b4bcead6df7a052da9bed",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:26:26.301Z"
+    },
+    "A10-cierre-evento": {
+      "screenId": "ae96e09810ba4e4ea704dbd8d0f20995",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:28:51.546Z",
+      "historial": [
+        "178d5c1219874fbfac7451ffe50cea98"
+      ],
+      "editadoEn": "2026-11-05T03:10:09.808Z"
+    },
+    "A11-estados-vacios-error": {
+      "screenId": "a06505f9925c41628b8a2bfd51c75f8c",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:30:49.058Z",
+      "historial": [
+        "ecbec9b468e04515b4825b952ae13dfb"
+      ],
+      "editadoEn": "2026-11-05T03:11:02.531Z"
+    },
+    "B01-panel-anfitrion": {
+      "screenId": "14d59a39cba54bb6be020095d7a99fcc",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:31:59.121Z"
+    },
+    "B02-croquis-mesas": {
+      "screenId": "9e8f6579367043698e2318f553f04fe8",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:34:41.657Z",
+      "historial": [
+        "0b7818459d7747a395372ab7ea76c526"
+      ],
+      "editadoEn": "2026-11-05T03:11:45.855Z"
+    },
+    "B03-lista-invitados": {
+      "screenId": "87e695a967704235b41e9a969f47f082",
+      "dispositivo": "DESKTOP",
+      "generadoEn": "2026-11-04T15:37:49.765Z",
+      "historial": [
+        "6deb7b758ef84f9f8889a294176628cc"
+      ],
+      "editadoEn": "2026-11-05T03:12:24.051Z"
+    },
+    "B04-propuesta-pago": {
+      "screenId": "d082ede40c144fd4904d303289a702eb",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:39:08.909Z"
+    },
+    "C01-whatsapp-bot-comercial": {
+      "screenId": "9f430bda0366450d9feb5817e9443e59",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:40:47.750Z"
+    },
+    "C02-whatsapp-rsvp": {
+      "screenId": "5a75ae7b2a3d41ce8b40c17cfa3fa281",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:41:52.140Z"
+    },
+    "C03-whatsapp-pase-qr": {
+      "screenId": "14afff5ad80a493dbdb1700fe0381f9d",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:43:03.555Z"
+    },
+    "C04-whatsapp-bot-dudas": {
+      "screenId": "89795dd145b5419d8f7c483b8bd096cd",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:44:41.469Z"
+    },
+    "C05-whatsapp-encuesta": {
+      "screenId": "339bfc63f98347fda81b201f2a89f79d",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:46:42.191Z"
+    },
+    "D01-escaner-qr": {
+      "screenId": "859d0469b2e84db99d6f9f1a3d4334f8",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:48:43.918Z"
+    },
+    "D02-resultado-escaneo": {
+      "screenId": "2c57ab28a9344629a11739b3db1bb30a",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:49:28.731Z"
+    },
+    "D03-lista-llegadas": {
+      "screenId": "b259c97ba22c4edcae4a88fd1808866c",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-04T15:50:17.770Z",
+      "historial": [
+        "cdd83942804849e890378ac98c2060d5"
+      ],
+      "editadoEn": "2026-11-05T03:13:00.968Z"
+    },
+    "C01b-whatsapp-bot-comercial-cont": {
+      "screenId": "52c9efb7eb21474b97a6dbc9232ec714",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-05T03:03:10.509Z"
+    },
+    "C02b-whatsapp-rsvp-cont": {
+      "screenId": "c34d4b4c61a94d43adc4387b74a68803",
+      "dispositivo": "MOBILE",
+      "generadoEn": "2026-11-05T03:03:57.294Z"
+    }
+  }
+}

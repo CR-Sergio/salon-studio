@@ -1,0 +1,68 @@
+# Salón Studio · Sistema de Gestión de Eventos
+
+## Regla número 1: los documentos son el esqueleto obligatorio
+Todo se arma sobre estos dos documentos:
+
+- `docs/Requerimientos_Tecnicos_Sistema_Eventos_Render_IA_v5.md`: **SRS v5.0** (técnico)
+- `docs/Definicion_Operativa_Procesos_Journeys_Eventos_v1.md`: **Definición Operativa v1.0** (negocio)
+
+(Los `.docx` originales están en la misma carpeta; los `.md` son conversiones fieles.)
+
+**Lo que dicen los documentos no se omite, no se contradice y no se cambia.** Eso incluye la arquitectura, el modelo de datos, los endpoints, los flujos, la logística, los algoritmos y pipelines (por ejemplo el de IA: Depth-Map → SAM → Embedding Match → ControlNet + IP-Adapter → Upscaling), los recursos y tecnologías, las reglas de negocio, los criterios de calidad y el roadmap.
+
+**Se permiten propuestas** que **agreguen o extiendan** sin contradecir el documento, siempre que estén registradas en `docs/DECISIONES.md` como *propuesta aprobada*. Ejemplo: el CRM puede tener más etapas, pero `NEW`, `QUALIFIED` y `WON` del SRS existen tal cual.
+
+### Jerarquía cuando se contradicen
+1. **SRS v5.0 manda** en todo lo técnico: arquitectura, stack, modelo de datos, endpoints, roadmap, enums.
+2. **Definición Operativa v1.0** manda en flujos de negocio que el SRS no cubre.
+3. **Propuestas aprobadas** (`docs/DECISIONES.md`): extienden, nunca reemplazan.
+
+### Prohibido
+- Contradecir u omitir algo de los documentos.
+- Agregar funcionalidades que no estén en los documentos ni en `docs/DECISIONES.md`.
+- Asumir lo que no está especificado: se registra como *pendiente* en `docs/DECISIONES.md` y se le pregunta a MrM.
+
+## Frontend e identidad visual
+- Los **mockups de Stitch** (`mockups-stitch/mockups/<pantalla>/screen.html` + `screen.png`) son la **base del frontend** y la **identidad visual actual**. Se recrean como componentes reales, fieles al mockup.
+- Los tokens de diseño unificados están en `docs/IDENTIDAD_VISUAL.md`. Cada HTML de Stitch trae su propia paleta con ligeras variaciones: **manda IDENTIDAD_VISUAL.md**.
+- Si un mockup muestra algo que contradice un documento, se recrea el diseño pero con el dato o comportamiento del documento.
+
+## Stack (fijado)
+| Pieza | Tecnología | Fuente |
+|---|---|---|
+| Arquitectura | Microservicios desacoplados: **Core API transaccional**, **Broker de WhatsApp**, **Pipeline de Inferencia IA en GPU** | SRS §1.1 |
+| Microservicio IA | **Python + FastAPI + ControlNet + Stable Diffusion XL** (Depth-Map, Grounding DINO/SAM, IP-Adapter, Upscaling 2K/4K) | SRS §2.3 |
+| Core API y Broker WhatsApp | **Python + FastAPI** | Decisión de MrM, 04/11/2026 (el SRS no lo especifica) |
+| Base de datos | **PostgreSQL + PostGIS** (relacional; `geo_coordinates` con PostGIS) | SRS §4 |
+| API | **OpenAPI 3.0.3 / Swagger**, rutas bajo `/api/v1/...`, título "Event, AI Visual Rendering & CRM API", versión 5.0.0 | SRS §5 |
+| WhatsApp | **Meta Cloud API** | SRS §6 Fase 3 |
+| Bot IA | **RAG**, dual-role (leads + invitados) | SRS §3, §6 Fase 3 |
+| Croquis 2D | **Konva.js** en web | SRS §6 Fase 4 |
+| Clientes | Portal Web + App Móvil | SRS §2.2, Operativo §1.1 |
+| Frontend web | **Next.js + React + Tailwind CSS** (reutiliza directo las clases Tailwind de los mockups) + **react-konva** para el croquis | Propuesta (ver DECISIONES.md) |
+| App móvil | **Expo / React Native** (cámara para QR y almacenamiento local para operar sin internet) | Propuesta (ver DECISIONES.md) |
+
+## Roadmap (SRS §6): se trabaja en este orden
+- **Fase 1 · Core Transaccional, CRM & Cotizaciones (Sprints 1-4)**: Multi-tenant, CRM de Leads (Kanban), catálogo de banquetes/servicios y cotizador PDF. ← **ACTUAL**
+- Fase 2 · Motor de Ingesta Visual & Renderizado IA (Sprints 5-8)
+- Fase 3 · Motor WhatsApp & Bot IA Conversacional Dual-Role (Sprints 9-11)
+- Fase 4 · Diseñador 2D Layout Mapper & Check-in QR (Sprints 12-14)
+
+No se empieza una fase sin terminar la anterior.
+
+## Modelo de datos base (SRS §4 · Esquema v5.0)
+Tablas: `LOCATION_PHOTOS`, `DECORATION_CATALOG`, `AI_RENDER_CACHE`, `LEADS`, `QUOTATIONS`, `EVENTS`, `LOCATIONS`, `GUESTS`, `INVITATIONS`, `BUSINESS_RULES`, con exactamente las claves y atributos de la tabla del §4. Los enums se respetan tal cual: `area_type` (MESAS/ENTRADA/PISTA), `stage` (NEW/QUALIFIED/WON), `lighting_preset` (WARM, AMBER, RGB_PARTY, NATURAL_DAY).
+
+## Endpoints obligatorios (SRS §5)
+- `POST /api/v1/locations/{id}/photos`
+- `POST /api/v1/ai/render-decoration` (`location_photo_id` uuid, `selected_decoration_ids` string[], `lighting_preset` enum)
+- `POST /api/v1/crm/leads`
+- `POST /api/v1/webhooks/whatsapp`
+
+## Criterios de calidad (Operativo §4)
+Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depender de internet · alta fidelidad entre el render y la decoración real.
+
+## Cómo se trabaja
+- Cada cambio va con pruebas y con su referencia al documento (por ejemplo, `# SRS §4 LEADS`).
+- Cada decisión que no esté en los documentos se registra en `docs/DECISIONES.md`.
+- Commits pequeños y descriptivos en español.

@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-background text-on-background" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Salón Studio · Portal del Anfitrión · Lista de Invitados &amp; RSVP</title>
+<!-- Google Fonts: Playfair Display + Plus Jakarta Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "background": "#f9f9f7",
+            "on-secondary": "#ffffff",
+            "on-surface-variant": "#4e4538",
+            "surface-container": "#eeeeec",
+            "surface-tint": "#7b5811",
+            "on-error-container": "#93000a",
+            "surface-container-highest": "#e2e3e0",
+            "surface-bright": "#f9f9f7",
+            "secondary-fixed-dim": "#bdc7da",
+            "primary-container": "#7b5811",
+            "error": "#ba1a1a",
+            "surface": "#f9f9f7",
+            "surface-container-lowest": "#ffffff",
+            "surface-dim": "#dadad8",
+            "surface-container-low": "#f4f4f1",
+            "on-primary-fixed-variant": "#5f4100",
+            "primary-fixed": "#ffdeab",
+            "error-container": "#ffdad6",
+            "tertiary-fixed-dim": "#eebf70",
+            "on-tertiary-container": "#ffd286",
+            "primary": "#5f4100",
+            "on-error": "#ffffff",
+            "secondary-fixed": "#d9e3f7",
+            "on-background": "#1a1c1b",
+            "inverse-primary": "#eebf70",
+            "secondary": "#555f6f",
+            "on-primary-fixed": "#271900",
+            "on-primary-container": "#ffd286",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "on-secondary-container": "#5b6576",
+            "tertiary-fixed": "#ffdeaa",
+            "inverse-on-surface": "#f1f1ef",
+            "on-secondary-fixed-variant": "#3d4757",
+            "tertiary": "#5f4100",
+            "outline-variant": "#d2c5b3",
+            "tertiary-container": "#7b5811",
+            "primary-fixed-dim": "#eebf70",
+            "on-tertiary": "#ffffff",
+            "on-surface": "#1a1c1b",
+            "on-primary": "#ffffff",
+            "on-tertiary-fixed": "#271900",
+            "surface-variant": "#e2e3e0",
+            "surface-container-high": "#e8e8e6",
+            "secondary-container": "#d9e3f7",
+            "on-secondary-fixed": "#121c2a",
+            "outline": "#807566",
+            "inverse-surface": "#2f3130"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "gutter": "1.5rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-md": "1rem",
+            "margin": "2rem",
+            "space-xl": "2rem"
+          },
+          "fontFamily": {
+            "title-md": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-xl": ["Playfair Display"],
+            "headline-sm": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"],
+            "headline-xl-mobile": ["Playfair Display"],
+            "body-md": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-md": ["Playfair Display"],
+            "body-lg": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "600" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-xl": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "600" }],
+            "headline-xl-mobile": ["30px", { "lineHeight": "38px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "label-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "500" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: #F4F4F1;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #D2C5B3;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-w-[1440px] bg-background text-on-background selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- ========================================================================= -->
+<!-- PORTAL DEL ANFITRIÓN: BARRA SUPERIOR ARQUITECTÓNICA                     -->
+<!-- ========================================================================= -->
+<header class="sticky top-0 z-40 w-full bg-surface-container-lowest border-b border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<!-- Nivel Superior: Identidad, Metadata de Boda y Perfiles -->
+<div class="max-w-[1440px] mx-auto px-8 h-16 flex items-center justify-between">
+<!-- Brand & Contexto -->
+<div class="flex items-center space-x-4">
+<div class="flex items-baseline space-x-2">
+<span class="font-headline-md text-headline-md font-semibold text-primary tracking-tight">Salón Studio</span>
+<span class="font-label-sm text-label-sm tracking-widest text-on-surface-variant font-bold">· ATELIER DE EVENTOS</span>
+</div>
+<span class="h-4 w-[1px] bg-outline-variant/50"></span>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-surface-container-low text-on-secondary-fixed text-label-sm font-label-sm border border-outline-variant/40">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container mr-1.5"></span>
+          Portal del Anfitrión
+        </span>
+</div>
+<!-- Centro: Evento Activo -->
+<div class="flex items-center px-4 py-1.5 rounded-xl bg-surface-container-low/70 border border-outline-variant/30">
+<span class="material-symbols-outlined text-[18px] text-primary-container mr-2" data-icon="favorite">favorite</span>
+<span class="font-title-md text-title-md text-on-surface">Boda Camila &amp; Andrés</span>
+<span class="mx-2 text-outline-variant">·</span>
+<span class="font-body-md text-body-md text-on-surface-variant flex items-center">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant mr-1" data-icon="calendar_today">calendar_today</span>
+          20/03/2027
+        </span>
+<span class="mx-2 text-outline-variant">·</span>
+<span class="font-label-md text-label-md text-on-secondary-fixed flex items-center font-semibold">
+<span class="material-symbols-outlined text-[16px] text-primary-container mr-1" data-icon="apartment">apartment</span>
+          Salón Gran Imperial
+        </span>
+</div>
+<!-- Lado Derecho: Coordinación y Anfitrión -->
+<div class="flex items-center space-x-6">
+<!-- Coordinadora asignada -->
+<div class="flex items-center text-right space-x-2.5">
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">Coordinadora asignada</div>
+<div class="font-title-md text-[13px] text-on-surface">Mariana Garza · Atelier VIP</div>
+</div>
+<div class="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center border border-outline-variant/40 text-primary font-bold text-label-sm">
+            MG
+          </div>
+</div>
+<span class="h-6 w-[1px] bg-outline-variant/40"></span>
+<!-- Avatar Anfitrión -->
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-primary-container text-surface-container-lowest flex items-center justify-center font-bold text-label-md shadow-sm">
+            CH
+          </div>
+<div>
+<div class="font-title-md text-[13px] text-on-surface">Camila Herrera</div>
+<div class="font-label-sm text-label-sm text-primary font-semibold">Novia anfitriona</div>
+</div>
+<button aria-label="Menú usuario" class="p-1 text-on-surface-variant hover:text-on-surface rounded-md hover:bg-surface-container-low transition-colors">
+<span class="material-symbols-outlined text-[20px]" data-icon="expand_more">expand_more</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Pestañas de Navegación del Portal -->
+<div class="max-w-[1440px] mx-auto px-8 flex space-x-8 border-t border-outline-variant/20">
+<a class="py-3 px-1 font-body-md text-body-md text-on-surface-variant hover:text-on-surface font-medium transition-colors border-b-2 border-transparent flex items-center space-x-2" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="dashboard">dashboard</span>
+<span>Mi evento</span>
+</a>
+<a class="py-3 px-1 font-body-md text-body-md text-on-surface-variant hover:text-on-surface font-medium transition-colors border-b-2 border-transparent flex items-center space-x-2" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="tune">tune</span>
+<span>Croquis de mesas</span>
+</a>
+<a class="py-3 px-1 font-title-md text-title-md text-on-secondary-fixed font-bold border-b-2 border-primary-container flex items-center space-x-2" href="#">
+<span class="material-symbols-outlined text-[20px] text-primary-container" data-icon="contacts">contacts</span>
+<span>Invitados</span>
+<span class="ml-1.5 px-2 py-0.5 text-label-sm font-label-sm rounded-full bg-primary-fixed text-on-primary-fixed">220</span>
+</a>
+<a class="py-3 px-1 font-body-md text-body-md text-on-surface-variant hover:text-on-surface font-medium transition-colors border-b-2 border-transparent flex items-center space-x-2" href="#">
+<span class="material-symbols-outlined text-[18px]" data-icon="calculate">calculate</span>
+<span>Propuesta y pagos</span>
+</a>
+</div>
+</header>
+<!-- ========================================================================= -->
+<!-- CONTENIDO PRINCIPAL: CANVA DE INVITADOS (1440px)                          -->
+<!-- ========================================================================= -->
+<main class="max-w-[1440px] mx-auto px-8 py-8 space-y-7">
+<!-- 1. ENCABEZADO DE SECCIÓN & ACCIONES PRINCIPALES -->
+<div class="flex items-start justify-between">
+<div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Lista de Invitados &amp; RSVP</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1.5 max-w-2xl leading-relaxed">
+          Supervisión en tiempo real de asistencias, requerimientos dietéticos y asignación de mesa para el banquete nupcial. Sincronizado directamente con la jefatura de sala y producción culinaria.
+        </p>
+</div>
+<!-- Botones de Acción -->
+<div class="flex items-center space-x-3 pt-1">
+<!-- Descargar plantilla & Importar Excel -->
+<div class="flex items-center bg-surface-container-lowest border border-outline-variant/40 rounded-lg p-0.5 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<button class="px-3 py-2 font-label-md text-label-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-low rounded-md transition-colors flex items-center space-x-1.5" title="Descargar archivo modelo de Excel">
+<span class="material-symbols-outlined text-[18px]" data-icon="download">download</span>
+<span>Descargar plantilla</span>
+</button>
+<span class="h-4 w-[1px] bg-outline-variant/40"></span>
+<button class="px-3.5 py-2 font-label-md text-label-md text-on-surface hover:bg-surface-container-low rounded-md transition-colors flex items-center space-x-1.5 font-semibold">
+<span class="material-symbols-outlined text-[18px] text-primary" data-icon="upload_file">upload_file</span>
+<span>Importar Excel (.xlsx)</span>
+</button>
+</div>
+<!-- Agregar Invitado -->
+<button class="px-4 py-2 bg-surface-container-lowest border border-outline-variant/50 text-on-surface font-label-md text-label-md font-semibold rounded-lg hover:bg-surface-container-low transition-colors shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex items-center space-x-1.5">
+<span class="material-symbols-outlined text-[18px] text-primary" data-icon="person_add">person_add</span>
+<span>+ Agregar invitado</span>
+</button>
+<!-- CTA Principal WhatsApp: Dorado #7B5811 -->
+<button class="px-5 py-2.5 bg-primary-container hover:bg-[#63460b] text-on-secondary font-label-md text-label-md font-semibold rounded-lg transition-all duration-150 shadow-[0_1px_3px_rgba(0,0,0,0.05)] active:scale-[0.99] flex items-center space-x-2">
+<span class="material-symbols-outlined text-[20px] text-primary-fixed" data-icon="chat">chat</span>
+<span>Enviar invitaciones por WhatsApp</span>
+</button>
+</div>
+</div>
+<!-- 2. BENTO DE MÉTRICAS Y CONTADORES: RSVP + PANEL DE COCINA / CATERING -->
+<div class="grid grid-cols-12 gap-6">
+<!-- TARJETA RSVP: 7 Columnas -->
+<div class="col-span-7 bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-[20px] text-primary-container" data-icon="how_to_reg">how_to_reg</span>
+<span class="font-title-md text-title-md text-on-surface">Estatus General de Confirmación</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Capacidad contratada: 220 cubiertos (+5% de tolerancia)</span>
+</div>
+<!-- Malla de Contadores -->
+<div class="grid grid-cols-4 gap-3 mt-4">
+<!-- Total -->
+<div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant/20">
+<div class="font-label-sm text-label-sm text-on-surface-variant font-semibold">Total Invitados</div>
+<div class="font-title-md text-[24px] text-on-secondary-fixed mt-1">220</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">100% de la lista</div>
+</div>
+<!-- Confirmados -->
+<div class="p-3.5 rounded-lg bg-[#E6F4EA] border border-[#CEEAD6]">
+<div class="font-label-sm text-label-sm text-[#137333] font-bold flex items-center justify-between">
+<span>Confirmados</span>
+<span class="material-symbols-outlined text-[16px]" data-icon="check_circle">check_circle</span>
+</div>
+<div class="font-title-md text-[24px] text-[#137333] mt-1">142</div>
+<div class="font-label-sm text-label-sm text-[#137333]/90 mt-0.5">64.5% del aforo</div>
+</div>
+<!-- Pendientes -->
+<div class="p-3.5 rounded-lg bg-[#FDCD7C]/30 border border-[#FDCD7C]">
+<div class="font-label-sm text-label-sm text-[#78550E] font-bold flex items-center justify-between">
+<span>Pendientes</span>
+<span class="material-symbols-outlined text-[16px]" data-icon="hourglass_top">hourglass_top</span>
+</div>
+<div class="font-title-md text-[24px] text-[#78550E] mt-1">60</div>
+<div class="font-label-sm text-label-sm text-[#78550E]/80 mt-0.5">27.3% por responder</div>
+</div>
+<!-- No asistirán -->
+<div class="p-3.5 rounded-lg bg-surface-container-low/80 border border-outline-variant/20">
+<div class="font-label-sm text-label-sm text-on-surface-variant font-medium flex items-center justify-between">
+<span>No asistirán</span>
+<span class="material-symbols-outlined text-[16px]" data-icon="cancel">cancel</span>
+</div>
+<div class="font-title-md text-[24px] text-secondary mt-1">18</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">8.2% declinados</div>
+</div>
+</div>
+</div>
+<!-- Barra de Progreso y Balance -->
+<div class="mt-4 pt-3 border-t border-surface-container-low">
+<div class="flex justify-between items-center mb-1.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Progreso de confirmación RSVP</span>
+<span class="font-title-md text-[13px] text-on-surface font-bold">142 de 220 confirmados (64.5%)</span>
+</div>
+<div class="w-full h-2.5 bg-surface-container-highest rounded-full overflow-hidden flex">
+<div class="h-full bg-[#137333]" style="width: 64.5%" title="Confirmados: 64.5%"></div>
+<div class="h-full bg-[#FDCD7C]" style="width: 27.3%" title="Pendientes: 27.3%"></div>
+<div class="h-full bg-outline-variant" style="width: 8.2%" title="No asisten: 8.2%"></div>
+</div>
+<div class="flex items-center space-x-6 mt-2 text-label-sm font-label-sm text-on-surface-variant">
+<span class="flex items-center"><span class="w-2 h-2 rounded-full bg-[#137333] mr-1.5"></span> 142 Asisten</span>
+<span class="flex items-center"><span class="w-2 h-2 rounded-full bg-[#FDCD7C] mr-1.5"></span> 60 Esperando respuesta</span>
+<span class="flex items-center"><span class="w-2 h-2 rounded-full bg-outline-variant mr-1.5"></span> 18 Declinaron</span>
+</div>
+</div>
+</div>
+<!-- TARJETA PLATILLOS & CATERING: 5 Columnas -->
+<div class="col-span-5 bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between pb-3 border-b border-surface-container-low">
+<div class="flex items-center space-x-2">
+<span class="material-symbols-outlined text-[20px] text-primary-container" data-icon="restaurant_menu">restaurant_menu</span>
+<span class="font-title-md text-title-md text-on-surface">Selección de Menú para Banquete</span>
+</div>
+<!-- Botón Enviar Resumen al Catering -->
+<button class="px-2.5 py-1 text-label-sm font-label-sm font-semibold text-primary bg-primary-fixed/30 hover:bg-primary-fixed/60 border border-primary/20 rounded-md transition-colors flex items-center space-x-1">
+<span class="material-symbols-outlined text-[15px]" data-icon="send">send</span>
+<span>Enviar resumen al catering</span>
+</button>
+</div>
+<!-- Métricas de Platillos Desglosados -->
+<div class="space-y-2.5 mt-3.5">
+<!-- Res -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+<div class="flex items-center space-x-2.5">
+<span class="w-7 h-7 rounded-md bg-surface-container flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]" data-icon="dinner_dining">dinner_dining</span>
+</span>
+<div>
+<div class="font-title-md text-[13px] text-on-surface">Medallón de Res al Oporto</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Corte fino con mousseline de papa trufada</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-title-md text-[15px] text-on-surface font-bold">80</span>
+<span class="font-label-sm text-[12px] text-on-surface-variant ml-0.5">platos</span>
+</div>
+</div>
+<!-- Salmón -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+<div class="flex items-center space-x-2.5">
+<span class="w-7 h-7 rounded-md bg-surface-container flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]" data-icon="set_meal">set_meal</span>
+</span>
+<div>
+<div class="font-title-md text-[13px] text-on-surface">Salmón Glaseado Cítrico</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Con risotto de espárragos y reducción de naranja</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-title-md text-[15px] text-on-surface font-bold">41</span>
+<span class="font-label-sm text-[12px] text-on-surface-variant ml-0.5">platos</span>
+</div>
+</div>
+<!-- Vegano -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+<div class="flex items-center space-x-2.5">
+<span class="w-7 h-7 rounded-md bg-surface-container flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]" data-icon="eco">eco</span>
+</span>
+<div>
+<div class="font-title-md text-[13px] text-on-surface">Risotto Silvestre Vegano</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Hongos portobello, piñones y aceite de trufa blanca</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-title-md text-[15px] text-on-surface font-bold">12</span>
+<span class="font-label-sm text-[12px] text-on-surface-variant ml-0.5">platos</span>
+</div>
+</div>
+<!-- Menú Infantil Especial -->
+<div class="flex items-center justify-between p-2.5 rounded-lg bg-surface-container-low/70 border border-outline-variant/20">
+<div class="flex items-center space-x-2.5">
+<span class="w-7 h-7 rounded-md bg-surface-container flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]" data-icon="child_care">child_care</span>
+</span>
+<div>
+<div class="font-title-md text-[13px] text-on-surface">Menú Infantil Especial</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Pechuga crocante artesanal &amp; puré rústico</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-title-md text-[15px] text-on-surface font-bold">9</span>
+<span class="font-label-sm text-[12px] text-on-surface-variant ml-0.5">platos</span>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-3 pt-2 text-label-sm font-label-sm text-on-surface-variant flex items-center justify-between">
+<span>Total elecciones registradas: <strong>142 / 142</strong></span>
+<span class="text-primary font-semibold">Sin pendientes entre confirmados</span>
+</div>
+</div>
+</div>
+<!-- 3. BARRA DE BÚSQUEDA Y FILTRADO AVANZADO + AVISO DE CONFIDENCIALIDAD -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/30 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-3.5">
+<!-- Fila 1: Buscador y Filtros RSVP -->
+<div class="flex items-center justify-between gap-4">
+<!-- Input de Búsqueda -->
+<div class="relative flex-1">
+<span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[20px] text-on-surface-variant" data-icon="search">search</span>
+<input class="w-full h-11 pl-11 pr-4 bg-surface-container-lowest border border-outline-variant/40 rounded-lg text-body-md font-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-1 focus:ring-primary-container focus:border-primary-container transition-all" placeholder="Buscar por nombre, familia, teléfono o mesa..." type="text"/>
+</div>
+<!-- Segmented Control de Estados RSVP -->
+<div class="flex items-center bg-surface-container-low p-1 rounded-lg border border-outline-variant/30">
+<button class="px-3 py-1.5 rounded-md bg-surface-container-lowest text-on-surface font-label-md text-label-md font-bold shadow-sm transition-colors">
+            Todos <span class="ml-1 text-on-surface-variant font-medium">(220)</span>
+</button>
+<button class="px-3 py-1.5 rounded-md text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">
+            Confirmados <span class="ml-1 font-semibold text-[#137333]">(142)</span>
+</button>
+<button class="px-3 py-1.5 rounded-md text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">
+            Pendientes <span class="ml-1 font-semibold text-[#78550E]">(60)</span>
+</button>
+<button class="px-3 py-1.5 rounded-md text-on-surface-variant hover:text-on-surface font-label-md text-label-md font-medium transition-colors">
+            No asiste <span class="ml-1 font-semibold text-secondary">(18)</span>
+</button>
+</div>
+</div>
+<!-- Fila 2: Chips de Grupo y Filtros Especiales -->
+<div class="flex items-center justify-between pt-1 border-t border-surface-container-low text-body-md">
+<!-- Grupos -->
+<div class="flex items-center space-x-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-bold mr-1">Grupo:</span>
+<button class="px-2.5 py-1 rounded-md bg-surface-container text-on-surface font-label-sm text-label-sm font-semibold border border-outline-variant/40">
+            Todos los grupos
+          </button>
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
+            Familia novia (68)
+          </button>
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
+            Familia novio (62)
+          </button>
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
+            Amigos universidad (54)
+          </button>
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium border border-outline-variant/30 hover:bg-surface-container-low transition-colors">
+            Colegas de trabajo (36)
+          </button>
+</div>
+<!-- Filtros Rápidos de Requerimientos -->
+<div class="flex items-center space-x-2">
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium hover:bg-surface-container-low flex items-center space-x-1">
+<span class="material-symbols-outlined text-[16px] text-[#BA1A1A]" data-icon="warning">warning</span>
+<span>Con alergias (9)</span>
+</button>
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium hover:bg-surface-container-low flex items-center space-x-1">
+<span class="material-symbols-outlined text-[16px] text-primary" data-icon="chair">chair</span>
+<span>Silla para bebé (4)</span>
+</button>
+<button class="px-2.5 py-1 rounded-md bg-surface-container-lowest border border-outline-variant/30 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm font-medium hover:bg-surface-container-low flex items-center space-x-1">
+<span class="material-symbols-outlined text-[16px] text-secondary" data-icon="table_restaurant">table_restaurant</span>
+<span>Sin mesa asignada (14)</span>
+</button>
+</div>
+</div>
+<!-- Aviso Sensible de Alergias & Confidencialidad -->
+<div class="px-3.5 py-2 rounded-lg bg-[#FBF9F4] border border-[#EADFC8] flex items-center justify-between">
+<div class="flex items-center space-x-2 text-label-sm font-label-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px] text-[#7B5811]" data-icon="verified_user">verified_user</span>
+<span><strong>Protección de Datos &amp; Protocolo de Cocina:</strong> Los datos de alergias y restricciones médicas son estrictamente confidenciales y compartidos en tiempo real únicamente con el maitre d' y el chef ejecutivo.</span>
+</div>
+<span class="font-label-sm text-[11px] text-[#78550E] uppercase tracking-wider font-bold">Protocolo Atelier Seguro</span>
+</div>
+</div>
+<!-- 4. TABLA DETALLADA DE INVITADOS (LEDGER VIEW) -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)] overflow-hidden">
+<div class="overflow-x-auto custom-scroll">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant/30 text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+<th class="py-3.5 pl-6 pr-4 font-bold">Invitado / Teléfono</th>
+<th class="py-3.5 px-4 font-bold">Grupo</th>
+<th class="py-3.5 px-4 font-bold">Estado RSVP</th>
+<th class="py-3.5 px-4 font-bold">Platillo seleccionado</th>
+<th class="py-3.5 px-4 font-bold">Mesa asignada</th>
+<th class="py-3.5 px-4 font-bold">Restricciones &amp; Alergias</th>
+<th class="py-3.5 px-4 font-bold">Silla bebé</th>
+<th class="py-3.5 px-4 font-bold">WhatsApp</th>
+<th class="py-3.5 pr-6 pl-4 text-right font-bold">Acciones</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20 font-body-md text-body-md text-on-surface">
+<!-- Fila 1: Invitado VIP Familia Novia (Confirmado, Res) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-secondary-fixed text-on-secondary-fixed font-bold text-label-sm flex items-center justify-center">
+                    RH
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface flex items-center">
+<span>Don Roberto Herrera</span>
+<span class="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#FDCD7C] text-[#78550E]">Padre Novia</span>
+</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 8345 9920
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Familia novia
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#137333] mr-1.5"></span>
+                  Confirmado
+                </span>
+</td>
+<td class="py-4 px-4">
+<div class="font-title-md text-[13px] text-on-surface">Medallón de Res al Oporto</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Término medio solicitado</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-md text-label-sm font-label-sm font-bold bg-[#121C2A] text-surface-container-lowest">
+                  Mesa de Honor VIP
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center">
+<span class="material-symbols-outlined text-[16px] text-outline mr-1" data-icon="check">check</span>
+                  Ninguna
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-[#137333] font-semibold">
+<span class="material-symbols-outlined text-[16px]" data-icon="done_all">done_all</span>
+<span>Respondida</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Editar invitado">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 2: Invitada con Alergia Severa y Bebé (Confirmado, Salmón) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-secondary-fixed text-on-secondary-fixed font-bold text-label-sm flex items-center justify-center">
+                    SM
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface">Sofía Morales de Garza</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 1209 4433
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Familia novio
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#137333] mr-1.5"></span>
+                  Confirmado
+                </span>
+</td>
+<td class="py-4 px-4">
+<div class="font-title-md text-[13px] text-on-surface">Salmón Glaseado Cítrico</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Sin mantequilla adicional</div>
+</td>
+<td class="py-4 px-4">
+<span class="font-title-md text-[13px] text-on-surface font-semibold">Mesa 02</span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-bold bg-error-container text-on-error-container border border-error/20">
+<span class="material-symbols-outlined text-[14px] mr-1" data-icon="warning">warning</span>
+                  Alergia a nueces &amp; cacahuate
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-semibold bg-surface-container text-primary border border-outline-variant/40">
+<span class="material-symbols-outlined text-[14px] mr-1" data-icon="child_friendly">child_friendly</span>
+                  1 periquera
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-[#137333] font-semibold">
+<span class="material-symbols-outlined text-[16px]" data-icon="done_all">done_all</span>
+<span>Respondida</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Editar invitado">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 3: Amigo Universidad - Vegano Estricto (Confirmado) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant font-bold text-label-sm flex items-center justify-center border border-outline-variant/30">
+                    MA
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface">Mateo Aréchiga</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 2981 7712
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Amigos universidad
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#137333] mr-1.5"></span>
+                  Confirmado
+                </span>
+</td>
+<td class="py-4 px-4">
+<div class="font-title-md text-[13px] text-[#137333] font-bold">Risotto Silvestre Vegano</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">100% libre de lácteos y huevo</div>
+</td>
+<td class="py-4 px-4">
+<span class="font-title-md text-[13px] text-on-surface font-semibold">Mesa 07</span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-semibold bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]">
+<span class="material-symbols-outlined text-[14px] mr-1" data-icon="eco">eco</span>
+                  Vegetariano estricto
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-[#137333] font-semibold">
+<span class="material-symbols-outlined text-[16px]" data-icon="done_all">done_all</span>
+<span>Respondida</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Editar invitado">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 4: Pendiente de Confirmación (Colega) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors bg-surface-container-low/10">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant font-bold text-label-sm flex items-center justify-center border border-outline-variant/30">
+                    LC
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface">Ing. Luis Carlos Villalobos</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 8762 1109
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Colegas de trabajo
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#FDCD7C] text-[#78550E] border border-[#FDCD7C]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#78550E] mr-1.5"></span>
+                  Pendiente
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant italic">
+                Sin elección
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-semibold bg-surface-container-high text-on-surface-variant border border-outline-variant/30">
+                  Sin asignar
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Por especificar</span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-secondary font-medium">
+<span class="material-symbols-outlined text-[16px] text-secondary" data-icon="visibility">visibility</span>
+<span>Leída (Hace 2d)</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="px-2 py-1 bg-surface-container text-primary text-label-sm font-semibold rounded hover:bg-primary-fixed/40 transition-colors" title="Reenviar recordatorio WhatsApp">
+                    Reenviar
+                  </button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 5: Niño / Menú Infantil Especial (Confirmado) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-[#FDCD7C]/40 text-[#78550E] font-bold text-label-sm flex items-center justify-center border border-[#FDCD7C]">
+                    TG
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface flex items-center">
+<span>Tomás Garza Morales (Hijo)</span>
+<span class="ml-2 px-1.5 py-0.2 rounded text-[10px] font-bold bg-surface-container text-on-surface-variant">Menor (5 años)</span>
+</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5">
+                      Tutor: Sofía Morales (+52 81 1209 4433)
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Familia novio
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#137333] mr-1.5"></span>
+                  Confirmado
+                </span>
+</td>
+<td class="py-4 px-4">
+<div class="font-title-md text-[13px] text-primary-container font-semibold">Menú Infantil Especial</div>
+<div class="font-label-sm text-[11px] text-on-surface-variant">Pechuga crocante &amp; papas rústicas</div>
+</td>
+<td class="py-4 px-4">
+<span class="font-title-md text-[13px] text-on-surface font-semibold">Mesa 02</span>
+</td>
+<td class="py-4 px-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center">
+<span class="material-symbols-outlined text-[16px] text-outline mr-1" data-icon="check">check</span>
+                  Ninguna
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-[#137333] font-semibold">
+<span class="material-symbols-outlined text-[16px]" data-icon="done_all">done_all</span>
+<span>Respondida</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Editar invitado">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 6: Celíaco / Gluten Free (Confirmado, Salmón) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-secondary-fixed text-on-secondary-fixed font-bold text-label-sm flex items-center justify-center">
+                    VL
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface">Lic. Valeria Lozano</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 1904 8831
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Amigos universidad
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#E6F4EA] text-[#137333] border border-[#CEEAD6]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#137333] mr-1.5"></span>
+                  Confirmado
+                </span>
+</td>
+<td class="py-4 px-4">
+<div class="font-title-md text-[13px] text-on-surface">Salmón Glaseado Cítrico</div>
+<div class="font-label-sm text-[11px] text-[#78550E] font-medium">Requiere pan sin gluten certificado</div>
+</td>
+<td class="py-4 px-4">
+<span class="font-title-md text-[13px] text-on-surface font-semibold">Mesa 08</span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-bold bg-[#FFDAD6] text-[#BA1A1A] border border-[#BA1A1A]/20">
+<span class="material-symbols-outlined text-[14px] mr-1" data-icon="no_food">no_food</span>
+                  Gluten / Celíaco estricto
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-[#137333] font-semibold">
+<span class="material-symbols-outlined text-[16px]" data-icon="done_all">done_all</span>
+<span>Respondida</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Editar invitado">
+<span class="material-symbols-outlined text-[18px]" data-icon="edit">edit</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 7: No asistirá (Declinado por viaje) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors opacity-75">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-surface-container-highest text-secondary font-bold text-label-sm flex items-center justify-center">
+                    ER
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface line-through">Dr. Esteban Rangel</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 8320 6645
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Colegas de trabajo
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-medium bg-surface-container-high text-secondary border border-outline-variant/30">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary mr-1.5"></span>
+                  No asiste
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                Cancelado (No aplica)
+              </td>
+<td class="py-4 px-4 text-on-surface-variant">
+                Liberada
+              </td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-secondary">
+<span class="material-symbols-outlined text-[16px]" data-icon="check">check</span>
+<span>Notificado</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Reactivar">
+<span class="material-symbols-outlined text-[18px]" data-icon="restore">restore</span>
+</button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- Fila 8: Invitación Enviada (Pendiente lectura WhatsApp) -->
+<tr class="hover:bg-surface-container-low/50 transition-colors bg-surface-container-low/10">
+<td class="py-4 pl-6 pr-4">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-full bg-surface-container text-on-surface-variant font-bold text-label-sm flex items-center justify-center border border-outline-variant/30">
+                    MT
+                  </div>
+<div>
+<div class="font-title-md text-[14px] text-on-surface">Mauricio Treviño</div>
+<div class="font-label-sm text-[12px] text-on-surface-variant mt-0.5 flex items-center">
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant mr-1" data-icon="phone">phone</span>
+                      +52 81 7731 0984
+                    </div>
+</div>
+</div>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-medium bg-surface-container text-on-surface border border-outline-variant/40">
+                  Amigos universidad
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full text-label-sm font-label-sm font-bold bg-[#FDCD7C] text-[#78550E] border border-[#FDCD7C]">
+<span class="w-1.5 h-1.5 rounded-full bg-[#78550E] mr-1.5"></span>
+                  Pendiente
+                </span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant italic">
+                Sin elección
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-label-sm font-label-sm font-semibold bg-surface-container-high text-on-surface-variant border border-outline-variant/30">
+                  Sin asignar
+                </span>
+</td>
+<td class="py-4 px-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Por especificar</span>
+</td>
+<td class="py-4 px-4 text-on-surface-variant">
+                -
+              </td>
+<td class="py-4 px-4">
+<span class="inline-flex items-center space-x-1 text-label-sm font-label-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px]" data-icon="done">done</span>
+<span>Enviada</span>
+</span>
+</td>
+<td class="py-4 pr-6 pl-4 text-right">
+<div class="flex items-center justify-end space-x-1">
+<button class="px-2 py-1 bg-surface-container text-primary text-label-sm font-semibold rounded hover:bg-primary-fixed/40 transition-colors">
+                    Reenviar
+                  </button>
+<button class="p-1.5 rounded text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" title="Más opciones">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Paginación y Resumen Inferior -->
+<div class="px-6 py-4 bg-surface-container-low/70 border-t border-outline-variant/30 flex items-center justify-between">
+<div class="font-body-md text-[13px] text-on-surface-variant">
+          Mostrando <span class="font-bold text-on-surface">1 a 8</span> de <span class="font-bold text-on-surface">220</span> invitados registrados
+        </div>
+<div class="flex items-center space-x-2">
+<button class="px-3 py-1.5 text-label-sm font-label-sm rounded border border-outline-variant/40 bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:bg-surface-container disabled:opacity-50" disabled="">
+            Anterior
+          </button>
+<button class="px-3 py-1.5 text-label-sm font-label-sm rounded bg-primary-container text-on-secondary font-bold">
+            1
+          </button>
+<button class="px-3 py-1.5 text-label-sm font-label-sm rounded border border-outline-variant/30 bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors">
+            2
+          </button>
+<button class="px-3 py-1.5 text-label-sm font-label-sm rounded border border-outline-variant/30 bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors">
+            3
+          </button>
+<span class="px-1 text-on-surface-variant">...</span>
+<button class="px-3 py-1.5 text-label-sm font-label-sm rounded border border-outline-variant/30 bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors">
+            28
+          </button>
+<button class="px-3 py-1.5 text-label-sm font-label-sm rounded border border-outline-variant/40 bg-surface-container-lowest text-on-surface hover:bg-surface-container transition-colors">
+            Siguiente
+          </button>
+</div>
+</div>
+</div>
+<!-- NOTA DE PIE ARQUITECTÓNICA -->
+<div class="flex items-center justify-between text-label-sm font-label-sm text-on-surface-variant/80 pt-2 pb-6 border-t border-outline-variant/20">
+<div class="flex items-center space-x-3">
+<span>© 2027 Salón Studio México · Alta Banquetería &amp; Galas</span>
+<span>·</span>
+<span class="text-primary font-semibold">Salón Gran Imperial, San Pedro Garza García, N.L.</span>
+</div>
+<div>
+<span>Última sincronización con Catering: Hoy a las 11:42 hrs (Automática)</span>
+</div>
+</div>
+</main>
+</body></html>

@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-background" lang="es-MX"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Catálogo de Decoración | Salón Studio</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-tint": "#7b5811",
+            "surface": "#f9f9f7",
+            "on-secondary-fixed": "#121c2a",
+            "primary-container": "#7b5811",
+            "on-primary-container": "#ffd286",
+            "on-error": "#ffffff",
+            "background": "#f9f9f7",
+            "tertiary": "#5f4100",
+            "primary-fixed": "#ffdeab",
+            "surface-container-high": "#e8e8e6",
+            "outline": "#807566",
+            "outline-variant": "#d2c5b3",
+            "surface-bright": "#f9f9f7",
+            "on-secondary-container": "#5b6576",
+            "on-primary-fixed-variant": "#5f4100",
+            "on-error-container": "#93000a",
+            "surface-variant": "#e2e3e0",
+            "inverse-surface": "#2f3130",
+            "on-secondary": "#ffffff",
+            "inverse-primary": "#eebf70",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "on-tertiary": "#ffffff",
+            "tertiary-container": "#7b5811",
+            "on-primary-fixed": "#271900",
+            "on-secondary-fixed-variant": "#3d4757",
+            "surface-dim": "#dadad8",
+            "surface-container-lowest": "#ffffff",
+            "primary": "#5f4100",
+            "primary-fixed-dim": "#eebf70",
+            "surface-container-low": "#f4f4f1",
+            "surface-container": "#eeeeec",
+            "secondary-fixed": "#d9e3f7",
+            "inverse-on-surface": "#f1f1ef",
+            "error-container": "#ffdad6",
+            "secondary-fixed-dim": "#bdc7da",
+            "on-background": "#1a1c1b",
+            "secondary": "#555f6f",
+            "on-tertiary-container": "#ffd286",
+            "on-surface": "#1a1c1b",
+            "on-primary": "#ffffff",
+            "tertiary-fixed": "#ffdeaa",
+            "on-tertiary-fixed": "#271900",
+            "surface-container-highest": "#e2e3e0",
+            "on-surface-variant": "#4e4538",
+            "error": "#ba1a1a",
+            "tertiary-fixed-dim": "#eebf70",
+            "secondary-container": "#d9e3f7"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "margin": "2rem",
+            "gutter": "1.5rem",
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Playfair Display"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Playfair Display"],
+            "headline-xl-mobile": ["Playfair Display"],
+            "title-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "headline-xl": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"],
+            "body-md": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "500" }],
+            "headline-xl-mobile": ["30px", { "lineHeight": "38px", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "500" }],
+            "label-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "600" }],
+            "headline-xl": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f4f4f1;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #d2c5b3;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="h-full font-body-md text-on-surface antialiased bg-[#F9F9F6] selection:bg-[#ffdeab] selection:text-[#271900]">
+<!-- ========================================== -->
+<!-- 1. FIXED SIDENAV (260px Midnight Slate)     -->
+<!-- ========================================== -->
+<aside class="fixed top-0 left-0 h-screen w-[260px] flex flex-col justify-between z-30 bg-inverse-surface border-r border-outline-variant/20">
+<div class="flex flex-col h-full justify-between px-4 py-6">
+<!-- Brand & Section Heading -->
+<div>
+<!-- Brand Header -->
+<div class="px-3 pb-6 border-b border-outline-variant/10">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[#7B5811] to-[#271900] border border-[#ffdeab]/40 flex items-center justify-center text-primary-fixed shadow-sm">
+<span class="material-symbols-outlined text-[22px]" data-icon="apartment">apartment</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md tracking-tight text-surface-container-lowest uppercase leading-tight font-semibold">Salón Studio</h1>
+<p class="font-label-sm text-[11px] tracking-widest text-primary-fixed-dim/90 font-medium">BANQUETERÍA &amp; GALAS</p>
+</div>
+</div>
+</div>
+<!-- Navigation Clusters -->
+<nav class="mt-5 space-y-6">
+<!-- Operaciones -->
+<div>
+<p class="px-3 text-[11px] font-label-sm uppercase tracking-wider text-secondary-fixed-dim/60 font-semibold mb-2">Operaciones</p>
+<ul class="space-y-1">
+<li>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+</li>
+<li>
+<a class="flex items-center justify-between px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[20px]" data-icon="contacts">contacts</span>
+<span>CRM de Leads</span>
+</div>
+<span class="bg-[#FDCD7C] text-[#78550E] text-[10px] font-label-sm px-2 py-0.5 rounded-full font-bold">IA activo</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="calculate">calculate</span>
+<span>Cotizador</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="calendar_today">calendar_today</span>
+<span>Calendario</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="auto_awesome">auto_awesome</span>
+<span>Ambientación IA</span>
+</a>
+</li>
+</ul>
+</div>
+<!-- Configuración -->
+<div>
+<p class="px-3 text-[11px] font-label-sm uppercase tracking-wider text-secondary-fixed-dim/60 font-semibold mb-2">Configuración</p>
+<ul class="space-y-1">
+<li>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="tune">tune</span>
+<span>Reglas de Negocio</span>
+</a>
+</li>
+<!-- Active Link: Catálogo de Decoración -->
+<li>
+<a class="flex items-center gap-3 py-2.5 rounded-lg bg-primary-container/20 text-primary-fixed border-l-2 border-primary-fixed font-bold pl-3 pr-2 transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-[20px] text-primary-fixed" data-icon="palette">palette</span>
+<span>Catálogo de Decoración</span>
+</a>
+</li>
+<li>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest font-medium text-body-md hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="apartment">apartment</span>
+<span>Recintos</span>
+</a>
+</li>
+</ul>
+</div>
+</nav>
+</div>
+<!-- Sidebar Footer Widget -->
+<div class="pt-4 border-t border-outline-variant/10">
+<div class="bg-on-secondary-fixed-variant/30 rounded-xl p-3.5 border border-outline-variant/15 mb-3">
+<div class="flex items-center justify-between text-surface-container-lowest mb-1.5">
+<span class="font-label-sm text-xs font-semibold">Capacidad del mes</span>
+<span class="font-label-sm text-xs text-primary-fixed font-bold">84%</span>
+</div>
+<p class="font-label-sm text-[11px] text-secondary-fixed-dim/80 mb-2.5">6 fechas disponibles para reserva</p>
+<div class="w-full bg-[#1A1C1B] rounded-full h-1.5 overflow-hidden">
+<div class="bg-gradient-to-r from-primary to-primary-fixed-dim h-1.5 rounded-full" style="width: 84%"></div>
+</div>
+</div>
+<button class="w-full flex items-center justify-center gap-2 py-2 px-3 text-secondary-fixed-dim hover:text-surface-container-lowest font-label-sm text-xs transition-colors rounded-lg hover:bg-on-secondary-fixed-variant/20" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="settings">settings</span>
+<span>Configuración del Sistema</span>
+</button>
+</div>
+</div>
+</aside>
+<!-- ========================================== -->
+<!-- 2. TOP NAV BAR (Fixed top-0 left-[260px])   -->
+<!-- ========================================== -->
+<header class="fixed top-0 left-[260px] right-0 h-16 bg-surface-container-lowest border-b border-[#E5E5DF] z-20 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex justify-between items-center h-full px-8 w-full gap-4">
+<!-- Left: Venue Selector & Global Search -->
+<div class="flex items-center gap-6 flex-1 max-w-2xl">
+<!-- Venue Selector Dropdown -->
+<div class="relative min-w-[260px]">
+<button class="w-full flex items-center justify-between px-3.5 py-2 bg-surface-container-low border border-[#E5E5DF] rounded-lg text-body-md text-on-surface hover:border-[#7B5811]/40 transition-colors" type="button">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-[18px]" data-icon="apartment">apartment</span>
+<span class="font-label-md text-on-surface text-left">Salón Gran Imperial / Jardín Principal</span>
+</div>
+<span class="material-symbols-outlined text-secondary text-[18px]" data-icon="expand_more">expand_more</span>
+</button>
+</div>
+<!-- Omnisearch Bar -->
+<div class="relative flex-1">
+<span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary text-[19px]" data-icon="search">search</span>
+<input class="w-full h-10 pl-10 pr-4 bg-surface-container-lowest border border-[#E5E5DF] rounded-lg text-body-md text-on-surface placeholder:text-secondary/60 focus:outline-none focus:ring-1 focus:ring-[#7B5811] focus:border-[#7B5811]" placeholder="Buscar novios, empresa o folio…" type="search"/>
+</div>
+</div>
+<!-- Right: Action Buttons, Notifications & Profile -->
+<div class="flex items-center gap-4">
+<!-- CTA + Nuevo Lead -->
+<button class="flex items-center gap-2 bg-[#7B5811] hover:bg-[#63460B] active:scale-[0.98] text-white px-4 py-2 rounded-lg font-label-md text-xs font-semibold tracking-wide transition-all shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="add">add</span>
+<span>+ Nuevo lead</span>
+</button>
+<div class="h-6 w-[1px] bg-[#E5E5DF]"></div>
+<!-- Notification Bell -->
+<button class="relative p-2 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors" type="button">
+<span class="material-symbols-outlined text-[22px]" data-icon="notifications">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 bg-[#BA1A1A] rounded-full ring-2 ring-white"></span>
+</button>
+<!-- Help -->
+<button class="p-2 rounded-lg text-secondary hover:text-on-surface hover:bg-surface-container-low transition-colors" type="button">
+<span class="material-symbols-outlined text-[22px]" data-icon="help_outline">help_outline</span>
+</button>
+<!-- User Profile Pill -->
+<div class="flex items-center gap-3 pl-2 cursor-pointer">
+<div class="w-9 h-9 rounded-full ring-1 ring-[#7B5811]/30 overflow-hidden bg-[#F4F4F1] flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="Editorial close-up portrait of Mariana Garza, General Manager for luxury Mexican hospitality banquets, wearing an immaculate beige silk blouse with subtle gold jewelry, warm ambient studio lighting, soft cream backdrop, high-end editorial aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcxo1mdk8fVkvV9tbpaSoGn0YHuh9CvJU7n7LV9wNKeK1SOF5-FdLAthf_jAKcmco2sRCNA1_J1it-Fc_bTOTPns7SXpEcmgomojMMiybIJXGp86PyBJbusxv-qKer6zP2lL_7JTIyk3D225l1jo-_IXyh83bvWtb-l8MuLjsxyQFtUwqetiW1AhVYZsCEtGVUnrTsST_6pRDx-yhqj6fRFboWe_rMMPl2P-KzDY6XZRO--9C3qyrpym3uFu3xz012qeTY-8fZZI4"/>
+</div>
+<div class="text-left hidden lg:block">
+<p class="font-label-md text-on-surface text-xs font-semibold leading-tight">Mariana Garza</p>
+<p class="font-label-sm text-[11px] text-secondary font-medium">Gerencia General</p>
+</div>
+</div>
+</div>
+</div>
+</header>
+<!-- ========================================== -->
+<!-- 3. MAIN WORKBENCH CANVAS (Offset by 260px)  -->
+<!-- ========================================== -->
+<main class="ml-[260px] pt-16 min-h-screen bg-[#F9F9F6] pb-12">
+<div class="px-8 py-7 max-w-[1680px] mx-auto">
+<!-- PAGE HEADER -->
+<section class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-5 border-b border-[#E5E5DF] pb-6">
+<div>
+<!-- Title with VIP Badge -->
+<div class="flex items-center gap-3 mb-1.5">
+<h1 class="font-headline-xl text-[34px] leading-tight text-[#1A1C1B] font-medium tracking-tight">Catálogo de decoración</h1>
+<span class="bg-[#FDCD7C] text-[#78550E] text-[12px] font-label-sm font-bold px-3 py-0.5 rounded-full border border-[#78550E]/20">
+              68 insumos activos
+            </span>
+</div>
+<p class="font-body-md text-secondary max-w-3xl">
+            Inventario físico, especificaciones de estilismo y disponibilidad para cotizaciones y ambientación fotográfica con IA.
+          </p>
+</div>
+<!-- Controls: Catalog Search, Toggle View & Add Item -->
+<div class="flex items-center gap-3 flex-wrap">
+<!-- Catalog Quick Filter -->
+<div class="relative w-64">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]" data-icon="search">search</span>
+<input class="w-full h-10 pl-9 pr-3 text-body-md bg-white border border-[#E5E5DF] rounded-lg text-on-surface placeholder:text-secondary/60 focus:outline-none focus:ring-1 focus:ring-[#7B5811]" placeholder="Buscar por nombre, SKU o material..." type="text"/>
+</div>
+<!-- View Mode Toggle (Galería / Tabla) -->
+<div class="flex items-center p-1 bg-surface-container-low border border-[#E5E5DF] rounded-lg">
+<button class="flex items-center gap-1.5 px-3 py-1.5 bg-white text-on-surface rounded-md font-label-sm text-xs font-semibold shadow-xs" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="grid_view">grid_view</span>
+<span>Galería</span>
+</button>
+<button class="flex items-center gap-1.5 px-3 py-1.5 text-secondary hover:text-on-surface rounded-md font-label-sm text-xs font-medium transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="table_rows">table_rows</span>
+<span>Tabla</span>
+</button>
+</div>
+<!-- + Nuevo insumo Primary Atelier Button -->
+<button class="flex items-center gap-2 bg-[#7B5811] hover:bg-[#63460B] active:scale-[0.98] text-white px-4 py-2.5 rounded-lg font-label-md text-xs font-semibold shadow-sm transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="add_circle">add_circle</span>
+<span>+ Nuevo insumo</span>
+</button>
+</div>
+</section>
+<!-- CATEGORY CHIPS BAR -->
+<section class="mb-6 overflow-x-auto pb-1 custom-scrollbar">
+<div class="flex items-center gap-2 min-w-max">
+<!-- Active chip: Todos (68) in Deep Midnight Slate -->
+<button class="bg-[#121C2A] text-white px-4 py-2 rounded-full font-label-sm text-xs font-semibold tracking-wide flex items-center gap-1.5 shadow-sm" type="button">
+<span>Todos (68)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Mantelería (18)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Sillas (12)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Vajilla y cristalería (14)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Centros de mesa (9)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Iluminación (7)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Pista y tarima (4)</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Entrada / Foyer</span>
+</button>
+<button class="bg-white border border-[#E5E5DF] hover:border-[#7B5811]/40 text-on-surface px-4 py-2 rounded-full font-label-sm text-xs font-semibold transition-colors flex items-center gap-1.5" type="button">
+<span>Jardín</span>
+</button>
+</div>
+</section>
+<!-- TWO-COLUMN WORKBENCH: CARDS GRID (Left 65%) + DETAIL DRAWER (Right 35%) -->
+<div class="grid grid-cols-12 gap-6 items-start">
+<!-- ============================================== -->
+<!-- LEFT: CATALOG CARDS GRID (7 Columns)           -->
+<!-- ============================================== -->
+<div class="col-span-12 xl:col-span-7 2xl:col-span-8">
+<div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5">
+<!-- TARJETA 1 (SELECCIONADA ACTIVA) -->
+<article class="bg-white rounded-xl border-2 border-[#7B5811] shadow-[0_1px_4px_rgba(0,0,0,0.08)] overflow-hidden flex flex-col justify-between transition-all duration-200 ring-2 ring-[#7B5811]/15">
+<div>
+<!-- Imagen con Badges Superiores -->
+<div class="relative h-48 bg-surface-container-low overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Editorial wedding reception photo of classic wooden Crossback chairs crafted from aged oak around a banquet table, styled with natural beige linen runners, tall brass candlesticks, and warm twilight illumination inside a hacienda courtyard. Warm, parchment-grounded high-end aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDdF-pNK_kNISt_-a6Kg1QbDc3swcySpjE-NnwlOMN-DxGHri6kG_WsqpKCsxXE2Ds85-ksq14wPCCRftFyXIaWwOW7AKKOxmxoW0GodSmMroyRSHIz5lxZOHHtFwBJhXM0DxwIbGDZTfFpNRniJH30ijXRJjKQsD6A6eAhfs0UocjWvaSrRHFaFeaQ7xExfAAohLi56C9BjmI9EQ4LkRe5EuY31Ifwk4X5TnprSQc5gLX16VVK1WFYHE6g3ZDQpGuS41m9IdKiF8c"/>
+<!-- Badge IA -->
+<div class="absolute top-2.5 left-2.5">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#121C2A]/90 text-white font-label-sm text-[11px] backdrop-blur-sm">
+<span class="material-symbols-outlined text-[13px] text-primary-fixed" data-icon="auto_awesome">auto_awesome</span>
+<span>Usado en renders IA</span>
+</span>
+</div>
+<!-- Category Pill -->
+<div class="absolute top-2.5 right-2.5">
+<span class="bg-white/95 text-on-surface font-label-sm text-[11px] px-2.5 py-0.8 rounded-md font-semibold shadow-xs">
+                      Sillas
+                    </span>
+</div>
+<!-- Selection Indicator Pill -->
+<div class="absolute bottom-2.5 left-2.5">
+<span class="bg-[#7B5811] text-white font-label-sm text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded">
+                      En inspección
+                    </span>
+</div>
+</div>
+<!-- Info Card Body -->
+<div class="p-4">
+<div class="flex items-center justify-between text-secondary mb-1">
+<span class="font-label-sm text-xs text-secondary/80 font-semibold tracking-wider">SKU: INS-SIL-042</span>
+<span class="font-label-sm text-xs font-semibold text-on-surface">320 unidades</span>
+</div>
+<h3 class="font-title-md text-[16px] text-on-surface leading-tight mb-2.5">Silla Crossback roble envejecido</h3>
+<!-- Acabados Círculos de color -->
+<div class="flex items-center gap-2 mb-3">
+<span class="font-label-sm text-[11px] text-secondary">Acabados:</span>
+<div class="flex items-center gap-1.5">
+<span class="w-4 h-4 rounded-full bg-[#8C6239] ring-2 ring-offset-1 ring-[#7B5811]" title="Roble natural"></span>
+<span class="w-4 h-4 rounded-full bg-[#4A3728]" title="Nogal ahumado"></span>
+<span class="w-4 h-4 rounded-full bg-[#D6C7B2] border border-[#d2c5b3]" title="Decapé vintage"></span>
+</div>
+</div>
+<!-- Pricing Well -->
+<div class="bg-surface-container-low rounded-lg p-2.5 flex items-baseline justify-between">
+<span class="font-label-sm text-xs text-secondary">Inversión unitaria</span>
+<div>
+<span class="font-title-md text-on-surface text-[15px] font-bold">$185 MXN</span>
+<span class="font-label-sm text-[11px] text-secondary"> / silla</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Footer Toggle -->
+<div class="px-4 py-3 bg-surface-container-lowest border-t border-[#E5E5DF] flex items-center justify-between">
+<span class="font-label-sm text-xs text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+                  Disponible en cotizador
+                </span>
+<!-- Switch visual activo -->
+<div class="w-9 h-5 bg-[#7B5811] rounded-full flex items-center justify-end px-0.5 cursor-pointer">
+<div class="w-4 h-4 bg-white rounded-full shadow-xs"></div>
+</div>
+</div>
+</article>
+<!-- TARJETA 2: Mantel Velvet Terracota -->
+<article class="bg-white rounded-xl border border-[#E5E5DF] hover:border-[#7B5811]/50 shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200">
+<div>
+<div class="relative h-48 bg-surface-container-low overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Editorial still life photograph of rich terracotta velvet banquet table linen draping elegantly over a formal round reception table, accented by textured ceramic plates and artisan glassware under warm dining room lighting. Sophisticated haute hospitality Mexican aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC-uUNsZf9pmvcZx_EEwta9GUejpWxuyPgdDjhEbr96btyOUYskZmQF8jIsqfMdjHjCJ1h8Y-xXNhCf8iqh8fEWKEq7yo1p3P9LxietG2JNM0nHN2or9IHwUyVpQ9vmYHdoAdQ8fZD90Kg2YCO0K3Q5v5cu5DeiLEWnPah2KmpK8x7c2YRdhUaa4-M2gqhuZdKJunbAINv2KLTQ9WP-eRRAZR_BbQBQLgLWipVWr7xjqugOfLwEHAajJE8a8l1fTxnwdTnbg9kXnZY"/>
+<div class="absolute top-2.5 left-2.5">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#121C2A]/90 text-white font-label-sm text-[11px] backdrop-blur-sm">
+<span class="material-symbols-outlined text-[13px] text-primary-fixed" data-icon="auto_awesome">auto_awesome</span>
+<span>Usado en renders IA</span>
+</span>
+</div>
+<div class="absolute top-2.5 right-2.5">
+<span class="bg-white/95 text-on-surface font-label-sm text-[11px] px-2.5 py-0.8 rounded-md font-semibold shadow-xs">
+                      Mantelería
+                    </span>
+</div>
+</div>
+<div class="p-4">
+<div class="flex items-center justify-between text-secondary mb-1">
+<span class="font-label-sm text-xs text-secondary/80 font-semibold tracking-wider">SKU: INS-MAN-019</span>
+<span class="font-label-sm text-xs font-semibold text-on-surface">140 unidades</span>
+</div>
+<h3 class="font-title-md text-[16px] text-on-surface leading-tight mb-2.5">Mantel Velvet Terracota</h3>
+<div class="flex items-center gap-2 mb-3">
+<span class="font-label-sm text-[11px] text-secondary">Tonos velvet:</span>
+<div class="flex items-center gap-1.5">
+<span class="w-4 h-4 rounded-full bg-[#C2593F]" title="Terracota"></span>
+<span class="w-4 h-4 rounded-full bg-[#1B4D3E]" title="Esmeralda"></span>
+<span class="w-4 h-4 rounded-full bg-[#1A2E40]" title="Azul Marino"></span>
+<span class="w-4 h-4 rounded-full bg-[#F3E5AB] border border-[#d2c5b3]" title="Champagne"></span>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-2.5 flex items-baseline justify-between">
+<span class="font-label-sm text-xs text-secondary">Inversión unitaria</span>
+<div>
+<span class="font-title-md text-on-surface text-[15px] font-bold">$490 MXN</span>
+<span class="font-label-sm text-[11px] text-secondary"> / mantel</span>
+</div>
+</div>
+</div>
+</div>
+<div class="px-4 py-3 bg-surface-container-lowest border-t border-[#E5E5DF] flex items-center justify-between">
+<span class="font-label-sm text-xs text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+                  Disponible en cotizador
+                </span>
+<div class="w-9 h-5 bg-[#7B5811] rounded-full flex items-center justify-end px-0.5 cursor-pointer">
+<div class="w-4 h-4 bg-white rounded-full shadow-xs"></div>
+</div>
+</div>
+</article>
+<!-- TARJETA 3: Centro de mesa Imperial Alto -->
+<article class="bg-white rounded-xl border border-[#E5E5DF] hover:border-[#7B5811]/50 shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200">
+<div>
+<div class="relative h-48 bg-surface-container-low overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Close-up photograph of an elevated grand wedding floral centerpiece set atop a slender antique gold pedestal candelabra, overflowing with cream garden roses, eucalyptus leaves, and trailing white orchids in an opulent Mexican ballroom with warm candlelight." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCSVnCZOX24c4pHME8s95VaCiC0RIoLH2JLes2tW-yYy5KDcs2bKA-4g-p9hoxDUC4huklpFTDEeWmZ3-KGUDUlF0Z0w_sc5mO4WbT4WAhzE46em2fLrQ7UV36-9FOAdCYGZi2r1Y2VKVSodH1wNHoz2XM6uQ2JfBpbReOgPBTDqr1ay8pNJ_xD3uVj9B6BbYiGO_bwP_uZjKqiVxlrCdq7NXQ1oYJ_5yCR4pFBwzZ-uvz-NwevReDdEYkWmvqFkS6pi3U4zpy1xM0"/>
+<div class="absolute top-2.5 right-2.5">
+<span class="bg-white/95 text-on-surface font-label-sm text-[11px] px-2.5 py-0.8 rounded-md font-semibold shadow-xs">
+                      Centros de mesa
+                    </span>
+</div>
+</div>
+<div class="p-4">
+<div class="flex items-center justify-between text-secondary mb-1">
+<span class="font-label-sm text-xs text-secondary/80 font-semibold tracking-wider">SKU: INS-FLR-008</span>
+<span class="font-label-sm text-xs font-semibold text-on-surface">45 piezas</span>
+</div>
+<h3 class="font-title-md text-[16px] text-on-surface leading-tight mb-2.5">Centro de mesa Imperial Alto</h3>
+<div class="flex items-center gap-2 mb-3">
+<span class="font-label-sm text-[11px] text-secondary">Pedestal:</span>
+<div class="flex items-center gap-1.5">
+<span class="w-4 h-4 rounded-full bg-[#B89758]" title="Oro viejo"></span>
+<span class="w-4 h-4 rounded-full bg-[#8C6D46]" title="Bronce"></span>
+<span class="w-4 h-4 rounded-full bg-[#2B2B2A]" title="Negro mate"></span>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-2.5 flex items-baseline justify-between">
+<span class="font-label-sm text-xs text-secondary">Inversión unitaria</span>
+<div>
+<span class="font-title-md text-on-surface text-[15px] font-bold">$1,250 MXN</span>
+<span class="font-label-sm text-[11px] text-secondary"> / mesa</span>
+</div>
+</div>
+</div>
+</div>
+<div class="px-4 py-3 bg-surface-container-lowest border-t border-[#E5E5DF] flex items-center justify-between">
+<span class="font-label-sm text-xs text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+                  Disponible en cotizador
+                </span>
+<div class="w-9 h-5 bg-[#7B5811] rounded-full flex items-center justify-end px-0.5 cursor-pointer">
+<div class="w-4 h-4 bg-white rounded-full shadow-xs"></div>
+</div>
+</div>
+</article>
+<!-- TARJETA 4: Silla Tiffany Dorada Clásica -->
+<article class="bg-white rounded-xl border border-[#E5E5DF] hover:border-[#7B5811]/50 shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200">
+<div>
+<div class="relative h-48 bg-surface-container-low overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="High-end photograph of classic Tiffany gold banquet chairs lined along a long gala table with crystal tableware and fine parchment menu cards in a stately historic hacienda venue. Refined architectural composition with golden hour lighting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCiheRCic72ug9mV0K6tmsg4tRTRQD8ZrEXyj0ucQ51RsKgS3xeqxbWPgjyYPwSaMo1O_Q0seSQYXY5kZTTIQXLiOSS-QeRGsuEGkpGsFvqZOP3OTZwralcTGZd3lR1U1645LBXSJGhRDI00fC1BSRk9qz5wdAxL740i0FxRfRDu3kAMfmzxfAd6jWYcUdluyVDSVBPi-iCsuk2Hv6eBjkdmb9tWza-xy0bpUCMqcj90Tzo4vYCFkpZi7l7WctxUv4QzAv7hhDc-3M"/>
+<div class="absolute top-2.5 right-2.5">
+<span class="bg-white/95 text-on-surface font-label-sm text-[11px] px-2.5 py-0.8 rounded-md font-semibold shadow-xs">
+                      Sillas
+                    </span>
+</div>
+</div>
+<div class="p-4">
+<div class="flex items-center justify-between text-secondary mb-1">
+<span class="font-label-sm text-xs text-secondary/80 font-semibold tracking-wider">SKU: INS-SIL-008</span>
+<span class="font-label-sm text-xs font-semibold text-on-surface">500 unidades</span>
+</div>
+<h3 class="font-title-md text-[16px] text-on-surface leading-tight mb-2.5">Silla Tiffany Dorada Clásica</h3>
+<div class="flex items-center gap-2 mb-3">
+<span class="font-label-sm text-[11px] text-secondary">Acabados:</span>
+<div class="flex items-center gap-1.5">
+<span class="w-4 h-4 rounded-full bg-[#D4AF37]" title="Dorado clásico"></span>
+<span class="w-4 h-4 rounded-full bg-[#C0C0C0]" title="Plata satinado"></span>
+<span class="w-4 h-4 rounded-full bg-[#F5F2EB] border border-[#d2c5b3]" title="Blanco perla"></span>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-2.5 flex items-baseline justify-between">
+<span class="font-label-sm text-xs text-secondary">Inversión unitaria</span>
+<div>
+<span class="font-title-md text-on-surface text-[15px] font-bold">$210 MXN</span>
+<span class="font-label-sm text-[11px] text-secondary"> / silla</span>
+</div>
+</div>
+</div>
+</div>
+<div class="px-4 py-3 bg-surface-container-lowest border-t border-[#E5E5DF] flex items-center justify-between">
+<span class="font-label-sm text-xs text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+                  Disponible en cotizador
+                </span>
+<div class="w-9 h-5 bg-[#7B5811] rounded-full flex items-center justify-end px-0.5 cursor-pointer">
+<div class="w-4 h-4 bg-white rounded-full shadow-xs"></div>
+</div>
+</div>
+</article>
+<!-- TARJETA 5: Vajilla Filo de Oro & Cristalería Tallada -->
+<article class="bg-white rounded-xl border border-[#E5E5DF] hover:border-[#7B5811]/50 shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200">
+<div>
+<div class="relative h-48 bg-surface-container-low overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Refined close-up photo of luxury porcelain dinnerware with delicate 24k gold rim borders, paired with carved crystal wine goblets and polished gold flatware on a linen-dressed table. Warm candle reflections, luxury bridal gala setting in Mexico City." src="https://lh3.googleusercontent.com/aida-public/AB6AXuA9G59lgjPyT_nQ1Dj2R6wSukuiiaOah2O8_V27KJu6jlmkqo9lw5Fj-yAe6YOfYj4INh_RgxXHQ5R2jcgVi0ON988xu5lrjCep-GIK0NYbMNW3SIFu2EtQfyKb6JgrfT5g3hUeeeP54GtWX5_Jhqra6EjrBo9OCIBZRqGeSrTIoOkZUQHnc0bQX6-4w0Nab7KPFEw3SeUCTWIg_aOgtX0eP83vxfCTXuCcFLJAatiwMHHM9CfB2InC-8mK1YO487Eg49E6g5n9XIk"/>
+<div class="absolute top-2.5 right-2.5">
+<span class="bg-white/95 text-on-surface font-label-sm text-[11px] px-2.5 py-0.8 rounded-md font-semibold shadow-xs">
+                      Vajilla y cristalería
+                    </span>
+</div>
+</div>
+<div class="p-4">
+<div class="flex items-center justify-between text-secondary mb-1">
+<span class="font-label-sm text-xs text-secondary/80 font-semibold tracking-wider">SKU: INS-VAJ-015</span>
+<span class="font-label-sm text-xs font-semibold text-on-surface">450 sets</span>
+</div>
+<h3 class="font-title-md text-[16px] text-on-surface leading-tight mb-2.5">Vajilla Filo de Oro &amp; Cristalería Tallada</h3>
+<div class="flex items-center gap-2 mb-3">
+<span class="font-label-sm text-[11px] text-secondary">Detalles:</span>
+<div class="flex items-center gap-1.5">
+<span class="w-4 h-4 rounded-full bg-[#E5C378]" title="Oro fino"></span>
+<span class="w-4 h-4 rounded-full bg-[#EAEAEA] border border-[#d2c5b3]" title="Porcelana hueso"></span>
+</div>
+</div>
+<div class="bg-surface-container-low rounded-lg p-2.5 flex items-baseline justify-between">
+<span class="font-label-sm text-xs text-secondary">Inversión unitaria</span>
+<div>
+<span class="font-title-md text-on-surface text-[15px] font-bold">$340 MXN</span>
+<span class="font-label-sm text-[11px] text-secondary"> / comensal</span>
+</div>
+</div>
+</div>
+</div>
+<div class="px-4 py-3 bg-surface-container-lowest border-t border-[#E5E5DF] flex items-center justify-between">
+<span class="font-label-sm text-xs text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+                  Disponible en cotizador
+                </span>
+<div class="w-9 h-5 bg-[#7B5811] rounded-full flex items-center justify-end px-0.5 cursor-pointer">
+<div class="w-4 h-4 bg-white rounded-full shadow-xs"></div>
+</div>
+</div>
+</article>
+<!-- TARJETA 6: Candelabro Vintage Cristal 5 brazos -->
+<article class="bg-white rounded-xl border border-[#E5E5DF] hover:border-[#7B5811]/50 shadow-sm overflow-hidden flex flex-col justify-between transition-all duration-200">
+<div>
+<div class="relative h-48 bg-surface-container-low overflow-hidden">
+<img class="w-full h-full object-cover transition-transform duration-500 hover:scale-105" data-alt="Atmospheric architectural photography of an ornate five-arm vintage crystal candelabra holding slender ivory taper candles, placed on a dark polished wooden table reflecting warm flickering flames in a high-end gala banquet hall." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCLhXweCmfR7WPmBzdhByS0d-vN8s63QQ6H8Vnan_PrdgosYkBBCCsiNujTDKY-I3AsGKYVrM6OTdIBhgTPzx7oYRETh2MhPZ_rbr4sgQQiPQwCgQ_lGMUPSBe6FSM9RXxuv6jgLQIZnd-lfEEMyM9ag4N3Mm_8-vVtEyszqjnsD-46COBWrxO1SLxN7QTlu5ddj6qYF037dzIytqfy2wH5ERBGnHO5C35VzOBnd-xDt5ZxCZumslvEKUjCDyoW2iskF-FXPTrsbzA"/>
+<div class="absolute top-2.5 right-2.5">
+<span class="bg-white/95 text-on-surface font-label-sm text-[11px] px-2.5 py-0.8 rounded-md font-semibold shadow-xs">
+                      Iluminación
+                    </span>
+</div>
+</div>
+<div class="p-4">
+<div class="flex items-center justify-between text-secondary mb-1">
+<span class="font-label-sm text-xs text-secondary/80 font-semibold tracking-wider">SKU: INS-ILU-003</span>
+<span class="font-label-sm text-xs font-semibold text-on-surface">60 piezas</span>
+</div>
+<h3 class="font-title-md text-[16px] text-on-surface leading-tight mb-2.5">Candelabro Vintage Cristal 5 brazos</h3>
+<div class="flex items-center gap-2 mb-3">
+<span class="font-label-sm text-[11px] text-secondary">Material:</span>
+<span class="font-label-sm text-[11px] text-on-surface font-semibold">Cristal cortado y bronce</span>
+</div>
+<div class="bg-surface-container-low rounded-lg p-2.5 flex items-baseline justify-between">
+<span class="font-label-sm text-xs text-secondary">Inversión unitaria</span>
+<div>
+<span class="font-title-md text-on-surface text-[15px] font-bold">$650 MXN</span>
+<span class="font-label-sm text-[11px] text-secondary"> / pieza</span>
+</div>
+</div>
+</div>
+</div>
+<div class="px-4 py-3 bg-surface-container-lowest border-t border-[#E5E5DF] flex items-center justify-between">
+<span class="font-label-sm text-xs text-on-surface font-semibold flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-[#7B5811]"></span>
+                  Disponible en cotizador
+                </span>
+<div class="w-9 h-5 bg-[#7B5811] rounded-full flex items-center justify-end px-0.5 cursor-pointer">
+<div class="w-4 h-4 bg-white rounded-full shadow-xs"></div>
+</div>
+</div>
+</article>
+</div>
+</div>
+<!-- ============================================== -->
+<!-- RIGHT: PERSISTENT DETAIL DRAWER (5/4 Columns)  -->
+<!-- ============================================== -->
+<aside class="col-span-12 xl:col-span-5 2xl:col-span-4 sticky top-24">
+<div class="bg-white rounded-xl border border-[#E5E5DF] shadow-[0_12px_28px_-4px_rgba(18,28,42,0.08)] overflow-hidden">
+<!-- Detail Header -->
+<div class="px-6 py-4 border-b border-[#E5E5DF] flex items-center justify-between bg-surface-container-low/40">
+<div class="flex items-center gap-2.5">
+<span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+<span class="font-label-sm text-xs font-bold uppercase tracking-wider text-on-surface">Activo en catálogo</span>
+<span class="text-secondary/40">|</span>
+<span class="font-label-sm text-xs font-semibold text-secondary">SKU #INS-SIL-042</span>
+</div>
+<div class="flex items-center gap-1">
+<button class="p-1.5 text-secondary hover:text-on-surface rounded-lg hover:bg-surface-container-low transition-colors" title="Acciones" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="more_vert">more_vert</span>
+</button>
+<button class="p-1.5 text-secondary hover:text-on-surface rounded-lg hover:bg-surface-container-low transition-colors" title="Cerrar panel" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="close">close</span>
+</button>
+</div>
+</div>
+<!-- Detail Scrollable Body -->
+<div class="p-6 space-y-6 max-h-[calc(100vh-180px)] overflow-y-auto custom-scrollbar">
+<!-- Item Title & Subtitle -->
+<div>
+<h2 class="font-title-md text-[20px] text-[#1A1C1B] leading-tight font-bold mb-1">
+                  Silla Crossback roble envejecido
+                </h2>
+<p class="font-body-md text-secondary text-xs">Mobiliario · Sillas de banquete patrimonial</p>
+</div>
+<!-- High-Res Editorial Gallery (Photo 2D + Texture Swatch) -->
+<div class="grid grid-cols-3 gap-3">
+<div class="col-span-2 relative h-44 rounded-lg overflow-hidden border border-[#E5E5DF]">
+<img class="w-full h-full object-cover" data-alt="Detailed architectural photograph of an authentic Crossback chair in aged oak placed inside a high-ceiling ballroom with gentle amber illumination, revealing refined wood joinery and natural curve of backrest. Elegant gala aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBLnSHFp876k83WB2kh2vo_scHco4HYItDzKwXSso5-DETno59lndlDLVeL_8Azu82lkrcfHbrKOhzBxxViPFzLPHNno_pqUzLaiWM4JahbZSbD8bPZihlSfS0Xd5liGyo6Sa17v9Mk8i-BS5TCrapBvlcndJPIkgaChyl60UnUSjZNKw8fbYx9-cq2UKtTd-OCj7gCi1cvV5kt0LMqbwPkT0pEUlTDNIE-XyL4CGx6NwpgJX3rlLAt6ni09pYgu-YbQSa09lsG2qc"/>
+<span class="absolute bottom-2 left-2 font-label-sm text-[10px] bg-black/60 text-white px-2 py-0.5 rounded backdrop-blur-xs">
+                    Foto en recinto 2D
+                  </span>
+</div>
+<!-- Texture swatch zoom -->
+<div class="col-span-1 relative h-44 rounded-lg overflow-hidden border border-[#E5E5DF] flex flex-col justify-between bg-surface-container-low">
+<img class="w-full h-full object-cover" data-alt="Extreme macro texture photograph of natural matte aged oak wood grain, showcasing tactile porous pores, subtle warm golden undertones, and tactile satin varnish finish for luxury furniture catalog styling." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDn-ddmL2DklKX0zH1KkNAPsbzDxaao-Cxu71YM97FYTi-NVo2FxDeaZN6hC0d7_taPjvYboziYfHZ_XWLPR9ThR3YhLYEmiNYzwJ3gUK05AVusavSElaSyxHC8E6papTBk9oPxBGFMHw33Th_3nzHaQI8ggIkuNf5XLXeLl-gRdS_K6g4yPRC90JDxwlybv3rfjsOQQXAlZMaHAg-7HqRCiynTZwFQ1ej8MevDCEpJnFx-YDo-4pPB_TAuE237bWfXBhurTPzUuok"/>
+<div class="absolute inset-x-0 bottom-0 p-1.5 bg-white/95 border-t border-[#E5E5DF]">
+<p class="font-label-sm text-[10px] text-on-surface font-bold leading-tight">Muestra de veta</p>
+<p class="font-label-sm text-[9px] text-secondary">Roble natural mate</p>
+</div>
+</div>
+</div>
+<!-- Variants & Finishes Selector -->
+<div>
+<label class="block font-label-sm text-xs font-bold uppercase tracking-wider text-secondary mb-2.5">
+                  Variantes de acabado y cojinería
+                </label>
+<div class="space-y-2">
+<!-- Variant 1: Selected -->
+<div class="p-3 rounded-lg border-2 border-[#7B5811] bg-[#FDCD7C]/10 flex items-center justify-between cursor-pointer">
+<div class="flex items-center gap-3">
+<span class="w-5 h-5 rounded-full bg-[#8C6239] ring-2 ring-offset-2 ring-[#7B5811] shadow-xs"></span>
+<div>
+<p class="font-label-md text-xs font-bold text-on-surface">Roble natural</p>
+<p class="font-label-sm text-[11px] text-secondary">Incluye cojín lino beige marfil</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-[#7B5811] text-[20px]" data-icon="check_circle">check_circle</span>
+</div>
+<!-- Variant 2 -->
+<div class="p-3 rounded-lg border border-[#E5E5DF] hover:border-[#7B5811]/40 bg-white flex items-center justify-between cursor-pointer transition-colors">
+<div class="flex items-center gap-3">
+<span class="w-5 h-5 rounded-full bg-[#4A3728]"></span>
+<div>
+<p class="font-label-md text-xs font-semibold text-on-surface">Nogal ahumado</p>
+<p class="font-label-sm text-[11px] text-secondary">80 pzas disponibles</p>
+</div>
+</div>
+<span class="font-label-sm text-xs text-secondary font-medium">+ $15 MXN</span>
+</div>
+<!-- Variant 3 -->
+<div class="p-3 rounded-lg border border-[#E5E5DF] hover:border-[#7B5811]/40 bg-white flex items-center justify-between cursor-pointer transition-colors">
+<div class="flex items-center gap-3">
+<span class="w-5 h-5 rounded-full bg-[#D6C7B2] border border-[#d2c5b3]"></span>
+<div>
+<p class="font-label-md text-xs font-semibold text-on-surface">Decapé vintage</p>
+<p class="font-label-sm text-[11px] text-secondary">100 pzas disponibles</p>
+</div>
+</div>
+<span class="font-label-sm text-xs text-secondary font-medium">+ $20 MXN</span>
+</div>
+</div>
+</div>
+<!-- Metrics Summary Recessed Well -->
+<div class="bg-[#F4F4F1] rounded-xl p-4 border border-[#E5E5DF]">
+<div class="grid grid-cols-3 gap-3 text-left">
+<div>
+<span class="font-label-sm text-[11px] text-secondary block mb-1">Precio de renta</span>
+<span class="font-title-md text-[16px] text-on-surface font-bold">$185 MXN</span>
+<span class="font-label-sm text-[10px] text-secondary block">/ evento</span>
+</div>
+<div class="border-l border-[#E5E5DF] pl-3">
+<span class="font-label-sm text-[11px] text-secondary block mb-1">Unidad cobro</span>
+<span class="font-title-md text-[15px] text-on-surface font-semibold">Por silla</span>
+<span class="font-label-sm text-[10px] text-secondary block">Base unitaria</span>
+</div>
+<div class="border-l border-[#E5E5DF] pl-3">
+<span class="font-label-sm text-[11px] text-secondary block mb-1">Stock total</span>
+<span class="font-title-md text-[16px] text-[#7B5811] font-bold">320 pzas</span>
+<span class="font-label-sm text-[10px] text-secondary block">Patrimonial</span>
+</div>
+</div>
+</div>
+<!-- Availability by Date Block -->
+<div class="border border-[#E5E5DF] rounded-xl p-4 bg-white">
+<div class="flex items-center justify-between mb-3">
+<span class="font-label-sm text-xs font-bold uppercase tracking-wider text-on-surface flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[17px] text-[#7B5811]" data-icon="event">event</span>
+                    Disponibilidad por fecha
+                  </span>
+<span class="font-label-sm text-[11px] text-[#78550E] bg-[#FDCD7C]/60 px-2 py-0.5 rounded font-semibold">Temporada alta</span>
+</div>
+<!-- Date Selector Input -->
+<div class="relative mb-3.5">
+<input class="w-full h-10 px-3 pr-10 bg-surface-container-low border border-[#E5E5DF] rounded-lg text-body-md font-semibold text-on-surface focus:outline-none cursor-pointer" readonly="" type="text" value="21/11/2026"/>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-secondary text-[18px]" data-icon="calendar_month">calendar_month</span>
+</div>
+<!-- Breakdown Visual Bar -->
+<div class="space-y-2">
+<div class="flex justify-between font-label-sm text-xs">
+<span class="text-secondary">220 apartadas (Boda González)</span>
+<span class="text-emerald-700 font-bold">100 disponibles</span>
+</div>
+<div class="w-full bg-[#E5E5DF] h-2 rounded-full overflow-hidden flex">
+<div class="bg-[#121C2A] h-full" style="width: 68.75%" title="220 apartadas para Salón Gran Imperial"></div>
+<div class="bg-emerald-600 h-full" style="width: 31.25%" title="100 disponibles en almacén"></div>
+</div>
+<p class="font-label-sm text-[11px] text-secondary pt-1 flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px] text-secondary" data-icon="apartment">apartment</span>
+                    Asignadas a: <strong class="text-on-surface font-semibold">Salón Gran Imperial</strong>
+</p>
+</div>
+<!-- Operational Notice -->
+<div class="mt-3.5 pt-3 border-t border-[#E5E5DF] flex items-start gap-2 text-secondary">
+<span class="material-symbols-outlined text-[16px] text-[#7B5811] mt-0.5 shrink-0" data-icon="info">info</span>
+<p class="font-label-sm text-[11px] leading-relaxed">
+                    Requiere transporte especializado con 4 h de anticipación al montaje para acondicionamiento de barniz.
+                  </p>
+</div>
+</div>
+</div>
+<!-- Detail Drawer Action Buttons Footer -->
+<div class="p-4 border-t border-[#E5E5DF] bg-surface-container-low/60 flex items-center gap-3">
+<!-- Secondary Outline: Marcar en mantenimiento -->
+<button class="flex-1 flex items-center justify-center gap-1.5 bg-white border border-[#E5E5DF] hover:bg-surface-container-low text-on-surface py-2.5 px-3 rounded-lg font-label-md text-xs font-semibold transition-all" type="button">
+<span class="material-symbols-outlined text-[16px] text-secondary" data-icon="build">build</span>
+<span>En mantenimiento</span>
+</button>
+<!-- Primary Atelier: Editar Insumo -->
+<button class="flex-1 flex items-center justify-center gap-1.5 bg-[#7B5811] hover:bg-[#63460B] active:scale-[0.98] text-white py-2.5 px-3 rounded-lg font-label-md text-xs font-semibold shadow-sm transition-all" type="button">
+<span class="material-symbols-outlined text-[17px]" data-icon="edit">edit</span>
+<span>Editar insumo</span>
+</button>
+</div>
+</div>
+</aside>
+</div>
+</div>
+</main>
+<script>
+    // Lightweight atmospheric micro-interactions for decoration catalog
+    document.addEventListener('DOMContentLoaded', () => {
+      // Toggle switches micro-state
+      const toggles = document.querySelectorAll('article .cursor-pointer');
+      toggles.forEach(toggle => {
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const knob = toggle.querySelector('div');
+          if (toggle.classList.contains('bg-[#7B5811]')) {
+            toggle.classList.remove('bg-[#7B5811]');
+            toggle.classList.add('bg-stone-300');
+            toggle.classList.remove('justify-end');
+            toggle.classList.add('justify-start');
+          } else {
+            toggle.classList.add('bg-[#7B5811]');
+            toggle.classList.remove('bg-stone-300');
+            toggle.classList.add('justify-end');
+            toggle.classList.remove('justify-start');
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

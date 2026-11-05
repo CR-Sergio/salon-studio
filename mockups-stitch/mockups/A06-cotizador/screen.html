@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-background" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Cotizador · Salón Studio (Banquetería &amp; Galas)</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-variant": "#e2e3e0",
+            "on-primary": "#ffffff",
+            "surface-bright": "#f9f9f7",
+            "primary": "#5f4100",
+            "surface-container-highest": "#e2e3e0",
+            "on-tertiary-fixed": "#271900",
+            "primary-fixed": "#ffdeab",
+            "on-surface-variant": "#4e4538",
+            "surface-container-lowest": "#ffffff",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "error": "#ba1a1a",
+            "background": "#f9f9f7",
+            "secondary": "#555f6f",
+            "on-primary-fixed-variant": "#5f4100",
+            "surface-tint": "#7b5811",
+            "surface": "#f9f9f7",
+            "on-primary-fixed": "#271900",
+            "surface-container": "#eeeeec",
+            "on-tertiary": "#ffffff",
+            "on-secondary-fixed-variant": "#3d4757",
+            "inverse-on-surface": "#f1f1ef",
+            "surface-container-low": "#f4f4f1",
+            "secondary-fixed": "#d9e3f7",
+            "on-surface": "#1a1c1b",
+            "on-error-container": "#93000a",
+            "on-background": "#1a1c1b",
+            "secondary-container": "#d9e3f7",
+            "primary-fixed-dim": "#eebf70",
+            "error-container": "#ffdad6",
+            "tertiary-container": "#7b5811",
+            "on-primary-container": "#ffd286",
+            "primary-container": "#7b5811",
+            "outline-variant": "#d2c5b3",
+            "surface-container-high": "#e8e8e6",
+            "tertiary-fixed": "#ffdeaa",
+            "tertiary-fixed-dim": "#eebf70",
+            "inverse-primary": "#eebf70",
+            "on-secondary-fixed": "#121c2a",
+            "tertiary": "#5f4100",
+            "on-tertiary-container": "#ffd286",
+            "secondary-fixed-dim": "#bdc7da",
+            "inverse-surface": "#2f3130",
+            "surface-dim": "#dadad8",
+            "outline": "#807566",
+            "on-secondary-container": "#5b6576",
+            "on-secondary": "#ffffff",
+            "on-error": "#ffffff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "margin": "2rem",
+            "gutter": "1.5rem",
+            "space-lg": "1.5rem"
+          },
+          "fontFamily": {
+            "headline-xl-mobile": ["Playfair Display"],
+            "headline-xl": ["Playfair Display"],
+            "label-md": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Playfair Display"],
+            "body-md": ["Plus Jakarta Sans"],
+            "title-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"],
+            "headline-sm": ["Playfair Display"],
+            "headline-md": ["Playfair Display"],
+            "headline-lg": ["Playfair Display"]
+          },
+          "fontSize": {
+            "headline-xl-mobile": ["30px", { "lineHeight": "38px", "fontWeight": "600" }],
+            "headline-xl": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "500" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "500" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "500" }],
+            "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "600" }]
+          }
+        },
+      },
+    }
+  </script>
+</head>
+<body class="h-full bg-background text-on-surface antialiased overflow-x-hidden font-body-md text-body-md selection:bg-primary-fixed-dim selection:text-on-primary-fixed">
+<!-- ==================== SIDENAVBAR COMPONENT ==================== -->
+<aside class="fixed top-0 left-0 h-screen w-[260px] flex flex-col justify-between z-30 bg-inverse-surface border-r border-outline-variant/20 shadow-none">
+<div class="flex flex-col h-full justify-between p-4">
+<!-- Top Brand Anchor & Quick CTA -->
+<div>
+<div class="flex items-center gap-3 px-2 py-3 mb-4">
+<div class="w-10 h-10 rounded-lg bg-[#271900] border border-primary-fixed/30 flex items-center justify-center text-primary-fixed shadow-sm">
+<span class="material-symbols-outlined text-2xl" data-icon="apartment">apartment</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-md text-headline-md tracking-tight text-surface-container-lowest uppercase leading-none font-semibold">Salón Studio</span>
+<span class="font-label-sm text-[10px] tracking-widest text-primary-fixed font-bold mt-1">BANQUETERÍA &amp; GALAS</span>
+</div>
+</div>
+<!-- Primary CTA: + Nuevo Lead -->
+<button class="w-full flex items-center justify-center gap-2 bg-primary-container text-on-primary rounded-lg py-2.5 px-4 font-label-md text-label-md hover:bg-[#63460B] transition-colors duration-150 shadow-sm active:scale-[0.99] mb-6">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+<span>+ Nuevo Lead</span>
+</button>
+<!-- Navigation Tabs: Group 1 (Operaciones) -->
+<div class="space-y-1 mb-5">
+<div class="px-3 pb-2 text-[10px] font-label-sm tracking-wider uppercase text-outline font-semibold">Operaciones</div>
+<!-- 1. Dashboard -->
+<a class="flex items-center gap-3 py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="dashboard">dashboard</span>
+<span class="font-label-md text-label-md">Dashboard</span>
+</a>
+<!-- 2. CRM de Leads -->
+<a class="flex items-center justify-between py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-xl" data-icon="contacts">contacts</span>
+<span class="font-label-md text-label-md">CRM de Leads</span>
+</div>
+<span class="font-label-sm text-[10px] bg-primary-container/40 text-primary-fixed px-1.5 py-0.5 rounded border border-primary-fixed/20 font-bold">IA activo</span>
+</a>
+<!-- 3. Cotizador (ACTIVE INTENT) -->
+<a class="flex items-center gap-3 py-2 rounded-lg bg-primary-container/20 text-primary-fixed border-l-2 border-primary-fixed font-bold pl-3 cursor-pointer transition-all duration-150" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="calculate" style="font-variation-settings: 'FILL' 1;">calculate</span>
+<span class="font-label-md text-label-md">Cotizador</span>
+</a>
+<!-- 4. Calendario -->
+<a class="flex items-center gap-3 py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="calendar_today">calendar_today</span>
+<span class="font-label-md text-label-md">Calendario</span>
+</a>
+<!-- 5. Ambientación IA -->
+<a class="flex items-center gap-3 py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="auto_awesome">auto_awesome</span>
+<span class="font-label-md text-label-md">Ambientación IA</span>
+</a>
+</div>
+<!-- Navigation Tabs: Group 2 (Configuración) -->
+<div class="space-y-1">
+<div class="px-3 pb-2 text-[10px] font-label-sm tracking-wider uppercase text-outline font-semibold">Configuración</div>
+<!-- 6. Reglas de Negocio -->
+<a class="flex items-center gap-3 py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="tune">tune</span>
+<span class="font-label-md text-label-md">Reglas de Negocio</span>
+</a>
+<!-- 7. Catálogo de Decoración -->
+<a class="flex items-center gap-3 py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="palette">palette</span>
+<span class="font-label-md text-label-md">Catálogo de Decoración</span>
+</a>
+<!-- 8. Recintos -->
+<a class="flex items-center gap-3 py-2 px-3 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 font-medium pl-3 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="apartment">apartment</span>
+<span class="font-label-md text-label-md">Recintos</span>
+</a>
+</div>
+</div>
+<!-- Sidenav Footer Metrics & Settings -->
+<div class="pt-4 border-t border-outline-variant/15 space-y-3">
+<!-- Capacity Widget -->
+<div class="bg-surface-container-highest/10 rounded-lg p-3 border border-outline-variant/15">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-label-sm text-xs text-surface-container-highest font-medium flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm text-primary-fixed" data-icon="pie_chart">pie_chart</span>
+              Capacidad Mensual: 84%
+            </span>
+</div>
+<div class="w-full bg-[#1A1C1B] rounded-full h-1.5 overflow-hidden">
+<div class="bg-primary-fixed h-1.5 rounded-full" style="width: 84%;"></div>
+</div>
+<p class="font-label-sm text-[11px] text-secondary-fixed-dim mt-2">6 fechas disponibles este mes</p>
+</div>
+<!-- System Settings link -->
+<a class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-secondary-fixed-dim hover:text-surface-container-lowest hover:bg-on-secondary-fixed-variant/40 transition-colors text-xs font-label-md" href="#">
+<span class="material-symbols-outlined text-base" data-icon="settings">settings</span>
+<span>Configuración del Sistema v2.4</span>
+</a>
+</div>
+</div>
+</aside>
+<!-- ==================== TOPNAVBAR COMPONENT ==================== -->
+<header class="fixed top-0 left-[260px] right-0 h-16 z-20 bg-surface-container-lowest border-b border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex justify-between items-center h-full px-8 w-full">
+<!-- Left cluster: Recinto Switcher & Search Bar -->
+<div class="flex items-center gap-6 flex-1 max-w-2xl">
+<!-- Venue Selector -->
+<div class="relative flex items-center">
+<button class="flex items-center gap-2 px-3 py-1.5 bg-surface-container-low rounded-lg border border-outline-variant/40 text-on-surface hover:bg-surface-variant transition-colors text-sm font-label-md">
+<span class="material-symbols-outlined text-primary text-lg" data-icon="apartment">apartment</span>
+<span class="font-semibold text-xs text-on-surface tracking-tight">Salón Gran Imperial / Jardín Principal</span>
+<span class="material-symbols-outlined text-base text-outline" data-icon="keyboard_arrow_down">keyboard_arrow_down</span>
+</button>
+</div>
+<!-- Search Bar -->
+<div class="relative flex-1">
+<span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-outline text-lg" data-icon="search">search</span>
+<input class="w-full pl-10 pr-4 py-2 bg-surface-container-low border border-outline-variant/30 rounded-lg text-xs font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary-container focus:border-primary-container transition-all" placeholder="Buscar novios, empresa o folio…" type="text"/>
+</div>
+</div>
+<!-- Right cluster: Trailing Actions, Notifications, Profile -->
+<div class="flex items-center gap-4">
+<!-- CTA: + Nuevo lead -->
+<button class="flex items-center gap-1.5 px-3.5 py-2 bg-primary-container text-on-primary rounded-lg text-xs font-label-md font-semibold hover:bg-[#63460B] transition-colors duration-150 shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-sm" data-icon="add">add</span>
+<span>+ Nuevo lead</span>
+</button>
+<div class="h-5 w-px bg-outline-variant/40"></div>
+<!-- Trailing Icon Actions -->
+<div class="flex items-center gap-1">
+<button class="relative p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors duration-150" title="Notificaciones">
+<span class="material-symbols-outlined text-xl" data-icon="notifications">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2 h-2 bg-error rounded-full ring-2 ring-surface-container-lowest"></span>
+</button>
+<button class="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-low transition-colors duration-150" title="Ayuda">
+<span class="material-symbols-outlined text-xl" data-icon="help_outline">help_outline</span>
+</button>
+</div>
+<div class="h-5 w-px bg-outline-variant/40"></div>
+<!-- User Profile Pill -->
+<div class="flex items-center gap-3 pl-1 cursor-pointer group">
+<div class="w-9 h-9 rounded-full bg-on-secondary-fixed text-primary-fixed flex items-center justify-center font-bold text-xs border border-primary-fixed/20 overflow-hidden shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Editorial close-up portrait of Mariana Garza, General Manager, Mexican luxury hospitality director, sophisticated neutral tones, warm ambient studio lighting, tailored dark blazer, soft composed expression, high-end magazine aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCQ57LDUE3FQlALC6t9g_vm62kVK2d2ehUkZLdpwpPXWFS_bWmz8ZlxUZ1ezYX_dgOhpKy3mnu1TUxhWmtYPE255SPd6NIW0xfTFZSP08nYflgwSO1ZFctTEFe4L1ZTnbBRwN-O9cRyiQazXDsBk9z_uXQWHZAyUBX9tG0tifI2JVyXPWwjOMkGWyJIFXrHy7VqNUJv_2sb6q6mfxSEl-fB1ZM45C8IlY9VOd_C2SjWoHdfXxgww6B4MbE4_GB_ICS-qe9zsRBvxyo"/>
+</div>
+<div class="flex flex-col text-left">
+<span class="font-label-md text-xs font-bold text-on-surface leading-tight group-hover:text-primary transition-colors">Mariana Garza</span>
+<span class="font-label-sm text-[11px] text-on-surface-variant font-medium">Gerencia General</span>
+</div>
+</div>
+</div>
+</div>
+</header>
+<!-- ==================== MAIN WORKBENCH CANVAS ==================== -->
+<main class="ml-[260px] pt-16 min-h-screen bg-background p-8">
+<div class="max-w-[1520px] mx-auto space-y-6">
+<!-- ==================== HEADER DE COTIZACIÓN ==================== -->
+<section class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+<!-- Title & Metadata Badges -->
+<div class="space-y-3">
+<div class="flex items-center gap-3 flex-wrap">
+<span class="font-label-sm text-xs font-bold uppercase tracking-wider text-primary bg-primary-fixed/30 border border-primary-fixed/50 px-2.5 py-0.5 rounded-full">
+                Folio Oficial
+              </span>
+<span class="text-xs text-outline font-medium">Última actualización: Hoy, 11:42 hrs</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight font-semibold">
+              Cotización COT-1049 · v2
+            </h1>
+<!-- Metadata Badges -->
+<div class="flex items-center gap-2 flex-wrap pt-1">
+<!-- Cliente -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-low border border-outline-variant/30 rounded-lg text-xs font-label-md">
+<span class="material-symbols-outlined text-sm text-primary" data-icon="favorite">favorite</span>
+<span class="text-on-surface-variant">Cliente:</span>
+<span class="font-bold text-on-surface">Camila Herrera &amp; Andrés Mora</span>
+</div>
+<!-- Tipo -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-low border border-outline-variant/30 rounded-lg text-xs font-label-md">
+<span class="material-symbols-outlined text-sm text-primary" data-icon="celebration">celebration</span>
+<span class="text-on-surface-variant">Tipo:</span>
+<span class="font-bold text-on-surface">Boda</span>
+</div>
+<!-- Fecha -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-low border border-outline-variant/30 rounded-lg text-xs font-label-md">
+<span class="material-symbols-outlined text-sm text-primary" data-icon="event">event</span>
+<span class="text-on-surface-variant">Fecha:</span>
+<span class="font-bold text-on-surface">20/03/2027</span>
+</div>
+<!-- Aforo -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-low border border-outline-variant/30 rounded-lg text-xs font-label-md">
+<span class="material-symbols-outlined text-sm text-primary" data-icon="groups">groups</span>
+<span class="text-on-surface-variant">Aforo:</span>
+<span class="font-bold text-on-surface">220 invitados</span>
+</div>
+<!-- Recinto -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1 bg-surface-container-low border border-outline-variant/30 rounded-lg text-xs font-label-md">
+<span class="material-symbols-outlined text-sm text-primary" data-icon="apartment">apartment</span>
+<span class="text-on-surface-variant">Recinto:</span>
+<span class="font-bold text-on-surface">Salón Gran Imperial</span>
+</div>
+</div>
+</div>
+<!-- Top Actions -->
+<div class="flex items-center gap-3 self-start lg:self-center">
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-on-surface font-label-md text-xs font-semibold hover:bg-surface-container-low transition-colors duration-150">
+<span class="material-symbols-outlined text-base" data-icon="save">save</span>
+<span>Guardar borrador</span>
+</button>
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-outline-variant/60 bg-surface-container-lowest text-on-surface font-label-md text-xs font-semibold hover:bg-surface-container-low transition-colors duration-150">
+<span class="material-symbols-outlined text-base" data-icon="download">download</span>
+<span>Descargar PDF</span>
+</button>
+<button class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary-container text-on-primary font-label-md text-xs font-bold hover:bg-[#63460B] transition-colors duration-150 shadow-sm">
+<span class="material-symbols-outlined text-base" data-icon="send">send</span>
+<span>Enviar propuesta al cliente</span>
+</button>
+</div>
+</div>
+</section>
+<!-- ==================== 2-COLUMN WORKSPACE ==================== -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+<!-- ==================== COLUMNA IZQUIERDA (8 COLS ~ 2/3) ==================== -->
+<div class="xl:col-span-8 space-y-6">
+<!-- TABLA DETALLADA DE CONCEPTOS -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<!-- Table Header Bar -->
+<div class="px-6 py-4 border-b border-outline-variant/30 flex items-center justify-between bg-surface-bright">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-xl" data-icon="receipt_long">receipt_long</span>
+<h2 class="font-title-md text-title-md text-on-surface tracking-tight">Desglose de Conceptos de Gala</h2>
+</div>
+<span class="font-label-sm text-xs text-on-surface-variant font-medium">Precios en Pesos Mexicanos (MXN)</span>
+</div>
+<!-- Ledger Table -->
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low border-b border-outline-variant/30 text-[11px] font-label-md uppercase tracking-wider text-on-surface-variant font-bold">
+<th class="py-3 px-6 text-left">Concepto</th>
+<th class="py-3 px-4 text-center w-28">Cantidad</th>
+<th class="py-3 px-4 text-right w-36">P. Unitario</th>
+<th class="py-3 px-6 text-right w-40">Importe</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20 font-body-md text-sm">
+<!-- SECCIÓN 1: Renta del Recinto -->
+<tr class="bg-surface-bright/50">
+<td class="py-2.5 px-6 font-label-md text-xs font-bold text-primary uppercase tracking-wider" colspan="4">
+                      1. Renta del Recinto
+                    </td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Renta exclusiva Salón Gran Imperial &amp; Jardines</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Acceso exclusivo 12 hrs · Montaje matutino y desmontaje nocturno incluido</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">1 evento</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$120,000.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$120,000.00 MXN</td>
+</tr>
+<!-- SECCIÓN 2: Banquete y Bebidas -->
+<tr class="bg-surface-bright/50">
+<td class="py-2.5 px-6 font-label-md text-xs font-bold text-primary uppercase tracking-wider" colspan="4">
+                      2. Banquete y Bebidas
+                    </td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Menú Gala 4 tiempos (selección personalizada)</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Entrada artesanal, crema de langosta, medallón de res al oporto, esfera de avellana</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">220 pax</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$650.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$143,000.00 MXN</td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Barra libre internacional premium (8 horas)</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Destilados premium, mixología de autor, mezcladores ilimitados y cristalería fina</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">220 pax</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$250.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$55,000.00 MXN</td>
+</tr>
+<!-- SECCIÓN 3: Mobiliario y Decoración (Catálogo) -->
+<tr class="bg-surface-bright/50">
+<td class="py-2.5 px-6 font-label-md text-xs font-bold text-primary uppercase tracking-wider" colspan="4">
+                      3. Mobiliario y Decoración (Catálogo)
+                    </td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Sillas Crossback de madera de nogal</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Cojinería en lino marfil, acabado mate rústico curado</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">220 pzas</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$185.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$40,700.00 MXN</td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Mantelería Velvet color champaña</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Caída a piso con textura aterciopelada y servilletas de gala a tono</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">22 manteles</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$490.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$10,780.00 MXN</td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Centros de mesa florales altos con candelabros</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Follaje verde imperial, rosas David Austin y velas de cera pura aromatizada</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">22 pzas</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$1,150.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$25,300.00 MXN</td>
+</tr>
+<!-- SECCIÓN 4: Logística y Personal -->
+<tr class="bg-surface-bright/50">
+<td class="py-2.5 px-6 font-label-md text-xs font-bold text-primary uppercase tracking-wider" colspan="4">
+                      4. Logística y Personal
+                    </td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Coordinador ejecutivo de banquete y concierge</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Supervisión integral de tiempos, atención nupcial y enlace técnico en vivo</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">1 servicio</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$18,000.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$18,000.00 MXN</td>
+</tr>
+<tr class="hover:bg-surface-container-low/60 transition-colors">
+<td class="py-3.5 px-6">
+<div class="font-semibold text-on-surface">Servicio de Valet Parking y seguridad privada</div>
+<div class="text-xs text-on-surface-variant mt-0.5">Equipo de 8 choferes certificados, seguro de cobertura amplia y 4 custodios</div>
+</td>
+<td class="py-3.5 px-4 text-center text-on-surface font-medium">1 servicio</td>
+<td class="py-3.5 px-4 text-right text-on-surface font-medium">$15,720.00 MXN</td>
+<td class="py-3.5 px-6 text-right font-bold text-on-surface">$15,720.00 MXN</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Subtotal & Append Action Footer -->
+<div class="px-6 py-4 bg-surface-container-low border-t border-outline-variant/30 flex flex-col sm:flex-row items-center justify-between gap-4">
+<button class="inline-flex items-center gap-2 px-4 py-2.5 bg-surface-container-lowest border border-outline-variant/60 rounded-lg text-primary font-label-md text-xs font-bold hover:bg-surface-variant/40 transition-colors shadow-sm">
+<span class="material-symbols-outlined text-base" data-icon="add_circle">add_circle</span>
+<span>+ Agregar concepto del catálogo</span>
+</button>
+<div class="flex items-center gap-3">
+<span class="text-xs font-label-md uppercase tracking-wider text-on-surface-variant font-bold">Subtotal suma de conceptos:</span>
+<span class="font-title-md text-title-md font-bold text-on-surface">$428,500.00 MXN</span>
+</div>
+</div>
+</div>
+<!-- BLOQUE: REGLAS APLICADAS AUTOMÁTICAMENTE -->
+<div class="bg-surface-container-low rounded-xl border border-outline-variant/40 p-6 space-y-5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-primary-container/20 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-lg" data-icon="tune">tune</span>
+</div>
+<div>
+<h3 class="font-title-md text-title-md text-on-surface font-bold leading-tight">Reglas aplicadas automáticamente</h3>
+<p class="font-body-md text-xs text-on-surface-variant">Políticas y beneficios de temporada calibrados para este volumen de gala.</p>
+</div>
+</div>
+<span class="font-label-sm text-[11px] bg-primary-fixed/40 text-on-primary-fixed-variant px-2.5 py-1 rounded-full font-bold border border-primary-fixed/60">
+                2 Reglas activas
+              </span>
+</div>
+<!-- Regla 1 Card: Descuento por volumen -->
+<div class="bg-surface-container-lowest rounded-lg p-4 border border-outline-variant/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+<div class="flex items-start gap-3">
+<span class="material-symbols-outlined text-primary text-xl mt-0.5" data-icon="check_circle" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<div>
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-label-md text-xs font-bold text-on-surface">Descuento por volumen (+200 invitados)</span>
+<span class="font-label-sm text-[10px] bg-[#FDCD7C]/40 text-[#78550E] px-2 py-0.5 rounded-full font-bold">
+                      Beneficio VIP Platino
+                    </span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1">−8% sobre renta y banquete (−$25,440.00 MXN)</p>
+</div>
+</div>
+<span class="font-title-md text-sm font-bold text-primary self-end sm:self-center">−$25,440.00 MXN</span>
+</div>
+<!-- Regla 2 Card: Tolerancia de aforo comercial -->
+<div class="bg-surface-container-lowest rounded-lg p-4 border border-outline-variant/30 flex items-start gap-3">
+<span class="material-symbols-outlined text-secondary text-xl mt-0.5" data-icon="info">info</span>
+<div>
+<span class="font-label-md text-xs font-bold text-on-surface">Tolerancia de aforo garantizada</span>
+<p class="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
+                  Tolerancia de aforo: +5% (11 invitados) sin costo adicional en banquete ante variaciones de confirmación de última hora.
+                </p>
+</div>
+</div>
+<!-- Input Cupón Promocional -->
+<div class="pt-2">
+<label class="block font-label-sm text-xs font-bold text-on-surface-variant mb-1.5 uppercase tracking-wider">
+                Código de cupón o cortesía de dirección
+              </label>
+<div class="flex gap-2 max-w-md">
+<input class="flex-1 h-11 px-3.5 bg-surface-container-lowest border border-outline-variant/50 rounded-lg text-xs font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="Código de cupón" type="text" value="BODA-ALTA-TEMPORADA-27"/>
+<button class="h-11 px-5 bg-on-secondary-fixed text-surface-container-lowest rounded-lg font-label-md text-xs font-bold hover:bg-[#1C2C3E] transition-colors">
+                  Aplicar
+                </button>
+</div>
+</div>
+</div>
+</div>
+<!-- ==================== COLUMNA DERECHA (4 COLS ~ 380px) ==================== -->
+<div class="xl:col-span-4 space-y-6">
+<!-- 1. TARJETA RESUMEN DE COTIZACIÓN -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-5">
+<div class="flex items-center justify-between border-b border-outline-variant/20 pb-4">
+<h2 class="font-title-md text-title-md text-on-surface tracking-tight font-bold">Resumen de Cotización</h2>
+<span class="font-label-sm text-[11px] bg-surface-container-low px-2 py-0.5 rounded text-outline font-semibold">MXN</span>
+</div>
+<div class="space-y-3 font-body-md text-sm">
+<!-- Suma de conceptos -->
+<div class="flex justify-between items-center text-on-surface-variant">
+<span>Suma de conceptos</span>
+<span class="font-semibold text-on-surface">$428,500.00 MXN</span>
+</div>
+<!-- Descuento aplicado -->
+<div class="flex justify-between items-center text-primary font-medium">
+<span class="flex items-center gap-1">
+<span>Descuento aplicado</span>
+<span class="text-[10px] bg-primary-fixed/40 px-1 rounded font-bold">8%</span>
+</span>
+<span class="font-bold">−$25,440.00 MXN</span>
+</div>
+<!-- Subtotal neto -->
+<div class="flex justify-between items-center text-on-surface pt-1 border-t border-outline-variant/20 font-semibold">
+<span>Subtotal neto</span>
+<span>$403,060.00 MXN</span>
+</div>
+<!-- IVA -->
+<div class="flex justify-between items-center text-on-surface-variant text-xs">
+<span>IVA (16%)</span>
+<span class="font-medium text-on-surface">$64,489.60 MXN</span>
+</div>
+</div>
+<!-- Gran Total Destacado -->
+<div class="pt-4 border-t-2 border-outline-variant/30">
+<div class="flex items-baseline justify-between">
+<span class="font-label-md text-xs font-bold uppercase tracking-wider text-on-surface-variant">Total Inversión Gala</span>
+<span class="font-headline-sm text-headline-sm text-primary font-bold">
+                  $467,549.60 <span class="text-xs font-label-md font-semibold text-on-surface-variant">MXN</span>
+</span>
+</div>
+<p class="font-label-sm text-[11px] text-outline text-right mt-1">Impuestos y servicios incluidos</p>
+</div>
+<!-- Vigencia Badge -->
+<div class="bg-surface-container-low border border-outline-variant/30 rounded-lg p-3 flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary text-base" data-icon="schedule">schedule</span>
+<span class="font-label-sm text-xs text-on-surface-variant">
+                Vigencia: <strong class="text-on-surface">15 días</strong> (vence 29/11/2026)
+              </span>
+</div>
+<!-- Action buttons inside summary -->
+<button class="w-full py-3 bg-primary-container text-on-primary rounded-lg font-label-md text-xs font-bold hover:bg-[#63460B] transition-colors shadow-sm flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-base" data-icon="lock">lock</span>
+<span>Bloquear fecha y confirmar</span>
+</button>
+</div>
+<!-- 2. ESQUEMA DE PAGOS (TIMELINE / HITOS) -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-5">
+<div class="flex items-center justify-between border-b border-outline-variant/20 pb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-lg" data-icon="payments">payments</span>
+<h3 class="font-title-md text-title-md text-on-surface tracking-tight font-bold">Esquema de Pagos</h3>
+</div>
+<span class="font-label-sm text-[11px] text-outline font-semibold">3 Hitos</span>
+</div>
+<!-- Vertical Timeline -->
+<div class="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-outline-variant/40">
+<!-- Hito 1: Anticipo -->
+<div class="relative">
+<div class="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-primary-container border-2 border-surface-container-lowest ring-2 ring-primary-container/20"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-md text-xs font-bold text-on-surface">Anticipo (30%)</span>
+<span class="font-label-md text-xs font-bold text-on-surface">$140,264.88 MXN</span>
+</div>
+<p class="font-body-md text-xs text-on-surface-variant mt-1">
+                    Al aceptar la propuesta (bloquea la fecha 20/03/2027)
+                  </p>
+<span class="inline-block mt-1.5 font-label-sm text-[10px] bg-primary-fixed/40 text-on-primary-fixed-variant px-2 py-0.5 rounded font-semibold">
+                    Requerido para apartado
+                  </span>
+</div>
+</div>
+<!-- Hito 2: Segundo Pago -->
+<div class="relative">
+<div class="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-outline-variant border-2 border-surface-container-lowest"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-md text-xs font-bold text-on-surface">2.º Pago (40%)</span>
+<span class="font-label-md text-xs font-bold text-on-surface">$187,019.84 MXN</span>
+</div>
+<p class="font-body-md text-xs text-on-surface-variant mt-1">
+                    Fecha programada: 20/12/2026
+                  </p>
+<span class="text-[11px] text-outline font-medium">Degustación de menú y selección floral</span>
+</div>
+</div>
+<!-- Hito 3: Liquidación -->
+<div class="relative">
+<div class="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-outline-variant border-2 border-surface-container-lowest"></div>
+<div>
+<div class="flex items-center justify-between">
+<span class="font-label-md text-xs font-bold text-on-surface">Liquidación (30%)</span>
+<span class="font-label-md text-xs font-bold text-on-surface">$140,264.88 MXN</span>
+</div>
+<p class="font-body-md text-xs text-on-surface-variant mt-1">
+                    Fecha programada: 05/03/2027 (15 días antes de la gala)
+                  </p>
+<span class="text-[11px] text-outline font-medium">Confirmación final de plano de mesas</span>
+</div>
+</div>
+</div>
+</div>
+<!-- 3. TARJETA VISTA PREVIA DEL PDF PARA EL CLIENTE -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-5 shadow-[0_1px_3px_rgba(0,0,0,0.05)] space-y-4">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-xs font-bold text-on-surface uppercase tracking-wider">Propuesta Editorial</span>
+<span class="material-symbols-outlined text-outline text-lg" data-icon="picture_as_pdf">picture_as_pdf</span>
+</div>
+<!-- PDF Booklet Preview Thumbnail -->
+<div class="relative rounded-lg overflow-hidden border border-outline-variant/40 bg-on-secondary-fixed group cursor-pointer aspect-[4/3]">
+<img class="w-full h-full object-cover opacity-85 group-hover:opacity-100 group-hover:scale-105 transition-all duration-300" data-alt="Editorial photograph of luxury Mexican gala wedding reception in Salón Gran Imperial, illuminated high vaulted ceilings with warm ambient candelabra lighting, banquet round tables dressed with velvet champagne linens and lavish tall floral arrangements of roses and eucalyptus, high-end architectural symmetry, warm cinematic luxury hospitality." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCAUBqxchPRrVqS7kWDmToUb7AUHfEgb0fMYX6HHHI_H9eF1EdGoOaWQ4DV9l2MmSrBGO8ms5b-Kj1V8rXdoTMXGdFxet6XxkDcceY4qURGBxB_ZvIvlWJMyYhL6kUtF6C3GLqWvAmbIeTEQ_uBxdbtwS6V1S_tRDrmbut91Tza7-XqgB9AlkaSuQmOJhsjuDwBkKuVEo2d0llCl-CKUgbqReUxRkLTqlieIO2hS681t-puJd4TUTnTdB25L5PfZ_ziswnFAPi2kB0"/>
+<div class="absolute inset-0 bg-gradient-to-t from-[#121C2A]/90 via-[#121C2A]/40 to-transparent flex flex-col justify-end p-4 text-surface-container-lowest">
+<span class="font-label-sm text-[10px] text-primary-fixed uppercase tracking-widest font-bold">Salón Studio · Dossier Privé</span>
+<h4 class="font-headline-sm text-sm font-semibold mt-0.5 text-white">Propuesta Nupcial · Camila &amp; Andrés</h4>
+<p class="font-label-sm text-[11px] text-secondary-fixed-dim mt-0.5">Formato PDF de alta fidelidad (12 páginas)</p>
+</div>
+</div>
+<!-- CTA Previsualizar documento completo -->
+<button class="w-full py-2.5 px-4 bg-surface-container-low hover:bg-surface-variant border border-outline-variant/40 rounded-lg text-on-surface font-label-md text-xs font-bold transition-colors flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-base" data-icon="visibility">visibility</span>
+<span>Previsualizar documento completo</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</main>
+</body></html>

@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+
+<html class="h-full bg-background" lang="es"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Salón Studio - Estados del sistema &amp; contingencias</title>
+<!-- Google Fonts: Playfair Display & Plus Jakarta Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS with Forms and Container Queries -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Config verbatim matching design tokens -->
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "primary-fixed-dim": "#eebf70",
+            "surface-dim": "#dadad8",
+            "surface-bright": "#f9f9f7",
+            "secondary-fixed-dim": "#bdc7da",
+            "on-surface": "#1a1c1b",
+            "secondary-container": "#d9e3f7",
+            "on-primary-fixed": "#271900",
+            "on-tertiary-fixed": "#271900",
+            "on-tertiary-container": "#ffd286",
+            "inverse-primary": "#eebf70",
+            "error": "#ba1a1a",
+            "surface-tint": "#7b5811",
+            "inverse-surface": "#2f3130",
+            "secondary": "#555f6f",
+            "background": "#f9f9f7",
+            "on-tertiary": "#ffffff",
+            "on-secondary": "#ffffff",
+            "on-primary-fixed-variant": "#5f4100",
+            "inverse-on-surface": "#f1f1ef",
+            "surface": "#f9f9f7",
+            "on-primary": "#ffffff",
+            "primary": "#5f4100",
+            "on-surface-variant": "#4e4538",
+            "tertiary-fixed-dim": "#eebf70",
+            "primary-fixed": "#ffdeab",
+            "outline": "#807566",
+            "primary-container": "#7b5811",
+            "tertiary-container": "#7b5811",
+            "surface-container-low": "#f4f4f1",
+            "on-secondary-container": "#5b6576",
+            "surface-container-highest": "#e2e3e0",
+            "on-tertiary-fixed-variant": "#5f4100",
+            "surface-container-high": "#e8e8e6",
+            "surface-container": "#eeeeec",
+            "on-primary-container": "#ffd286",
+            "on-error-container": "#93000a",
+            "surface-variant": "#e2e3e0",
+            "on-error": "#ffffff",
+            "secondary-fixed": "#d9e3f7",
+            "on-secondary-fixed": "#121c2a",
+            "outline-variant": "#d2c5b3",
+            "on-background": "#1a1c1b",
+            "on-secondary-fixed-variant": "#3d4757",
+            "tertiary-fixed": "#ffdeaa",
+            "surface-container-lowest": "#ffffff",
+            "tertiary": "#5f4100",
+            "error-container": "#ffdad6"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "space-md": "1rem",
+            "space-lg": "1.5rem",
+            "gutter": "1.5rem",
+            "space-xs": "0.25rem",
+            "space-xl": "2rem",
+            "margin": "2rem",
+            "space-sm": "0.5rem"
+          },
+          "fontFamily": {
+            "headline-xl": [
+              "Playfair Display"
+            ],
+            "headline-md": [
+              "Playfair Display"
+            ],
+            "headline-lg": [
+              "Playfair Display"
+            ],
+            "headline-xl-mobile": [
+              "Playfair Display"
+            ],
+            "title-md": [
+              "Plus Jakarta Sans"
+            ],
+            "body-lg": [
+              "Plus Jakarta Sans"
+            ],
+            "label-md": [
+              "Plus Jakarta Sans"
+            ],
+            "headline-sm": [
+              "Playfair Display"
+            ],
+            "headline-lg-mobile": [
+              "Playfair Display"
+            ],
+            "body-md": [
+              "Plus Jakarta Sans"
+            ],
+            "label-sm": [
+              "Plus Jakarta Sans"
+            ]
+          },
+          "fontSize": {
+            "headline-xl": [
+              "40px",
+              {
+                "lineHeight": "48px",
+                "letterSpacing": "-0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-md": [
+              "24px",
+              {
+                "lineHeight": "32px",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-lg": [
+              "32px",
+              {
+                "lineHeight": "40px",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-xl-mobile": [
+              "30px",
+              {
+                "lineHeight": "38px",
+                "fontWeight": "600"
+              }
+            ],
+            "title-md": [
+              "16px",
+              {
+                "lineHeight": "24px",
+                "fontWeight": "700"
+              }
+            ],
+            "body-lg": [
+              "16px",
+              {
+                "lineHeight": "26px",
+                "fontWeight": "500"
+              }
+            ],
+            "label-md": [
+              "13px",
+              {
+                "lineHeight": "18px",
+                "letterSpacing": "0.01em",
+                "fontWeight": "600"
+              }
+            ],
+            "headline-sm": [
+              "20px",
+              {
+                "lineHeight": "28px",
+                "fontWeight": "500"
+              }
+            ],
+            "headline-lg-mobile": [
+              "26px",
+              {
+                "lineHeight": "34px",
+                "fontWeight": "600"
+              }
+            ],
+            "body-md": [
+              "14px",
+              {
+                "lineHeight": "22px",
+                "fontWeight": "500"
+              }
+            ],
+            "label-sm": [
+              "12px",
+              {
+                "lineHeight": "16px",
+                "letterSpacing": "0.02em",
+                "fontWeight": "600"
+              }
+            ]
+          }
+        },
+      },
+    }
+  </script>
+</head>
+<body class="h-full bg-background text-on-surface antialiased overflow-x-hidden selection:bg-primary-fixed selection:text-on-primary-fixed">
+<!-- SideNavBar Anchor Component (Fixed 260px Midnight Slate) -->
+<aside class="fixed top-0 left-0 h-screen w-[260px] flex flex-col justify-between z-30 bg-inverse-surface border-r border-outline-variant/20">
+<div class="w-[260px] h-full flex flex-col px-4 py-6 justify-between overflow-y-auto">
+<div>
+<!-- Brand Header with Atelier Heraldry -->
+<div class="flex items-center gap-3 px-3 pb-6 border-b border-outline-variant/20">
+<div class="w-10 h-10 rounded-lg bg-gradient-to-br from-primary-fixed-dim to-primary-container flex items-center justify-center shadow-inner">
+<span class="material-symbols-outlined text-on-primary-fixed text-2xl" data-icon="apartment">apartment</span>
+</div>
+<div>
+<h1 class="font-headline-md text-headline-md tracking-tight text-surface-container-lowest uppercase leading-none">Salón Studio</h1>
+<p class="font-label-sm text-label-sm text-primary-fixed tracking-widest mt-1">BANQUETERÍA &amp; GALAS</p>
+</div>
+</div>
+<!-- CTA Directo -->
+<div class="mt-5 mb-4 px-2">
+<button class="w-full py-2.5 px-4 bg-primary-container text-surface-container-lowest font-label-md text-label-md rounded-lg flex items-center justify-center gap-2 hover:bg-[#63460b] transition-all duration-150 cursor-pointer shadow-sm active:scale-[0.99]">
+<span class="material-symbols-outlined text-lg" data-icon="add">add</span>
+<span>+ Nuevo Lead</span>
+</button>
+</div>
+<!-- Navigation Sections -->
+<div class="mt-4 space-y-5">
+<div>
+<p class="px-3 font-label-sm text-label-sm text-secondary-fixed-dim uppercase tracking-wider mb-2">Operaciones</p>
+<nav class="space-y-1">
+<!-- Dashboard -->
+<a class="flex items-center gap-3 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="dashboard">dashboard</span>
+<span class="font-body-md text-body-md">Dashboard</span>
+</a>
+<!-- CRM de Leads -->
+<a class="flex items-center justify-between py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 pr-2 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-xl" data-icon="contacts">contacts</span>
+<span class="font-body-md text-body-md">CRM de Leads</span>
+</div>
+<span class="bg-[#FDCD7C] text-[#78550E] font-label-sm text-label-sm px-2 py-0.5 rounded-full">IA activo</span>
+</a>
+<!-- Cotizador -->
+<a class="flex items-center gap-3 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="calculate">calculate</span>
+<span class="font-body-md text-body-md">Cotizador</span>
+</a>
+<!-- Calendario -->
+<a class="flex items-center gap-3 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="calendar_today">calendar_today</span>
+<span class="font-body-md text-body-md">Calendario</span>
+</a>
+<!-- Ambientación IA (Active Tab for contingency/render module context) -->
+<a class="flex items-center gap-3 py-2 bg-primary-container/20 text-primary-fixed border-l-2 border-primary-fixed font-bold pl-3 rounded-r-lg transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="auto_awesome">auto_awesome</span>
+<span class="font-body-md text-body-md">Ambientación IA</span>
+</a>
+</nav>
+</div>
+<div>
+<p class="px-3 font-label-sm text-label-sm text-secondary-fixed-dim uppercase tracking-wider mb-2">Configuración</p>
+<nav class="space-y-1">
+<a class="flex items-center gap-3 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="tune">tune</span>
+<span class="font-body-md text-body-md">Reglas de Negocio</span>
+</a>
+<a class="flex items-center gap-3 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="palette">palette</span>
+<span class="font-body-md text-body-md">Catálogo de Decoración</span>
+</a>
+<a class="flex items-center gap-3 py-2 text-secondary-fixed-dim hover:text-surface-container-lowest font-medium pl-3 rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150 cursor-pointer" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="apartment">apartment</span>
+<span class="font-body-md text-body-md">Recintos</span>
+</a>
+</nav>
+</div>
+</div>
+</div>
+<!-- Footer SideBar Metric Anchor -->
+<div class="pt-4 border-t border-outline-variant/20 space-y-3">
+<div class="bg-on-secondary-fixed/40 rounded-lg p-3 border border-outline-variant/10">
+<div class="flex items-center justify-between text-secondary-fixed-dim font-label-sm text-label-sm mb-1.5">
+<span class="flex items-center gap-1.5 text-primary-fixed">
+<span class="material-symbols-outlined text-base" data-icon="pie_chart">pie_chart</span>
+              Capacidad Mensual: 84%
+            </span>
+<span class="text-surface-dim font-medium">6 fechas</span>
+</div>
+<div class="w-full bg-outline/40 h-1.5 rounded-full overflow-hidden">
+<div class="bg-primary-fixed-dim h-full rounded-full" style="width: 84%"></div>
+</div>
+<p class="font-label-sm text-label-sm text-secondary-fixed-dim mt-2 leading-tight">6 fechas disponibles en temporada alta</p>
+</div>
+<a class="flex items-center gap-2.5 px-3 py-1.5 text-secondary-fixed-dim hover:text-surface-container-lowest font-label-md text-label-md rounded-lg hover:bg-on-secondary-fixed-variant/40 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined text-lg" data-icon="settings">settings</span>
+<span>Configuración del Sistema</span>
+</a>
+</div>
+</div>
+</aside>
+<!-- TopNavBar Anchor Component (Fixed at top, left-[260px]) -->
+<header class="fixed top-0 left-[260px] right-0 h-16 z-20 bg-surface-container-lowest border-b border-outline-variant/30 shadow-[0_1px_3px_rgba(0,0,0,0.05)]"><div class="flex justify-between items-center h-full px-8 w-full">
+<!-- Left: Venue Selector & Search Bar -->
+<div class="flex items-center gap-6">
+<!-- Venue context pill -->
+<div class="flex items-center gap-2 px-3 py-1.5 bg-surface-container-low rounded-lg border border-outline-variant/40 hover:border-primary transition-colors cursor-pointer">
+<span class="material-symbols-outlined text-primary text-body-md" data-icon="apartment">apartment</span>
+<span class="font-label-md text-label-md font-bold text-on-surface">Salón Gran Imperial</span>
+<span class="text-outline-variant">/</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Jardín Principal</span>
+<span class="material-symbols-outlined text-body-md text-outline" data-icon="expand_more">expand_more</span>
+</div>
+<!-- Search Bar -->
+<div class="relative w-80">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline text-body-md" data-icon="search">search</span>
+<input class="w-full h-9 pl-9 pr-4 bg-surface-container-low rounded-lg border border-outline-variant/40 text-body-md font-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary transition-all" placeholder="Buscar novios, empresa o folio..." type="text"/>
+</div>
+</div>
+<!-- Right: Action CTA, Help, Notifications & Mariana Garza Profile -->
+<div class="flex items-center gap-5">
+<button class="h-9 px-4 bg-primary-container hover:bg-tertiary text-on-primary rounded-lg font-label-md text-label-md flex items-center gap-1.5 transition-all shadow-sm active:scale-95 whitespace-nowrap" type="button">
+<span class="material-symbols-outlined text-body-md" data-icon="add">add</span>
+<span>+ Nuevo lead</span>
+</button>
+<div class="flex items-center gap-2">
+<button class="w-9 h-9 rounded-lg hover:bg-surface-container-low text-on-surface-variant flex items-center justify-center transition-colors relative" title="Notificaciones" type="button">
+<span class="material-symbols-outlined text-xl" data-icon="notifications">notifications</span>
+<span class="w-2 h-2 rounded-full bg-error ring-2 ring-surface-container-lowest absolute top-2 right-2"></span>
+</button>
+<button class="w-9 h-9 rounded-lg hover:bg-surface-container-low text-on-surface-variant flex items-center justify-center transition-colors" title="Ayuda" type="button">
+<span class="material-symbols-outlined text-xl" data-icon="help_outline">help_outline</span>
+</button>
+</div>
+<div class="flex items-center gap-3 pl-3 border-l border-outline-variant/30">
+<div class="w-9 h-9 rounded-full bg-on-secondary-fixed text-surface-container-lowest flex items-center justify-center font-bold text-label-md ring-1 ring-outline-variant/50">
+MG
+</div>
+<div class="hidden lg:flex flex-col text-left">
+<span class="font-label-md text-label-md text-on-surface leading-tight font-semibold">Mariana Garza</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>Gerencia General</span>
+</div>
+</div>
+</div>
+</div></header>
+<!-- Main Canvas Container (Responsive desktop with 260px offset) -->
+<main class="ml-[260px] pt-16 min-h-screen pb-16 px-8">
+<div class="max-w-[1440px] mx-auto py-8">
+<!-- Breadcrumbs and Architectural Section Title -->
+<section class="mb-8">
+<div class="flex flex-wrap items-center justify-between gap-4 mb-3"><div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FDCD7C] text-[#78550E] font-label-sm text-label-sm font-semibold tracking-wide">
+<span class="material-symbols-outlined text-sm" data-icon="verified">verified</span>
+Guía de flujos · Estados cero y contingencia
+</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Estatus:</span>
+<span class="font-label-sm text-label-sm font-semibold text-on-surface bg-surface-container-high px-2.5 py-0.5 rounded">Actualizado 04/11/2026</span>
+</div></div>
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline-variant/30 pb-6">
+<div>
+<h1 class="font-headline-xl text-headline-xl text-on-surface tracking-tight">Estados del sistema</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant mt-2 max-w-3xl">
+              Auditoría de experiencia de usuario y guías de contingencia visual ante estados vacíos o interrupciones operativas. Mantén la compostura de sala y la fluidez en cotizaciones presenciales.
+            </p>
+</div>
+<div class="flex items-center gap-3">
+<button class="px-4 py-2 bg-surface-container-lowest border border-outline-variant/40 hover:bg-surface-container-low text-on-surface font-label-md text-label-md rounded-lg flex items-center gap-2 transition-colors cursor-pointer">
+<span class="material-symbols-outlined text-lg" data-icon="tune">tune</span>
+<span>Reglas de Tolerancia</span>
+</button>
+<button class="px-4 py-2 bg-on-secondary-fixed text-surface-container-lowest hover:bg-[#1f2d42] font-label-md text-label-md rounded-lg flex items-center gap-2 transition-all cursor-pointer active:scale-95 shadow-sm">
+<span class="material-symbols-outlined text-lg" data-icon="history">history</span>
+<span>Registro de Eventos</span>
+</button>
+</div>
+</div>
+</section>
+<!-- 3-Column Bento Grid: Panels side-by-side -->
+<section class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+<!-- ==============================================
+             PANEL 1: "CRM sin leads" (Estado vacío de prospección)
+             ============================================== -->
+<article class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex flex-col justify-between overflow-hidden hover:border-outline-variant/70 transition-all duration-200">
+<div>
+<!-- Card Header -->
+<div class="p-6 border-b border-surface-container-low flex items-center justify-between bg-surface-container-low/40">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-sm" data-icon="inbox">inbox</span>
+                Estado inicial · CRM
+              </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Canal Digital 01</span>
+</div>
+<div class="p-6 md:p-8 flex flex-col items-center text-center">
+<!-- High-End Atelier Lineal Illustration -->
+<div class="w-32 h-32 mb-6 rounded-2xl bg-surface-container-low border border-outline-variant/40 flex items-center justify-center relative group">
+<div class="absolute inset-0 bg-gradient-to-tr from-primary-fixed/20 to-transparent rounded-2xl"></div>
+<!-- Structural Architectural Illustration Elements -->
+<div class="relative flex flex-col items-center">
+<div class="w-16 h-12 rounded-lg border-2 border-on-secondary-fixed bg-surface-container-lowest shadow-sm flex items-center justify-center">
+<span class="material-symbols-outlined text-2xl text-primary" data-icon="forum">forum</span>
+</div>
+<!-- Floating Gold & Midnight Slate badge indicators -->
+<div class="absolute -top-2 -right-3 w-6 h-6 rounded-full bg-[#FDCD7C] border-2 border-surface-container-lowest flex items-center justify-center text-[#78550E]">
+<span class="material-symbols-outlined text-xs" data-icon="sparkles">auto_awesome</span>
+</div>
+<div class="absolute -bottom-2 -left-3 w-6 h-6 rounded-full bg-on-secondary-fixed border-2 border-surface-container-lowest flex items-center justify-center text-surface-container-lowest">
+<span class="material-symbols-outlined text-xs" data-icon="contacts">contacts</span>
+</div>
+<!-- Subtle connector line -->
+<div class="w-12 h-1 bg-outline-variant/40 rounded-full mt-3"></div>
+</div>
+</div>
+<!-- Content Copy -->
+<h2 class="font-headline-sm text-headline-sm text-on-surface mb-2 font-semibold">Aún no tienes leads</h2>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-sm mb-6 leading-relaxed">
+                Conecta tu WhatsApp Business y el bot empezará a registrar prospectos automáticamente a partir de tus campañas y página web.
+              </p>
+<!-- Action Buttons -->
+<div class="w-full space-y-3">
+<button class="w-full py-3 px-4 bg-primary-container text-surface-container-lowest font-label-md text-label-md rounded-lg flex items-center justify-center gap-2 hover:bg-[#63460b] transition-all cursor-pointer shadow-sm active:scale-[0.99]">
+<span class="material-symbols-outlined text-lg" data-icon="chat">chat</span>
+<span>Conectar WhatsApp</span>
+</button>
+<button class="w-full py-3 px-4 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-label-md text-label-md rounded-lg flex items-center justify-center gap-2 hover:bg-surface-container-low transition-colors cursor-pointer">
+<span class="material-symbols-outlined text-lg" data-icon="person_add">person_add</span>
+<span>Crear lead manual</span>
+</button>
+</div>
+<!-- Integration Badges -->
+<div class="mt-6 pt-5 border-t border-outline-variant/20 w-full flex items-center justify-around text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-primary text-base" data-icon="check_circle">check_circle</span>
+                  Meta Ads Ready
+                </span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-primary text-base" data-icon="check_circle">check_circle</span>
+                  Webhooks Activos
+                </span>
+</div>
+</div>
+</div>
+<!-- Bottom Operational Tip -->
+<div class="p-4 bg-surface-container-low border-t border-outline-variant/30 flex items-start gap-2.5">
+<span class="material-symbols-outlined text-primary text-lg shrink-0 mt-0.5" data-icon="lightbulb">lightbulb</span>
+<p class="font-body-md text-body-md text-on-surface-variant leading-snug text-left">
+<strong class="text-on-surface font-semibold">Tip operativo:</strong> La tasa de respuesta inicial con bot configurado es de 4 minutos frente a 2 horas del promedio de banquetes en CDMX.
+            </p>
+</div>
+</article>
+<!-- ==============================================
+             PANEL 2: "Recinto sin fotos" (Estado vacío de calibración)
+             ============================================== -->
+<article class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex flex-col justify-between overflow-hidden hover:border-outline-variant/70 transition-all duration-200">
+<div>
+<!-- Card Header -->
+<div class="p-6 border-b border-surface-container-low flex items-center justify-between bg-surface-container-low/40">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed/60 text-primary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-sm" data-icon="tune">tune</span>
+                Calibración requerida · Recintos
+              </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Fotos base</span>
+</div>
+<div class="p-6 md:p-8">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold mb-2">
+                Sube la primera foto de tu salón vacío para usar la Ambientación IA
+              </h2>
+<p class="font-body-md text-body-md text-on-surface-variant mb-6 leading-relaxed">
+                Para calibrar las texturas de mantelería, mobiliario y montajes florales de banquetería, necesitamos una toma 2D amplia y con buena luz.
+              </p>
+<!-- Upload Call-To-Action Box -->
+<div class="mb-6 p-4 rounded-xl border-2 border-dashed border-outline-variant/60 bg-surface-container-low/50 hover:bg-surface-container-low hover:border-primary transition-all text-center group cursor-pointer">
+<div class="w-12 h-12 mx-auto mb-2 rounded-full bg-surface-container-lowest flex items-center justify-center text-primary shadow-xs group-hover:scale-105 transition-transform">
+<span class="material-symbols-outlined text-2xl" data-icon="add_photo_alternate">add_photo_alternate</span>
+</div>
+<button class="py-2 px-5 bg-primary-container text-surface-container-lowest font-label-md text-label-md rounded-lg inline-flex items-center gap-2 hover:bg-[#63460b] transition-all cursor-pointer shadow-sm active:scale-95">
+<span class="material-symbols-outlined text-lg" data-icon="cloud_upload">cloud_upload</span>
+<span>Subir foto</span>
+</button>
+<p class="font-label-sm text-label-sm text-on-surface-variant mt-2">Arrastra o selecciona archivo JPG, PNG o RAW (máx. 45 MB)</p>
+</div>
+<!-- Comparative Visual Guide: Correct vs Incorrect -->
+<div class="space-y-3">
+<div class="flex items-center justify-between">
+<span class="font-title-md text-label-md uppercase tracking-wider text-on-surface">Ejemplo de foto correcta vs incorrecta</span>
+<span class="font-label-sm text-label-sm text-primary underline cursor-pointer">Ver guía PDF</span>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<!-- Lado Izquierdo: Correcto -->
+<div class="rounded-lg border border-outline-variant/30 bg-surface-container-low p-2.5 flex flex-col justify-between">
+<div>
+<div class="relative w-full h-24 rounded bg-surface-container-high overflow-hidden mb-2 border border-outline-variant/20 flex items-center justify-center">
+<!-- Architectural clean schematic representation -->
+<div class="w-full h-full p-2 bg-gradient-to-b from-surface-container-lowest to-surface-container-low flex flex-col justify-between">
+<div class="flex justify-between items-center">
+<span class="w-4 h-1 bg-outline-variant/40 rounded-full"></span>
+<span class="w-6 h-1 bg-outline-variant/30 rounded-full"></span>
+</div>
+<!-- Clean Herringbone floor line suggestion -->
+<div class="space-y-1 opacity-40">
+<div class="h-0.5 bg-primary w-full"></div>
+<div class="h-0.5 bg-primary w-3/4"></div>
+<div class="h-0.5 bg-primary w-1/2"></div>
+</div>
+</div>
+<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-label-sm text-[12px] font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-xs" data-icon="check">check</span>
+                          Correcta
+                        </span>
+</div>
+<p class="font-label-sm text-label-sm font-semibold text-on-surface leading-tight">Salón despejado</p>
+<p class="font-label-sm text-[12px] text-on-surface-variant mt-0.5">Luz matutina, ángulo diagonal 16:9 amplio.</p>
+</div>
+</div>
+<!-- Lado Derecho: Incorrecto -->
+<div class="rounded-lg border border-outline-variant/30 bg-surface-container-low p-2.5 flex flex-col justify-between">
+<div>
+<div class="relative w-full h-24 rounded bg-surface-container-high overflow-hidden mb-2 border border-outline-variant/20 flex items-center justify-center">
+<!-- Cluttered obstructed schematic representation -->
+<div class="w-full h-full p-2 bg-surface-container-highest flex items-center justify-center relative">
+<div class="w-10 h-8 bg-outline/30 rounded flex items-center justify-center">
+<span class="material-symbols-outlined text-sm text-on-surface-variant" data-icon="inventory_2">inventory_2</span>
+</div>
+<div class="absolute inset-0 bg-error/10"></div>
+</div>
+<span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#FFEDEA] text-[#BA1A1A] font-label-sm text-[12px] font-bold flex items-center gap-0.5">
+<span class="material-symbols-outlined text-xs" data-icon="close">close</span>
+                          Incorrecta
+                        </span>
+</div>
+<p class="font-label-sm text-label-sm font-semibold text-on-surface leading-tight">Ángulo cerrado / Obstruido</p>
+<p class="font-label-sm text-[12px] text-on-surface-variant mt-0.5">Sillas apiladas, sombras duras o personas.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Requirements List -->
+<div class="p-4 bg-surface-container-low border-t border-outline-variant/30">
+<p class="font-label-sm text-label-sm font-bold text-on-surface uppercase tracking-wider mb-2">Requisitos de calibración:</p>
+<div class="grid grid-cols-3 gap-2 text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-primary text-sm" data-icon="check_circle">check_circle</span>
+                Formato horizontal 2D
+              </span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-primary text-sm" data-icon="check_circle">check_circle</span>
+                Salón 100% despejado
+              </span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-primary text-sm" data-icon="check_circle">check_circle</span>
+                Luz homogénea
+              </span>
+</div>
+</div>
+</article>
+<!-- ==============================================
+             PANEL 3: "Error de render" (Contingencia en Ambientación IA)
+             ============================================== -->
+<article class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 shadow-[0_1px_3px_rgba(0,0,0,0.05)] flex flex-col justify-between overflow-hidden hover:border-outline-variant/70 transition-all duration-200">
+<div>
+<!-- Card Header with Contingency Badge -->
+<div class="p-6 border-b border-surface-container-low flex items-center justify-between bg-surface-container-low/40">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFEDEA] text-[#BA1A1A] font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-sm" data-icon="warning">warning</span>
+                Contingencia de servidor · Ambientación IA
+              </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Latencia: Alta</span>
+</div>
+<!-- Preview Card with Ballroom Background + Elegant Overlay -->
+<div class="p-6 md:p-8">
+<div class="relative w-full rounded-xl overflow-hidden border border-outline-variant/40 shadow-inner mb-6">
+<!-- Ballroom Background Image placeholder from data reference -->
+<div class="w-full h-56 bg-cover bg-center" style="background-image: url('https://lh3.googleusercontent.com/aida/AEtjO1UDQ_STKqP2b6sQEr-VhBb-seizVk_EJEx3g1mCnbXpiARBvW1ByK4f4pWKGNGozEuO-ts36RvN1iBOARqFXR-IDQTAw-W-X8AI_Dkupj4jFYMe52rQVyTmNwlBQoNx7yKAqyp1rMcBqGepelXLwRK95dToOl2v_xm7lXG79UlSuvnX4Xtte443BE-5MAvh5Z7sBeYp41n424f5ebrkQL56pocQx2fCfgYdark_tz7gf7uCplPtokQakS8')"></div>
+<!-- High-End Blur Glassmorphism Overlay Card -->
+<div class="absolute inset-0 bg-on-secondary-fixed/70 backdrop-blur-sm p-5 flex flex-col items-center justify-center text-center">
+<div class="w-12 h-12 rounded-full bg-[#FFEDEA] flex items-center justify-center text-[#BA1A1A] mb-3 shadow-md">
+<span class="material-symbols-outlined text-2xl" data-icon="error">error</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-surface-container-lowest font-semibold leading-tight max-w-xs">
+                    No pudimos generar el render. El servidor está ocupado.
+                  </h3>
+<div class="flex items-center gap-2 mt-2">
+<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+<span class="font-label-sm text-label-sm text-primary-fixed-dim">Encolado en clúster GPU Banquetería</span>
+</div>
+</div>
+</div>
+<!-- Operational Explanation -->
+<p class="font-body-md text-body-md text-on-surface-variant mb-6 leading-relaxed">
+                El motor de procesamiento de ambientación fotográfica está procesando alta demanda en este momento. Tus insumos y configuración de mantelería siguen guardados intactos.
+              </p>
+<!-- Resolution Action Buttons -->
+<div class="space-y-3">
+<button class="w-full py-3 px-4 bg-primary-container text-surface-container-lowest font-label-md text-label-md rounded-lg flex items-center justify-center gap-2 hover:bg-[#63460b] transition-all cursor-pointer shadow-sm active:scale-[0.99]">
+<span class="material-symbols-outlined text-lg" data-icon="refresh">refresh</span>
+<span>Reintentar</span>
+</button>
+<button class="w-full py-3 px-4 bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-label-md text-label-md rounded-lg flex items-center justify-center gap-2 hover:bg-surface-container-low transition-colors cursor-pointer" title="Carga la maqueta previa aprobada para no detener la cita con novios">
+<span class="material-symbols-outlined text-lg text-primary" data-icon="history_toggle_off">history_toggle_off</span>
+<span>Usar el último render guardado</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Bottom Session Folio & SLA Status -->
+<div class="p-4 bg-surface-container-low border-t border-outline-variant/30 flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span class="flex items-center gap-1 font-mono">
+<span class="material-symbols-outlined text-sm" data-icon="fingerprint">fingerprint</span>
+              Folio: RT-8842-IA
+            </span>
+<span class="flex items-center gap-1.5 text-on-surface font-medium">
+<span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+              Restablecimiento: &lt; 1 min
+            </span>
+</div>
+</article>
+</section>
+<!-- Protocol Summary & SLA Assurance Strip -->
+<section class="mt-8 rounded-xl bg-surface-container-lowest border border-outline-variant/40 p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 rounded-lg bg-surface-container-low border border-outline-variant/40 flex items-center justify-center text-primary shrink-0">
+<span class="material-symbols-outlined text-2xl" data-icon="shield">shield</span>
+</div>
+<div>
+<h4 class="font-title-md text-title-md text-on-surface">Continuidad operativa durante citas comerciales</h4>
+<p class="font-body-md text-body-md text-on-surface-variant">
+              Si experimentas una demora visual frente a los novios, activa el Modo Catálogo Offline desde el menú superior para proyectar montajes pre-renderizados en resolución 4K.
+            </p>
+</div>
+</div>
+<div class="flex items-center gap-3 shrink-0">
+<button class="px-4 py-2 border border-outline-variant/50 text-on-surface rounded-lg font-label-md text-label-md hover:bg-surface-container-low transition-colors cursor-pointer">
+            Protocolo de Sala
+          </button>
+<button class="px-4 py-2 bg-on-secondary-fixed text-surface-container-lowest rounded-lg font-label-md text-label-md hover:bg-[#1f2d42] transition-colors cursor-pointer">
+            Contactar Soporte VIP
+          </button>
+</div>
+</section>
+</div>
+</main>
+</body></html>
