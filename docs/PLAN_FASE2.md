@@ -54,6 +54,36 @@ Así, la vista previa solo paga el paso 4, que es el único que cabe en los 4 s.
 
 ---
 
+## Decisiones de MrM del 06/11/2026 (aprobación del plan; detalle en DEC)
+- **P-22:** dos procesamientos completos e intercambiables desde el panel del super admin:
+  - **LOCAL:** la GTX 1660, el que se usa por ahora. Modelos de uno en uno con la VRAM liberada entre pasos, CPU offload y VAE fp16-fix en SDXL.
+  - **CLOUD_RUNPOD:** RunPod Serverless con el mismo pipeline y modelos, probado con simulaciones y con `docs/GUIA_GPU_NUBE.md`.
+  - Interfaz única de proveedor, configuración en base de datos y cambio en caliente.
+- **Meta < 4.0 s:** pendiente hasta medirla con un proveedor capaz. Siempre se guardan los tiempos reales y el proveedor de cada render.
+- **P-23:** SDXL-Lightning para la vista previa (no SDXL-Turbo). **P-30:** también HEIC. **P-24 a P-29, P-31, P-32:** aprobados tal cual.
+
+## Inicio del Sprint 5 · Módulos contratables y super admin (requisito nuevo de MrM; va antes que lo demás)
+Extensión aprobada: no quita nada de los documentos. Todo se construye completo; solo se controla quién lo usa.
+1. **Rol PLATFORM_OWNER** (sin salón) con un panel propio, separado del portal: crea tenants, asigna módulos y límites, ve el consumo y administra el procesamiento IA. El ADMIN del salón no puede cambiar sus módulos ni el proveedor de GPU.
+2. **Módulos por tenant** (SRS §6): CORE (siempre activo), AMBIENTACION_IA, WHATSAPP_COMERCIAL, WHATSAPP_INVITADOS, CROQUIS_2D y CHECKIN_QR. **Límites:** renders/mes (P-32), usuarios, recintos y mensajes de WhatsApp/mes, con registro de consumo.
+3. **Tres capas de protección:**
+   - Backend: `require_module(...)` responde 403 `MODULE_NOT_ENABLED`.
+   - Web: menú y pantallas según `GET /api/v1/me`; lo no contratado aparece oculto o con candado.
+   - Microservicios: `ai-pipeline` y `whatsapp-broker` rechazan trabajos sin el módulo.
+4. **Degradación limpia:** sin AMBIENTACION_IA, el PDF sale sin renders. Apagar un módulo no borra datos.
+5. **Funciones en desarrollo** = banderas globales por entorno, separadas de los módulos contratados.
+6. **Pruebas:** módulo activo e inactivo; ADMIN sin permisos y PLATFORM_OWNER sí; límite de renders alcanzado; PDF sin IA; cambio de proveedor en caliente; respaldo automático simulado; credenciales nunca completas.
+7. Los tenants demo quedan con todos los módulos y el proveedor LOCAL.
+
+**Panel "Procesamiento IA"** (PLATFORM_OWNER):
+- Proveedor activo global y forzado por tenant.
+- Credenciales cifradas y enmascaradas.
+- "Probar conexión", obligatoria para activar un proveedor.
+- Respaldo automático.
+- Estado de cada proveedor y métricas (promedio, p50, p95 por proveedor y nivel).
+- "Benchmark" contra la meta de < 4.0 s.
+- Historial de cambios.
+
 ## Sprint 5 · Almacenamiento, ingesta de fotos y pre-proceso (pasos 1 y 2)
 
 ### Tablas
