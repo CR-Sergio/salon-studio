@@ -3,6 +3,10 @@ const mxn = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
 // DEC P-12: MXN fija en la Fase 1
 export const money = (v: string | number | null | undefined) => `$${mxn.format(Number(v ?? 0))} MXN`;
 
+const mxnCents = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Cotizaciones: con centavos, como A06
+export const cents = (v: string | number | null | undefined) => `$${mxnCents.format(Number(v ?? 0))} MXN`;
+
 export const shortDate = (iso: string) => {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;

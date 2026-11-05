@@ -13,7 +13,7 @@ const SECTIONS = [
       { label: "Dashboard", icon: "dashboard", when: "Sprint 4" },
       { label: "Eventos", icon: "celebration", when: "Sprint 4" },
       { label: "CRM de Leads", icon: "contacts", href: "/crm" },
-      { label: "Cotizador", icon: "calculate", when: "Sprint 3" },
+      { label: "Cotizador", icon: "calculate", href: "/cotizador" },
       { label: "Calendario", icon: "calendar_today", when: "Sprint 4" },
       { label: "Ambientación IA", icon: "auto_awesome", when: "Fase 2" },
     ],
@@ -21,7 +21,7 @@ const SECTIONS = [
   {
     title: "Configuración",
     items: [
-      { label: "Reglas de Negocio", icon: "tune", when: "Sprint 3" },
+      { label: "Reglas de Negocio", icon: "tune", href: "/reglas" },
       { label: "Catálogo de Decoración", icon: "palette", href: "/catalogo" },
       { label: "Recintos", icon: "apartment", href: "/recintos" },
     ],

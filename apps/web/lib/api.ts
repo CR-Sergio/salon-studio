@@ -40,12 +40,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    // 422 de FastAPI trae una lista de errores por campo
+    // 422 de FastAPI: lista de errores por campo, o de reglas que cruzan campos (loc = ["body"])
+    const fieldError = (d: { loc: (string | number)[]; msg: string }) => {
+      const field = String(d.loc.at(-1));
+      return field === "body" ? d.msg.replace(/^Value error, /, "") : `Revisa el campo: ${FIELD_LABEL[field] ?? field}`;
+    };
     const detail =
       typeof body.detail === "string"
         ? body.detail
         : Array.isArray(body.detail)
-          ? `Revisa el campo: ${body.detail.map((d: { loc: string[] }) => FIELD_LABEL[d.loc.at(-1)!] ?? d.loc.at(-1)).join(", ")}`
+          ? [...new Set(body.detail.map(fieldError))].join(". ")
           : "Revisa los datos e inténtalo de nuevo.";
     throw new ApiError(res.status, detail);
   }
@@ -208,3 +212,86 @@ export const ROLE_LABEL: Record<Role, string> = {
   SALES: "Ejecutivo de Ventas",
   HOST: "Anfitrión",
 };
+
+// SRS §4 BUSINESS_RULES + DEC P-9 · Operativo §3.1
+export interface BusinessRules {
+  deposit_percentage: string;
+  second_payment_percentage: string;
+  second_payment_days_before: number;
+  final_payment_percentage: string;
+  final_payment_days_before: number;
+  tentative_hold_hours: number;
+  quote_validity_days: number;
+  guest_tolerance_percentage: string;
+  extra_guest_price: string;
+  volume_discount_tiers: { min_guests: number; discount_percentage: string | number }[];
+  volume_discount_categories: CatalogCategory[];
+  holiday_surcharge_percentage: string;
+  holiday_dates: string[];
+  tax_percentage: string;
+  cancellation_policy_json: { min_days_before: number; refund_percentage: string | number }[];
+  updated_at?: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  discount_percentage: string;
+  valid_until: string | null;
+  max_uses: number | null;
+  active: boolean;
+  uses: number;
+}
+
+// SRS §4 QUOTATIONS + DEC QUOTATION_ITEMS
+export type QuotationStatus = "DRAFT" | "SENT" | "ACCEPTED" | "EXPIRED" | "REJECTED";
+export const QUOTATION_STATUS_LABEL: Record<QuotationStatus, string> = {
+  DRAFT: "Borrador", SENT: "Enviada", ACCEPTED: "Aceptada", EXPIRED: "Vencida", REJECTED: "Rechazada",
+};
+
+export interface QuotationSummary {
+  id: string;
+  lead_id: string;
+  quote_number: string;
+  status: QuotationStatus;
+  subtotal: string;
+  discount_amount: string;
+  total: string;
+  event_date: string | null;
+  guest_count: number | null;
+  location_id: string | null;
+  valid_until: string | null;
+  updated_at: string;
+}
+
+export interface QuotationItem {
+  id: string;
+  catalog_item_id: string;
+  item_name: string;
+  category: CatalogCategory;
+  charge_unit: ChargeUnit;
+  quantity: string;
+  unit_price: string;
+  line_total: string;
+}
+
+type Amount = { percentage: string; amount: string };
+export interface Quotation extends QuotationSummary {
+  coupon_code: string | null;
+  surcharge_amount: string;
+  tax_amount: string;
+  items: QuotationItem[];
+  // salida de app/pricing.py (core-api)
+  breakdown: {
+    subtotal: string;
+    volume_discount: Amount & { base: string };
+    coupon_discount: Amount;
+    discount_amount: string;
+    discount_source: "VOLUME" | "COUPON" | null;
+    holiday_surcharge: Amount & { applies: boolean; base: string };
+    tax: Amount & { base: string };
+    total: string;
+    payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null }[];
+    tolerance: { percentage: string; guests: number; extra_guest_price: string };
+  };
+}

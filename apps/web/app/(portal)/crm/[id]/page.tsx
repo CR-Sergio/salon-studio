@@ -8,9 +8,52 @@ import { LEADS_CHANGED } from "@/components/NewLeadDialog";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, APPOINTMENT_STATUS_LABEL, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
-  type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type Lead, type LeadRef, type LeadWrite, type Stage, type User,
+  QUOTATION_STATUS_LABEL,
+  type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type Lead, type LeadRef, type LeadWrite,
+  type QuotationSummary, type Stage, type User,
 } from "@/lib/api";
-import { dateTime, money, shortDate } from "@/lib/format";
+import { cents, dateTime, money, shortDate } from "@/lib/format";
+
+// Cotizaciones del lead (A03 "Cotizaciones vinculadas") · Sprint 3
+function LinkedQuotations({ leadId, readOnly, onError }: { leadId: string; readOnly: boolean; onError: (m: string) => void }) {
+  const router = useRouter();
+  const [quotes, setQuotes] = useState<QuotationSummary[]>([]);
+  useEffect(() => {
+    api<QuotationSummary[]>(`/quotations?lead_id=${leadId}`).then(setQuotes).catch(() => {});
+  }, [leadId]);
+
+  async function create() {
+    try {
+      const q = await api<QuotationSummary>("/quotations", { method: "POST", body: JSON.stringify({ lead_id: leadId }) });
+      router.push(`/cotizador/${q.id}`);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "No se pudo crear la cotización");
+    }
+  }
+
+  return (
+    <section className="rounded-card border border-outline bg-surface p-5 shadow-card" aria-label="Cotizaciones vinculadas">
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Cotizaciones vinculadas</h2>
+        {!readOnly && <button type="button" onClick={create} className="font-semibold text-gold hover:underline">+ Nueva cotización</button>}
+      </div>
+      <ul className="mt-3 space-y-2">
+        {quotes.map((q) => (
+          <li key={q.id} className="flex items-center justify-between rounded-control border border-outline/70 bg-surface-low p-3">
+            <div>
+              <Link href={`/cotizador/${q.id}`} className="font-bold text-gold hover:underline">{q.quote_number}</Link>
+              <p className="text-label text-on-surface-variant">
+                {QUOTATION_STATUS_LABEL[q.status]}{q.valid_until ? ` · Vigencia: ${shortDate(q.valid_until)}` : ""}
+              </p>
+            </div>
+            <span className="font-bold">{cents(q.total)}</span>
+          </li>
+        ))}
+        {quotes.length === 0 && <li className="text-on-surface-variant">Sin cotizaciones todavía.</li>}
+      </ul>
+    </section>
+  );
+}
 
 // Mockup A03 · Ficha del lead · SRS §4 LEADS · Operativo §2.1 (citas) · DEC (bitácora, archivado, E.164)
 export default function LeadPage() {
@@ -220,10 +263,7 @@ export default function LeadPage() {
 
           <Appointments leadId={id} appointments={appointments} readOnly={archived} onChanged={refresh} onError={setNotice} />
 
-          <section className={`${card} p-5`} aria-label="Cotizaciones vinculadas">
-            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Cotizaciones vinculadas</h2>
-            <p className="mt-3 rounded-control border border-dashed border-outline p-4 text-center text-on-surface-variant">El cotizador llega en el Sprint 3.</p>
-          </section>
+          <LinkedQuotations leadId={id} readOnly={archived} onError={setNotice} />
 
           <section className={`${card} p-5`} aria-label="Montajes de catálogo seleccionados">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_library</span>Montajes de catálogo seleccionados</h2>
