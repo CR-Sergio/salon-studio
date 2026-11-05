@@ -1,0 +1,51 @@
+"""Cotización en PDF · SRS §6 Fase 1 · Operativo §2.2.
+
+El HTML se prueba en cualquier equipo. La conversión a PDF necesita Pango (imagen Docker): donde no está,
+el endpoint debe responder 503 con un mensaje claro. Para probar el PDF real:
+    docker compose run --rm -v ./services/core-api:/app -e TEST_DATABASE_URL=postgresql+psycopg://salon:salon@db:5432/salon_test \
+        core-api sh -c "pip install -q -r requirements-dev.txt && pytest tests/test_pdf.py"
+"""
+import pytest
+
+from app.pdf import quotation_html
+from tests.test_quotations import Q, _add, setup  # noqa: F401  (fixture)
+
+
+def _weasyprint_ok() -> bool:
+    try:
+        from weasyprint import HTML
+
+        HTML(string="<p>x</p>").write_pdf()
+        return True
+    except OSError:
+        return False
+
+
+def test_html_de_la_cotizacion(client, setup):  # noqa: F811
+    h, items = setup["h"], setup["items"]
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
+    _add(client, h, qid, items["REN"], "1")
+    _add(client, h, qid, items["BAN"], "220")
+    from app.schemas import QuotationOut
+
+    q = QuotationOut(**client.get(f"{Q}/{qid}", headers=h).json())
+    html = quotation_html(q, "Salón <Studio>", "Camila & Andrés", "BODA", "Salón Gran Imperial",
+                          [{"min_days_before": 0, "refund_percentage": 0}, {"min_days_before": 91, "refund_percentage": 80}])
+    assert "Cotización COT-0001" in html and "Salón &lt;Studio&gt;" in html and "Camila &amp; Andrés" in html  # escapado
+    assert "Renta exclusiva" in html and "Menú Gala 4 tiempos" in html and "220 pax" in html
+    assert "$263,000.00 MXN" in html  # suma de conceptos
+    assert "Descuento por volumen</td><td class='n'>−$11,440.00 MXN" in html  # 8% de 143,000 (no hay bebidas)
+    assert "Anticipo (30%)" in html and "desde 91 días antes: 80% de reembolso" in html
+
+
+def test_endpoint_pdf(client, setup):  # noqa: F811
+    h, items = setup["h"], setup["items"]
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
+    _add(client, h, qid, items["REN"], "1")
+    r = client.get(f"{Q}/{qid}/pdf", headers=h)
+    if _weasyprint_ok():
+        assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+        assert r.content.startswith(b"%PDF") and 'filename="COT-0001.pdf"' in r.headers["content-disposition"]
+    else:
+        assert r.status_code == 503 and "motor de PDF" in r.json()["detail"]
+    assert client.get(f"{Q}/{qid}/pdf").status_code == 401

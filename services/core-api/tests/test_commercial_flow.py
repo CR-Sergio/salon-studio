@@ -155,3 +155,17 @@ def test_validacion_de_pagos(client, env):
     for bad in ({"kind": "DEPOSIT", "amount": "0"}, {"kind": "PROPINA", "amount": "10"}, {"kind": "DEPOSIT", "amount": "1.234"}):
         assert client.post(f"{Q}/{q['id']}/payments", json=bad, headers=h).status_code == 422, bad
     assert Decimal(client.get(f"{Q}/{q['id']}", headers=h).json()["paid_total"]) == 0
+
+
+def test_pagos_simultaneos_no_pasan_del_total(client, env):
+    """La fila de la cotización se bloquea: de dos pagos simultáneos de 70% cada uno, solo entra uno."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    h = env["h"]
+    _, q = env["quotation"]()
+    client.post(f"{Q}/{q['id']}/accept", headers=h)
+    pay = lambda _: client.post(f"{Q}/{q['id']}/payments", json={"kind": "DEPOSIT", "amount": "81200"}, headers=h).status_code  # noqa: E731
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = sorted(pool.map(pay, range(2)))
+    assert codes == [201, 422]
+    assert client.get(f"{Q}/{q['id']}", headers=h).json()["paid_total"] == "81200.00"

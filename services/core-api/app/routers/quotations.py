@@ -9,8 +9,9 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.activity import log
@@ -18,8 +19,9 @@ from app.agenda import active_hold, ensure_date_free
 from app.db import get_db
 from app.models import (
     Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Payment, Quotation, QuotationItem,
-    QuotationStatus, User,
+    QuotationStatus, Tenant, User,
 )
+from app.pdf import quotation_html, to_pdf
 from app.pricing import Line, calculate
 from app.routers.business_rules import coupon_uses, get_rules
 from app.schemas import (
@@ -31,8 +33,10 @@ from app.security import crm_user
 router = APIRouter(prefix="/api/v1/quotations", tags=["Cotizador"])
 
 
-def _get(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
-    q = db.scalar(select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id))
+def _get(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False) -> Quotation:
+    """`lock`: bloquea la fila hasta el commit, para que dos cambios de estado o pagos simultáneos vayan en fila."""
+    query = select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id)
+    q = db.scalar(query.with_for_update() if lock else query)
     if q is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
     return q
@@ -214,13 +218,22 @@ def _expire_if_due(q: Quotation) -> bool:
     return False
 
 
+def _commit_or_conflict(db: Session) -> None:
+    """Dos cotizaciones distintas que apartan o confirman el mismo recinto y día a la vez: la base deja pasar solo una."""
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Otra operación acaba de tomar ese recinto y fecha; vuelve a intentarlo")
+
+
 def _lead(db: Session, q: Quotation) -> Lead:
     return db.get(Lead, q.lead_id)
 
 
 @router.post("/{quotation_id}/send", response_model=QuotationOut, summary="Envía la propuesta: congela el desglose y fija la vigencia")
 def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id))
+    q = _draft(_get(db, user, quotation_id, lock=True))
     if not _items(db, q):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
@@ -241,7 +254,7 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
 
 @router.post("/{quotation_id}/accept", response_model=QuotationOut, summary="Registra que el cliente aceptó la propuesta (P-15)")
 def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id)
+    q = _get(db, user, quotation_id, lock=True)
     if _expire_if_due(q):
         db.commit()
         raise HTTPException(status.HTTP_409_CONFLICT, f"La propuesta venció el {q.valid_until:%d/%m/%Y}; crea una nueva")
@@ -256,7 +269,7 @@ def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db
 
 @router.post("/{quotation_id}/hold", response_model=QuotationOut, summary="Aparta recinto y fecha sin anticipo (apartado tentativo, DEC)")
 def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id)
+    q = _get(db, user, quotation_id, lock=True)
     if q.status not in (QuotationStatus.DRAFT, QuotationStatus.SENT, QuotationStatus.ACCEPTED) or _event(db, q):
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta cotización ya no puede apartar fecha")
     if not q.event_date or not q.location_id:
@@ -269,7 +282,7 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
         db.add(hold)
         db.flush()
         log(db, _lead(db, q), user, "HOLD", f"Apartó el {q.event_date:%d/%m/%Y} por {hours} h sin anticipo")
-    db.commit()
+    _commit_or_conflict(db)
     return get_quotation(quotation_id, user, db)
 
 
@@ -281,7 +294,7 @@ def list_payments(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
 @router.post("/{quotation_id}/payments", response_model=QuotationOut, status_code=status.HTTP_201_CREATED,
              summary="Registra un pago (P-16). Al cubrir el anticipo se confirma el evento y el lead pasa a WON (Operativo §2.3)")
 def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id)
+    q = _get(db, user, quotation_id, lock=True)  # pagos de la misma cotización en fila: no se pasa del total
     if q.status != QuotationStatus.ACCEPTED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
     paid = sum((p.amount for p in _payments(db, q)), Decimal("0.00"))
@@ -302,6 +315,22 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
             own_hold.status = HoldStatus.CONVERTED
         lead.stage = LeadStage.WON
         log(db, lead, user, "EVENT", f"Anticipo cubierto: evento confirmado el {q.event_date:%d/%m/%Y}")
-    db.commit()
+    _commit_or_conflict(db)
     db.refresh(q)
     return _out(db, q, q.breakdown_json)
+
+
+@router.get("/{quotation_id}/pdf", summary="Cotización en PDF (SRS §6 Fase 1 · Operativo §2.2)",
+            responses={200: {"content": {"application/pdf": {}}}, 503: {"description": "Sin motor de PDF en este servidor"}})
+def quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = get_quotation(quotation_id, user, db)
+    lead = db.get(Lead, q.lead_id)
+    location = db.get(Location, q.location_id) if q.location_id else None
+    html = quotation_html(q, db.get(Tenant, user.tenant_id).name, " ".join(filter(None, [lead.first_name, lead.last_name])),
+                          lead.event_type.value if lead.event_type else None, location.name if location else None,
+                          get_rules(db, user.tenant_id).cancellation_policy_json or [])
+    try:
+        content = to_pdf(html)
+    except OSError:  # WeasyPrint sin Pango (p. ej. Windows sin GTK): corre en la imagen Docker
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "El servidor no tiene el motor de PDF; usa la API en Docker")
+    return Response(content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{q.quote_number}.pdf"'})
