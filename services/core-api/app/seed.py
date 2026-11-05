@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from app.db import SessionLocal
 from app.models import (
     Appointment, AppointmentStatus, CatalogCategory, ChargeUnit, DecorationCatalog, EventType as ET, Lead,
-    LeadSource as LS, LeadStage, Location, Tenant, User, UserRole,
+    LeadSource as LS, LeadStage, Location, Tenant, User, UserRole, Coupon, Quotation, QuotationItem, QuotationStatus,
 )
 from app.security import hash_password
 
@@ -29,6 +29,7 @@ def run() -> None:
         else:
             seed_sprint1(db)
         seed_sprint2(db)
+        seed_sprint3(db)
 
 
 def seed_sprint1(db) -> None:
@@ -89,8 +90,8 @@ def seed_sprint2(db) -> None:
         (C.BEBIDAS, "Barra libre internacional premium (8 horas)", "BEB-BLP-08", 250, U.POR_PERSONA),
         (C.SILLERIA_MOBILIARIO, "Silla Crossback roble envejecido", "INS-SIL-042", 185, U.POR_PIEZA),
         (C.SILLERIA_MOBILIARIO, "Silla Tiffany Dorada Clásica", "INS-SIL-008", 160, U.POR_PIEZA),
-        (C.MANTELERIA_TEXTILES, "Mantel Velvet Terracota", "INS-MAN-019", 490, U.POR_PIEZA),
-        (C.MANTELERIA_TEXTILES, "Mantelería Velvet color champaña", "INS-MAN-021", 490, U.POR_PIEZA),
+        (C.MANTELERIA_TEXTILES, "Mantel Velvet Terracota", "INS-MAN-019", 490, U.POR_MESA),
+        (C.MANTELERIA_TEXTILES, "Mantelería Velvet color champaña", "INS-MAN-021", 490, U.POR_MESA),
         (C.DISENO_FLORAL, "Centro de mesa Imperial Alto", "INS-FLR-008", 1150, U.POR_PIEZA),
         (C.VAJILLA_CRISTALERIA, "Plato base cristal con filo dorado", "INS-VAJ-003", 45, U.POR_PIEZA),
         (C.ILUMINACION, "Techo de luces LED cielo estrellado", "INS-ILU-007", 18000, U.POR_EVENTO),
@@ -116,6 +117,49 @@ def seed_sprint2(db) -> None:
                                status=AppointmentStatus.CONFIRMED, created_by=mariana.id))
     db.commit()
     print("Datos demo del Sprint 2 creados: 2 recintos, 13 insumos y 3 citas.")
+
+
+
+def seed_sprint3(db) -> None:
+    """Reglas por defecto, cupones de A07, horas extra (POR_HORA) y una cotización de ejemplo (A06). Solo si no hay cupones."""
+    from app.routers.business_rules import get_rules
+    from app.routers.quotations import _recalculate
+
+    mariana = db.scalar(select(User).where(User.email == "mariana@salon-studio.example"))
+    if mariana is None or db.scalar(select(Coupon.id).where(Coupon.tenant_id == mariana.tenant_id).limit(1)):
+        print("Datos del Sprint 3: ya existen o no hay tenant demo.")
+        return
+    t = mariana.tenant_id
+    rules = get_rules(db, t)
+    today = date.today()
+    db.add_all([  # A07
+        Coupon(tenant_id=t, code="BODA-OTONO26", discount_percentage=Decimal(10), valid_until=today + timedelta(days=25), max_uses=15),
+        Coupon(tenant_id=t, code="EXPO-GALA", discount_percentage=Decimal(5), valid_until=today + timedelta(days=70), max_uses=30),
+    ])
+    C, U = CatalogCategory, ChargeUnit
+    db.add_all(DecorationCatalog(tenant_id=t, category=c, item_name=n, sku=sku, unit_price=Decimal(p), charge_unit=u) for c, n, sku, p, u in [
+        (C.LOGISTICA_PERSONAL, "Hora extra de salón (planta de luz y staff)", "EXT-SAL-01", 12500, U.POR_HORA),  # A07 · Operativo §3.1
+        (C.BEBIDAS, "Hora extra de barra libre", "EXT-BAR-01", 4800, U.POR_HORA),
+        (C.LOGISTICA_PERSONAL, "Desalojo tardío de proveedores (después de las 03:30)", "EXT-DES-01", 6000, U.POR_EVENTO),
+    ])
+    db.flush()
+    camila = db.scalar(select(Lead).where(Lead.tenant_id == t, Lead.first_name == "Camila Herrera"))
+    if camila:
+        q = Quotation(tenant_id=t, lead_id=camila.id, quote_number="COT-0001", status=QuotationStatus.DRAFT, event_date=camila.tentative_date,
+                      guest_count=camila.guest_count, location_id=camila.preferred_location_id, valid_until=today + timedelta(days=rules.quote_validity_days))
+        db.add(q)
+        db.flush()
+        by_sku = {i.sku: i for i in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == t))}
+        for sku, qty in (("REN-SGI-01", 1), ("BAN-GAL-04", 220), ("BEB-BLP-08", 220), ("INS-SIL-042", 220), ("INS-MAN-021", 22),
+                         ("INS-FLR-008", 22), ("LOG-COO-01", 1), ("LOG-VAL-01", 1)):  # conceptos de A06
+            i = by_sku.get(sku)
+            if i:
+                db.add(QuotationItem(quotation_id=q.id, catalog_item_id=i.id, item_name=i.item_name, category=i.category,
+                                     charge_unit=i.charge_unit, quantity=Decimal(qty), unit_price=i.unit_price))
+        db.flush()
+        _recalculate(db, q)
+    db.commit()
+    print("Datos demo del Sprint 3 creados: reglas, 2 cupones, 3 insumos de horas extra y la cotización COT-0001.")
 
 
 if __name__ == "__main__":

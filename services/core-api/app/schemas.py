@@ -4,9 +4,11 @@ from decimal import Decimal
 
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-from app.models import AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, UserRole
+from app.models import (
+    AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, QuotationStatus, UserRole,
+)
 from app.phones import to_e164
 
 # DEC: teléfono del lead en E.164 (+52 por defecto) al crear y al editar
@@ -192,3 +194,135 @@ class ActivityOut(BaseModel):
 
 LeadOut.model_rebuild()
 LeadWriteOut.model_rebuild()
+
+
+
+# ---------- Sprint 3 · motor de reglas (SRS §4 BUSINESS_RULES + DEC P-9) ----------
+Pct = Annotated[Decimal, Field(ge=0, le=100, max_digits=5, decimal_places=2)]
+Days = Annotated[int, Field(ge=0, le=3650)]
+
+
+class CancellationTier(BaseModel):
+    min_days_before: Days
+    refund_percentage: Pct
+
+
+class VolumeTier(BaseModel):
+    min_guests: int = Field(ge=1, le=INT4_MAX)
+    discount_percentage: Pct
+
+
+class BusinessRulesIn(BaseModel):
+    """Operativo §3.1 "parametrizar sin programar" · A07."""
+    deposit_percentage: Pct
+    second_payment_percentage: Pct
+    second_payment_days_before: Days
+    final_payment_percentage: Pct
+    final_payment_days_before: Days
+    tentative_hold_hours: int = Field(ge=1, le=720)
+    quote_validity_days: int = Field(ge=1, le=365)
+    guest_tolerance_percentage: Pct
+    extra_guest_price: Money
+    volume_discount_tiers: list[VolumeTier] = Field(max_length=20)
+    volume_discount_categories: list[CatalogCategory] = Field(max_length=12)
+    holiday_surcharge_percentage: Pct
+    holiday_dates: list[date] = Field(max_length=200)
+    tax_percentage: Pct
+    cancellation_policy_json: list[CancellationTier] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _consistent(self):
+        total = self.deposit_percentage + self.second_payment_percentage + self.final_payment_percentage
+        if total != 100:
+            raise ValueError(f"Anticipo + 2.º pago + liquidación deben sumar 100% (suman {total}%)")
+        if self.second_payment_days_before <= self.final_payment_days_before:
+            raise ValueError("El 2.º pago debe vencer antes que la liquidación (más días antes del evento)")
+        if not any(t.min_days_before == 0 for t in self.cancellation_policy_json):
+            raise ValueError("La política de cancelación necesita un tramo desde 0 días")
+        if len({t.min_days_before for t in self.cancellation_policy_json}) != len(self.cancellation_policy_json):
+            raise ValueError("Hay tramos de cancelación repetidos")
+        if len({t.min_guests for t in self.volume_discount_tiers}) != len(self.volume_discount_tiers):
+            raise ValueError("Hay tramos de descuento por volumen repetidos")
+        return self
+
+
+class BusinessRulesOut(BusinessRulesIn):
+    model_config = ConfigDict(from_attributes=True)
+    updated_at: datetime
+
+
+class CouponUpdate(BaseModel):
+    discount_percentage: Pct | None = None
+    valid_until: date | None = None
+    max_uses: int | None = Field(default=None, ge=1, le=INT4_MAX)
+    active: bool | None = None
+
+
+class CouponIn(CouponUpdate):
+    code: str = Field(min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    discount_percentage: Pct
+    active: bool = True
+
+
+class CouponOut(CouponIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    uses: int = 0
+
+
+# ---------- Sprint 3 · cotizaciones (SRS §4 QUOTATIONS + DEC QUOTATION_ITEMS) ----------
+class QuotationCreate(BaseModel):
+    lead_id: uuid.UUID
+
+
+class QuotationUpdate(BaseModel):
+    event_date: date | None = None
+    guest_count: int | None = Field(default=None, ge=0, le=INT4_MAX)
+    location_id: uuid.UUID | None = None
+    coupon_code: str | None = Field(default=None, max_length=40)  # null o "" lo quita
+
+
+class QuotationItemIn(BaseModel):
+    catalog_item_id: uuid.UUID
+    quantity: Decimal = Field(ge=Decimal("0.01"), max_digits=10, decimal_places=2)
+
+
+class QuotationItemUpdate(BaseModel):
+    quantity: Decimal = Field(ge=Decimal("0.01"), max_digits=10, decimal_places=2)
+
+
+class QuotationItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    catalog_item_id: uuid.UUID
+    item_name: str
+    category: CatalogCategory
+    charge_unit: ChargeUnit
+    quantity: Decimal
+    unit_price: Decimal
+    line_total: Decimal
+
+
+class QuotationSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    lead_id: uuid.UUID
+    quote_number: str
+    status: QuotationStatus
+    subtotal: Decimal
+    discount_amount: Decimal
+    total: Decimal
+    event_date: date | None
+    guest_count: int | None
+    location_id: uuid.UUID | None
+    valid_until: date | None
+    updated_at: datetime
+
+
+class QuotationOut(QuotationSummary):
+    """Cotización completa con su desglose (A06)."""
+    coupon_code: str | None
+    surcharge_amount: Decimal
+    tax_amount: Decimal
+    items: list[QuotationItemOut]
+    breakdown: dict  # salida de app.pricing.calculate

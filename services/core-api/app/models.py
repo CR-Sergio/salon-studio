@@ -8,11 +8,10 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from geoalchemy2 import Geography
-from geoalchemy2 import Geometry
+from geoalchemy2 import Geography, Geometry
 from sqlalchemy import Boolean, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy import cast
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
 
@@ -218,13 +217,25 @@ class Lead(Base):  # SRS §4 LEADS
 
 class Quotation(Base):  # SRS §4 QUOTATIONS
     __tablename__ = "quotations"
+    __table_args__ = (UniqueConstraint("tenant_id", "quote_number", name="uq_quotations_tenant_number"),)
     id: Mapped[uuid.UUID] = pk()
     lead_id: Mapped[uuid.UUID] = fk("leads.id")
     quote_number: Mapped[str] = mapped_column(String(50))
-    subtotal: Mapped[Decimal] = mapped_column(Money, default=0)
-    discount_amount: Mapped[Decimal] = mapped_column(Money, default=0)
+    subtotal: Mapped[Decimal] = mapped_column(Money, default=0)  # suma de conceptos
+    discount_amount: Mapped[Decimal] = mapped_column(Money, default=0)  # el mayor entre volumen y cupón (P-13)
     total: Mapped[Decimal] = mapped_column(Money, default=0)
     status: Mapped[QuotationStatus] = mapped_column(Enum(QuotationStatus, name="quotation_status"), default=QuotationStatus.DRAFT)
+    # DEC "Diseño del Sprint 3" · A06
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    event_date: Mapped[date | None] = mapped_column(Date)
+    guest_count: Mapped[int | None] = mapped_column(Integer)
+    location_id: Mapped[uuid.UUID | None] = fk("locations.id", nullable=True)
+    coupon_id: Mapped[uuid.UUID | None] = fk("coupons.id", nullable=True)
+    surcharge_amount: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")  # recargo por fecha festiva
+    tax_amount: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")  # IVA (P-11)
+    valid_until: Mapped[date | None] = mapped_column(Date)  # vigencia (Operativo §2.2)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class AIRenderCache(Base):  # SRS §4 AI_RENDER_CACHE
@@ -292,12 +303,44 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class BusinessRules(Base):  # SRS §4 BUSINESS_RULES
+Percent = Numeric(5, 2)
+
+
+class BusinessRules(Base):  # SRS §4 BUSINESS_RULES · una fila por tenant
     __tablename__ = "business_rules"
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_business_rules_tenant"),)
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
-    deposit_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2))
-    cancellation_policy_json: Mapped[dict | None] = mapped_column(JSONB)
+    deposit_percentage: Mapped[Decimal] = mapped_column(Percent)  # SRS §4 · anticipo (Operativo §2.3, §3.1)
+    cancellation_policy_json: Mapped[dict | None] = mapped_column(JSONB)  # SRS §4 · tramos de reembolso (Operativo §3.1)
+    # DEC P-9 / "Diseño del Sprint 3"
+    second_payment_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="40")
+    second_payment_days_before: Mapped[int] = mapped_column(Integer, server_default="90")
+    final_payment_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="30")
+    final_payment_days_before: Mapped[int] = mapped_column(Integer, server_default="15")
+    tentative_hold_hours: Mapped[int] = mapped_column(Integer, server_default="48")  # DEC apartado tentativo
+    quote_validity_days: Mapped[int] = mapped_column(Integer, server_default="7")  # Operativo §2.2 "ej. 7 días"
+    guest_tolerance_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="5")  # Operativo §3.1
+    extra_guest_price: Mapped[Decimal] = mapped_column(Money, server_default="0")  # Operativo §3.1
+    volume_discount_tiers: Mapped[list] = mapped_column(JSONB, server_default="[]")  # Operativo §2.2
+    volume_discount_categories: Mapped[list] = mapped_column(JSONB, server_default='["BANQUETE"]')  # P-21
+    holiday_surcharge_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="0")  # Operativo §2.2
+    holiday_dates: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    tax_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="16")  # P-11
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Coupon(Base):  # DEC P-9 "tabla COUPONS" · Operativo §2.2 "código de cupón promocional" · A07
+    __tablename__ = "coupons"
+    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_coupons_tenant_code"),)
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    code: Mapped[str] = mapped_column(String(40))  # en mayúsculas
+    discount_percentage: Mapped[Decimal] = mapped_column(Percent)
+    valid_until: Mapped[date | None] = mapped_column(Date)
+    max_uses: Mapped[int | None] = mapped_column(Integer)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Appointment(Base):  # DEC "Tablas adicionales: APPOINTMENTS" · Operativo §2.1 · A03
@@ -322,3 +365,23 @@ class LeadActivity(Base):  # DEC "LEAD_ACTIVITIES" · A03 bitácora · Operativo
     kind: Mapped[str] = mapped_column(String(30))  # CREATED, UPDATED, STAGE_CHANGED, APPOINTMENT, ARCHIVED
     description: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class QuotationItem(Base):  # DEC "Tablas adicionales: QUOTATION_ITEMS" · Operativo §2.2
+    """Concepto de la cotización con copia del insumo al momento de cotizar."""
+    __tablename__ = "quotation_items"
+    id: Mapped[uuid.UUID] = pk()
+    quotation_id: Mapped[uuid.UUID] = fk("quotations.id")
+    catalog_item_id: Mapped[uuid.UUID] = fk_restrict("decoration_catalog.id")
+    item_name: Mapped[str] = mapped_column(String(200))
+    category: Mapped[CatalogCategory] = mapped_column(Enum(CatalogCategory, name="catalog_category"))
+    charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))
+    quantity: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    unit_price: Mapped[Decimal] = mapped_column(Money)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def line_total(self) -> Decimal:
+        from app.pricing import money
+
+        return money(self.quantity * self.unit_price)

@@ -1,0 +1,95 @@
+"""Motor de reglas de negocio · SRS §1.1, §4 BUSINESS_RULES · Operativo §3.1 · DEC P-9, P-11 · A07.
+
+Operativo §1.1: el Administrador configura las políticas; el Ejecutivo las consulta (las aplica el cotizador).
+"""
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import BusinessRules, Coupon, Quotation, QuotationStatus, User
+from app.pricing import default_rules
+from app.schemas import BusinessRulesIn, BusinessRulesOut, CouponIn, CouponOut, CouponUpdate
+from app.security import admin_user, crm_user
+
+router = APIRouter(prefix="/api/v1", tags=["Reglas de negocio"])
+
+# Usos de un cupón = cotizaciones vigentes que lo tienen aplicado (sin contador que se desincronice)
+COUNTED_STATUSES = (QuotationStatus.DRAFT, QuotationStatus.SENT, QuotationStatus.ACCEPTED)
+
+
+def get_rules(db: Session, tenant_id: uuid.UUID, lock: bool = False) -> BusinessRules:
+    """Reglas del tenant; si no existen se crean con los valores iniciales (pricing.default_rules)."""
+    query = select(BusinessRules).where(BusinessRules.tenant_id == tenant_id)
+    rules = db.scalar(query.with_for_update() if lock else query)
+    if rules is None:
+        db.add(BusinessRules(tenant_id=tenant_id, **default_rules()))
+        try:
+            db.commit()
+        except IntegrityError:  # otra petición la creó al mismo tiempo
+            db.rollback()
+        rules = db.scalar(query.with_for_update() if lock else query)
+    return rules
+
+
+def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID | None = None) -> int:
+    query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(COUNTED_STATUSES))
+    if exclude_quotation:
+        query = query.where(Quotation.id != exclude_quotation)
+    return db.scalar(query)
+
+
+@router.get("/business-rules", response_model=BusinessRulesOut, summary="Reglas de negocio vigentes del tenant (A07)")
+def read_rules(user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    return get_rules(db, user.tenant_id)
+
+
+@router.put("/business-rules", response_model=BusinessRulesOut, summary="Guarda las reglas de negocio (solo ADMIN)")
+def save_rules(body: BusinessRulesIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    rules = get_rules(db, user.tenant_id)
+    for key, value in body.model_dump(mode="json").items():  # JSONB: fechas y enums como texto
+        setattr(rules, key, value)
+    db.commit()
+    db.refresh(rules)
+    return rules
+
+
+# ---------- Cupones (DEC P-9 COUPONS · Operativo §2.2) ----------
+def _coupon_out(db: Session, coupon: Coupon) -> CouponOut:
+    return CouponOut.model_validate(coupon).model_copy(update={"uses": coupon_uses(db, coupon.id)})
+
+
+@router.get("/coupons", response_model=list[CouponOut], summary="Cupones del tenant")
+def list_coupons(user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    coupons = db.scalars(select(Coupon).where(Coupon.tenant_id == user.tenant_id).order_by(Coupon.created_at)).all()
+    return [_coupon_out(db, c) for c in coupons]
+
+
+@router.post("/coupons", response_model=CouponOut, status_code=status.HTTP_201_CREATED, summary="Crea un cupón (solo ADMIN)")
+def create_coupon(body: CouponIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    coupon = Coupon(**body.model_dump(), tenant_id=user.tenant_id)
+    coupon.code = coupon.code.upper()
+    db.add(coupon)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe un cupón con ese código")
+    return _coupon_out(db, coupon)
+
+
+@router.patch("/coupons/{coupon_id}", response_model=CouponOut, summary="Edita o desactiva un cupón (solo ADMIN)")
+def update_coupon(coupon_id: uuid.UUID, body: CouponUpdate, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    coupon = db.scalar(select(Coupon).where(Coupon.id == coupon_id, Coupon.tenant_id == user.tenant_id))
+    if coupon is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cupón no encontrado")
+    data = body.model_dump(exclude_unset=True)
+    if any(data.get(k) is None for k in {"discount_percentage", "active"} & data.keys()):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Porcentaje y estado no pueden quedar vacíos")
+    for key, value in data.items():
+        setattr(coupon, key, value)
+    db.commit()
+    return _coupon_out(db, coupon)

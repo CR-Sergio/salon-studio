@@ -2,12 +2,16 @@
 from sqlalchemy import func, select
 
 from app import seed
-from app.models import Appointment, DecorationCatalog, Lead, Location
+from decimal import Decimal
+
+from app.models import Appointment, Coupon, DecorationCatalog, Lead, Location, Quotation
 
 
 def test_seed_completo_y_repetible(db):
     seed.run()
     seed.run()  # la segunda vez no duplica
     count = lambda m: db.scalar(select(func.count()).select_from(m))
-    assert (count(Lead), count(Location), count(DecorationCatalog), count(Appointment)) == (10, 2, 13, 3)
+    assert (count(Lead), count(Location), count(DecorationCatalog), count(Appointment)) == (10, 2, 16, 3)
+    assert (count(Coupon), count(Quotation)) == (2, 1)
+    assert db.scalar(select(Quotation.subtotal)) == Decimal("428500.00")  # conceptos de A06
     assert all(p.startswith("+52") for p in db.scalars(select(Lead.phone)))

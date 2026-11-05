@@ -20,7 +20,7 @@ def ctx(db):
     lead = Lead(tenant_id=t.id, first_name="L", phone="+528182491120")
     db.add_all([salon, jardin, lead])
     db.flush()
-    q = Quotation(lead_id=lead.id, quote_number="COT-1")
+    q = Quotation(lead_id=lead.id, quote_number="COT-1", tenant_id=t.id)
     db.add(q)
     db.commit()
     return t, salon, jardin, lead, q
