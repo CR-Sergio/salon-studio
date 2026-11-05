@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from app.db import SessionLocal
 from app.models import (
     Appointment, AppointmentStatus, CatalogCategory, ChargeUnit, DecorationCatalog, EventType as ET, Lead,
-    LeadSource as LS, LeadStage, Location, Tenant, User, UserRole, Coupon, Quotation, QuotationItem, QuotationStatus,
+    LeadSource as LS, LeadStage, Location, Tenant, User, UserRole, Coupon, Quotation, QuotationItem, QuotationStatus, Payment, PaymentKind,
 )
 from app.security import hash_password
 
@@ -30,6 +30,7 @@ def run() -> None:
             seed_sprint1(db)
         seed_sprint2(db)
         seed_sprint3(db)
+        seed_sprint4(db)
 
 
 def seed_sprint1(db) -> None:
@@ -160,6 +161,36 @@ def seed_sprint3(db) -> None:
         _recalculate(db, q)
     db.commit()
     print("Datos demo del Sprint 3 creados: reglas, 2 cupones, 3 insumos de horas extra y la cotización COT-0001.")
+
+
+def seed_sprint4(db) -> None:
+    """Ciclo comercial de demo con los mismos endpoints del flujo (Operativo §2.2-§2.3). Solo si no hay pagos."""
+    from app.routers import quotations as qr
+    from app.schemas import PaymentIn, QuotationCreate, QuotationItemIn
+
+    mariana = db.scalar(select(User).where(User.email == "mariana@salon-studio.example"))
+    if mariana is None or db.scalar(select(Payment.id).where(Payment.tenant_id == mariana.tenant_id).limit(1)):
+        print("Datos del Sprint 4: ya existen o no hay tenant demo.")
+        return
+    t = mariana.tenant_id
+    by_sku = {i.sku: i for i in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == t))}
+    leads = {l.first_name: l for l in db.scalars(select(Lead).where(Lead.tenant_id == t))}
+
+    def quote(name: str, guests_items: bool = True):
+        q = qr.create_quotation(QuotationCreate(lead_id=leads[name].id), mariana, db)
+        for sku, per_guest in (("REN-SGI-01", False), ("BAN-GAL-04", True), ("BEB-BLP-08", True)):
+            qty = Decimal(leads[name].guest_count or 1) if per_guest else Decimal(1)
+            qr.add_item(q.id, QuotationItemIn(catalog_item_id=by_sku[sku].id, quantity=qty), mariana, db)
+        return qr.send_quotation(q.id, mariana, db)
+
+    for name in ("Lucía Canales", "Fernanda Garza"):  # evento confirmado con anticipo
+        if name in leads:
+            q = quote(name)
+            qr.accept_quotation(q.id, mariana, db)
+            qr.register_payment(q.id, PaymentIn(kind=PaymentKind.DEPOSIT, amount=Decimal(q.breakdown["payments"][0]["amount"])), mariana, db)
+    if "Ana Paula Santos" in leads:  # propuesta enviada, esperando respuesta
+        quote("Ana Paula Santos")
+    print("Datos demo del Sprint 4 creados: 2 eventos confirmados con anticipo y 1 propuesta enviada.")
 
 
 if __name__ == "__main__":
