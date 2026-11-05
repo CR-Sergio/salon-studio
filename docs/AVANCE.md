@@ -4,14 +4,122 @@
 |---|---|
 | 1 · Base, multi-tenant y CRM Kanban | ✅ Aprobado por MrM (04/11/2026) |
 | 2 · Ficha del lead, catálogo y recintos | ✅ Aprobado por MrM (05/11/2026) |
-| **3 · Motor de reglas y cotizador** | **Terminado; espera la revisión de MrM** |
-| 4 · PDF, cierre comercial y dashboard | Pendiente |
+| 3 · Motor de reglas y cotizador | ✅ Aprobado por MrM (05/11/2026) |
+| **4 · PDF, cierre comercial y dashboard** | **Terminado; espera la revisión de MrM. Con él se cierra la Fase 1** |
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
 ---
 
-## Sprint 3
+## Sprint 4 · cierre de la Fase 1
+
+### 1. Correcciones aprobadas al cierre del Sprint 3
+| # | Corrección | Qué se hizo | Pruebas |
+|---|---|---|---|
+| 1 | **P-21 + vigencia** | El descuento por volumen se aplica por defecto a **BANQUETE + BEBIDAS** (sigue configurable en A07). La migración `0010` cambia las reglas que tenían el valor inicial. La cotización de ejemplo COT-0001 queda con un descuento de **$15,840** y un total de $478,685.60. La vigencia por defecto es de 7 días | `test_pricing.py`, `test_quotations.py`, `test_seed.py` y el E2E del cotizador, con los números nuevos |
+| 2 | **Festivos por año** | Los de ley (art. 74 LFT, incluidos los lunes móviles y el 1 de octubre cada 6 años) + 31 de diciembre se **calculan al vuelo** para el año del evento. Cada salón agrega fechas propias, **cada año** (`MM-DD`) o **una vez** (`AAAA-MM-DD`), y desactiva festivos de ley. `GET /business-rules/holidays?year=` da la lista de un año. A07 tiene una sección "Días festivos" con selector de año. La migración `0010` convierte la lista fija anterior (las fechas que no eran de ley quedan como fechas propias de una vez) | Unitarias con **2028 y 2029** (fechas de ley, fecha propia anual y única, 29/02 en año bisiesto y no bisiesto, festivo excluido); API; migración; E2E (agrega el 14/02, quita "Fin de año" y la cotización del 14/02/2031 lleva recargo) |
+| 3 | **Pagos con plazo vencido** | Si la fecha del 2.º pago o de la liquidación ya pasó al cotizar, vence **hoy** y se marca (`due_adjusted`). A06 lo muestra en rojo ("Vence hoy: el plazo ya había pasado al cotizar") y el PDF dice "(vence hoy)" | Unitarias (a 78 y a 10 días del evento, y justo en la fecha límite) y de API |
+
+Proceso: los archivos de `docs/` se editaron con cambios puntuales y se revisó su diff antes de cada commit (DEC 05/11/2026).
+
+### 2. Lo planeado para el Sprint 4
+**Flujo comercial** (Operativo §2.2-§2.3 · DEC "Diseño del Sprint 4"):
+| Paso | Endpoint | Qué hace |
+|---|---|---|
+| Enviar | `POST /quotations/{id}/send` | Pide conceptos, fecha y recinto. **Congela el desglose** (`breakdown_json`): las reglas nuevas ya no lo cambian. Fija la vigencia desde hoy y pasa el lead a PROPOSAL_SENT |
+| Vencer | (al consultar o aceptar) | Una propuesta SENT con la vigencia pasada queda EXPIRED y no se puede aceptar |
+| Apartar | `POST /quotations/{id}/hold` | Apartado tentativo con las horas de las reglas (48 h) |
+| Aceptar | `POST /quotations/{id}/accept` | La registra el ejecutivo (P-15) |
+| Pagos | `GET/POST /quotations/{id}/payments` | Tabla **PAYMENTS** (P-16). No se puede pagar más del total |
+| Anticipo → evento | (al registrar el pago) | Cuando lo pagado alcanza el anticipo: se crea el **EVENT** (recinto, fecha, invitados y tipo), el apartado pasa a CONVERTED y el lead a **WON**. Si la fecha está tomada, el pago no se guarda (409) |
+| PDF | `GET /quotations/{id}/pdf` | Cotización con folio, conceptos por sección, descuento, recargo, IVA, total, esquema de pagos, tolerancia de aforo, política de cancelación y vigencia. Usa **WeasyPrint** (DEC): la imagen Docker trae Pango; en Windows sin GTK responde 503 con un mensaje claro |
+
+**Bloqueo de fechas** (`app/agenda.py`, notas aprobadas del Sprint 4):
+- **Vencimiento perezoso:** antes de apartar o confirmar, los apartados vencidos de ese recinto y fecha pasan a EXPIRED.
+- **Validación cruzada:** no se aparta una fecha con evento, ni se confirma un evento sobre el apartado vigente de otro lead.
+- **Un evento por recinto por día:** lo impone un índice único.
+
+**Seguridad:** tras la revisión automática, enviar, aceptar, apartar y pagar **bloquean la fila** de la cotización (`SELECT … FOR UPDATE`). Además, dos operaciones simultáneas sobre el mismo recinto y día dan 409, no 500. Hay una prueba con dos pagos simultáneos.
+
+**Dashboard A01** (`GET /dashboard/summary?month=AAAA-MM`; definiciones en DEC):
+- Leads activos y altas de los últimos 7 días.
+- Tasa de conversión WON / (WON + LOST); la meta del 30% es solo referencia visual.
+- Eventos del mes por tipo.
+- Anticipos del mes contra el mes anterior.
+- Próximos eventos con su estado de pago.
+- Pagos vencidos o que vencen en los próximos 7 días, según el esquema congelado.
+
+**Web**
+- **`/dashboard`** es la pantalla de inicio, después del login.
+- **A06** gana las acciones:
+  - Descargar PDF y Enviar propuesta.
+  - Un panel de "siguiente paso": apartar fecha, registrar aceptación y "Evento confirmado".
+  - Registrar pagos, con el monto sugerido de la siguiente parcialidad.
+- **A03:**
+  - "Registrar anticipo" lleva a la cotización aceptada.
+  - Si el lead ya es WON, muestra "Evento confirmado".
+- **Kanban:** la columna Ganado se llena sola con los anticipos.
+
+**Seed:** usa los mismos endpoints del flujo.
+- Eventos confirmados con anticipo: **Fernanda Garza** (14/11/2026) y **Lucía Canales** (12/12/2026).
+- Propuesta enviada: Ana Paula Santos.
+
+### Cómo correrlo (vigente)
+Los mismos pasos del Sprint 3 (sección de abajo). Después de actualizar, reconstruye la API, porque la imagen ahora instala Pango para el PDF:
+```bash
+docker compose up -d --build
+```
+```bash
+docker compose exec core-api python -m app.seed
+```
+Para probar el PDF real dentro de Docker (en Windows sin GTK, la prueba local verifica el 503):
+```bash
+docker compose run --rm -v ./services/core-api:/app -e TEST_DATABASE_URL=postgresql+psycopg://salon:salon@db:5432/salon_test core-api sh -c "pip install -q -r requirements-dev.txt && pytest tests/test_pdf.py"
+```
+
+### Pruebas que pasan
+- **pytest: 93/93** (alrededor de 1 min). Nuevas o ampliadas en este sprint:
+
+| Archivo | Pruebas | Qué cubre |
+|---|---|---|
+| `test_commercial_flow.py` | 8 | Enviar (congela, vigencia, etapa), requisitos para enviar, propuesta vencida, aceptación y anticipo parcial y completo que confirma el evento (EVENT, CONVERTED, WON y bitácora), pagos posteriores y tope del total, apartado de 48 h e idempotente, validación cruzada y vencimiento perezoso, aislamiento por tenant, validaciones de pago y **dos pagos simultáneos** |
+| `test_dashboard.py` | 1 | Todas las cifras de A01 con el flujo real, alerta próxima y vencida, cambio de estado al pagar, eventos por mes, aislamiento y validación del mes |
+| `test_pdf.py` | 2 | HTML del PDF (escapado, conceptos, totales, pagos, cancelación) y endpoint: **PDF real en Docker** (WeasyPrint 70) y 503 en Windows |
+| `test_pricing.py` | 11 | + festivos 2028/2029, fechas propias y exclusiones, pagos con plazo vencido |
+| `test_business_rules.py`, `test_quotations.py`, `test_migrations.py`, `test_seed.py` | — | P-21, vigencia, festivos de un año, evento próximo, migración 0010 y seed del Sprint 4 |
+
+- Las migraciones 0010 y 0011 suben y bajan limpias, y `alembic check` no detecta diferencias.
+- **Playwright: 12/12**, contra su propia base. Nuevas pruebas:
+  - **Ciclo comercial completo:** cotización, PDF, enviar, apartar, aceptar, anticipo, evento confirmado, lead en Ganado y dashboard.
+  - **Fecha bloqueada para otro lead.**
+  - **Festivos en A07.**
+- `tsc --noEmit` y `next build` sin errores. El dashboard se revisó a ojo contra A01.
+
+### Desviaciones y pendientes
+**Para revisar** (DEC "Diseño del Sprint 4"):
+- Las definiciones del dashboard.
+- Que el anticipo se cuente por suma de pagos (puede llegar en varias partes).
+- Que el lead pase a PROPOSAL_SENT al enviar solo si estaba en NEW, CONTACTED o APPOINTMENT.
+- Que el título del evento sea el nombre del lead.
+
+**Fuera de la Fase 1:**
+- "Capacidad mensual" del menú: ningún documento la define.
+- "Enviar recordatorio" y el envío de la propuesta por WhatsApp: Fase 3.
+- Enlace público de la propuesta (P-15) y pago en línea (P-16).
+- Pantalla de calendario A04 (P-17).
+- Página "Eventos" del menú: los eventos confirmados se ven en el Dashboard.
+- Renders en el PDF: Fase 2, con la leyenda de DEC.
+
+**Notas:**
+- Las fechas del seed (eventos del 14/11 y 12/12/2026) son fijas, como en los mockups. Cuando esas fechas pasen, el dashboard de la demo los dejará de mostrar como "próximos".
+- El revisor de seguridad marcó la carrera en los pagos y ya está corregida.
+
+### Cierre de la Fase 1 (SRS §6)
+"Multi-tenant, CRM de Leads (Kanban), catálogo de banquetes/servicios y cotizador PDF": las cuatro piezas están hechas y probadas. El recorrido que pedía el plan funciona de punta a punta: lead → cotización con reglas → PDF → aceptación → anticipo → lead WON + evento → dashboard. Con tu aprobación, sigue la **Fase 2 · Motor de Ingesta Visual & Renderizado IA** (Sprints 5-8).
+
+---
+
+## Sprint 3 (aprobado)
 
 ### 1. Cambios aprobados al cierre del Sprint 2
 | # | Cambio | Qué se hizo | Pruebas |
