@@ -69,11 +69,13 @@ export default function LeadPage() {
   const [editing, setEditing] = useState(false);
   const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
   const [notice, setNotice] = useState("");
+  const [accepted, setAccepted] = useState<QuotationSummary | null>(null);
 
   const load = useCallback(() => {
     api<Lead>(`/crm/leads/${id}`).then(setLead).catch((e) => setError(e.message));
     api<Appointment[]>(`/crm/leads/${id}/appointments`).then(setAppointments).catch(() => {});
     api<Activity[]>(`/crm/leads/${id}/activity`).then(setActivity).catch(() => {});
+    api<QuotationSummary[]>(`/quotations?lead_id=${id}`).then((qs) => setAccepted(qs.find((q) => q.status === "ACCEPTED") ?? null)).catch(() => {});
   }, [id]);
 
   useEffect(() => {
@@ -162,10 +164,20 @@ export default function LeadPage() {
               Archivar
             </button>
           )}
-          <button type="button" disabled title="Registrar anticipo llega en el Sprint 4 (Operativo §2.3)" className="flex h-11 cursor-not-allowed items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white opacity-50">
-            <span className="material-symbols-outlined" aria-hidden>payments</span>
-            Registrar anticipo
-          </button>
+          {lead.stage === "WON" ? (
+            <span className="flex h-11 items-center gap-2 rounded-control bg-success-bg px-5 font-semibold text-success">
+              <span className="material-symbols-outlined" aria-hidden>verified</span>Evento confirmado
+            </span>
+          ) : accepted ? (
+            // Operativo §2.3 · P-16: el anticipo se registra sobre la cotización aceptada
+            <Link href={`/cotizador/${accepted.id}`} className="flex h-11 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
+              <span className="material-symbols-outlined" aria-hidden>payments</span>Registrar anticipo
+            </Link>
+          ) : (
+            <button type="button" disabled title="Primero registra la aceptación de una cotización enviada" className="flex h-11 cursor-not-allowed items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white opacity-50">
+              <span className="material-symbols-outlined" aria-hidden>payments</span>Registrar anticipo
+            </button>
+          )}
         </div>
       </div>
 

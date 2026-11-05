@@ -22,7 +22,7 @@ export default function LoginPage() {
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
       });
       session.set(access_token);
-      router.replace("/crm");
+      router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar sesión");
       setBusy(false);

@@ -6,9 +6,100 @@ import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
 import {
-  api, CATEGORY_LABEL, EVENT_TYPE_LABEL, leadName, QUOTATION_STATUS_LABEL,
-  type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type Quotation, type QuotationItem,
+  api, CATEGORY_LABEL, download, EVENT_TYPE_LABEL, leadName, PAYMENT_KIND_LABEL, QUOTATION_STATUS_LABEL,
+  type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type PaymentKind, type Quotation, type QuotationItem,
 } from "@/lib/api";
+
+type Send = (path: string, method: string, body?: object) => Promise<boolean>;
+
+// Siguiente paso del flujo comercial · Operativo §2.2-§2.3 · DEC "Diseño del Sprint 4"
+function NextStep({ q, send }: { q: Quotation; send: Send }) {
+  const btn = "mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-control font-semibold";
+  const hold = !q.event_id && ["DRAFT", "SENT", "ACCEPTED"].includes(q.status) && (
+    q.hold_expires_at ? (
+      <p className="mt-3 flex items-center gap-2 rounded-control bg-gold-soft/40 p-3 font-semibold text-gold-ink">
+        <span className="material-symbols-outlined" aria-hidden>event_available</span>Fecha apartada hasta el {dateTime(q.hold_expires_at)}
+      </p>
+    ) : q.date_held_by_other ? (
+      <p role="alert" className="mt-3 rounded-control bg-error-bg p-3 text-error">La fecha está apartada para otro prospecto.</p>
+    ) : (
+      <button type="button" onClick={() => send("/hold", "POST")} className={`${btn} border border-gold text-gold hover:bg-gold-soft/30`}>
+        <span className="material-symbols-outlined" aria-hidden>lock_clock</span>Apartar fecha sin anticipo
+      </button>
+    )
+  );
+  if (q.event_id) {
+    return (
+      <p className="mt-4 flex items-center gap-2 rounded-control bg-success-bg p-3 font-semibold text-success">
+        <span className="material-symbols-outlined" aria-hidden>verified</span>Evento confirmado: la fecha quedó bloqueada
+      </p>
+    );
+  }
+  return (
+    <>
+      {q.status === "SENT" && (
+        <button type="button" onClick={() => send("/accept", "POST")} className={`${btn} bg-gold text-white hover:bg-gold-ink`}>
+          <span className="material-symbols-outlined" aria-hidden>handshake</span>Registrar aceptación del cliente
+        </button>
+      )}
+      {q.status === "ACCEPTED" && <p className="mt-3 rounded-control bg-surface-low p-3">Aceptada. Registra el anticipo en «Esquema de pagos» para bloquear la fecha.</p>}
+      {q.status === "EXPIRED" && <p role="alert" className="mt-3 rounded-control bg-error-bg p-3 text-error">La propuesta venció. Crea una nueva desde la ficha del lead.</p>}
+      {hold}
+    </>
+  );
+}
+
+// Pagos registrados y alta de pago (P-16: lo registra el ejecutivo)
+function Payments({ q, send }: { q: Quotation; send: Send }) {
+  const balance = Number(q.total) - Number(q.paid_total);
+  // siguiente parcialidad pendiente según el esquema
+  let cumulative = 0;
+  const nextKind = (q.breakdown.payments.find((p) => (cumulative += Number(p.amount)) > Number(q.paid_total) + 0.004)?.kind ?? "FINAL") as PaymentKind;
+  const nextAmount = Math.min(cumulative - Number(q.paid_total), balance).toFixed(2);
+  const [kind, setKind] = useState<PaymentKind>(nextKind);
+  const [amount, setAmount] = useState(nextAmount);
+  useEffect(() => { setKind(nextKind); setAmount(nextAmount); }, [nextKind, nextAmount]);
+
+  return (
+    <div className="mt-5 border-t border-outline/60 pt-4">
+      <p className="flex justify-between font-semibold"><span>Pagado</span><span>{cents(q.paid_total)}</span></p>
+      <p className="flex justify-between text-on-surface-variant"><span>Saldo</span><span>{cents(balance)}</span></p>
+      <ul className="mt-3 space-y-1">
+        {q.payments.map((p) => (
+          <li key={p.id} className="flex justify-between text-label">
+            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-semibold">{cents(p.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      {q.status === "ACCEPTED" && balance > 0 && (
+        <form
+          className="mt-4 space-y-2 rounded-card bg-surface-low p-3"
+          aria-label="Registrar pago"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            await send("/payments", "POST", { kind, amount, paid_at: String(f.get("paid_at")) || null, notes: String(f.get("notes")).trim() || null });
+          }}
+        >
+          <p className="font-semibold">{q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="space-y-1"><span className="text-label text-on-surface-variant">Tipo</span>
+              <select value={kind} onChange={(e) => setKind(e.target.value as PaymentKind)} className={inputCls}>
+                {Object.entries(PAYMENT_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select></label>
+            <label className="space-y-1"><span className="text-label text-on-surface-variant">Monto (MXN)</span>
+              <input type="number" min={0.01} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} /></label>
+            <label className="space-y-1"><span className="text-label text-on-surface-variant">Fecha de pago</span>
+              <input name="paid_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className={inputCls} /></label>
+            <label className="space-y-1"><span className="text-label text-on-surface-variant">Nota</span>
+              <input name="notes" maxLength={500} placeholder="Transferencia, efectivo…" className={inputCls} /></label>
+          </div>
+          <button className="h-10 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">Registrar</button>
+        </form>
+      )}
+    </div>
+  );
+}
 import { cents, dateTime, shortDate } from "@/lib/format";
 
 // Mockup A06 · Cotizador · SRS §4 QUOTATIONS · Operativo §2.2 · DEC QUOTATION_ITEMS, P-11, P-13, P-21
@@ -119,12 +210,17 @@ export default function QuotationPage() {
           </div>
           <div className="flex flex-wrap gap-3">
             {editable && <p className="flex items-center gap-1 self-center text-label text-on-surface-variant"><span className="material-symbols-outlined text-base" aria-hidden>save</span>Borrador: se guarda solo</p>}
-            <button type="button" disabled title="El PDF llega en el Sprint 4" className="flex h-12 cursor-not-allowed items-center gap-2 rounded-control border border-outline px-4 font-semibold opacity-50">
+            <button type="button" disabled={!q.items.length}
+              onClick={() => download(`/quotations/${id}/pdf`, `${q.quote_number}.pdf`).catch((e) => setNotice(e.message))}
+              className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
               <span className="material-symbols-outlined" aria-hidden>download</span>Descargar PDF
             </button>
-            <button type="button" disabled title="Enviar la propuesta llega en el Sprint 4" className="flex h-12 cursor-not-allowed items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white opacity-50">
-              <span className="material-symbols-outlined" aria-hidden>send</span>Enviar propuesta al cliente
-            </button>
+            {editable && (
+              <button type="button" onClick={() => send("/send", "POST")} title="Congela los precios y fija la vigencia (Operativo §2.2)"
+                className="flex h-12 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
+                <span className="material-symbols-outlined" aria-hidden>send</span>Enviar propuesta al cliente
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -198,9 +294,7 @@ export default function QuotationPage() {
                 <span className="material-symbols-outlined text-on-surface-variant" aria-hidden>schedule</span>Vigencia: vence el {shortDate(q.valid_until)}
               </p>
             )}
-            <button type="button" disabled title="Apartar y confirmar la fecha llega en el Sprint 4" className="mt-4 flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white opacity-50">
-              <span className="material-symbols-outlined" aria-hidden>lock</span>Bloquear fecha y confirmar
-            </button>
+            <NextStep q={q} send={send} />
           </section>
 
           <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Esquema de pagos">
@@ -221,6 +315,7 @@ export default function QuotationPage() {
                 </li>
               ))}
             </ol>
+            {(q.payments.length > 0 || q.status === "ACCEPTED") && <Payments q={q} send={send} />}
           </section>
         </div>
       </div>

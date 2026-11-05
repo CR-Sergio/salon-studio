@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-// El Dashboard (A01) llega en el Sprint 4; mientras tanto se entra al CRM
+// Pantalla de inicio: Dashboard A01
 export default function Home() {
-  redirect("/crm");
+  redirect("/dashboard");
 }

@@ -19,7 +19,7 @@ const FIELD_LABEL: Record<string, string> = {
   first_name: "nombre", last_name: "apellido", phone: "teléfono", email: "correo", budget: "presupuesto",
   guest_count: "invitados", tentative_date: "fecha tentativa", score: "puntuación", password: "contraseña",
   item_name: "nombre", unit_price: "precio", sku: "SKU", texture_sample_url: "URL de la foto", lat: "latitud", lng: "longitud",
-  scheduled_at: "fecha y hora", title: "título",
+  scheduled_at: "fecha y hora", title: "título", amount: "monto", kind: "tipo de pago", paid_at: "fecha de pago",
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -277,11 +277,30 @@ export interface QuotationItem {
 }
 
 type Amount = { percentage: string; amount: string };
+export type PaymentKind = "DEPOSIT" | "SECOND" | "FINAL";
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = { DEPOSIT: "Anticipo", SECOND: "2.º pago", FINAL: "Liquidación" };
+
+export interface Payment {
+  id: string;
+  kind: PaymentKind;
+  amount: string;
+  paid_at: string;
+  notes: string | null;
+}
+
 export interface Quotation extends QuotationSummary {
   coupon_code: string | null;
   surcharge_amount: string;
   tax_amount: string;
   items: QuotationItem[];
+  // Sprint 4: flujo comercial (DEC "Diseño del Sprint 4")
+  sent_at: string | null;
+  accepted_at: string | null;
+  payments: Payment[];
+  paid_total: string;
+  event_id: string | null;
+  hold_expires_at: string | null;
+  date_held_by_other: boolean;
   // salida de app/pricing.py (core-api)
   breakdown: {
     subtotal: string;
@@ -296,4 +315,42 @@ export interface Quotation extends QuotationSummary {
     payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null; due_adjusted: boolean }[];
     tolerance: { percentage: string; guests: number; extra_guest_price: string };
   };
+}
+
+// Descarga de archivos con la sesión (p. ej. la cotización en PDF)
+export async function download(path: string, filename: string) {
+  const token = session.get();
+  const res = await fetch(`${API_URL}/api/v1${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
+    throw new ApiError(0, "No se pudo conectar con el servidor. Inténtalo de nuevo.");
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, typeof body.detail === "string" ? body.detail : "No se pudo descargar el archivo");
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Dashboard A01 (DEC "Diseño del Sprint 4")
+export interface Dashboard {
+  month: string;
+  leads_active: number;
+  leads_new_7d: number;
+  won: number;
+  lost: number;
+  conversion_rate: string | null;
+  events_month: number;
+  events_month_by_type: Record<string, number>;
+  deposits_month: string;
+  deposits_prev_month: string;
+  upcoming_events: {
+    id: string; title: string; event_type: EventType | null; event_date: string; location: string; guests: number | null;
+    quotation_id: string; quote_number: string; payment_status: string;
+  }[];
+  payment_alerts: {
+    event_title: string; quotation_id: string; quote_number: string; installment: string; amount_due: string;
+    due_date: string; overdue: boolean; days: number;
+  }[];
 }

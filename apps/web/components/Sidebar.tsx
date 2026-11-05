@@ -10,11 +10,11 @@ const SECTIONS = [
   {
     title: "Operaciones",
     items: [
-      { label: "Dashboard", icon: "dashboard", when: "Sprint 4" },
-      { label: "Eventos", icon: "celebration", when: "Sprint 4" },
+      { label: "Dashboard", icon: "dashboard", href: "/dashboard" },
+      { label: "Eventos", icon: "celebration", when: "una siguiente iteración; los eventos confirmados están en el Dashboard" },
       { label: "CRM de Leads", icon: "contacts", href: "/crm" },
       { label: "Cotizador", icon: "calculate", href: "/cotizador" },
-      { label: "Calendario", icon: "calendar_today", when: "Sprint 4" },
+      { label: "Calendario", icon: "calendar_today", when: "una fase posterior (P-17)" },
       { label: "Ambientación IA", icon: "auto_awesome", when: "Fase 2" },
     ],
   },
