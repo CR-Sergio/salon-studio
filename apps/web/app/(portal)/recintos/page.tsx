@@ -1,0 +1,158 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { inputCls } from "@/components/LeadForm";
+import { usePortal } from "@/components/PortalContext";
+import { api, type Location } from "@/lib/api";
+
+// Recintos · SRS §4 LOCATIONS (name, address, geo_coordinates PostGIS) · Operativo §5 Fase A "Alta de salones".
+// Base visual: mockup A09. Fotos por zona (Fase 2) y croquis (Fase 4) quedan fuera de este sprint.
+export default function LocationsPage() {
+  const { locations, reloadLocations, isAdmin } = usePortal();
+  const [editing, setEditing] = useState<Location | "new" | null>(null);
+
+  return (
+    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
+        <div>
+          <h1 className="font-display text-[32px] leading-10 text-on-surface">Recintos y zonas</h1>
+          <p className="mt-1 max-w-2xl text-on-surface-variant">
+            Salones y jardines administrados. Las fotos base de cada zona para la ambientación IA se cargan en la Fase 2.
+          </p>
+        </div>
+        {isAdmin && (
+          <button type="button" onClick={() => setEditing("new")} className="flex h-10 items-center gap-2 rounded-control bg-gold px-4 font-semibold text-white shadow-card hover:bg-gold-ink">
+            <span className="material-symbols-outlined text-lg" aria-hidden>add_circle</span>
+            Registrar espacio
+          </button>
+        )}
+      </div>
+
+      <div className="my-5 flex items-center gap-2">
+        <h2 className="text-card">Espacios registrados</h2>
+        <span className="rounded-full bg-surface-high px-2.5 py-0.5 text-label text-on-surface-variant">{locations.length} recintos</span>
+      </div>
+
+      {locations.length === 0 ? (
+        <div className="rounded-card border border-dashed border-outline bg-surface p-10 text-center">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant" aria-hidden>apartment</span>
+          <p className="mt-2 font-semibold">Aún no hay recintos</p>
+          {isAdmin && <p className="text-on-surface-variant">Empieza con «Registrar espacio».</p>}
+        </div>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
+          {locations.map((loc) => (
+            <article key={loc.id} className="flex flex-col rounded-card border border-outline bg-surface p-5 shadow-card">
+              <div className="mb-4 flex h-32 items-center justify-center rounded-control bg-surface-high" aria-hidden>
+                <span className="material-symbols-outlined text-5xl text-on-surface-variant">apartment</span>
+              </div>
+              <h3 className="text-card text-on-surface">{loc.name}</h3>
+              <p className="mt-1 flex-1 text-on-surface-variant">{loc.address || "Sin dirección"}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-outline/60 pt-3 text-label">
+                {loc.lat !== null && loc.lng !== null ? (
+                  <a
+                    href={`https://www.openstreetmap.org/?mlat=${loc.lat}&mlon=${loc.lng}#map=17/${loc.lat}/${loc.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1 text-gold hover:underline"
+                  >
+                    <span className="material-symbols-outlined text-base" aria-hidden>pin_drop</span>
+                    {loc.lat.toFixed(4)}, {loc.lng.toFixed(4)}
+                  </a>
+                ) : (
+                  <span className="text-on-surface-variant">Sin coordenadas</span>
+                )}
+                {isAdmin && (
+                  <button type="button" onClick={() => setEditing(loc)} className="rounded-control px-2 py-1 font-semibold hover:bg-surface-low" aria-label={`Editar ${loc.name}`}>
+                    Editar
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <LocationDialog
+        location={editing}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          reloadLocations();
+        }}
+      />
+    </main>
+  );
+}
+
+function LocationDialog({ location, onClose, onSaved }: { location: Location | "new" | null; onClose: () => void; onSaved: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const existing = location && location !== "new" ? location : null;
+
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (location && !d.open) {
+      setError("");
+      d.showModal();
+    }
+    if (!location && d.open) d.close();
+  }, [location]);
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const num = (k: string) => (String(f.get(k) ?? "").trim() === "" ? null : Number(f.get(k)));
+    setBusy(true);
+    setError("");
+    try {
+      await api(existing ? `/locations/${existing.id}` : "/locations", {
+        method: existing ? "PATCH" : "POST",
+        body: JSON.stringify({ name: String(f.get("name")).trim(), address: String(f.get("address") ?? "").trim() || null, lat: num("lat"), lng: num("lng") }),
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const label = (text: string, el: React.ReactNode, span = "") => (
+    <label className={`block space-y-1 ${span}`}>
+      <span className="text-label text-on-surface-variant">{text}</span>
+      {el}
+    </label>
+  );
+
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="loc-title" className="w-full max-w-lg rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+      {location && (
+        <form key={existing?.id ?? "new"} onSubmit={onSubmit} className="space-y-5 p-6">
+          <div className="flex items-start justify-between">
+            <h2 id="loc-title" className="font-display text-2xl">{existing ? "Editar recinto" : "Registrar espacio"}</h2>
+            <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-control p-2 hover:bg-surface-low">
+              <span className="material-symbols-outlined" aria-hidden>close</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            {label("Nombre *", <input name="name" required maxLength={200} defaultValue={existing?.name} className={inputCls} />, "col-span-2")}
+            {label("Dirección", <input name="address" defaultValue={existing?.address ?? ""} className={inputCls} />, "col-span-2")}
+            {label("Latitud", <input name="lat" type="number" step="any" min={-90} max={90} defaultValue={existing?.lat ?? ""} className={inputCls} />)}
+            {label("Longitud", <input name="lng" type="number" step="any" min={-180} max={180} defaultValue={existing?.lng ?? ""} className={inputCls} />)}
+            <p className="col-span-2 text-label text-on-surface-variant">Latitud y longitud van juntas (por ejemplo 25.6714, -100.3093). Se guardan en PostGIS.</p>
+          </div>
+          {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+          <div className="flex justify-end gap-3">
+            <button type="button" onClick={onClose} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
+            <button disabled={busy} className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">
+              {busy ? "Guardando…" : "Guardar"}
+            </button>
+          </div>
+        </form>
+      )}
+    </dialog>
+  );
+}

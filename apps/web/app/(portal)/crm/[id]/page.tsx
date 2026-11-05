@@ -1,0 +1,398 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { DuplicatesWarning, inputCls, LeadFormFields, leadPayload } from "@/components/LeadForm";
+import { LEADS_CHANGED } from "@/components/NewLeadDialog";
+import { usePortal } from "@/components/PortalContext";
+import {
+  api, APPOINTMENT_STATUS_LABEL, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
+  type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type Lead, type LeadRef, type LeadWrite, type Stage, type User,
+} from "@/lib/api";
+import { dateTime, money, shortDate } from "@/lib/format";
+
+// Mockup A03 · Ficha del lead · SRS §4 LEADS · Operativo §2.1 (citas) · DEC (bitácora, archivado, E.164)
+export default function LeadPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const { isAdmin, locations } = usePortal();
+  const [lead, setLead] = useState<Lead | null>(null);
+  const [error, setError] = useState("");
+  const [users, setUsers] = useState<User[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
+  const [notice, setNotice] = useState("");
+
+  const load = useCallback(() => {
+    api<Lead>(`/crm/leads/${id}`).then(setLead).catch((e) => setError(e.message));
+    api<Appointment[]>(`/crm/leads/${id}/appointments`).then(setAppointments).catch(() => {});
+    api<Activity[]>(`/crm/leads/${id}/activity`).then(setActivity).catch(() => {});
+  }, [id]);
+
+  useEffect(() => {
+    load();
+    api<User[]>("/users").then(setUsers).catch(() => {});
+    api<CatalogItem[]>("/catalog/items").then(setCatalog).catch(() => {});
+  }, [load]);
+
+  if (error) return <main className="p-8"><p role="alert" className="rounded-card bg-error-bg p-4 text-error">{error}</p></main>;
+  if (!lead) return <main className="p-8 text-on-surface-variant">Cargando ficha…</main>;
+
+  const archived = lead.archived_at !== null;
+  const userName = (uid: string | null) => users.find((u) => u.id === uid)?.full_name;
+  const locationName = (lid: string | null) => locations.find((l) => l.id === lid)?.name;
+  const stage = STAGES.find((s) => s.id === lead.stage)!;
+  const selectedItems = (lead.ambiance_preferences?.selected_decoration_ids ?? []).map((sid) => catalog.find((c) => c.id === sid) ?? sid);
+
+  const refresh = () => {
+    load();
+    window.dispatchEvent(new Event(LEADS_CHANGED));
+  };
+
+  async function changeStage(next: Stage) {
+    try {
+      setLead(await api<Lead>(`/crm/leads/${id}/stage`, { method: "PATCH", body: JSON.stringify({ stage: next }) }));
+      refresh();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "No se pudo cambiar la etapa");
+    }
+  }
+
+  async function saveEdit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    try {
+      const saved = await api<LeadWrite>(`/crm/leads/${id}`, { method: "PATCH", body: JSON.stringify(leadPayload(e.currentTarget)) });
+      setDuplicates(saved.possible_duplicates);
+      setEditing(false);
+      refresh();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "No se pudo guardar");
+    }
+  }
+
+  async function archive() {
+    if (!window.confirm(`¿Archivar a ${leadName(lead!)}? Saldrá del Kanban, pero su historial se conserva.`)) return;
+    try {
+      await api(`/crm/leads/${id}`, { method: "DELETE" });
+      window.dispatchEvent(new Event(LEADS_CHANGED));
+      router.push("/crm");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "No se pudo archivar");
+    }
+  }
+
+  const tile = (label: string, value: React.ReactNode, sub?: React.ReactNode) => (
+    <div className="rounded-card border border-outline/70 bg-surface p-4">
+      <p className="text-label uppercase tracking-wider text-on-surface-variant">{label}</p>
+      <div className="mt-1 text-card text-on-surface">{value}</div>
+      {sub && <p className="text-label font-medium text-on-surface-variant">{sub}</p>}
+    </div>
+  );
+  const card = "rounded-card border border-outline bg-surface shadow-card";
+
+  return (
+    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      <nav aria-label="Ruta" className="flex items-center gap-2 text-on-surface-variant">
+        <Link href="/crm" className="hover:text-gold hover:underline">CRM de Leads</Link>
+        <span aria-hidden>/</span>
+        <span className="rounded-control border border-outline bg-surface px-2 py-0.5 text-on-surface">{leadName(lead)}</span>
+      </nav>
+
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="font-display text-[40px] leading-[48px] text-on-surface">{leadName(lead)}</h1>
+          {lead.score !== null && (
+            <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 font-semibold text-gold-ink">
+              <span className="material-symbols-outlined text-base" aria-hidden>star</span>
+              {lead.score} pts
+            </span>
+          )}
+        </div>
+        <div className="flex gap-3">
+          {isAdmin && !archived && (
+            <button type="button" onClick={archive} className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low">
+              <span className="material-symbols-outlined" aria-hidden>archive</span>
+              Archivar
+            </button>
+          )}
+          <button type="button" disabled title="Registrar anticipo llega en el Sprint 4 (Operativo §2.3)" className="flex h-11 cursor-not-allowed items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white opacity-50">
+            <span className="material-symbols-outlined" aria-hidden>payments</span>
+            Registrar anticipo
+          </button>
+        </div>
+      </div>
+
+      {archived && (
+        <p role="status" className="mt-4 rounded-card border border-outline bg-surface-high p-3 font-semibold">
+          Lead archivado el {dateTime(lead.archived_at!)}. Se conserva su historial; solo se puede consultar.
+        </p>
+      )}
+      {duplicates.length > 0 && <div className="mt-4"><DuplicatesWarning duplicates={duplicates} /></div>}
+
+      <div className="mt-6 grid grid-cols-12 gap-6">
+        {/* Columna A: expediente comercial */}
+        <div className="col-span-12 space-y-6 xl:col-span-5">
+          <section className={card} aria-label="Expediente">
+            <div className="flex flex-wrap items-center gap-2 border-b border-outline/60 bg-surface-low px-5 py-3">
+              {lead.event_type && <span className="rounded px-2 py-0.5 text-label bg-gold-soft/40 text-gold-ink">{EVENT_TYPE_LABEL[lead.event_type]}</span>}
+              <span className="flex items-center gap-1.5 rounded bg-surface px-2 py-0.5 text-label">
+                <span className={`h-2 w-2 rounded-full ${stage.dot}`} />{stage.label}
+              </span>
+              <label className="ml-auto flex items-center gap-2 text-label text-on-surface-variant">
+                Etapa:
+                <select
+                  value={lead.stage}
+                  disabled={archived}
+                  onChange={(e) => changeStage(e.target.value as Stage)}
+                  className="h-9 rounded-control border border-outline bg-surface px-2 font-semibold text-on-surface"
+                >
+                  {STAGES.map((s, i) => (
+                    <option key={s.id} value={s.id} disabled={s.id === "WON" && lead.stage !== "WON"}>{i + 1}. {s.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {editing ? (
+              <form onSubmit={saveEdit} className="space-y-4 p-5">
+                <LeadFormFields lead={lead} users={users} />
+                <div className="flex justify-end gap-3">
+                  <button type="button" onClick={() => setEditing(false)} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
+                  <button className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">Guardar cambios</button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-4 p-5">
+                <div className="flex items-start gap-3 rounded-card border border-outline/70 bg-surface-low p-4">
+                  <span className="material-symbols-outlined text-gold" aria-hidden>insights</span>
+                  <div className="flex-1">
+                    <p className="flex justify-between font-bold">
+                      Calificación del lead <span className="text-gold">{lead.score ?? "—"} / 100</span>
+                    </p>
+                    <p className="text-label font-medium text-on-surface-variant">Puntuación manual; el cálculo automático llega cuando se definan sus criterios (DEC P-5).</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  {tile("Fecha tentativa", lead.tentative_date ? shortDate(lead.tentative_date) : "Sin definir")}
+                  {tile("Invitados", lead.guest_count !== null ? `${lead.guest_count} invitados` : "Sin definir")}
+                </div>
+                {tile("Recinto preferido", locationName(lead.preferred_location_id) ?? "Sin definir", "La disponibilidad de la fecha se valida al apartarla (Sprint 4)")}
+                <div className="grid grid-cols-2 gap-4">
+                  {tile("Presupuesto estimado", lead.budget ? <span className="text-gold">{money(lead.budget)}</span> : "Sin definir")}
+                  {tile(
+                    "Canal de origen",
+                    lead.source ? (
+                      <span className="flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-lg" aria-hidden>{SOURCE_ICON[lead.source]}</span>
+                        {SOURCE_LABEL[lead.source]}
+                      </span>
+                    ) : "Sin definir",
+                  )}
+                </div>
+                <dl className="divide-y divide-outline/60 border-t border-outline/60">
+                  {[
+                    ["badge", "Ejecutivo asignado", userName(lead.assigned_user_id) ?? "Sin asignar"],
+                    ["call", "Teléfono (E.164)", lead.phone],
+                    ["mail", "Correo electrónico", lead.email ?? "—"],
+                    ["assignment", "Próxima acción", lead.next_action ?? "—"],
+                  ].map(([icon, label, value]) => (
+                    <div key={label} className="flex items-center justify-between gap-4 py-3">
+                      <dt className="flex items-center gap-2 text-on-surface-variant">
+                        <span className="material-symbols-outlined text-lg" aria-hidden>{icon}</span>{label}
+                      </dt>
+                      <dd className="text-right font-semibold">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {!archived && (
+                  <button type="button" onClick={() => setEditing(true)} className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-outline font-semibold hover:bg-surface-low">
+                    <span className="material-symbols-outlined text-lg" aria-hidden>edit</span>
+                    Editar datos
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <Appointments leadId={id} appointments={appointments} readOnly={archived} onChanged={refresh} onError={setNotice} />
+
+          <section className={`${card} p-5`} aria-label="Cotizaciones vinculadas">
+            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Cotizaciones vinculadas</h2>
+            <p className="mt-3 rounded-control border border-dashed border-outline p-4 text-center text-on-surface-variant">El cotizador llega en el Sprint 3.</p>
+          </section>
+
+          <section className={`${card} p-5`} aria-label="Montajes de catálogo seleccionados">
+            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_library</span>Montajes de catálogo seleccionados</h2>
+            {selectedItems.length === 0 ? (
+              <p className="mt-3 text-on-surface-variant">Sin selección de ambientación todavía (preferencias del lead, SRS §5).</p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {selectedItems.map((it) => (
+                  <li key={typeof it === "string" ? it : it.id} className="rounded-control bg-surface-low px-3 py-2">
+                    {typeof it === "string" ? `Insumo ${it} (no está en el catálogo)` : `${it.item_name} · ${it.sku}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className={`${card} p-5`} aria-label="Bitácora de actividad">
+            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>history</span>Bitácora de actividad</h2>
+            <ol className="mt-3 space-y-3 border-l-2 border-outline pl-4">
+              {activity.map((a) => (
+                <li key={a.id}>
+                  <p className="font-semibold">{userName(a.user_id) ?? "Sistema"} · {a.description}</p>
+                  <p className="text-label text-on-surface-variant">{dateTime(a.created_at)}</p>
+                </li>
+              ))}
+              {activity.length === 0 && <li className="text-on-surface-variant">Sin actividad registrada.</li>}
+            </ol>
+          </section>
+        </div>
+
+        {/* Columna B: consola de WhatsApp (Fase 3) */}
+        <section className={`${card} col-span-12 flex min-h-[520px] flex-col xl:col-span-7`} aria-label="Conversación de WhatsApp">
+          <div className="flex items-center gap-3 border-b border-outline/60 px-5 py-4">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>
+              {lead.first_name[0]}
+            </div>
+            <div>
+              <p className="text-card">{leadName(lead)}</p>
+              <p className="flex items-center gap-1 text-label text-on-surface-variant">
+                <span className="material-symbols-outlined text-sm" aria-hidden>chat</span>{lead.phone} · WhatsApp
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-surface-low p-10 text-center">
+            <span className="material-symbols-outlined text-5xl text-on-surface-variant" aria-hidden>forum</span>
+            <p className="font-semibold">La conversación por WhatsApp llega en la Fase 3</p>
+            <p className="max-w-sm text-on-surface-variant">
+              Aquí se verá el chat con el bot comercial y la opción de tomar la conversación (SRS §3, §6 Fase 3).
+              El teléfono ya está en formato E.164 para encontrar al lead.
+            </p>
+          </div>
+        </section>
+      </div>
+
+      {notice && (
+        <div role="status" className="fixed bottom-6 right-6 z-40 max-w-sm rounded-card bg-navy px-4 py-3 text-white shadow-card">
+          {notice}
+          <button className="ml-3 underline" onClick={() => setNotice("")}>Cerrar</button>
+        </div>
+      )}
+    </main>
+  );
+}
+
+// Citas y degustaciones · Operativo §2.1 · DEC APPOINTMENTS
+function Appointments(props: { leadId: string; appointments: Appointment[]; readOnly: boolean; onChanged: () => void; onError: (m: string) => void }) {
+  const { locations } = usePortal();
+  const [adding, setAdding] = useState(false);
+  const [rescheduling, setRescheduling] = useState<string | null>(null);
+  const base = `/crm/leads/${props.leadId}/appointments`;
+  const toIso = (local: string) => new Date(local).toISOString();
+
+  async function send(path: string, method: string, body: object) {
+    try {
+      await api(path, { method, body: JSON.stringify(body) });
+      props.onChanged();
+      return true;
+    } catch (e) {
+      props.onError(e instanceof Error ? e.message : "No se pudo guardar la cita");
+      return false;
+    }
+  }
+
+  async function onAdd(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const ok = await send(base, "POST", {
+      title: String(f.get("title")).trim(),
+      scheduled_at: toIso(String(f.get("scheduled_at"))),
+      location_id: String(f.get("location_id")) || null,
+    });
+    if (ok) setAdding(false);
+  }
+
+  const badge: Record<AppointmentStatus, string> = {
+    SCHEDULED: "bg-surface-high text-on-surface", CONFIRMED: "bg-navy text-white", DONE: "bg-success-bg text-success", CANCELLED: "bg-error-bg text-error",
+  };
+
+  return (
+    <section className="rounded-card border border-outline bg-surface p-5 shadow-card" aria-label="Citas y degustaciones">
+      <div className="flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>event_available</span>Citas y degustaciones</h2>
+        {!props.readOnly && !adding && (
+          <button type="button" onClick={() => setAdding(true)} className="font-semibold text-gold hover:underline">+ Agendar</button>
+        )}
+      </div>
+
+      {adding && (
+        <form onSubmit={onAdd} className="mt-3 grid grid-cols-2 gap-3 rounded-card bg-surface-low p-4">
+          <label className="col-span-2 space-y-1"><span className="text-label text-on-surface-variant">Título *</span>
+            <input name="title" required maxLength={200} placeholder="Recorrido de salón y degustación" className={inputCls} /></label>
+          <label className="space-y-1"><span className="text-label text-on-surface-variant">Fecha y hora *</span>
+            <input name="scheduled_at" type="datetime-local" required className={inputCls} /></label>
+          <label className="space-y-1"><span className="text-label text-on-surface-variant">Recinto</span>
+            <select name="location_id" defaultValue="" className={inputCls}>
+              <option value="">Sin recinto</option>
+              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select></label>
+          <div className="col-span-2 flex justify-end gap-2">
+            <button type="button" onClick={() => setAdding(false)} className="h-10 rounded-control border border-outline px-4 font-semibold">Cancelar</button>
+            <button className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink">Agendar cita</button>
+          </div>
+        </form>
+      )}
+
+      <ul className="mt-3 space-y-3">
+        {props.appointments.map((a) => (
+          <li key={a.id} className="rounded-card border border-outline/70 bg-surface-low p-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className={`rounded px-2 py-0.5 text-label ${badge[a.status]}`}>{APPOINTMENT_STATUS_LABEL[a.status]}</span>
+                <p className="mt-1.5 font-bold">{a.title}</p>
+                <p className="flex items-center gap-1 text-on-surface-variant">
+                  <span className="material-symbols-outlined text-base" aria-hidden>schedule</span>{dateTime(a.scheduled_at)}
+                  {a.location_id && ` · ${locations.find((l) => l.id === a.location_id)?.name ?? ""}`}
+                </p>
+              </div>
+              {!props.readOnly && (
+                <div className="flex flex-col items-end gap-2">
+                  <select
+                    aria-label={`Estado de ${a.title}`}
+                    value={a.status}
+                    onChange={(e) => send(`${base}/${a.id}`, "PATCH", { status: e.target.value })}
+                    className="h-8 rounded-control border border-outline bg-surface px-2 text-label"
+                  >
+                    {Object.entries(APPOINTMENT_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                  <button type="button" onClick={() => setRescheduling(a.id)} className="text-label font-semibold text-gold hover:underline">Reagendar</button>
+                </div>
+              )}
+            </div>
+            {rescheduling === a.id && (
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const v = String(new FormData(e.currentTarget).get("when"));
+                  if (await send(`${base}/${a.id}`, "PATCH", { scheduled_at: toIso(v) })) setRescheduling(null);
+                }}
+              >
+                <input name="when" type="datetime-local" required aria-label="Nueva fecha y hora" className={inputCls} />
+                <button className="h-10 rounded-control bg-gold px-3 font-semibold text-white">Guardar</button>
+                <button type="button" onClick={() => setRescheduling(null)} className="h-10 rounded-control border border-outline px-3">Cancelar</button>
+              </form>
+            )}
+          </li>
+        ))}
+        {props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
+      </ul>
+    </section>
+  );
+}

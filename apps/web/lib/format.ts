@@ -22,3 +22,7 @@ export const shortName = (full: string) => {
   const [first, last] = full.split(" ");
   return last ? `${first} ${last[0]}.` : first;
 };
+
+const dt = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+// "18/11/2026, 17:00" en la zona horaria del navegador
+export const dateTime = (iso: string) => dt.format(new Date(iso));

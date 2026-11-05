@@ -24,3 +24,7 @@ venv/
 .DS_Store
 Thumbs.db
 mockups-stitch/_borrar/
+
+# Playwright
+test-results/
+playwright-report/

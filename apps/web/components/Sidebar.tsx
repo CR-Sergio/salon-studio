@@ -22,8 +22,8 @@ const SECTIONS = [
     title: "Configuración",
     items: [
       { label: "Reglas de Negocio", icon: "tune", when: "Sprint 3" },
-      { label: "Catálogo de Decoración", icon: "palette", when: "Sprint 2" },
-      { label: "Recintos", icon: "apartment", when: "Sprint 2" },
+      { label: "Catálogo de Decoración", icon: "palette", href: "/catalogo" },
+      { label: "Recintos", icon: "apartment", href: "/recintos" },
     ],
   },
 ];

@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
-import { api, STAGES, type Lead, type Stage, type User } from "@/lib/api";
-import { money, shortDate, shortName, sinceLabel } from "@/lib/format";
+import { usePortal } from "@/components/PortalContext";
+import {
+  api, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
+  type EventType, type Lead, type LeadSource, type Stage, type User,
+} from "@/lib/api";
+import { dateTime, money, shortDate, shortName, sinceLabel } from "@/lib/format";
 
 // Mockup A02 · CRM de Leads (Kanban) · SRS §3 pipeline Kanban · etapas de docs/DECISIONES.md
-const SOURCE_ICON: Record<string, string> = { WhatsApp: "chat", Web: "language", Referido: "group", "Redes sociales": "share" };
 const ACTIVE = (l: Lead) => l.stage !== "WON" && l.stage !== "LOST";
 
 export default function CrmPage() {
@@ -14,9 +18,10 @@ export default function CrmPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
-  const [eventType, setEventType] = useState("");
+  const { activeLocationId } = usePortal();
+  const [eventType, setEventType] = useState<EventType | "">("");
   const [seller, setSeller] = useState("");
-  const [source, setSource] = useState("");
+  const [source, setSource] = useState<LeadSource | "">("");
   const [q, setQ] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<Stage | null>(null);
@@ -45,9 +50,10 @@ export default function CrmPage() {
   }, [notice]);
 
   const userName = useMemo(() => new Map(users.map((u) => [u.id, u.full_name])), [users]);
-  const all = leads ?? [];
-  const countBy = (key: "event_type" | "source") =>
-    [...all.reduce((m, l) => (l[key] ? m.set(l[key]!, (m.get(l[key]!) ?? 0) + 1) : m), new Map<string, number>())];
+  // recinto activo de la barra superior (DEC Sprint 2)
+  const all = (leads ?? []).filter((l) => !activeLocationId || l.preferred_location_id === activeLocationId);
+  const countBy = <K extends "event_type" | "source">(key: K) =>
+    [...all.reduce((m, l) => (l[key] ? m.set(l[key]!, (m.get(l[key]!) ?? 0) + 1) : m), new Map<NonNullable<Lead[K]>, number>())];
   const eventTypes = countBy("event_type");
   const sources = countBy("source");
 
@@ -120,7 +126,7 @@ export default function CrmPage() {
               </button>
               {eventTypes.map(([t, n]) => (
                 <button key={t} type="button" aria-pressed={eventType === t} className={chip(eventType === t)} onClick={() => setEventType(t)}>
-                  {t} ({n})
+                  {EVENT_TYPE_LABEL[t]} ({n})
                 </button>
               ))}
             </div>
@@ -135,10 +141,10 @@ export default function CrmPage() {
               <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-sm text-on-surface-variant" aria-hidden>expand_more</span>
             </div>
             <div className="relative">
-              <select aria-label="Origen" className={select} value={source} onChange={(e) => setSource(e.target.value)}>
+              <select aria-label="Origen" className={select} value={source} onChange={(e) => setSource(e.target.value as LeadSource | "")}>
                 <option value="">Origen: Todos</option>
                 {sources.map(([s, n]) => (
-                  <option key={s} value={s}>{s} ({n})</option>
+                  <option key={s} value={s}>{SOURCE_LABEL[s]} ({n})</option>
                 ))}
               </select>
               <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-sm text-on-surface-variant" aria-hidden>expand_more</span>
@@ -253,7 +259,7 @@ function LeadCard(props: {
   onMove: (s: Stage) => void;
 }) {
   const { lead, owner } = props;
-  const name = [lead.first_name, lead.last_name].filter(Boolean).join(" ");
+  const name = leadName(lead);
   const meta = [lead.tentative_date && shortDate(lead.tentative_date), lead.guest_count != null && `${lead.guest_count} invitados`]
     .filter(Boolean)
     .join(" · ");
@@ -276,15 +282,17 @@ function LeadCard(props: {
         </span>
         <div className="flex items-center gap-1.5">
           {lead.event_type && (
-            <span className={`rounded px-2 py-0.5 text-label ${lead.event_type === "Corporativo" ? "bg-surface-high text-navy" : "bg-gold-soft/40 text-gold-ink"}`}>
-              {lead.event_type}
+            <span className={`rounded px-2 py-0.5 text-label ${lead.event_type === "CORPORATIVO" ? "bg-surface-high text-navy" : "bg-gold-soft/40 text-gold-ink"}`}>
+              {EVENT_TYPE_LABEL[lead.event_type]}
             </span>
           )}
           {lead.score != null && <span className="rounded bg-gold-soft px-2 py-0.5 text-label font-bold text-gold-ink">{lead.score} pts</span>}
         </div>
       </div>
 
-      <h3 className="font-bold leading-snug text-on-surface">{name}</h3>
+      <h3 className="font-bold leading-snug text-on-surface">
+        <Link href={`/crm/${lead.id}`} draggable={false} className="hover:text-gold hover:underline">{name}</Link>
+      </h3>
 
       <div className="mt-2 space-y-1 text-on-surface-variant">
         {meta && (
@@ -297,12 +305,22 @@ function LeadCard(props: {
           <span className="font-bold text-on-surface">{lead.budget ? money(lead.budget) : "Sin presupuesto"}</span>
           {lead.source && (
             <span className="inline-flex items-center gap-1 text-label font-medium">
-              <span className="material-symbols-outlined text-sm" aria-hidden>{SOURCE_ICON[lead.source] ?? "person"}</span>
-              {lead.source}
+              <span className="material-symbols-outlined text-sm" aria-hidden>{SOURCE_ICON[lead.source]}</span>
+              {SOURCE_LABEL[lead.source]}
             </span>
           )}
         </div>
       </div>
+
+      {lead.next_appointment && (
+        <div className="mt-3 flex items-center gap-2 rounded-control border border-outline/60 bg-surface-low p-2">
+          <span className="material-symbols-outlined text-gold" aria-hidden>event_available</span>
+          <div className="leading-tight">
+            <p className="text-label font-bold text-on-surface">{dateTime(lead.next_appointment.scheduled_at)}</p>
+            <p className="text-label text-on-surface-variant">{lead.next_appointment.title}</p>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-col gap-1 border-t border-outline/60 pt-2.5">
         <div className="flex items-center justify-between gap-2 text-label font-medium text-on-surface-variant">

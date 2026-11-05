@@ -1,33 +1,42 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ROLE_LABEL, session, type User } from "@/lib/api";
+import { ROLE_LABEL, session } from "@/lib/api";
+import { usePortal } from "./PortalContext";
 
 // IDENTIDAD_VISUAL.md · barra superior: recinto, buscador, + Nuevo lead, notificaciones, ayuda y usuario
-export function Topbar({ user, onNewLead }: { user: User; onNewLead: () => void }) {
+export function Topbar() {
   const router = useRouter();
+  const { user, openNewLead: onNewLead, locations, activeLocationId, setActiveLocationId } = usePortal();
   const initials = user.full_name.split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-outline/60 bg-surface px-8 shadow-card">
       <div className="flex items-center gap-6">
-        {/* Recintos: Sprint 2 (LOCATIONS) */}
-        <div
-          className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1.5 text-on-surface-variant"
-          title="Los recintos se dan de alta en el Sprint 2"
-        >
+        {/* Recinto activo (DEC Sprint 2): filtra el Kanban por recinto preferido del lead */}
+        <label className="relative flex items-center gap-2 rounded-control border border-outline bg-surface-low py-1.5 pl-3 pr-8 hover:border-on-surface-variant">
           <span className="material-symbols-outlined icon-fill text-gold" aria-hidden>location_city</span>
-          <div className="leading-tight">
-            <p className="text-label uppercase">Recinto activo</p>
-            <p className="font-semibold text-on-surface">Todos los recintos</p>
-          </div>
-        </div>
+          <span className="leading-tight">
+            <span className="block text-label uppercase text-on-surface-variant">Recinto activo</span>
+            <select
+              value={activeLocationId}
+              onChange={(e) => setActiveLocationId(e.target.value)}
+              className="appearance-none bg-transparent font-semibold text-on-surface focus:outline-none"
+            >
+              <option value="">Todos los recintos</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>{l.name}</option>
+              ))}
+            </select>
+          </span>
+          <span className="material-symbols-outlined pointer-events-none absolute right-2 text-base text-on-surface-variant" aria-hidden>expand_more</span>
+        </label>
         <div className="relative w-80">
           <span className="material-symbols-outlined absolute left-3 top-2.5 text-lg text-on-surface-variant" aria-hidden>search</span>
           <input
             disabled
             aria-label="Búsqueda global"
-            title="La búsqueda global llega con la ficha del lead (Sprint 2); usa el buscador del CRM"
+            title="Búsqueda global: próximamente; usa el buscador del CRM o del catálogo"
             placeholder="Buscar novios, empresa o folio…"
             className="h-10 w-full rounded-control border border-outline bg-background pl-9 pr-4 placeholder:text-on-surface-variant/70 disabled:cursor-not-allowed"
           />

@@ -18,6 +18,8 @@ export class ApiError extends Error {
 const FIELD_LABEL: Record<string, string> = {
   first_name: "nombre", last_name: "apellido", phone: "teléfono", email: "correo", budget: "presupuesto",
   guest_count: "invitados", tentative_date: "fecha tentativa", score: "puntuación", password: "contraseña",
+  item_name: "nombre", unit_price: "precio", sku: "SKU", texture_sample_url: "URL de la foto", lat: "latitud", lng: "longitud",
+  scheduled_at: "fecha y hora", title: "título",
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -62,6 +64,41 @@ export interface User {
   role: Role;
 }
 
+// DEC "Listas cerradas"
+export type EventType = "BODA" | "XV_ANOS" | "CORPORATIVO" | "ANIVERSARIO" | "OTRO";
+export type LeadSource = "WHATSAPP" | "WEB" | "REDES_SOCIALES" | "REFERIDO" | "MANUAL";
+export const EVENT_TYPE_LABEL: Record<EventType, string> = {
+  BODA: "Boda", XV_ANOS: "XV Años", CORPORATIVO: "Corporativo", ANIVERSARIO: "Aniversario", OTRO: "Otro",
+};
+export const SOURCE_LABEL: Record<LeadSource, string> = {
+  WHATSAPP: "WhatsApp", WEB: "Web", REDES_SOCIALES: "Redes sociales", REFERIDO: "Referido", MANUAL: "Manual",
+};
+export const SOURCE_ICON: Record<LeadSource, string> = {
+  WHATSAPP: "chat", WEB: "language", REDES_SOCIALES: "share", REFERIDO: "group", MANUAL: "edit_note",
+};
+
+export type AppointmentStatus = "SCHEDULED" | "CONFIRMED" | "DONE" | "CANCELLED";
+export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
+  SCHEDULED: "Programada", CONFIRMED: "Confirmada", DONE: "Realizada", CANCELLED: "Cancelada",
+};
+
+export interface Appointment {
+  id: string;
+  lead_id: string;
+  title: string;
+  scheduled_at: string;
+  status: AppointmentStatus;
+  location_id: string | null;
+  notes: string | null;
+}
+
+// DEC P-19: forma de SRS §5 /ai/render-decoration
+export interface AmbiancePreferences {
+  location_photo_id: string | null;
+  selected_decoration_ids: string[];
+  lighting_preset: "WARM" | "AMBER" | "RGB_PARTY" | "NATURAL_DAY" | null;
+}
+
 export interface Lead {
   id: string;
   first_name: string;
@@ -70,15 +107,83 @@ export interface Lead {
   email: string | null;
   stage: Stage;
   budget: string | null;
-  event_type: string | null;
+  event_type: EventType | null;
   tentative_date: string | null;
   guest_count: number | null;
-  source: string | null;
+  preferred_location_id: string | null;
+  source: LeadSource | null;
   assigned_user_id: string | null;
   score: number | null;
   next_action: string | null;
+  ambiance_preferences: AmbiancePreferences | null;
+  created_at: string;
   updated_at: string;
+  archived_at: string | null;
+  next_appointment: Appointment | null;
 }
+
+export interface LeadRef {
+  id: string;
+  first_name: string;
+  last_name: string | null;
+  stage: Stage;
+  archived_at: string | null;
+}
+
+export type LeadWrite = Lead & { possible_duplicates: LeadRef[] };
+
+export interface Activity {
+  id: string;
+  kind: string;
+  description: string;
+  user_id: string | null;
+  created_at: string;
+}
+
+// SRS §4 LOCATIONS
+export interface Location {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+// SRS §4 DECORATION_CATALOG + DEC P-7/P-8
+export type CatalogCategory =
+  | "MANTELERIA_TEXTILES" | "SILLERIA_MOBILIARIO" | "VAJILLA_CRISTALERIA" | "DISENO_FLORAL" | "ILUMINACION"
+  | "PISTA_ESCENARIO" | "ENTRADA_RECEPCION" | "EXTERIORES" | "RENTA_RECINTO" | "BANQUETE" | "BEBIDAS" | "LOGISTICA_PERSONAL";
+export const CATEGORY_LABEL: Record<CatalogCategory, string> = {
+  MANTELERIA_TEXTILES: "Mantelería y textiles",
+  SILLERIA_MOBILIARIO: "Sillería y mobiliario",
+  VAJILLA_CRISTALERIA: "Vajilla y cristalería",
+  DISENO_FLORAL: "Diseño floral",
+  ILUMINACION: "Iluminación",
+  PISTA_ESCENARIO: "Pista y escenario",
+  ENTRADA_RECEPCION: "Entrada y recepción",
+  EXTERIORES: "Exteriores",
+  RENTA_RECINTO: "Renta del recinto",
+  BANQUETE: "Banquete",
+  BEBIDAS: "Bebidas",
+  LOGISTICA_PERSONAL: "Logística y personal",
+};
+export type ChargeUnit = "POR_EVENTO" | "POR_PERSONA" | "POR_PIEZA" | "POR_SERVICIO";
+export const CHARGE_UNIT_LABEL: Record<ChargeUnit, string> = {
+  POR_EVENTO: "por evento", POR_PERSONA: "por persona", POR_PIEZA: "por pieza", POR_SERVICIO: "por servicio",
+};
+
+export interface CatalogItem {
+  id: string;
+  category: CatalogCategory;
+  item_name: string;
+  texture_sample_url: string | null;
+  unit_price: string;
+  sku: string;
+  charge_unit: ChargeUnit;
+  available_in_quoter: boolean;
+}
+
+export const leadName = (l: { first_name: string; last_name: string | null }) => [l.first_name, l.last_name].filter(Boolean).join(" ");
 
 // Etapas del CRM aprobadas en docs/DECISIONES.md (SRS §4: NEW, QUALIFIED, WON)
 export const STAGES: { id: Stage; label: string; dot: string }[] = [

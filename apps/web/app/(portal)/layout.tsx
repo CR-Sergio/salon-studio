@@ -1,17 +1,26 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { NewLeadDialog } from "@/components/NewLeadDialog";
+import { PortalContext } from "@/components/PortalContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
-import { api, session, type User } from "@/lib/api";
+import { api, session, type Location, type User } from "@/lib/api";
+
+const LOCATION_KEY = "salon.location";
 
 // Layout del portal (IDENTIDAD_VISUAL.md): menú lateral + barra superior; exige sesión
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [activeLocationId, setActive] = useState("");
   const [newLead, setNewLead] = useState(false);
+
+  const reloadLocations = useCallback(() => {
+    api<Location[]>("/locations").then(setLocations).catch(() => setLocations([]));
+  }, []);
 
   useEffect(() => {
     if (!session.get()) {
@@ -19,18 +28,36 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       return;
     }
     api<User>("/auth/me").then(setUser).catch(() => router.replace("/login"));
-  }, [router]);
+    reloadLocations();
+    setActive(localStorage.getItem(LOCATION_KEY) ?? "");
+  }, [router, reloadLocations]);
+
+  const setActiveLocationId = (id: string) => {
+    setActive(id);
+    localStorage.setItem(LOCATION_KEY, id);
+  };
 
   if (!user) return <p className="p-8 text-on-surface-variant">Cargando…</p>;
 
+  const portal = {
+    user,
+    isAdmin: user.role === "ADMIN",
+    locations,
+    reloadLocations,
+    // si el recinto guardado ya no existe, se vuelve a "todos"
+    activeLocationId: locations.some((l) => l.id === activeLocationId) ? activeLocationId : "",
+    setActiveLocationId,
+    openNewLead: () => setNewLead(true),
+  };
+
   return (
-    <>
-      <Sidebar onNewLead={() => setNewLead(true)} />
+    <PortalContext.Provider value={portal}>
+      <Sidebar onNewLead={portal.openNewLead} />
       <div className="ml-sidebar flex h-screen flex-col overflow-hidden">
-        <Topbar user={user} onNewLead={() => setNewLead(true)} />
+        <Topbar />
         {children}
       </div>
       <NewLeadDialog open={newLead} onClose={() => setNewLead(false)} />
-    </>
+    </PortalContext.Provider>
   );
 }
