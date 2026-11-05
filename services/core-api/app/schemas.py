@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.models import (
-    AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, QuotationStatus, UserRole,
+    AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, PaymentKind, QuotationStatus, UserRole,
 )
 from app.phones import to_e164
 
@@ -344,10 +344,35 @@ class QuotationSummary(BaseModel):
     updated_at: datetime
 
 
+class PaymentIn(BaseModel):
+    """DEC PAYMENTS · P-16: el ejecutivo registra el pago."""
+    kind: PaymentKind
+    amount: Decimal = Field(ge=Decimal("0.01"), max_digits=12, decimal_places=2)
+    paid_at: date | None = None  # hoy si no se indica
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class PaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    kind: PaymentKind
+    amount: Decimal
+    paid_at: date
+    notes: str | None
+
+
 class QuotationOut(QuotationSummary):
     """Cotización completa con su desglose (A06)."""
     coupon_code: str | None
     surcharge_amount: Decimal
     tax_amount: Decimal
     items: list[QuotationItemOut]
-    breakdown: dict  # salida de app.pricing.calculate
+    breakdown: dict  # salida de app.pricing.calculate (congelada al enviar)
+    # Sprint 4
+    sent_at: datetime | None = None
+    accepted_at: datetime | None = None
+    payments: list[PaymentOut] = []
+    paid_total: Decimal = Decimal("0.00")
+    event_id: uuid.UUID | None = None
+    hold_expires_at: datetime | None = None  # apartado vigente de este lead
+    date_held_by_other: bool = False

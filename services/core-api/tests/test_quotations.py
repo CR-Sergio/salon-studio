@@ -140,14 +140,11 @@ def test_cupones_en_la_cotizacion(client, setup):
     assert q["coupon_code"] is None and q["breakdown"]["discount_source"] == "VOLUME"
 
 
-def test_solo_borrador_se_edita(client, setup, db):
-    from app.models import Quotation, QuotationStatus
-
+def test_solo_borrador_se_edita(client, setup):
     h, items = setup["h"], setup["items"]
     qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
-    q = db.get(Quotation, __import__("uuid").UUID(qid))
-    q.status = QuotationStatus.SENT
-    db.commit()
+    _add(client, h, qid, items["REN"], "1")
+    assert client.post(f"{Q}/{qid}/send", headers=h).json()["status"] == "SENT"
     assert _add(client, h, qid, items["REN"], "1").status_code == 409
     assert client.patch(f"{Q}/{qid}", json={"guest_count": 10}, headers=h).status_code == 409
     assert client.post(f"{Q}/{qid}/calculate", headers=h).status_code == 409

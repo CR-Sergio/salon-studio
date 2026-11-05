@@ -1,22 +1,30 @@
 """Cotizador · SRS §4 QUOTATIONS, §6 Fase 1 · Operativo §2.2 · DEC P-10, P-13, QUOTATION_ITEMS · A06.
 
-Cada cambio recalcula la cotización con las reglas vigentes del tenant (app.pricing).
-Solo se edita en DRAFT; enviar, aceptar y el PDF son del Sprint 4.
+Cada cambio recalcula la cotización con las reglas vigentes del tenant (app.pricing). Solo se edita en DRAFT.
+Sprint 4 (Operativo §2.2, §2.3 · DEC "Diseño del Sprint 4"): enviar (congela el desglose), vencer, aceptar,
+apartar la fecha 48 h, registrar pagos y, al cubrir el anticipo, crear el EVENT y pasar el lead a WON.
 """
+import json
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.activity import log
+from app.agenda import active_hold, ensure_date_free
 from app.db import get_db
-from app.models import Coupon, DecorationCatalog, Lead, Location, Quotation, QuotationItem, QuotationStatus, User
+from app.models import (
+    Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Payment, Quotation, QuotationItem,
+    QuotationStatus, User,
+)
 from app.pricing import Line, calculate
 from app.routers.business_rules import coupon_uses, get_rules
 from app.schemas import (
-    QuotationCreate, QuotationItemIn, QuotationItemOut, QuotationItemUpdate, QuotationOut, QuotationSummary, QuotationUpdate,
+    PaymentIn, PaymentOut, QuotationCreate, QuotationItemIn, QuotationItemOut, QuotationItemUpdate, QuotationOut, QuotationSummary,
+    QuotationUpdate,
 )
 from app.security import crm_user
 
@@ -51,12 +59,34 @@ def _recalculate(db: Session, q: Quotation) -> dict:
     return result
 
 
+def _payments(db: Session, q: Quotation) -> list[Payment]:
+    return list(db.scalars(select(Payment).where(Payment.quotation_id == q.id).order_by(Payment.paid_at, Payment.created_at)))
+
+
+def _event(db: Session, q: Quotation) -> Event | None:
+    return db.scalar(select(Event).where(Event.quotation_id == q.id))
+
+
 def _out(db: Session, q: Quotation, breakdown: dict) -> QuotationOut:
     coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
     items = [QuotationItemOut.model_validate(i) for i in _items(db, q)]
     summary = QuotationSummary.model_validate(q).model_dump()
-    return QuotationOut(**summary, coupon_code=coupon.code if coupon else None, surcharge_amount=q.surcharge_amount,
-                        tax_amount=q.tax_amount, items=items, breakdown=breakdown)
+    payments = _payments(db, q)
+    event = _event(db, q)
+    hold = active_hold(db, q.location_id, q.event_date) if q.location_id and q.event_date and not event else None
+    return QuotationOut(
+        **summary, coupon_code=coupon.code if coupon else None, surcharge_amount=q.surcharge_amount, tax_amount=q.tax_amount,
+        items=items, breakdown=breakdown, sent_at=q.sent_at, accepted_at=q.accepted_at,
+        payments=[PaymentOut.model_validate(p) for p in payments], paid_total=sum((p.amount for p in payments), Decimal("0.00")),
+        event_id=event.id if event else None,
+        hold_expires_at=hold.expires_at if hold and hold.lead_id == q.lead_id else None,
+        date_held_by_other=bool(hold and hold.lead_id != q.lead_id),
+    )
+
+
+def _frozen(breakdown: dict) -> dict:
+    """Desglose como JSON (Decimal y fechas a texto, sin perder centavos)."""
+    return json.loads(json.dumps(breakdown, default=str))
 
 
 def _save(db: Session, q: Quotation) -> QuotationOut:
@@ -104,10 +134,9 @@ def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
     q = _get(db, user, quotation_id)
     if q.status == QuotationStatus.DRAFT:
         return _save(db, q)  # A07: los borradores se sincronizan con las reglas vigentes
-    # shortcut: fuera de borrador el desglose se recalcula sin guardar; el Sprint 4 congela el desglose al enviar
-    breakdown = _recalculate(db, q)
-    db.rollback()
-    return _out(db, _get(db, user, quotation_id), breakdown)
+    if _expire_if_due(q):
+        db.commit()
+    return _out(db, q, q.breakdown_json)  # fuera de borrador: el desglose que se envió
 
 
 @router.post("/{quotation_id}/calculate", response_model=QuotationOut, summary="Recalcula con las reglas vigentes (Operativo §2.2)")
@@ -174,3 +203,105 @@ def delete_item(quotation_id: uuid.UUID, item_id: uuid.UUID, user: User = Depend
     db.delete(_get_item(db, q, item_id))
     db.flush()
     return _save(db, q)
+
+
+# ---------- Sprint 4 · flujo comercial (Operativo §2.2, §2.3 · DEC "Diseño del Sprint 4") ----------
+def _expire_if_due(q: Quotation) -> bool:
+    """Operativo §2.2: una propuesta enviada vence con su vigencia."""
+    if q.status == QuotationStatus.SENT and q.valid_until and q.valid_until < date.today():
+        q.status = QuotationStatus.EXPIRED
+        return True
+    return False
+
+
+def _lead(db: Session, q: Quotation) -> Lead:
+    return db.get(Lead, q.lead_id)
+
+
+@router.post("/{quotation_id}/send", response_model=QuotationOut, summary="Envía la propuesta: congela el desglose y fija la vigencia")
+def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = _draft(_get(db, user, quotation_id))
+    if not _items(db, q):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
+    if not q.event_date or not q.location_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto antes de enviar")
+    breakdown = _recalculate(db, q)
+    rules = get_rules(db, q.tenant_id)
+    q.breakdown_json = _frozen(breakdown)
+    q.status, q.sent_at = QuotationStatus.SENT, datetime.now(timezone.utc)
+    q.valid_until = date.today() + timedelta(days=rules.quote_validity_days)
+    lead = _lead(db, q)
+    if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.APPOINTMENT):
+        lead.stage = LeadStage.PROPOSAL_SENT
+    log(db, lead, user, "QUOTATION", f"Envió la cotización {q.quote_number} (vigente hasta el {q.valid_until:%d/%m/%Y})")
+    db.commit()
+    db.refresh(q)
+    return _out(db, q, q.breakdown_json)
+
+
+@router.post("/{quotation_id}/accept", response_model=QuotationOut, summary="Registra que el cliente aceptó la propuesta (P-15)")
+def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = _get(db, user, quotation_id)
+    if _expire_if_due(q):
+        db.commit()
+        raise HTTPException(status.HTTP_409_CONFLICT, f"La propuesta venció el {q.valid_until:%d/%m/%Y}; crea una nueva")
+    if q.status != QuotationStatus.SENT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
+    q.status, q.accepted_at = QuotationStatus.ACCEPTED, datetime.now(timezone.utc)
+    log(db, _lead(db, q), user, "QUOTATION", f"El cliente aceptó la cotización {q.quote_number}")
+    db.commit()
+    db.refresh(q)
+    return _out(db, q, q.breakdown_json)
+
+
+@router.post("/{quotation_id}/hold", response_model=QuotationOut, summary="Aparta recinto y fecha sin anticipo (apartado tentativo, DEC)")
+def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = _get(db, user, quotation_id)
+    if q.status not in (QuotationStatus.DRAFT, QuotationStatus.SENT, QuotationStatus.ACCEPTED) or _event(db, q):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta cotización ya no puede apartar fecha")
+    if not q.event_date or not q.location_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto")
+    existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
+    if existing is None:
+        hours = get_rules(db, q.tenant_id).tentative_hold_hours
+        hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
+                        expires_at=datetime.now(timezone.utc) + timedelta(hours=hours))
+        db.add(hold)
+        db.flush()
+        log(db, _lead(db, q), user, "HOLD", f"Apartó el {q.event_date:%d/%m/%Y} por {hours} h sin anticipo")
+    db.commit()
+    return get_quotation(quotation_id, user, db)
+
+
+@router.get("/{quotation_id}/payments", response_model=list[PaymentOut], summary="Pagos registrados")
+def list_payments(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    return _payments(db, _get(db, user, quotation_id))
+
+
+@router.post("/{quotation_id}/payments", response_model=QuotationOut, status_code=status.HTTP_201_CREATED,
+             summary="Registra un pago (P-16). Al cubrir el anticipo se confirma el evento y el lead pasa a WON (Operativo §2.3)")
+def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = _get(db, user, quotation_id)
+    if q.status != QuotationStatus.ACCEPTED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
+    paid = sum((p.amount for p in _payments(db, q)), Decimal("0.00"))
+    if paid + body.amount > q.total:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente ({q.total - paid} MXN)")
+    lead = _lead(db, q)
+    db.add(Payment(tenant_id=q.tenant_id, quotation_id=q.id, kind=body.kind, amount=body.amount,
+                   paid_at=body.paid_at or date.today(), notes=body.notes, registered_by=user.id))
+    log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
+
+    deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
+    if _event(db, q) is None and paid + body.amount >= deposit:
+        # Operativo §2.3: el anticipo bloquea la fecha en definitiva → EVENT, apartado CONVERTED, lead WON
+        own_hold = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
+        db.add(Event(quotation_id=q.id, tenant_id=q.tenant_id, location_id=q.location_id, event_date=q.event_date,
+                     title=" ".join(filter(None, [lead.first_name, lead.last_name])), event_type=lead.event_type, max_capacity=q.guest_count))
+        if own_hold:
+            own_hold.status = HoldStatus.CONVERTED
+        lead.stage = LeadStage.WON
+        log(db, lead, user, "EVENT", f"Anticipo cubierto: evento confirmado el {q.event_date:%d/%m/%Y}")
+    db.commit()
+    db.refresh(q)
+    return _out(db, q, q.breakdown_json)

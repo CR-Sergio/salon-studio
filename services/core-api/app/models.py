@@ -107,6 +107,12 @@ class AppointmentStatus(str, enum.Enum):  # DEC "Diseño del Sprint 2" · Operat
     CANCELLED = "CANCELLED"
 
 
+class PaymentKind(str, enum.Enum):  # DEC "Diseño del Sprint 4" · Operativo §3.1
+    DEPOSIT = "DEPOSIT"  # anticipo
+    SECOND = "SECOND"  # 2.º pago
+    FINAL = "FINAL"  # liquidación
+
+
 class HoldStatus(str, enum.Enum):  # DEC "DATE_HOLDS"
     ACTIVE = "ACTIVE"  # fecha apartada sin anticipo
     RELEASED = "RELEASED"  # liberada a mano
@@ -234,6 +240,10 @@ class Quotation(Base):  # SRS §4 QUOTATIONS
     surcharge_amount: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")  # recargo por fecha festiva
     tax_amount: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")  # IVA (P-11)
     valid_until: Mapped[date | None] = mapped_column(Date)  # vigencia (Operativo §2.2)
+    # DEC "Diseño del Sprint 4": al enviar se congela el desglose; las reglas nuevas ya no la cambian
+    breakdown_json: Mapped[dict | None] = mapped_column(JSONB)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -367,6 +377,19 @@ class LeadActivity(Base):  # DEC "LEAD_ACTIVITIES" · A03 bitácora · Operativo
     kind: Mapped[str] = mapped_column(String(30))  # CREATED, UPDATED, STAGE_CHANGED, APPOINTMENT, ARCHIVED
     description: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class Payment(Base):  # DEC "Tablas adicionales: PAYMENTS" · P-16 (lo registra el ejecutivo) · Operativo §2.3, §3.1
+    __tablename__ = "payments"
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    quotation_id: Mapped[uuid.UUID] = fk_restrict("quotations.id")
+    kind: Mapped[PaymentKind] = mapped_column(Enum(PaymentKind, name="payment_kind"))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    paid_at: Mapped[date] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+    registered_by: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class QuotationItem(Base):  # DEC "Tablas adicionales: QUOTATION_ITEMS" · Operativo §2.2
