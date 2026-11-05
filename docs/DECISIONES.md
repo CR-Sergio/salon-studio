@@ -51,6 +51,12 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | P-17 | Calendario A04 | IV lo marca como "1 (base)" | Fase 1: solo la validación de fechas bloqueadas, sin la pantalla A04 |
 | P-18 | Etapas del mockup A03 | A03 trae otras 5 etapas ("Contacto inicial… Contrato cerrado") | Usar las 7 de DEC (ya aprobadas); se recrea el diseño con esos datos |
 
+### Nuevos pendientes del Sprint 1
+| # | Tema | Qué falta definir | Qué se hizo mientras tanto |
+|---|---|---|---|
+| P-19 | "Preferencias de ambientación" del lead | SRS §5 dice que `POST /crm/leads` "vincula preferencias de ambientación y presupuesto", pero no dice qué forma tienen | Columna `LEADS.ambiance_preferences` (JSONB, opcional, sin estructura fija). Cuando se defina la forma (por ejemplo, ids de DECORATION_CATALOG + preset de luz) se valida |
+| P-20 | Puerto de PostgreSQL en desarrollo | Tu Windows ya tiene un PostgreSQL 17 en el 5432 | El contenedor PostGIS se publica en el **5433** del host. Solo afecta al entorno local |
+
 ## Decisiones técnicas de implementación (Fase 1, ✅ aprobadas)
 | Tema | Propuesta | Por qué |
 |---|---|---|
