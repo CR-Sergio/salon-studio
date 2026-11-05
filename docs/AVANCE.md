@@ -3,77 +3,82 @@
 | Sprint | Estado |
 |---|---|
 | 1 · Base, multi-tenant y CRM Kanban | ✅ Aprobado por MrM (04/11/2026) |
-| **2 · Ficha del lead, catálogo y recintos** | **Terminado; espera la revisión de MrM** |
-| 3 · Motor de reglas y cotizador | Pendiente |
+| 2 · Ficha del lead, catálogo y recintos | ✅ Aprobado por MrM (05/11/2026) |
+| **3 · Motor de reglas y cotizador** | **Terminado; espera la revisión de MrM** |
 | 4 · PDF, cierre comercial y dashboard | Pendiente |
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
 ---
 
-## Sprint 2
+## Sprint 3
 
-### 1. Ajustes aprobados al cierre del Sprint 1
-Cada ajuste tiene su migración, sus pruebas y su commit.
-
-| # | Ajuste | Qué se hizo | Pruebas |
+### 1. Cambios aprobados al cierre del Sprint 2
+| # | Cambio | Qué se hizo | Pruebas |
 |---|---|---|---|
-| 1 | **Listas cerradas y P-19** | Enums `event_type` (BODA, XV_ANOS, CORPORATIVO, ANIVERSARIO, OTRO; se usa en LEADS y en EVENTS) y `lead_source` (WHATSAPP, WEB, REDES_SOCIALES, REFERIDO, MANUAL). La migración `0002` convierte el texto libre existente; lo que no reconoce pasa a OTRO o MANUAL. `ambiance_preferences` se valida con la forma de SRS §5 `/ai/render-decoration` y rechaza campos extra | `test_listas_cerradas_de_tipo_y_origen`, `test_preferencias_de_ambientacion_con_forma_del_srs`, `test_migrations.py` (migración de datos real: baja a 0001, inserta texto libre y vuelve a subir) |
-| 2 | **Teléfono E.164 + duplicados** | Se normaliza al crear y al editar con `phonenumbers`, +52 por defecto. También acepta el prefijo `521` que WhatsApp usa para móviles de México, lo que sirve para la Fase 3. Un número inválido da 422. `POST`/`PATCH` devuelven `possible_duplicates` del mismo tenant, sin bloquear. La migración `0003` normaliza los teléfonos existentes y crea el índice (`tenant_id`, `phone`) | `test_phones.py`: formatos de México, otros países, inválidos, alta y edición, aviso solo dentro del tenant |
-| 3 | **Archivado de leads** | `DELETE` marca `archived_at` (soft delete) y solo lo puede hacer ADMIN. El lead archivado no sale en el Kanban, se consulta por id, no se edita (409) y sigue apareciendo como posible duplicado. Migración `0004` | `test_archivar_solo_admin_y_conserva_historial`, `test_ventas_no_puede_archivar` |
-| 4 | **EVENTS con recinto + apartado de 48 h** | `events.location_id` (FK RESTRICT) y `tenant_id`, con índice único (recinto, fecha). Tabla **`date_holds`**: recinto + fecha + lead + `expires_at` + estado (ACTIVE/RELEASED/CONVERTED/EXPIRED), con un solo apartado ACTIVE por recinto y fecha (índice único parcial). Migración `0005`. La lógica de apartar, vencer y convertir es del Sprint 4 | `test_agenda.py`: no hay dos eventos el mismo día en el mismo recinto, un solo apartado vigente, no se borra un recinto con eventos, y EVENTS conserva sus atributos del SRS |
-| 5 | **Zonas exteriores (Fase 2)** | Anotado como pendiente en DECISIONES: el SRS §2.1 menciona "Jardines y Zonas Exteriores", pero `area_type` solo tiene MESAS/ENTRADA/PISTA | No aplica |
+| 1 | **Unidades de cobro: 6** | Se agregan POR_HORA (horas extra, Operativo §3.1) y POR_MESA (mantelería, A06/A08). Migración `0007`. Los manteles del seed pasan a POR_MESA | `test_seis_unidades_de_cobro`; en el cotizador, `test_conceptos_del_catalogo_y_calculo_con_reglas` usa ambas |
+| 2 | **Recintos con aforos y medidas** | `banquet_capacity`, `cocktail_capacity`, `area_m2`, `length_m`, `width_m` (Operativo §1.1, §2.4, §3.1). Migración `0008`. Se capturan en el alta y edición y se ven en la tarjeta, como en A09 | `test_aforos_y_medidas` y E2E `recintos.spec.ts` |
+| 3 | **E2E con base propia** | Playwright levanta su propia API (puerto 8001) sobre la base **`salon_e2e`**, que se recrea en cada corrida con migraciones y seed, y una web de pruebas (puerto 3001, build en `.next-e2e`). La base de desarrollo ya no se toca; se limpiaron los 18 leads "Prueba/Otro E2E" y el recinto "Terraza E2E" | Suite completa: 9/9 |
+| 4 | **Archivar insumos** | `DELETE /catalog/items/{id}` marca `archived_at`. El insumo archivado sale del catálogo y del cotizador, se sigue consultando por id, no se edita y libera su SKU. Migración `0007` | `test_admin_da_de_alta_edita_y_archiva` y E2E del catálogo |
 
-### 2. Lo planeado para el Sprint 2
+Las notas del Sprint 4 (vencimiento perezoso de apartados, validación cruzada apartado/evento y un evento por recinto por día) quedaron en PLAN_FASE1, sin programar.
+
+### 2. Motor de reglas y cotizador
+
+**Motor (`services/core-api/app/pricing.py`)**: funciones puras, probadas con los ejemplos de los documentos.
+| Regla | Cómo funciona | Fuente |
+|---|---|---|
+| Subtotal | Σ cantidad × precio de los conceptos | Operativo §2.2 |
+| Descuento por volumen | El tramo más alto alcanzado (por defecto 150+ invitados −5%, 200+ −8%), aplicado a las categorías configuradas | Operativo §2.2 · A07 · **P-21** |
+| Cupón | % sobre el subtotal; valida que esté activo, vigente y con usos disponibles | Operativo §2.2 · P-9 |
+| Descuentos juntos | No se acumulan: gana el mayor | P-13 |
+| Recargo festivo | % sobre la renta del recinto si la fecha es festiva (días de descanso de ley, art. 74 LFT, + 31 de diciembre; editables) | Operativo §2.2 · A07 |
+| IVA | % sobre (subtotal − descuento + recargo) | P-11 |
+| Esquema de pagos | Anticipo al aceptar, 2.º pago N días antes y liquidación M días antes (30/40/30, 90 y 15 días). La liquidación absorbe el redondeo | Operativo §2.3, §3.1 |
+| Tolerancia de aforo | +5% de invitados sin costo; costo por persona excedente | Operativo §3.1 |
+| Cancelación | Tramos: ≥91 días 80%, ≥30 días 50%, ≥0 días 0% | Operativo §3.1 |
+| Redondeo | A centavos, mitad hacia arriba | — |
 
 **Core API**
-| Endpoint | Qué hace | Fuente |
-|---|---|---|
-| `GET/POST/PATCH/DELETE /api/v1/catalog/items` | Catálogo de banquete, servicios y decoración: categoría, nombre, foto (URL), precio, **SKU único por tenant**, **unidad de cobro** y **disponible en cotizador**. Filtros por categoría, disponibilidad y búsqueda. Solo ADMIN edita | SRS §4 DECORATION_CATALOG, §6 · DEC P-7, P-8 · Operativo §1.1 |
-| `GET/POST/PATCH /api/v1/locations` | Recintos con `lat`/`lng`, guardados como `geography(POINT, 4326)` en PostGIS. Solo ADMIN da de alta y edita | SRS §4 LOCATIONS · Operativo §5 Fase A |
-| `GET/POST/PATCH /api/v1/crm/leads/{id}/appointments` | Citas y degustaciones del lead (programada, confirmada, realizada, cancelada); reagendar | Operativo §2.1 · DEC APPOINTMENTS |
-| `GET /api/v1/crm/leads/{id}/activity` | Bitácora automática: alta, edición (con los campos que cambiaron), etapa, citas y archivado | A03 · Operativo §2.6 · DEC LEAD_ACTIVITIES |
-| `GET /api/v1/crm/leads` | Ahora incluye `next_appointment`, la próxima cita vigente, en una sola consulta | A02 "Cita agendada" |
+| Endpoint | Qué hace |
+|---|---|
+| `GET/PUT /api/v1/business-rules` | Reglas del tenant (una fila; se crea con los valores iniciales). PUT solo ADMIN. Valida que los pagos sumen 100%, que el 2.º pago venza antes de la liquidación, que la cancelación tenga un tramo desde 0 días y que no haya tramos repetidos |
+| `GET/POST/PATCH /api/v1/coupons` | Cupones: código único por tenant en mayúsculas, %, vigencia, usos máximos y activo. Los usos se cuentan por las cotizaciones que lo tienen aplicado |
+| `POST/GET /api/v1/quotations` | Alta en borrador para un lead: copia fecha, invitados y recinto, asigna folio `COT-0001` consecutivo por tenant y calcula la vigencia. Se registra en la bitácora del lead |
+| `GET /api/v1/quotations/{id}` | Cotización con conceptos y desglose. **Un borrador se recalcula con las reglas vigentes** (A07: "se sincronizarán las cotizaciones pendientes de firma") |
+| `PATCH /api/v1/quotations/{id}` | Fecha, invitados, recinto y cupón (`coupon_code`; null lo quita) |
+| `POST/PATCH/DELETE /api/v1/quotations/{id}/items` | Conceptos del catálogo activo (no archivados y "disponibles en cotizador"), con **copia del nombre, categoría, unidad y precio**: si el catálogo cambia, la cotización no |
+| `POST /api/v1/quotations/{id}/calculate` | Recalcula explícitamente |
 
-Migración `0006`: campos P-8 del catálogo y tablas `appointments` y `lead_activities`.
+Solo se edita en DRAFT (409 en otro estado); enviar, aceptar y PDF son del Sprint 4. Migración `0009`: columnas P-9 en BUSINESS_RULES, tabla COUPONS, extensión de QUOTATIONS (`tenant_id`, fecha, invitados, recinto, cupón, recargo, IVA, vigencia y fechas de alta y cambio) y tabla QUOTATION_ITEMS.
 
 **Web**
-- **A08 Catálogo** (`/catalogo`):
-  - Vista de galería y de tabla, filtros por categoría con conteo, búsqueda, panel de detalle e indicador "N insumos activos".
-  - El interruptor "Disponible en cotizador" solo funciona para ADMIN; los demás lo ven deshabilitado.
-  - Alta, edición y borrado de insumos, también solo ADMIN.
-- **A03 Ficha del lead** (`/crm/[id]`, se abre desde el nombre en el Kanban):
-  - Expediente editable y selector de etapa.
-  - Citas: agendar, cambiar estado y reagendar.
-  - Cotizaciones vinculadas (vacío hasta el Sprint 3).
-  - Montajes de catálogo seleccionados, tomados de las preferencias P-19.
-  - Bitácora.
-  - Botón "Archivar" (solo ADMIN) y aviso de posibles duplicados al editar el teléfono.
-  - "Registrar anticipo" aparece deshabilitado hasta el Sprint 4.
-  - La columna del chat de WhatsApp queda como hueco hasta la Fase 3.
-- **Recintos** (`/recintos`, con A09 como base visual): tarjetas de recinto, con alta y edición de nombre, dirección y coordenadas (enlace a OpenStreetMap).
-- **Barra superior:** el **recinto activo** ya funciona; filtra el Kanban por el recinto preferido del lead y se guarda en el navegador.
-- **Kanban:**
-  - Etiquetas de las listas cerradas.
-  - El nombre del lead lleva a su ficha.
-  - Tarjeta de la próxima cita (como en A02).
-- **Formulario de lead** (alta y edición): listas desplegables de tipo, origen y recinto, y aviso de duplicados.
-- **Seed:** ahora también crea 2 recintos, 13 insumos tomados de A06 y A08, recintos preferidos y 3 citas. Funciona sobre una base vacía o sobre una que ya tiene los datos del Sprint 1.
+- **A07 Reglas de negocio** (`/reglas`):
+  - Pestañas: pagos y apartados (con la barra de proporción), cancelación por tramos, descuentos por volumen con las categorías a las que aplica y cupones, aforo y horas extra, e IVA con recargo y fechas festivas.
+  - Barra "Tienes cambios sin guardar" con Descartar y Guardar. Los errores de validación se muestran tal cual los explica la API ("Anticipo + 2.º pago + liquidación deben sumar 100%…").
+  - El ejecutivo de ventas ve todo, pero no puede editar.
+- **A06 Cotizador** (`/cotizador/[id]`):
+  - Encabezado con folio, estado, cliente y tipo; fecha, aforo y recinto editables.
+  - Desglose por las 4 secciones de A06. Cantidades editables y botón para quitar.
+  - "Agregar concepto del catálogo" sugiere la cantidad según la unidad: invitados por persona o pieza, 1 mesa por cada 10 invitados.
+  - Reglas aplicadas (volumen, cupón, recargo y tolerancia) y campo de cupón.
+  - Resumen con IVA y total, vigencia y esquema de pagos con fechas.
+  - "Descargar PDF", "Enviar propuesta" y "Bloquear fecha y confirmar" aparecen deshabilitados hasta el Sprint 4.
+- **`/cotizador`**: lista de cotizaciones y alta desde un lead.
+- **A03**: "Cotizaciones vinculadas" con su total y el botón "+ Nueva cotización".
+- **Seed:** reglas iniciales, cupones de A07 (BODA-OTONO26 10% y EXPO-GALA 5%), insumos de horas extra (salón y barra POR_HORA, desalojo tardío) y la cotización **COT-0001** de Camila con los conceptos de A06. Suma $428,500, como el mockup.
 
 ## Cómo correrlo (Windows)
-Los pasos 1 a 5 son los mismos del Sprint 1.
-
-1. Abre **Docker Desktop**.
-2. Si es otro equipo: `.env` en la raíz con `JWT_SECRET` (ver `.env.example`).
-3. Base de datos + API (aplica las migraciones 0001 a 0006):
+1. Abre **Docker Desktop**. En otro equipo, crea el `.env` de la raíz con `JWT_SECRET` (ver `.env.example`).
+2. Base de datos + API (aplica las migraciones 0001 a 0009):
    ```bash
    docker compose up -d --build
    ```
-4. Datos demo (agrega los del Sprint 2 si ya tenías los del Sprint 1):
+3. Datos demo (agrega lo que falte de cada sprint):
    ```bash
    docker compose exec core-api python -m app.seed
    ```
-5. Web:
+4. Web:
    ```bash
    cd apps/web
    ```
@@ -83,84 +88,84 @@ Los pasos 1 a 5 son los mismos del Sprint 1.
    ```bash
    npm run dev
    ```
-   Abre http://localhost:3000 y entra con un usuario de `services/core-api/app/seed.py`. Con Mariana (ADMIN) ves todas las acciones; con Carlos (SALES), el catálogo y los recintos son de solo lectura.
-6. Pruebas del core-api (con el contenedor `db` arriba):
+   Abre http://localhost:3000. Los usuarios están en `services/core-api/app/seed.py`: Mariana es ADMIN y Carlos es SALES.
+5. Pruebas del core-api (con el contenedor `db` arriba):
    ```bash
    cd services/core-api
    ```
    ```bash
-   .venv\Scripts\pip install -r requirements-dev.txt
-   ```
-   ```bash
    .venv\Scripts\python -m pytest
    ```
-7. Pruebas de interfaz (con la API y los datos demo arriba; la primera vez instala el navegador):
+6. Pruebas de interfaz (solo necesitan el contenedor `db`; levantan su propia API y su propia web):
    ```bash
    cd apps/web
-   ```
-   ```bash
-   npx playwright install chromium
    ```
    ```bash
    npx playwright test
    ```
 
 ## Pruebas que pasan
-- **pytest: 53/53** (unos 25 s):
+- **pytest: 76/76** (unos 40 s). Las nuevas de este sprint:
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|
-| `test_schema.py` | 5 | Esquema v5.0 del SRS §4 |
-| `test_auth.py` | 5 | Autenticación y roles |
-| `test_leads.py` | 11 | CRUD del lead, aislamiento, listas cerradas, P-19 y archivado |
-| `test_phones.py` | 9 | E.164 y duplicados |
-| `test_migrations.py` | 1 | Migración de datos 0002 |
-| `test_agenda.py` | 4 | EVENTS con recinto y apartados |
-| `test_catalog.py` | 5 | Catálogo: CRUD, permisos, validaciones, SKU único y aislamiento |
-| `test_locations.py` | 4 | Recintos: PostGIS, validaciones, permisos y aislamiento |
-| `test_appointments.py` | 4 | Citas, próxima cita, tenant y archivado, y bitácora |
-| `test_openapi.py` | 4 | La spec sigue siendo OpenAPI 3.0.3 válida |
-| `test_seed.py` | 1 | El seed es completo y repetible |
+| `test_pricing.py` | 8 | Motor puro: cancelación del Operativo §3.1, tramos de volumen, días festivos de ley, **cotización de A06 al centavo** (total $483,789.60 y pagos 30/40/30 con fechas), categorías configurables (−$25,440 como A06), cupón contra volumen (P-13), recargo solo sobre la renta y casos límite (sin conceptos, 0 invitados, redondeo) |
+| `test_business_rules.py` | 5 | Valores iniciales, ADMIN guarda y SALES solo lee, 8 validaciones, aislamiento por tenant y cupones |
+| `test_quotations.py` | 8 | Folio consecutivo y copia de datos del lead, conceptos y cálculo, precio congelado frente a cambios del catálogo, borrador sincronizado con reglas nuevas, recargo festivo, cupones (vencido, inactivo, sin usos), solo DRAFT se edita, aislamiento y lead archivado |
+| Ajustes | +3 | Unidades, aforos y archivado de insumos |
 
-- Las migraciones 0001 a 0006 suben y bajan limpias, y `alembic check` no detecta diferencias con los modelos.
-- **Playwright: 5/5**, contra la API y la web reales:
-  - A08: el ADMIN da de alta un insumo; el SKU duplicado da error; desactiva, edita, filtra y elimina.
-  - A08: el ejecutivo de ventas solo consulta.
-  - A03: agenda y confirma una cita, cambia la etapa, edita el teléfono con aviso de duplicado y archiva.
-  - Kanban: próxima cita, filtro por recinto activo y enlace a la ficha.
-  - Recintos: alta y edición con coordenadas.
-- `tsc --noEmit` y `next build` sin errores.
+- Las migraciones 0007 a 0009 suben y bajan limpias, y `alembic check` no detecta diferencias. La spec sigue siendo OpenAPI 3.0.3 válida.
+- **Playwright: 9/9**, contra su propia base:
+  - Catálogo (2).
+  - Ficha y Kanban (2).
+  - Recintos (1).
+  - **Cotizador (2):** reglas automáticas, cupón que gana y se quita, cupón inválido, agregar, editar y quitar un concepto POR_HORA, aforo debajo del tramo, esquema de pagos, y nueva cotización desde la ficha.
+  - **Reglas (2):** pagos que no suman 100% se rechazan, guardar y recargar, tramos de cancelación, crear cupón, horas extra, y SALES de solo lectura.
+- `tsc --noEmit` y `next build` sin errores. A06 y A07 se revisaron a ojo en el navegador.
 
 ## Desviaciones y pendientes
-**Para revisar** (registrado en DECISIONES, "Diseño del Sprint 2"): estas listas las derivé de los documentos y los mockups; confírmalas o ajústalas.
-- Las 12 **categorías** del catálogo: 5 del SRS §2.2, 3 zonas del SRS §2.1 y 4 de banquete y servicios, según A06 y P-7.
-- Las **unidades de cobro**: por evento, por persona, por pieza y por servicio.
-- Los **estados de cita**: programada, confirmada, realizada y cancelada.
-- La tabla nueva **LEAD_ACTIVITIES** para la bitácora.
+**Pendiente P-21: necesito tu respuesta.** Los mockups no coinciden en la base del descuento por volumen:
+- A07 lo aplica al cubierto de banquete; A06, a renta + banquete + barra.
+- Lo dejé **configurable por categorías** en A07, con banquete por defecto.
+- El cupón se aplica sobre todo el subtotal.
+- La sugerencia de "1 mesa por cada 10 invitados" sale de A06 y A09.
 
-**Fuera de este sprint** (por plan o por fase):
-- **Catálogo:** la foto es una URL, porque la subida de archivos llega con el almacenamiento de imágenes de la Fase 2. Stock y variantes de acabado quedan para después (P-8). "Usado en renders IA" llega en la Fase 2.
-- **Recintos:** A09 muestra m², aforo, fotos por zona y croquis. Aforo y m² no están en LOCATIONS del SRS; si los quieres, se registran como propuesta. Fotos y croquis son de las Fases 2 y 4. No hay borrado de recintos (el plan no lo incluye, y un recinto con eventos o apartados no se puede borrar).
-- **A03:** no están "Descargar expediente" ni el folio del lead, porque ningún documento los define. La disponibilidad de la fecha ("Fecha disponible") se valida al apartar, en el Sprint 4.
-- **Apartado de 48 h:** solo existe la tabla. Apartar, vencer, convertir y cruzar contra EVENTS es del Sprint 4.
+**Para revisar:** diseño derivado de los documentos (DEC "Diseño del Sprint 3"):
+- Los valores iniciales: 30/40/30, 90 y 15 días, 7 días de vigencia (Operativo), $1,150 por persona excedente, tramos de volumen y 20% festivo (A07).
+- La lista de días festivos: art. 74 LFT + 31 de diciembre.
+- Las horas extra como insumos del catálogo.
+
+**Fuera de este sprint:**
+- "Historial de versiones" de A07 (P-14).
+- La extensión de 24 h del apartado (A07): el apartado completo es del Sprint 4.
+- "v2" del folio de A06: no hay versiones de cotización. Cada cambio en borrador se guarda en la misma.
+- PDF, envío y bloqueo de fecha: Sprint 4.
 
 **Atajos conocidos** (marcados con `shortcut:` en el código):
-- El borrado de un insumo es físico. En el Sprint 3, QUOTATION_ITEMS lo va a referenciar y un insumo ya cotizado no se podrá borrar.
-- Siguen los del Sprint 1: token en `localStorage` y Kanban sin paginar.
+- Fuera de borrador, el desglose se recalcula al verlo, sin guardarse. El Sprint 4 congelará el desglose al enviar.
+- Siguen los anteriores: token en `localStorage` y Kanban sin paginar.
 
-**Datos de desarrollo:**
-- En tu base local, los 9 leads demo del Sprint 1 tenían el mismo teléfono (+528100000000), así que todos salían como duplicados. Les asigné números distintos con un `UPDATE` directo, solo en desarrollo. El seed ya genera números distintos.
-- Las pruebas de Playwright escriben en la base de desarrollo: dejan leads "Prueba E2E …" archivados y reutilizan siempre el recinto "Terraza E2E".
-
-**Nota técnica:** no corras `next build` mientras `npm run dev` está activo, porque comparten `.next` y el servidor de desarrollo empieza a dar 500. Si pasa, detenlo, borra `apps/web/.next` y vuelve a arrancarlo.
-
-## Qué sigue · Sprint 3 (PLAN_FASE1.md)
-- **Motor de reglas** (`BUSINESS_RULES` + P-9 + tabla COUPONS): esquema de pagos 30/40/30, cancelación por tramos, tolerancia de aforo y costo por excedente, horas extra, descuento por volumen, recargo festivo, vigencia de la cotización, apartado de 48 h e IVA configurable (P-11). Pantalla **A07**.
-- **Cotizador** (`QUOTATIONS` + `QUOTATION_ITEMS`): conceptos desde el catálogo activo ("disponible en cotizador"), cálculo de subtotal, descuento y total con las reglas, y cupones (P-13: no se acumulan). Pantalla **A06** y "Cotizaciones vinculadas" en A03.
+## Qué sigue · Sprint 4 (PLAN_FASE1.md)
+- **PDF** de la cotización (WeasyPrint) con folio, conceptos, descuentos, IVA, vigencia y pagos.
+- **Enviar y aceptar:** congelar el desglose y manejar la vigencia vencida.
+- **Apartado de 48 h y anticipo** (PAYMENTS): el lead pasa a WON y se crea el EVENT con su recinto. Incluye las notas aprobadas: vencimiento perezoso, validación cruzada apartado/evento y un evento por recinto por día.
+- **Dashboard A01.**
 
 ---
 
+## Sprint 2 (aprobado) · resumen
+- **Ajustes:**
+  - Listas cerradas de tipo y origen, y P-19 validado.
+  - Teléfono E.164 con aviso de duplicados.
+  - Archivado de leads (solo ADMIN).
+  - EVENTS con recinto y la tabla de apartados de 48 h.
+- **Catálogo A08:** categorías, SKU, unidad de cobro y "disponible en cotizador".
+- **Recintos** con PostGIS.
+- **Ficha A03:** citas y bitácora.
+- **Kanban:** próxima cita en la tarjeta y filtro por recinto activo.
+- **Primeras pruebas de interfaz con Playwright.**
+
 ## Sprint 1 (aprobado) · resumen
-- Monorepo con core-api, whatsapp-broker y ai-pipeline (esqueletos), web y mobile (README); docker-compose con PostGIS en 127.0.0.1:5433.
-- Esquema v5.0 completo (SRS §4) más TENANTS y USERS; JWT por tenant; aislamiento por `tenant_id`; OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0 con los 4 endpoints del SRS §5 (los de fases futuras responden 501).
-- Web: tokens de IDENTIDAD_VISUAL, layout del portal, login y Kanban A02.
+- **Monorepo:** core-api; whatsapp-broker y ai-pipeline como esqueletos; web; mobile solo con README. docker-compose con PostGIS en 127.0.0.1:5433.
+- **Backend:** esquema v5.0 completo (SRS §4) más TENANTS y USERS; JWT por tenant; aislamiento por `tenant_id`; OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0.
+- **Web:** tokens de IDENTIDAD_VISUAL, layout del portal, login y Kanban A02.
