@@ -1,0 +1,88 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Brand } from "./Brand";
+
+// IDENTIDAD_VISUAL.md · menú lateral azul noche de 260 px. Solo enlaza lo que ya existe;
+// el resto se habilita en su sprint (PLAN_FASE1.md) o en su fase (SRS §6).
+const SECTIONS = [
+  {
+    title: "Operaciones",
+    items: [
+      { label: "Dashboard", icon: "dashboard", when: "Sprint 4" },
+      { label: "Eventos", icon: "celebration", when: "Sprint 4" },
+      { label: "CRM de Leads", icon: "contacts", href: "/crm" },
+      { label: "Cotizador", icon: "calculate", when: "Sprint 3" },
+      { label: "Calendario", icon: "calendar_today", when: "Sprint 4" },
+      { label: "Ambientación IA", icon: "auto_awesome", when: "Fase 2" },
+    ],
+  },
+  {
+    title: "Configuración",
+    items: [
+      { label: "Reglas de Negocio", icon: "tune", when: "Sprint 3" },
+      { label: "Catálogo de Decoración", icon: "palette", when: "Sprint 2" },
+      { label: "Recintos", icon: "apartment", when: "Sprint 2" },
+    ],
+  },
+];
+
+export function Sidebar({ onNewLead }: { onNewLead: () => void }) {
+  const pathname = usePathname();
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 flex w-sidebar flex-col bg-navy">
+      <div className="flex flex-col gap-4 px-4 py-5">
+        <div className="border-b border-white/10 px-2 pb-4">
+          <Brand />
+        </div>
+        <button
+          type="button"
+          onClick={onNewLead}
+          className="flex h-touch w-full items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white shadow-card transition hover:bg-gold-ink"
+        >
+          <span className="material-symbols-outlined text-lg" aria-hidden>add_circle</span>
+          Nuevo Lead
+        </button>
+        {SECTIONS.map((section) => (
+          <nav key={section.title} aria-label={section.title}>
+            <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/50">{section.title}</p>
+            <ul className="flex flex-col gap-0.5">
+              {section.items.map((item) => {
+                const active = item.href && pathname.startsWith(item.href);
+                const base = "flex h-10 items-center gap-3 rounded-control px-3 font-medium";
+                if (!item.href)
+                  return (
+                    <li key={item.label}>
+                      <span aria-disabled className={`${base} cursor-not-allowed text-white/35`} title={`Disponible en ${item.when}`}>
+                        <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
+                        {item.label}
+                      </span>
+                    </li>
+                  );
+                return (
+                  <li key={item.label}>
+                    <Link
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={
+                        active
+                          ? `${base} border-l-2 border-gold-soft bg-gold/25 font-bold text-gold-soft`
+                          : `${base} text-white/70 transition hover:bg-white/10 hover:text-white`
+                      }
+                    >
+                      <span className={`material-symbols-outlined text-xl ${active ? "icon-fill" : ""}`} aria-hidden>
+                        {item.icon}
+                      </span>
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        ))}
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,24 @@
+const mxn = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 0 });
+
+// DEC P-12: MXN fija en la Fase 1
+export const money = (v: string | number | null | undefined) => `$${mxn.format(Number(v ?? 0))} MXN`;
+
+export const shortDate = (iso: string) => {
+  const [y, m, d] = iso.split("-");
+  return `${d}/${m}/${y}`;
+};
+
+export function sinceLabel(iso: string, now = Date.now()) {
+  const days = Math.floor((now - new Date(iso).getTime()) / 86_400_000);
+  if (days <= 0) {
+    const min = Math.floor((now - new Date(iso).getTime()) / 60_000);
+    return min < 60 ? `Hace ${Math.max(min, 1)} min` : "Hoy";
+  }
+  return days === 1 ? "1 día" : `${days} días`;
+}
+
+// "Mariana Garza" → "Mariana G." (como en el mockup A02)
+export const shortName = (full: string) => {
+  const [first, last] = full.split(" ");
+  return last ? `${first} ${last[0]}.` : first;
+};
