@@ -1,0 +1,6 @@
+{
+  "_nota": "Mismas revisiones exactas en LOCAL y en la imagen de RunPod (DEC 06/11/2026, P-22; licencias P-31). Cambiar aquí = cambiar en ambos.",
+  "depth": {"repo": "depth-anything/Depth-Anything-V2-Small-hf", "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99", "license": "apache-2.0"},
+  "detector": {"repo": "IDEA-Research/grounding-dino-tiny", "revision": "a2bb814dd30d776dcf7e30523b00659f4f141c71", "license": "apache-2.0"},
+  "segmenter": {"repo": "facebook/sam2.1-hiera-tiny", "revision": "de431c4043854a71d8101e17995dfe596bf101a5", "license": "apache-2.0"}
+}

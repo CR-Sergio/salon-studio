@@ -1,0 +1,12 @@
+# Worker de RunPod Serverless (proveedor CLOUD_RUNPOD; DEC 06/11/2026).
+# Misma imagen base, mismos requirements y mismas revisiones de modelos (models.lock.json) que el proveedor LOCAL.
+FROM pytorch/pytorch:2.7.1-cuda12.8-cudnn9-runtime
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HF_HOME=/models
+WORKDIR /app
+COPY requirements.txt requirements-gpu.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-gpu.txt runpod==1.7.13
+COPY app ./app
+# Pesos horneados en la imagen: el arranque en frío no depende de Hugging Face.
+RUN python -m app.pipeline.download
+COPY runpod_handler.py ./
+CMD ["python", "-u", "runpod_handler.py"]
