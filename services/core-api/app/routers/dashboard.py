@@ -1,0 +1,129 @@
+"""Dashboard A01 · definiciones en DEC "Diseño del Sprint 4" · Operativo §2.3, §3.1."""
+import calendar
+import uuid
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.models import Event, EventType, Lead, LeadStage, Location, Payment, PaymentKind, Quotation, User
+from app.security import crm_user
+
+router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard"])
+LABEL = {"SECOND": "2.º pago", "FINAL": "Liquidación"}
+
+
+class UpcomingEvent(BaseModel):
+    id: uuid.UUID
+    title: str
+    event_type: EventType | None
+    event_date: date
+    location: str
+    guests: int | None
+    quotation_id: uuid.UUID
+    quote_number: str
+    payment_status: str  # "Anticipo recibido" | "2.º pago recibido" | "Liquidado"
+
+
+class PaymentAlert(BaseModel):
+    event_title: str
+    quotation_id: uuid.UUID
+    quote_number: str
+    installment: str
+    amount_due: Decimal
+    due_date: date
+    overdue: bool
+    days: int  # días de atraso (overdue) o que faltan
+
+
+class DashboardOut(BaseModel):
+    month: str
+    leads_active: int
+    leads_new_7d: int
+    won: int
+    lost: int
+    conversion_rate: Decimal | None  # WON / (WON + LOST), en %
+    events_month: int
+    events_month_by_type: dict[str, int]
+    deposits_month: Decimal
+    deposits_prev_month: Decimal
+    upcoming_events: list[UpcomingEvent]
+    payment_alerts: list[PaymentAlert]
+
+
+def _month_range(month: str) -> tuple[date, date]:
+    try:
+        year, mon = (int(x) for x in month.split("-"))
+        return date(year, mon, 1), date(year, mon, calendar.monthrange(year, mon)[1])
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Usa el mes como AAAA-MM")
+
+
+def _schedule(q: Quotation, paid: Decimal, today: date):
+    """Siguiente parcialidad pendiente según el esquema congelado al enviar (Operativo §3.1)."""
+    cumulative = Decimal(0)
+    for p in q.breakdown_json["payments"]:
+        cumulative += Decimal(p["amount"])
+        if paid < cumulative and p["kind"] != "DEPOSIT":
+            due = date.fromisoformat(p["due_date"]) if p["due_date"] else None
+            return p["kind"], cumulative - paid, due
+    return None, Decimal(0), None
+
+
+@router.get("/summary", response_model=DashboardOut, summary="Resumen del dashboard (A01)")
+def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    today = date.today()
+    month = month or today.strftime("%Y-%m")
+    start, end = _month_range(month)
+    prev_end = start - timedelta(days=1)
+    prev_start = prev_end.replace(day=1)
+    t = user.tenant_id
+
+    leads = select(func.count()).select_from(Lead).where(Lead.tenant_id == t, Lead.archived_at.is_(None))
+    count_stage = lambda st: db.scalar(leads.where(Lead.stage == st))  # noqa: E731
+    won, lost = count_stage(LeadStage.WON), count_stage(LeadStage.LOST)
+
+    events_month = db.execute(
+        select(Event.event_type, func.count()).where(Event.tenant_id == t, Event.event_date.between(start, end)).group_by(Event.event_type)
+    ).all()
+
+    deposits = lambda a, b: db.scalar(select(func.coalesce(func.sum(Payment.amount), 0)).where(  # noqa: E731
+        Payment.tenant_id == t, Payment.kind == PaymentKind.DEPOSIT, Payment.paid_at.between(a, b)))
+
+    paid_by_quote = dict(db.execute(select(Payment.quotation_id, func.sum(Payment.amount)).where(Payment.tenant_id == t)
+                                    .group_by(Payment.quotation_id)).all())
+    rows = db.execute(
+        select(Event, Quotation, Location.name).join(Quotation, Quotation.id == Event.quotation_id).join(Location, Location.id == Event.location_id)
+        .where(Event.tenant_id == t, Event.event_date >= today - timedelta(days=60)).order_by(Event.event_date)
+    ).all()
+    upcoming, alerts = [], []
+    for event, q, location in rows:
+        paid = Decimal(paid_by_quote.get(q.id, 0))
+        kind, due_amount, due_date = _schedule(q, paid, today)
+        if event.event_date >= today and len(upcoming) < 8:
+            label = "Liquidado" if paid >= q.total else ("2.º pago recibido" if kind == "FINAL" else "Anticipo recibido")
+            upcoming.append(UpcomingEvent(id=event.id, title=event.title, event_type=event.event_type, event_date=event.event_date,
+                                          location=location, guests=event.max_capacity, quotation_id=q.id, quote_number=q.quote_number,
+                                          payment_status=label))
+        if kind and due_date and due_date <= today + timedelta(days=7):
+            alerts.append(PaymentAlert(event_title=event.title, quotation_id=q.id, quote_number=q.quote_number, installment=LABEL[kind],
+                                       amount_due=due_amount, due_date=due_date, overdue=due_date < today, days=abs((due_date - today).days)))
+
+    return DashboardOut(
+        month=month,
+        leads_active=db.scalar(leads.where(Lead.stage.notin_([LeadStage.WON, LeadStage.LOST]))),
+        leads_new_7d=db.scalar(leads.where(Lead.created_at >= datetime.now(timezone.utc) - timedelta(days=7))),
+        won=won,
+        lost=lost,
+        conversion_rate=(Decimal(won * 100) / (won + lost)).quantize(Decimal("0.1")) if won + lost else None,
+        events_month=sum(n for _, n in events_month),
+        events_month_by_type={(et.value if et else "SIN_TIPO"): n for et, n in events_month},
+        deposits_month=deposits(start, end),
+        deposits_prev_month=deposits(prev_start, prev_end),
+        upcoming_events=upcoming,
+        payment_alerts=sorted(alerts, key=lambda a: a.due_date),
+    )
