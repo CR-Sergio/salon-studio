@@ -38,6 +38,12 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 05/11/2026 | **LOCATIONS + aforo de banquete, aforo de cóctel, superficie (m²), largo y ancho (m)** | Operativo §1.1 ("capacidades"), §2.4 (croquis con "medidas métricas reales") y §3.1 (tolerancia de aforo). Mockup A09 |
 | 05/11/2026 | **Pruebas E2E con base propia** (`salon_e2e`, se recrea en cada corrida) en lugar de la base de desarrollo | Aislamiento de pruebas |
 | 05/11/2026 | **Insumos del catálogo: borrar = archivar** (soft delete) | El Sprint 3 los usa en cotizaciones |
+| 05/11/2026 | **Sprint 3 aprobado** | `docs/AVANCE.md` |
+| 05/11/2026 | **P-21 resuelto.** El descuento por volumen se aplica a los conceptos que se cobran por persona: categorías **BANQUETE y BEBIDAS** por defecto; sigue siendo configurable en A07. El cupón sigue sobre el subtotal | Operativo §2.2 ("descuento por volumen de invitados"; la renta no depende de los invitados) |
+| 05/11/2026 | **Vigencia de cotización: 7 días por defecto** | Operativo §2.2 ("ej. 7 días"). El documento gana sobre el mockup A07 (15 días) |
+| 05/11/2026 | **Días festivos calculados por año.** Los de la Ley Federal del Trabajo (art. 74) + 31 de diciembre se calculan al vuelo para el año de la fecha del evento. Cada salón agrega fechas propias, recurrentes cada año (MM-DD) o de una sola vez (AAAA-MM-DD), y puede quitar festivos de ley que no le apliquen | Corrige la lista fija de dos años, que fallaba en 2028+ y envejecía. Operativo §2.2 (recargo por fecha festiva) |
+| 05/11/2026 | **Pagos con plazo vencido al cotizar:** si la fecha del 2.º pago o de la liquidación ya pasó (evento muy próximo), vence hoy y se marca en la cotización | Operativo §3.1 (esquema de pagos) |
+| 05/11/2026 | **Proceso:** los archivos de `docs/` se editan con cambios puntuales, nunca con reescrituras completas por script, y se revisa su diff antes de cada commit | Corrección tras el borrado accidental del commit 1270ace |
 
 ## Pendientes (preguntar a MrM)
 - **Fase 2 · zona "Jardines y Zonas Exteriores".** El SRS §2.1 la lista como zona de fotos, pero el enum `area_type` del SRS §4 solo tiene MESAS/ENTRADA/PISTA. Se resuelve al llegar a la Fase 2; hasta entonces el enum queda tal cual.
@@ -93,13 +99,25 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | Cálculo | Subtotal = Σ cantidad × precio. Descuento = el mayor entre volumen y cupón (P-13). Recargo festivo sobre los conceptos de RENTA_RECINTO. IVA sobre (subtotal − descuento + recargo). Redondeo a centavos, mitad hacia arriba | Operativo §2.2, P-11, P-13 · A06 · A07 |
 | Edición | Solo en DRAFT; los demás estados llegan en el Sprint 4. Los borradores se recalculan con las reglas vigentes | P-10 · A07 ("se sincronizarán las cotizaciones pendientes de firma") |
 | Valores iniciales de las reglas | 30/40/30 a 90 y 15 días, 48 h de apartado, 7 días de vigencia, +5% de tolerancia (Operativo); $1,150 por excedente, volumen 150+ −5% y 200+ −8%, 20% festivo (A07); IVA 16% (P-11) | Operativo §2.2, §3.1 · A07 |
-| Días festivos | Días de descanso de ley (art. 74 LFT) del año en curso y el siguiente + 31 de diciembre ("fin de año", A07); editables en A07 | A07 · Operativo §2.2 |
+| Días festivos | ~~Lista fija del año en curso y el siguiente~~ → reemplazado el 05/11/2026 por el cálculo por año (ver Propuestas aprobadas) | A07 · Operativo §2.2 |
 
-### Pendiente P-21 · bases de cálculo (preguntar a MrM)
+### ~~Pendiente~~ P-21 · bases de cálculo (✅ resuelto el 05/11/2026: BANQUETE + BEBIDAS, ver arriba)
 Los mockups no coinciden y los documentos no lo dicen:
 - **Descuento por volumen:** A07 dice "sobre el precio de cubierto de banquete"; A06 lo aplica a renta + banquete + barra. Se dejó **configurable por categorías** en las reglas, con BANQUETE por defecto (A07, que es la pantalla de configuración).
 - **Cupón:** se aplica sobre el subtotal de conceptos.
 - **Cantidad sugerida por mesa:** el cotizador sugiere 1 mesa por cada 10 invitados (A06: 22 manteles para 220; A09: "mesas redondas de 10 pax"); el ejecutivo la cambia.
+
+### Diseño del Sprint 4 (derivado de los documentos; MrM lo revisa al cierre del sprint)
+| Tema | Diseño | De dónde sale |
+|---|---|---|
+| Enviar propuesta | DRAFT → SENT. Pide conceptos, fecha y recinto. **Congela el desglose** (`breakdown_json`) y fija la vigencia desde hoy. El lead pasa a PROPOSAL_SENT si estaba en NEW, CONTACTED o APPOINTMENT | Operativo §2.2 · P-10, P-15 |
+| Vencimiento de la propuesta | Una cotización SENT con la vigencia pasada se marca EXPIRED al consultarla o al intentar aceptarla | Operativo §2.2 ("vigencia parametrizada") |
+| Aceptación | SENT y vigente → ACCEPTED; la registra el ejecutivo | Operativo §2.3 · P-15 |
+| Apartado de 48 h | Botón "Apartar fecha" en la cotización (DRAFT o SENT): crea un DATE_HOLD ACTIVE de recinto + fecha que vence en las horas de las reglas. Aplica las notas aprobadas: vencimiento perezoso y validación cruzada con EVENTS | DEC apartado tentativo · Operativo §2.3 |
+| PAYMENTS (tabla aprobada) | `tenant_id`, `quotation_id`, `kind` (DEPOSIT/SECOND/FINAL), `amount`, `paid_at`, `notes`, `registered_by`. Solo sobre una cotización ACCEPTED; lo pagado no puede pasar del total | P-16 · Operativo §2.3, §3.1 |
+| Anticipo → evento | Cuando lo pagado alcanza el anticipo del esquema congelado: se crea el EVENT (título = nombre del lead, tipo del lead, fecha, `max_capacity` = invitados, recinto), el apartado del lead pasa a CONVERTED y el lead a WON. Respeta "un evento por recinto por día" y no pisa apartados ACTIVE de otro lead | Operativo §2.3 · P-6 · notas del Sprint 4 |
+| Dashboard A01 | **Leads activos**: no archivados ni en WON/LOST (+ altas de los últimos 7 días). **Tasa de conversión**: WON / (WON + LOST); la meta del 30% es solo referencia visual (A01). **Eventos del mes** por tipo. **Ingresos por anticipos**: pagos DEPOSIT del mes contra el mes anterior. **Próximos eventos** con su estado de pago. **Pagos vencidos o próximos (7 días)** según el esquema congelado menos lo pagado | A01 · Operativo §2.3, §3.1 |
+| Fuera del Sprint 4 | "Capacidad mensual" del menú (A01): ningún documento define cómo se calcula. "Enviar recordatorio" de A01: es por WhatsApp (Fase 3) | A01 · SRS §6 |
 
 ## Decisiones técnicas de implementación (Fase 1, ✅ aprobadas)
 | Tema | Propuesta | Por qué |
@@ -107,6 +125,6 @@ Los mockups no coinciden y los documentos no lo dicen:
 | ORM y migraciones | SQLAlchemy 2 + Alembic | Pedido por MrM en el arranque del Sprint 1 |
 | Autenticación | JWT (contraseña con hash bcrypt/argon2) | FastAPI no trae sesiones; JWT es el estándar |
 | Endpoints no implementados del SRS §5 | Se declaran en el OpenAPI y responden 501 hasta su fase | Contrato completo desde el día 1 sin adelantar fases |
-| Generación de PDF | WeasyPrint (HTML → PDF) | Reutiliza el diseño de A06 |
+| Generación de PDF | WeasyPrint (HTML → PDF). Corre dentro del contenedor de la API (Linux, con Pango instalado en la imagen); en Windows sin GTK la prueba del PDF se omite y se corre en Docker | Reutiliza el diseño de A06 |
 | Normalización de teléfonos | `phonenumbers` (port de libphonenumber de Google) | Validar E.164 de cualquier país con reglas mantenidas, no con expresiones regulares propias |
 | Pruebas de interfaz | Playwright, con su propia base `salon_e2e` (DEC 05/11/2026) | Lo pide el plan desde el Sprint 2 |

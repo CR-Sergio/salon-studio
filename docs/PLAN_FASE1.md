@@ -155,6 +155,13 @@ El administrador configura las reglas en A07; el ejecutivo arma una cotización 
 - **Validación cruzada:** no se puede apartar una fecha que ya tiene EVENT, y no se puede crear un EVENT sobre un apartado ACTIVE de otro lead.
 - **Limitación consciente:** un evento por recinto por día (coincide con "bloquear la fecha", Operativo §2.3). Si se necesitan turnos (comida y cena), será un cambio futuro.
 
+### Correcciones aprobadas por MrM al cierre del Sprint 3 (entran al inicio de este sprint)
+1. **P-21:** descuento por volumen sobre BANQUETE + BEBIDAS por defecto; se actualiza la cotización de ejemplo y sus pruebas (descuento esperado $15,840). Vigencia por defecto: 7 días (Operativo §2.2).
+2. **Días festivos calculados por año:** los de ley (+31 dic) al vuelo para el año del evento; fechas propias recurrentes o únicas y exclusión de festivos de ley por salón; A07 los administra; pruebas con eventos en 2028 y 2029.
+3. **Pagos con plazo vencido:** si la fecha del 2.º pago o de la liquidación ya pasó al cotizar, vence hoy y se marca; con pruebas.
+
+Diseño del flujo comercial, PAYMENTS y dashboard: DEC "Diseño del Sprint 4".
+
 ### Tablas
 - `PAYMENTS` (DEC "Tablas adicionales"), para el anticipo y los pagos siguientes.
 - `EVENTS` (title, event_type, event_date, max_capacity; FK quotation_id) (SRS §4).
