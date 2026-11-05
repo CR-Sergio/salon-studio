@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from geoalchemy2 import Geography
-from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, func
+from sqlalchemy import Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -73,6 +73,13 @@ class LeadSource(str, enum.Enum):  # DEC "Listas cerradas" · Operativo §2.1 + 
     REDES_SOCIALES = "REDES_SOCIALES"
     REFERIDO = "REFERIDO"
     MANUAL = "MANUAL"
+
+
+class HoldStatus(str, enum.Enum):  # DEC "DATE_HOLDS"
+    ACTIVE = "ACTIVE"  # fecha apartada sin anticipo
+    RELEASED = "RELEASED"  # liberada a mano
+    CONVERTED = "CONVERTED"  # se pagó el anticipo: ya es EVENT (Operativo §2.3)
+    EXPIRED = "EXPIRED"  # venció sin anticipo
 
 
 class QuotationStatus(str, enum.Enum):  # DEC P-10
@@ -179,14 +186,39 @@ class AIRenderCache(Base):  # SRS §4 AI_RENDER_CACHE
     generation_time_ms: Mapped[int | None] = mapped_column(Integer)
 
 
+def fk_restrict(target: str) -> Mapped:
+    """FK que impide borrar el padre (un recinto con eventos o apartados no se borra)."""
+    return mapped_column(UUID(as_uuid=True), ForeignKey(target, ondelete="RESTRICT"), index=True)
+
+
 class Event(Base):  # SRS §4 EVENTS
     __tablename__ = "events"
+    # DEC: un recinto no puede tener dos eventos el mismo día (Operativo §2.1, §2.3)
+    __table_args__ = (UniqueConstraint("location_id", "event_date", name="uq_events_location_date"),)
     id: Mapped[uuid.UUID] = pk()
     quotation_id: Mapped[uuid.UUID] = fk("quotations.id")
     title: Mapped[str] = mapped_column(String(200))
     event_type: Mapped[EventType | None] = mapped_column(Enum(EventType, name="event_type"))
     event_date: Mapped[date] = mapped_column(Date)
     max_capacity: Mapped[int | None] = mapped_column(Integer)
+    location_id: Mapped[uuid.UUID] = fk_restrict("locations.id")  # DEC
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")  # DEC
+
+
+class DateHold(Base):  # DEC "Apartado tentativo (48 h)" · Operativo §2.3
+    __tablename__ = "date_holds"
+    # Un solo apartado vigente por recinto y fecha
+    __table_args__ = (
+        Index("uq_date_holds_active", "location_id", "hold_date", unique=True, postgresql_where=text("status = 'ACTIVE'")),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    location_id: Mapped[uuid.UUID] = fk_restrict("locations.id")
+    lead_id: Mapped[uuid.UUID] = fk("leads.id")
+    hold_date: Mapped[date] = mapped_column(Date)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[HoldStatus] = mapped_column(Enum(HoldStatus, name="hold_status"), default=HoldStatus.ACTIVE, server_default=HoldStatus.ACTIVE.value)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Guest(Base):  # SRS §4 GUESTS
