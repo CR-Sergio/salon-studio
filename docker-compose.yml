@@ -2,12 +2,13 @@
 services:
   db:
     image: postgis/postgis:16-3.4
+    # Credenciales SOLO de desarrollo local (puerto ligado a 127.0.0.1)
     environment:
       POSTGRES_USER: salon
       POSTGRES_PASSWORD: salon
       POSTGRES_DB: salon
     ports:
-      - "5433:5432"  # 5433 en el host: el 5432 lo usa el PostgreSQL 17 local de Windows
+      - "127.0.0.1:5433:5432"  # solo local; 5433 porque el 5432 lo usa el PostgreSQL 17 de Windows (DEC P-20)
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/db/init:/docker-entrypoint-initdb.d
@@ -21,10 +22,10 @@ services:
     build: ./services/core-api
     environment:
       DATABASE_URL: postgresql+psycopg://salon:salon@db:5432/salon
-      JWT_SECRET: ${JWT_SECRET:-dev-solo-local-cambiar-en-produccion}
+      JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env (ver .env.example)}
       CORS_ORIGINS: http://localhost:3000
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
