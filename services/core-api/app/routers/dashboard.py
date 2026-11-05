@@ -1,7 +1,7 @@
 """Dashboard A01 · definiciones en DEC "Diseño del Sprint 4" · Operativo §2.3, §3.1."""
 import calendar
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.db import get_db
 from app.models import Event, EventType, Lead, LeadStage, Location, Payment, PaymentKind, Quotation, User
 from app.security import crm_user
@@ -76,7 +77,7 @@ def _schedule(q: Quotation, paid: Decimal, today: date):
 
 @router.get("/summary", response_model=DashboardOut, summary="Resumen del dashboard (A01)")
 def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    today = date.today()
+    today = clock.tenant_today(db, user.tenant_id)
     month = month or today.strftime("%Y-%m")
     start, end = _month_range(month)
     prev_end = start - timedelta(days=1)
@@ -116,7 +117,7 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), u
     return DashboardOut(
         month=month,
         leads_active=db.scalar(leads.where(Lead.stage.notin_([LeadStage.WON, LeadStage.LOST]))),
-        leads_new_7d=db.scalar(leads.where(Lead.created_at >= datetime.now(timezone.utc) - timedelta(days=7))),
+        leads_new_7d=db.scalar(leads.where(Lead.created_at >= clock.now_utc() - timedelta(days=7))),
         won=won,
         lost=lost,
         conversion_rate=(Decimal(won * 100) / (won + lost)).quantize(Decimal("0.1")) if won + lost else None,

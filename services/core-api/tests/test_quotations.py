@@ -3,10 +3,14 @@ from datetime import date, timedelta
 
 import pytest
 
+from app.clock import DEFAULT_TIMEZONE, today_in
 from app.models import Tenant, UserRole
 from tests.test_leads import NEW_LEAD
 
 Q = "/api/v1/quotations"
+
+def hoy():
+    return today_in(DEFAULT_TIMEZONE)  # el hoy del tenant (México), no el del sistema
 
 
 @pytest.fixture
@@ -37,7 +41,7 @@ def test_crear_cotizacion_copia_datos_del_lead_y_folio_consecutivo(client, setup
     q = client.post(Q, json={"lead_id": lead["id"]}, headers=h).json()
     assert q["quote_number"] == "COT-0001" and q["status"] == "DRAFT"
     assert (q["event_date"], q["guest_count"], q["location_id"]) == ("2027-03-20", 220, setup["loc"]["id"])
-    assert q["valid_until"] == (date.today() + timedelta(days=7)).isoformat()  # Operativo §2.2 "ej. 7 días"
+    assert q["valid_until"] == (hoy() + timedelta(days=7)).isoformat()  # Operativo §2.2 "ej. 7 días"
     assert client.post(Q, json={"lead_id": lead["id"]}, headers=h).json()["quote_number"] == "COT-0002"
     assert [x["quote_number"] for x in client.get(f"{Q}?lead_id={lead['id']}", headers=h).json()] == ["COT-0002", "COT-0001"]
     activity = client.get(f"/api/v1/crm/leads/{lead['id']}/activity", headers=h).json()
@@ -109,15 +113,15 @@ def test_evento_muy_proximo_pagos_vencen_hoy(client, setup):
     h, items = setup["h"], setup["items"]
     qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
     _add(client, h, qid, items["REN"], "1")
-    soon = (date.today() + timedelta(days=30)).isoformat()  # 2.º pago (90 días antes) ya pasó; liquidación (15) no
+    soon = (hoy() + timedelta(days=30)).isoformat()  # 2.º pago (90 días antes) ya pasó; liquidación (15) no
     p = client.patch(f"{Q}/{qid}", json={"event_date": soon}, headers=h).json()["breakdown"]["payments"]
-    assert (p[1]["due_date"], p[1]["due_adjusted"]) == (date.today().isoformat(), True)
-    assert (p[2]["due_date"], p[2]["due_adjusted"]) == ((date.today() + timedelta(days=15)).isoformat(), False)
+    assert (p[1]["due_date"], p[1]["due_adjusted"]) == (hoy().isoformat(), True)
+    assert (p[2]["due_date"], p[2]["due_adjusted"]) == ((hoy() + timedelta(days=15)).isoformat(), False)
 
 
 def test_cupones_en_la_cotizacion(client, setup):
     h, h_admin, items = setup["h"], setup["h_admin"], setup["items"]
-    future = (date.today() + timedelta(days=30)).isoformat()
+    future = (hoy() + timedelta(days=30)).isoformat()
     client.post("/api/v1/coupons", json={"code": "EXPO-GALA", "discount_percentage": "10", "valid_until": future, "max_uses": 1}, headers=h_admin)
     client.post("/api/v1/coupons", json={"code": "VENCIDO", "discount_percentage": "10", "valid_until": "2020-01-01"}, headers=h_admin)
     off = client.post("/api/v1/coupons", json={"code": "APAGADO", "discount_percentage": "10"}, headers=h_admin).json()

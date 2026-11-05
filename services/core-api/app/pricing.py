@@ -125,9 +125,8 @@ class Line:
 
 
 def calculate(lines: list[Line], rules, guests: int | None, event_date: date | None, coupon_percentage: Decimal | None = None,
-              today: date | None = None) -> dict:
-    """Cotización completa. `rules` es un BUSINESS_RULES (o cualquier objeto con sus atributos)."""
-    today = today or date.today()
+              *, today: date) -> dict:
+    """Cotización completa. `rules` es un BUSINESS_RULES (o cualquier objeto con sus atributos); `today` es el hoy del tenant."""
     subtotal = money(sum((l.total for l in lines), Decimal(0)))
 
     # Descuentos: no se acumulan; se aplica el mayor (P-13)

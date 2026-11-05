@@ -132,7 +132,9 @@ def seed_sprint3(db) -> None:
         return
     t = mariana.tenant_id
     rules = get_rules(db, t)
-    today = date.today()
+    from app.clock import tenant_today
+
+    today = tenant_today(db, t)
     db.add_all([  # A07
         Coupon(tenant_id=t, code="BODA-OTONO26", discount_percentage=Decimal(10), valid_until=today + timedelta(days=25), max_uses=15),
         Coupon(tenant_id=t, code="EXPO-GALA", discount_percentage=Decimal(5), valid_until=today + timedelta(days=70), max_uses=30),

@@ -30,3 +30,6 @@ export const shortName = (full: string) => {
 const dt = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 // "18/11/2026, 17:00" en la zona horaria del navegador
 export const dateTime = (iso: string) => dt.format(new Date(iso));
+
+// Hoy en la zona del navegador (AAAA-MM-DD). toISOString() daría la fecha UTC: después de las 18:00 en México ya es "mañana"
+export const localToday = () => new Date().toLocaleDateString("en-CA");

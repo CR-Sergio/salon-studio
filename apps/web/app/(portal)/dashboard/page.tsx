@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePortal } from "@/components/PortalContext";
 import { api, EVENT_TYPE_LABEL, type Dashboard, type EventType } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { localToday, money, shortDate } from "@/lib/format";
 
 // Mockup A01 · Dashboard · definiciones en DEC "Diseño del Sprint 4"
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -22,7 +22,7 @@ const shiftMonth = (month: string, delta: number) => {
 
 export default function DashboardPage() {
   const { user } = usePortal();
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => localToday().slice(0, 7));
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
 

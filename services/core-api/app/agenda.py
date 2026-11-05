@@ -6,12 +6,13 @@ Notas aprobadas del Sprint 4 (PLAN_FASE1):
 - Un evento por recinto por día (índice único en EVENTS).
 """
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.models import DateHold, Event, HoldStatus
 
 
@@ -19,14 +20,14 @@ def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
     db.execute(
         update(DateHold)
         .where(DateHold.location_id == location_id, DateHold.hold_date == day, DateHold.status == HoldStatus.ACTIVE,
-               DateHold.expires_at < datetime.now(timezone.utc))
+               DateHold.expires_at < clock.now_utc())
         .values(status=HoldStatus.EXPIRED)
     )
 
 
 def active_hold(db: Session, location_id: uuid.UUID, day: date) -> DateHold | None:
     return db.scalar(select(DateHold).where(DateHold.location_id == location_id, DateHold.hold_date == day,
-                                            DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= datetime.now(timezone.utc)))
+                                            DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc()))
 
 
 def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uuid.UUID) -> DateHold | None:

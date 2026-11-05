@@ -4,10 +4,14 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.clock import DEFAULT_TIMEZONE, today_in
 from app.models import Quotation, UserRole
 from tests.test_commercial_flow import Q, env  # noqa: F401  (fixture)
 
 D = "/api/v1/dashboard/summary"
+
+def hoy():
+    return today_in(DEFAULT_TIMEZONE)  # el hoy del tenant (México), no el del sistema
 
 
 def _confirm(client, h, q, amount="34800", paid_at=None):
@@ -18,16 +22,16 @@ def _confirm(client, h, q, amount="34800", paid_at=None):
 
 def test_resumen_del_dashboard(client, env, db, make_user):  # noqa: F811
     h = env["h"]
-    far = (date.today() + timedelta(days=200)).isoformat()
-    near = (date.today() + timedelta(days=20)).isoformat()
+    far = (hoy() + timedelta(days=200)).isoformat()
+    near = (hoy() + timedelta(days=20)).isoformat()
     _, qa = env["quotation"]("Ana", far)
     _, qb = env["quotation"]("Beto", near)
-    lead_c, _ = env["quotation"]("Carla", (date.today() + timedelta(days=300)).isoformat())
+    lead_c, _ = env["quotation"]("Carla", (hoy() + timedelta(days=300)).isoformat())
     client.patch(f"/api/v1/crm/leads/{lead_c['id']}/stage", json={"stage": "LOST"}, headers=h)
-    env["quotation"]("Diego", (date.today() + timedelta(days=400)).isoformat(), send=False)  # sigue activo
+    env["quotation"]("Diego", (hoy() + timedelta(days=400)).isoformat(), send=False)  # sigue activo
 
     _confirm(client, h, qa)
-    last_month = (date.today().replace(day=1) - timedelta(days=1)).isoformat()
+    last_month = (hoy().replace(day=1) - timedelta(days=1)).isoformat()
     _confirm(client, h, qb, paid_at=last_month)
 
     r = client.get(D, headers=h).json()
@@ -45,7 +49,7 @@ def test_resumen_del_dashboard(client, env, db, make_user):  # noqa: F811
 
     # si ya pasó la fecha, la alerta es de pago vencido
     q = db.get(Quotation, uuid.UUID(qb["id"]))
-    q.breakdown_json["payments"][1]["due_date"] = (date.today() - timedelta(days=3)).isoformat()
+    q.breakdown_json["payments"][1]["due_date"] = (hoy() - timedelta(days=3)).isoformat()
     flag_modified(q, "breakdown_json")
     db.commit()
     alert = next(a for a in client.get(D, headers=h).json()["payment_alerts"] if a["event_title"] == "Beto")

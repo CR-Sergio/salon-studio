@@ -66,34 +66,34 @@ def test_cotizacion_tipo_a06_con_reglas_por_defecto():
 def test_categorias_de_volumen_configurables_como_a06():
     """A06 aplica el 8% a renta + banquete + barra: −$25,440 (P-21)."""
     a06 = rules(volume_discount_categories=["RENTA_RECINTO", "BANQUETE", "BEBIDAS"])
-    assert calculate(_a06_lines(), a06, guests=220, event_date=EVENT)["discount_amount"] == D("25440.00")
+    assert calculate(_a06_lines(), a06, guests=220, event_date=EVENT, today=TODAY)["discount_amount"] == D("25440.00")
     solo_banquete = rules(volume_discount_categories=["BANQUETE"])  # criterio de A07
-    assert calculate(_a06_lines(), solo_banquete, guests=220, event_date=EVENT)["discount_amount"] == D("11440.00")
+    assert calculate(_a06_lines(), solo_banquete, guests=220, event_date=EVENT, today=TODAY)["discount_amount"] == D("11440.00")
 
 
 def test_cupon_y_volumen_no_se_acumulan_gana_el_mayor():
     """P-13."""
-    small = calculate(_a06_lines(), RULES, guests=220, event_date=EVENT, coupon_percentage=D(2))  # 2% de 428,500 = 8,570 < 15,840
+    small = calculate(_a06_lines(), RULES, guests=220, event_date=EVENT, coupon_percentage=D(2), today=TODAY)  # 2% de 428,500 = 8,570 < 15,840
     assert (small["discount_amount"], small["discount_source"]) == (D("15840.00"), "VOLUME")
-    big = calculate(_a06_lines(), RULES, guests=220, event_date=EVENT, coupon_percentage=D(10))  # 42,850 > 15,840
+    big = calculate(_a06_lines(), RULES, guests=220, event_date=EVENT, coupon_percentage=D(10), today=TODAY)  # 42,850 > 15,840
     assert (big["discount_amount"], big["discount_source"]) == (D("42850.00"), "COUPON")
 
 
 def test_recargo_festivo_solo_sobre_la_renta():
     holiday = date(2027, 12, 31)
-    q = calculate(_a06_lines(), RULES, guests=220, event_date=holiday)
+    q = calculate(_a06_lines(), RULES, guests=220, event_date=holiday, today=TODAY)
     assert q["holiday_surcharge"] == {"applies": True, "name": "Fin de año", "percentage": 20, "base": D("120000.00"), "amount": D("24000.00")}
     assert q["tax"]["base"] == D("428500.00") - D("15840.00") + D("24000.00")
 
 
 def test_casos_limite():
-    empty = calculate([], RULES, guests=None, event_date=None)
+    empty = calculate([], RULES, guests=None, event_date=None, today=TODAY)
     assert (empty["subtotal"], empty["total"], empty["discount_source"]) == (0, 0, None)
     assert [p["due_date"] for p in empty["payments"]] == [None, None, None]
-    zero = calculate([Line("BANQUETE", D(0), D(650))], RULES, guests=0, event_date=EVENT)
+    zero = calculate([Line("BANQUETE", D(0), D(650))], RULES, guests=0, event_date=EVENT, today=TODAY)
     assert zero["total"] == 0 and zero["tolerance"]["guests"] == 0
     # redondeo a centavos, mitad hacia arriba
-    odd = calculate([Line("BANQUETE", D("3"), D("33.335"))], SimpleNamespace(**{**vars(RULES), "tax_percentage": D(0)}), guests=10, event_date=None)
+    odd = calculate([Line("BANQUETE", D("3"), D("33.335"))], SimpleNamespace(**{**vars(RULES), "tax_percentage": D(0)}), guests=10, event_date=None, today=TODAY)
     assert odd["subtotal"] == D("100.01")
 
 

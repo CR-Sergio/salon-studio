@@ -1,9 +1,13 @@
 """Reglas de negocio y cupones · SRS §4 BUSINESS_RULES · Operativo §3.1 · DEC P-9, P-11 · permisos Operativo §1.1."""
 from datetime import date, timedelta
 
+from app.clock import DEFAULT_TIMEZONE, today_in
 from app.models import Tenant, UserRole
 
 URL = "/api/v1/business-rules"
+
+def hoy():
+    return today_in(DEFAULT_TIMEZONE)  # el hoy del tenant (México), no el del sistema
 
 
 def test_valores_iniciales_del_operativo(client, make_user):
@@ -70,7 +74,7 @@ def test_cupones(client, make_user, db):
     _, h_sales = make_user(role=UserRole.SALES, tenant=db.get(Tenant, admin.tenant_id))
     _, h_other = make_user(role=UserRole.ADMIN)
     c = client.post("/api/v1/coupons", json={"code": "boda-otono26", "discount_percentage": "10",
-                                             "valid_until": (date.today() + timedelta(days=30)).isoformat(), "max_uses": 15}, headers=h)
+                                             "valid_until": (hoy() + timedelta(days=30)).isoformat(), "max_uses": 15}, headers=h)
     assert c.status_code == 201 and c.json()["code"] == "BODA-OTONO26" and c.json()["uses"] == 0
     assert client.post("/api/v1/coupons", json={"code": "BODA-OTONO26", "discount_percentage": "5"}, headers=h).status_code == 409
     assert client.post("/api/v1/coupons", json={"code": "con espacio", "discount_percentage": "5"}, headers=h).status_code == 422

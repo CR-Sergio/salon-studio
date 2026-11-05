@@ -90,7 +90,7 @@ function Payments({ q, send }: { q: Quotation; send: Send }) {
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Monto (MXN)</span>
               <input type="number" min={0.01} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} /></label>
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Fecha de pago</span>
-              <input name="paid_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className={inputCls} /></label>
+              <input name="paid_at" type="date" defaultValue={localToday()} className={inputCls} /></label>
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Nota</span>
               <input name="notes" maxLength={500} placeholder="Transferencia, efectivo…" className={inputCls} /></label>
           </div>
@@ -100,7 +100,7 @@ function Payments({ q, send }: { q: Quotation; send: Send }) {
     </div>
   );
 }
-import { cents, dateTime, shortDate } from "@/lib/format";
+import { cents, dateTime, localToday, shortDate } from "@/lib/format";
 
 // Mockup A06 · Cotizador · SRS §4 QUOTATIONS · Operativo §2.2 · DEC QUOTATION_ITEMS, P-11, P-13, P-21
 const SECTIONS: { title: string; categories: CatalogCategory[] }[] = [

@@ -134,6 +134,8 @@ class Tenant(Base):
     id: Mapped[uuid.UUID] = pk()
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # DEC 05/11/2026: las fechas de negocio se calculan en la zona del salón (app.clock.tenant_today)
+    timezone: Mapped[str] = mapped_column(String(64), server_default="America/Mexico_City")
 
 
 class User(Base):

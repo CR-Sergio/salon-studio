@@ -6,7 +6,7 @@ apartar la fecha 48 h, registrar pagos y, al cubrir el anticipo, crear el EVENT 
 """
 import json
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.activity import log
 from app.agenda import active_hold, ensure_date_free
 from app.db import get_db
@@ -57,7 +58,8 @@ def _recalculate(db: Session, q: Quotation) -> dict:
     rules = get_rules(db, q.tenant_id)
     coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
     lines = [Line(i.category.value, i.quantity, i.unit_price) for i in _items(db, q)]
-    result = calculate(lines, rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None)
+    result = calculate(lines, rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None,
+                       today=clock.tenant_today(db, q.tenant_id))
     q.subtotal, q.discount_amount, q.total = result["subtotal"], result["discount_amount"], result["total"]
     q.surcharge_amount, q.tax_amount = result["holiday_surcharge"]["amount"], result["tax"]["amount"]
     return result
@@ -117,7 +119,7 @@ def create_quotation(body: QuotationCreate, user: User = Depends(crm_user), db: 
     q = Quotation(
         tenant_id=user.tenant_id, lead_id=lead.id, quote_number=f"COT-{count + 1:04d}", status=QuotationStatus.DRAFT,
         event_date=lead.tentative_date, guest_count=lead.guest_count, location_id=lead.preferred_location_id,
-        valid_until=date.today() + timedelta(days=rules.quote_validity_days),  # Operativo §2.2 vigencia parametrizada
+        valid_until=clock.tenant_today(db, user.tenant_id) + timedelta(days=rules.quote_validity_days),  # Operativo §2.2
     )
     db.add(q)
     db.flush()
@@ -138,7 +140,7 @@ def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
     q = _get(db, user, quotation_id)
     if q.status == QuotationStatus.DRAFT:
         return _save(db, q)  # A07: los borradores se sincronizan con las reglas vigentes
-    if _expire_if_due(q):
+    if _expire_if_due(db, q):
         db.commit()
     return _out(db, q, q.breakdown_json)  # fuera de borrador: el desglose que se envió
 
@@ -165,7 +167,7 @@ def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User 
             coupon = db.scalar(select(Coupon).where(Coupon.tenant_id == user.tenant_id, Coupon.code == code))
             if coupon is None or not coupon.active:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cupón no válido")
-            if coupon.valid_until and coupon.valid_until < date.today():
+            if coupon.valid_until and coupon.valid_until < clock.tenant_today(db, user.tenant_id):
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya venció")
             if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
                 raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya no tiene usos disponibles")
@@ -210,9 +212,9 @@ def delete_item(quotation_id: uuid.UUID, item_id: uuid.UUID, user: User = Depend
 
 
 # ---------- Sprint 4 · flujo comercial (Operativo §2.2, §2.3 · DEC "Diseño del Sprint 4") ----------
-def _expire_if_due(q: Quotation) -> bool:
-    """Operativo §2.2: una propuesta enviada vence con su vigencia."""
-    if q.status == QuotationStatus.SENT and q.valid_until and q.valid_until < date.today():
+def _expire_if_due(db: Session, q: Quotation) -> bool:
+    """Operativo §2.2: una propuesta enviada vence con su vigencia (en el día del tenant)."""
+    if q.status == QuotationStatus.SENT and q.valid_until and q.valid_until < clock.tenant_today(db, q.tenant_id):
         q.status = QuotationStatus.EXPIRED
         return True
     return False
@@ -241,8 +243,8 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
     breakdown = _recalculate(db, q)
     rules = get_rules(db, q.tenant_id)
     q.breakdown_json = _frozen(breakdown)
-    q.status, q.sent_at = QuotationStatus.SENT, datetime.now(timezone.utc)
-    q.valid_until = date.today() + timedelta(days=rules.quote_validity_days)
+    q.status, q.sent_at = QuotationStatus.SENT, clock.now_utc()
+    q.valid_until = clock.tenant_today(db, q.tenant_id) + timedelta(days=rules.quote_validity_days)
     lead = _lead(db, q)
     if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.APPOINTMENT):
         lead.stage = LeadStage.PROPOSAL_SENT
@@ -255,12 +257,12 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
 @router.post("/{quotation_id}/accept", response_model=QuotationOut, summary="Registra que el cliente aceptó la propuesta (P-15)")
 def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _get(db, user, quotation_id, lock=True)
-    if _expire_if_due(q):
+    if _expire_if_due(db, q):
         db.commit()
         raise HTTPException(status.HTTP_409_CONFLICT, f"La propuesta venció el {q.valid_until:%d/%m/%Y}; crea una nueva")
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
-    q.status, q.accepted_at = QuotationStatus.ACCEPTED, datetime.now(timezone.utc)
+    q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
     log(db, _lead(db, q), user, "QUOTATION", f"El cliente aceptó la cotización {q.quote_number}")
     db.commit()
     db.refresh(q)
@@ -278,7 +280,7 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
     if existing is None:
         hours = get_rules(db, q.tenant_id).tentative_hold_hours
         hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
-                        expires_at=datetime.now(timezone.utc) + timedelta(hours=hours))
+                        expires_at=clock.now_utc() + timedelta(hours=hours))
         db.add(hold)
         db.flush()
         log(db, _lead(db, q), user, "HOLD", f"Apartó el {q.event_date:%d/%m/%Y} por {hours} h sin anticipo")
@@ -297,12 +299,15 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     q = _get(db, user, quotation_id, lock=True)  # pagos de la misma cotización en fila: no se pasa del total
     if q.status != QuotationStatus.ACCEPTED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
+    today = clock.tenant_today(db, q.tenant_id)
+    if body.paid_at and body.paid_at > today:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La fecha de pago no puede estar en el futuro")
     paid = sum((p.amount for p in _payments(db, q)), Decimal("0.00"))
     if paid + body.amount > q.total:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente ({q.total - paid} MXN)")
     lead = _lead(db, q)
     db.add(Payment(tenant_id=q.tenant_id, quotation_id=q.id, kind=body.kind, amount=body.amount,
-                   paid_at=body.paid_at or date.today(), notes=body.notes, registered_by=user.id))
+                   paid_at=body.paid_at or today, notes=body.notes, registered_by=user.id))
     log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
 
     deposit = Decimal(q.breakdown_json["payments"][0]["amount"])

@@ -9,11 +9,15 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
+from app.clock import DEFAULT_TIMEZONE, today_in
 from app.models import DateHold, Event, HoldStatus, Quotation, Tenant, UserRole
 from tests.test_leads import NEW_LEAD
 
 Q = "/api/v1/quotations"
-DAY = (date.today() + timedelta(days=200)).isoformat()
+DAY = (today_in(DEFAULT_TIMEZONE) + timedelta(days=200)).isoformat()
+
+def hoy():
+    return today_in(DEFAULT_TIMEZONE)  # el hoy del tenant (México), no el del sistema
 
 
 @pytest.fixture
@@ -41,7 +45,7 @@ def test_enviar_congela_desglose_vigencia_y_etapa(client, env):
     lead, q = env["quotation"](send=False)
     assert client.post(f"{Q}/{q['id']}/send", headers=h).status_code == 200
     q = client.get(f"{Q}/{q['id']}", headers=h).json()
-    assert q["status"] == "SENT" and q["sent_at"] and q["valid_until"] == (date.today() + timedelta(days=7)).isoformat()
+    assert q["status"] == "SENT" and q["sent_at"] and q["valid_until"] == (hoy() + timedelta(days=7)).isoformat()
     assert q["total"] == "116000.00"  # 100,000 + IVA 16%
     assert client.get(f"/api/v1/crm/leads/{lead['id']}", headers=h).json()["stage"] == "PROPOSAL_SENT"
     # reglas nuevas ya no cambian una propuesta enviada (desglose congelado)
@@ -64,7 +68,7 @@ def test_propuesta_vencida_no_se_acepta(client, env, db):
     h = env["h"]
     _, q = env["quotation"]()
     row = db.get(Quotation, uuid.UUID(q["id"]))
-    row.valid_until = date.today() - timedelta(days=1)
+    row.valid_until = hoy() - timedelta(days=1)
     db.commit()
     r = client.post(f"{Q}/{q['id']}/accept", headers=h)
     assert r.status_code == 409 and "venció" in r.json()["detail"]
