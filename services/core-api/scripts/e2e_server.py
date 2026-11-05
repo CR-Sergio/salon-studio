@@ -14,6 +14,24 @@ os.environ["DATABASE_URL"] = ADMIN_URL.rsplit("/", 1)[0] + f"/{E2E_DB}"
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-pruebas-e2e-0123456789")
 sys.path.insert(0, str(ROOT))
 
+# Sprint 5: la IA usa el stack de docker-compose (S3, Redis y ai-pipeline con GPU) con la configuración local del .env.
+# ai-pipeline (en Docker) le reporta a esta API por host.docker.internal. Sin ese stack, las fotos quedan en FAILED.
+ENV_FILE = ROOT.parents[1] / ".env"
+if ENV_FILE.exists():
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip())
+PORT = int(os.environ.get("E2E_API_PORT", "8001"))
+os.environ.update({
+    "REDIS_URL": f"redis://:{os.environ.get('REDIS_PASSWORD', '')}@127.0.0.1:6379/0",
+    "CORE_API_INTERNAL_URL": f"http://host.docker.internal:{PORT}",
+    "AI_PIPELINE_URL": "http://127.0.0.1:8002",
+    "S3_ENDPOINT": "http://127.0.0.1:8333",
+    "S3_PIPELINE_ENDPOINT": "http://storage:8333",
+    "S3_PUBLIC_ENDPOINT": "http://localhost:8333",
+})
+
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
@@ -37,4 +55,4 @@ if __name__ == "__main__":
 
     import uvicorn  # noqa: E402
 
-    uvicorn.run("app.main:app", host="127.0.0.1", port=int(os.environ.get("E2E_API_PORT", "8001")))
+    uvicorn.run("app.main:app", host="127.0.0.1", port=PORT)

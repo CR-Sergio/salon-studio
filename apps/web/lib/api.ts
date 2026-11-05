@@ -10,7 +10,8 @@ export const session = {
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  // code: MODULE_NOT_ENABLED, QUOTA_EXCEEDED, LIMIT_REACHED, PROVIDER_NOT_TESTED… (DEC módulos contratables)
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -27,7 +28,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_URL}/api/v1${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }), // multipart: el navegador pone el límite
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...init.headers,
     },
@@ -50,22 +51,46 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         ? body.detail
         : Array.isArray(body.detail)
           ? [...new Set(body.detail.map(fieldError))].join(". ")
-          : "Revisa los datos e inténtalo de nuevo.";
-    throw new ApiError(res.status, detail);
+          : typeof body.detail?.message === "string"
+            ? body.detail.message // {code, message}: módulos, límites del plan, proveedor sin probar
+            : "Revisa los datos e inténtalo de nuevo.";
+    throw new ApiError(res.status, detail, body.detail?.code);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 // Tipos del core-api (SRS §4 LEADS + DEC P-1)
 export type Stage = "NEW" | "CONTACTED" | "APPOINTMENT" | "PROPOSAL_SENT" | "QUALIFIED" | "WON" | "LOST";
-export type Role = "ADMIN" | "SALES" | "HOST";
+export type Role = "ADMIN" | "SALES" | "HOST" | "PLATFORM_OWNER";
+
+// DEC 06/11/2026: módulos contratables
+export type Module = "CORE" | "AMBIENTACION_IA" | "WHATSAPP_COMERCIAL" | "WHATSAPP_INVITADOS" | "CROQUIS_2D" | "CHECKIN_QR";
+export const MODULE_LABEL: Record<Module, string> = {
+  CORE: "Núcleo (CRM, cotizador, catálogo)", AMBIENTACION_IA: "Ambientación IA", WHATSAPP_COMERCIAL: "WhatsApp comercial",
+  WHATSAPP_INVITADOS: "WhatsApp invitados", CROQUIS_2D: "Croquis 2D", CHECKIN_QR: "Check-in QR",
+};
+export interface Limits {
+  max_renders_month: number | null;
+  max_users: number | null;
+  max_locations: number | null;
+  max_whatsapp_month: number | null;
+}
+export interface TenantPlan {
+  id: string;
+  name: string;
+  timezone: string;
+  modules: Module[]; // efectivos: contratados y no apagados en este entorno
+  contracted_modules: Module[];
+  limits: Partial<Limits>;
+}
 
 export interface User {
   id: string;
-  tenant_id: string;
+  tenant_id: string | null; // null solo para PLATFORM_OWNER
   email: string;
   full_name: string;
   role: Role;
+  tenant?: TenantPlan | null;
 }
 
 // DEC "Listas cerradas"
@@ -211,6 +236,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Gerencia General",
   SALES: "Ejecutivo de Ventas",
   HOST: "Anfitrión",
+  PLATFORM_OWNER: "Dueño de la plataforma",
 };
 
 // SRS §4 BUSINESS_RULES + DEC P-9 · Operativo §3.1
@@ -353,4 +379,77 @@ export interface Dashboard {
     event_title: string; quotation_id: string; quote_number: string; installment: string; amount_due: string;
     due_date: string; overdue: boolean; days: number;
   }[];
+}
+
+// Fotos base por zona · SRS §4 LOCATION_PHOTOS + DEC P-27/P-28 · Plan Fase 2 Sprint 5 · A09
+export type AreaType = "MESAS" | "ENTRADA" | "PISTA" | "JARDIN";
+export const AREA_LABEL: Record<AreaType, string> = {
+  MESAS: "Mesas y banquete", PISTA: "Pista y escenario", ENTRADA: "Entrada y foyer", JARDIN: "Jardín y exteriores",
+};
+export type PhotoStatus = "PROCESSING" | "READY" | "FAILED";
+export interface Detection {
+  label: string;
+  score: number;
+  area_pct?: number;
+}
+export interface LocationPhoto {
+  id: string;
+  location_id: string;
+  area_type: AreaType;
+  label: string | null;
+  status: PhotoStatus;
+  created_at: string;
+  photo_url: string;
+  depth_preview_url: string | null;
+  overlay_url: string | null;
+  detections: Detection[];
+  error: string | null;
+}
+
+// Panel del PLATFORM_OWNER (DEC 06/11/2026)
+export type AiProvider = "LOCAL" | "CLOUD_RUNPOD";
+export const PROVIDER_LABEL: Record<AiProvider, string> = { LOCAL: "Local (GPU propia)", CLOUD_RUNPOD: "Nube (RunPod Serverless)" };
+export interface TenantAdmin extends Limits {
+  id: string;
+  name: string;
+  timezone: string;
+  modules: Module[];
+  ai_provider_override: AiProvider | null;
+  users: number;
+  locations: number;
+  usage_month: Record<string, number>;
+}
+export interface AiJob {
+  id: string;
+  kind: string;
+  status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+  provider: AiProvider;
+  provider_used: AiProvider | null;
+  duration_ms: number | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+}
+export interface AiOverview {
+  active_provider: AiProvider;
+  fallback_enabled: boolean;
+  preview_target_ms: number;
+  providers: {
+    name: AiProvider;
+    requires_credentials: boolean;
+    configured: boolean;
+    credentials_hint: string | null;
+    tested: boolean;
+    last_test: { at: string | null; ok: boolean | null; detail: { gpu?: string; vram_mb?: number; duration_ms?: number; error?: string } | null };
+  }[];
+  metrics: { provider: AiProvider; kind: string; count: number; avg_ms: number; p50_ms: number; p95_ms: number }[];
+  history: { at: string; user: string | null; scope: string; from: string; to: string }[];
+}
+export interface ProviderStatus {
+  name: AiProvider;
+  online: boolean;
+  gpu?: string | null;
+  vram_mb?: number;
+  vram_free_mb?: number;
+  warm_workers?: number;
+  error?: string;
 }

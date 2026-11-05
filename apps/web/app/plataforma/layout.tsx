@@ -1,0 +1,59 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Brand } from "@/components/Brand";
+import { api, session, type User } from "@/lib/api";
+
+// Panel del dueño de la plataforma (DEC 06/11/2026): separado del portal del salón, sin datos de ningún tenant.
+// No hay mockup de Stitch para este panel: se arma con los tokens de IDENTIDAD_VISUAL.md (registrado en DECISIONES).
+const NAV = [
+  { href: "/plataforma", label: "Salones y planes", icon: "storefront" },
+  { href: "/plataforma/ia", label: "Procesamiento IA", icon: "memory" },
+];
+
+export default function PlatformLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    if (!session.get()) {
+      router.replace("/login");
+      return;
+    }
+    api<User>("/auth/me")
+      .then((me) => (me.role === "PLATFORM_OWNER" ? setUser(me) : router.replace("/dashboard")))
+      .catch(() => router.replace("/login"));
+  }, [router]);
+
+  if (!user) return <p className="p-8 text-on-surface-variant">Cargando…</p>;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="flex items-center gap-6 bg-navy px-8 py-3">
+        <Brand />
+        <nav aria-label="Plataforma" className="flex gap-1">
+          {NAV.map((n) => {
+            const active = n.href === "/plataforma" ? pathname === n.href : pathname.startsWith(n.href);
+            return (
+              <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
+                className={`flex h-10 items-center gap-2 rounded-control px-3 font-medium ${active ? "bg-gold/25 text-gold-soft" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>
+                <span className="material-symbols-outlined text-xl" aria-hidden>{n.icon}</span>
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-3 text-white/80">
+          <span>{user.full_name}</span>
+          <button type="button" onClick={() => { session.clear(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+            Salir
+          </button>
+        </div>
+      </header>
+      <main className="mx-auto max-w-7xl px-8 pb-10 pt-6">{children}</main>
+    </div>
+  );
+}

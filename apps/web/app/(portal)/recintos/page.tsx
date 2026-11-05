@@ -2,14 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { PhotoBank } from "@/components/PhotoBank";
 import { usePortal } from "@/components/PortalContext";
 import { api, type Location } from "@/lib/api";
 
 // Recintos · SRS §4 LOCATIONS (name, address, geo_coordinates PostGIS) · Operativo §5 Fase A "Alta de salones".
-// Base visual: mockup A09. Fotos por zona (Fase 2) y croquis (Fase 4) quedan fuera de este sprint.
+// Base visual: mockup A09. Fotos base por zona: Fase 2 · Sprint 5 (PhotoBank). Croquis: Fase 4.
 export default function LocationsPage() {
-  const { locations, reloadLocations, isAdmin } = usePortal();
+  const { locations, reloadLocations, isAdmin, activeLocationId } = usePortal();
   const [editing, setEditing] = useState<Location | "new" | null>(null);
+  const [photosOf, setPhotosOf] = useState("");
+  const photoLocation = locations.find((l) => l.id === photosOf) ?? locations.find((l) => l.id === activeLocationId) ?? locations[0];
 
   return (
     <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
@@ -17,7 +20,7 @@ export default function LocationsPage() {
         <div>
           <h1 className="font-display text-[32px] leading-10 text-on-surface">Recintos y zonas</h1>
           <p className="mt-1 max-w-2xl text-on-surface-variant">
-            Salones y jardines administrados. Las fotos base de cada zona para la ambientación IA se cargan en la Fase 2.
+            Salones y jardines administrados, con las fotos base de cada zona para la ambientación con IA.
           </p>
         </div>
         {isAdmin && (
@@ -87,6 +90,20 @@ export default function LocationsPage() {
             </article>
           ))}
         </div>
+      )}
+
+      {photoLocation && (
+        <>
+          {locations.length > 1 && (
+            <label className="mt-8 flex items-center gap-2">
+              <span className="text-label text-on-surface-variant">Fotos del recinto</span>
+              <select value={photoLocation.id} onChange={(e) => setPhotosOf(e.target.value)} className={`${inputCls} w-auto`}>
+                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              </select>
+            </label>
+          )}
+          <PhotoBank key={photoLocation.id} locationId={photoLocation.id} />
+        </>
       )}
 
       <LocationDialog

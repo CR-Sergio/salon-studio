@@ -20,3 +20,6 @@ export async function loginAs(page: Page, email: string) {
 }
 
 export const uniq = () => Date.now().toString().slice(-7);
+export const HACIENDA_ADMIN = "admin@hacienda-demo.example"; // tenant 2 del seed
+export const PLATFORM = "plataforma@salon-studio.example"; // PLATFORM_OWNER (DEC 06/11/2026)
+export const PASSWORD = DEV_PASSWORD;

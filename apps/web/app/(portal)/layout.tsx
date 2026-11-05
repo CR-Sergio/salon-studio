@@ -6,7 +6,7 @@ import { NewLeadDialog } from "@/components/NewLeadDialog";
 import { PortalContext } from "@/components/PortalContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
-import { api, session, type Location, type User } from "@/lib/api";
+import { api, session, type Location, type Module, type User } from "@/lib/api";
 
 const LOCATION_KEY = "salon.location";
 
@@ -27,7 +27,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       router.replace("/login");
       return;
     }
-    api<User>("/auth/me").then(setUser).catch(() => router.replace("/login"));
+    api<User>("/auth/me")
+      .then((me) => (me.role === "PLATFORM_OWNER" ? router.replace("/plataforma") : setUser(me)))
+      .catch(() => router.replace("/login"));
     reloadLocations();
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");
   }, [router, reloadLocations]);
@@ -42,6 +44,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const portal = {
     user,
     isAdmin: user.role === "ADMIN",
+    hasModule: (m: Module) => !!user.tenant?.modules.includes(m), // capa 2 (web): GET /me decide menú y pantallas
     locations,
     reloadLocations,
     // si el recinto guardado ya no existe, se vuelve a "todos"
@@ -52,7 +55,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   return (
     <PortalContext.Provider value={portal}>
-      <Sidebar onNewLead={portal.openNewLead} />
+      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} />
       <div className="ml-sidebar flex h-screen flex-col overflow-hidden">
         <Topbar />
         {children}

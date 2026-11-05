@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { Module } from "@/lib/api";
 import { Brand } from "./Brand";
 
 // IDENTIDAD_VISUAL.md · menú lateral azul noche de 260 px. Solo enlaza lo que ya existe;
 // el resto se habilita en su sprint (PLAN_FASE1.md) o en su fase (SRS §6).
-const SECTIONS = [
+// DEC 06/11/2026 (capa 2): lo que no está en el plan del tenant sale con candado "Disponible en tu plan".
+type Item = { label: string; icon: string; href?: string; when?: string; module?: Module };
+const SECTIONS: { title: string; items: Item[] }[] = [
   {
     title: "Operaciones",
     items: [
@@ -15,7 +18,7 @@ const SECTIONS = [
       { label: "CRM de Leads", icon: "contacts", href: "/crm" },
       { label: "Cotizador", icon: "calculate", href: "/cotizador" },
       { label: "Calendario", icon: "calendar_today", when: "una fase posterior (P-17)" },
-      { label: "Ambientación IA", icon: "auto_awesome", when: "Fase 2" },
+      { label: "Ambientación IA", icon: "auto_awesome", when: "Fase 2 · Sprint 6", module: "AMBIENTACION_IA" },
     ],
   },
   {
@@ -28,7 +31,7 @@ const SECTIONS = [
   },
 ];
 
-export function Sidebar({ onNewLead }: { onNewLead: () => void }) {
+export function Sidebar({ onNewLead, hasModule }: { onNewLead: () => void; hasModule: (m: Module) => boolean }) {
   const pathname = usePathname();
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-sidebar flex-col bg-navy">
@@ -51,6 +54,16 @@ export function Sidebar({ onNewLead }: { onNewLead: () => void }) {
               {section.items.map((item) => {
                 const active = item.href && pathname.startsWith(item.href);
                 const base = "flex h-10 items-center gap-3 rounded-control px-3 font-medium";
+                if (item.module && !hasModule(item.module))
+                  return (
+                    <li key={item.label}>
+                      <span aria-disabled className={`${base} cursor-not-allowed text-white/35`} title="Disponible en tu plan">
+                        <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
+                        {item.label}
+                        <span className="material-symbols-outlined ml-auto text-base" aria-label="Disponible en tu plan">lock</span>
+                      </span>
+                    </li>
+                  );
                 if (!item.href)
                   return (
                     <li key={item.label}>

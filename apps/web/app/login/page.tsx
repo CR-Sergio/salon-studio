@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "@/components/Brand";
-import { api, session } from "@/lib/api";
+import { api, session, type User } from "@/lib/api";
 
 // Sin mockup de Stitch: se arma con los tokens de docs/IDENTIDAD_VISUAL.md
 export default function LoginPage() {
@@ -22,7 +22,8 @@ export default function LoginPage() {
         body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
       });
       session.set(access_token);
-      router.replace("/dashboard");
+      const me = await api<User>("/auth/me");
+      router.replace(me.role === "PLATFORM_OWNER" ? "/plataforma" : "/dashboard"); // DEC: panel propio, separado del salón
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar sesión");
       setBusy(false);
