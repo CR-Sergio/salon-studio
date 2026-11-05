@@ -25,20 +25,55 @@ def _nth_monday(year: int, month: int, n: int) -> date:
     return first + timedelta(days=(7 - first.weekday()) % 7 + 7 * (n - 1))
 
 
+# Días de descanso obligatorio (Ley Federal del Trabajo, art. 74) + 31 de diciembre ("fin de año", A07)
+LEGAL_HOLIDAYS = {
+    "ANIO_NUEVO": "Año Nuevo",
+    "CONSTITUCION": "Día de la Constitución",
+    "BENITO_JUAREZ": "Natalicio de Benito Juárez",
+    "TRABAJO": "Día del Trabajo",
+    "INDEPENDENCIA": "Día de la Independencia",
+    "TRANSMISION_PODER": "Transmisión del Poder Ejecutivo Federal",
+    "REVOLUCION": "Día de la Revolución",
+    "NAVIDAD": "Navidad",
+    "FIN_DE_ANIO": "Fin de año",
+}
+
+
+def legal_holidays(year: int) -> dict[str, date]:
+    """Festivos de ley del año, calculados al vuelo (DEC 05/11/2026): sirven para cualquier año."""
+    days = {
+        "ANIO_NUEVO": date(year, 1, 1), "CONSTITUCION": _nth_monday(year, 2, 1), "BENITO_JUAREZ": _nth_monday(year, 3, 3),
+        "TRABAJO": date(year, 5, 1), "INDEPENDENCIA": date(year, 9, 16), "REVOLUCION": _nth_monday(year, 11, 3),
+        "NAVIDAD": date(year, 12, 25), "FIN_DE_ANIO": date(year, 12, 31),
+    }
+    if year >= 2024 and (year - 2024) % 6 == 0:  # cada 6 años desde 2024
+        days["TRANSMISION_PODER"] = date(year, 10, 1)
+    return days
+
+
 def official_holidays(year: int) -> list[date]:
-    """Días de descanso obligatorio (Ley Federal del Trabajo, art. 74) + 31 de diciembre ("fin de año", A07)."""
-    days = [
-        date(year, 1, 1), _nth_monday(year, 2, 1), _nth_monday(year, 3, 3), date(year, 5, 1),
-        date(year, 9, 16), _nth_monday(year, 11, 3), date(year, 12, 25), date(year, 12, 31),
-    ]
-    if year >= 2024 and (year - 2024) % 6 == 0:  # transmisión del Poder Ejecutivo Federal
-        days.append(date(year, 10, 1))
-    return sorted(days)
+    return sorted(legal_holidays(year).values())
 
 
-def default_rules(today: date | None = None) -> dict:
+def holidays_for(year: int, rules) -> dict[date, str]:
+    """Festivos del salón en un año: los de ley (menos los que excluyó) + sus fechas propias.
+
+    `custom_holidays`: "MM-DD" se repite cada año; "AAAA-MM-DD" es de una sola vez.
+    """
+    result = {d: LEGAL_HOLIDAYS[k] for k, d in legal_holidays(year).items() if k not in rules.excluded_legal_holidays}
+    for value in rules.custom_holidays:
+        if len(value) == 5:  # MM-DD
+            try:
+                result[date(year, int(value[:2]), int(value[3:]))] = "Fecha del salón (cada año)"
+            except ValueError:  # 29 de febrero en año no bisiesto
+                pass
+        elif date.fromisoformat(value).year == year:
+            result[date.fromisoformat(value)] = "Fecha del salón"
+    return result
+
+
+def default_rules() -> dict:
     """Valores iniciales de BUSINESS_RULES. Ejemplos del Operativo §2.2/§3.1; lo que no trae, de A07."""
-    year = (today or date.today()).year
     return {
         "deposit_percentage": Decimal(30),  # Operativo §2.3, §3.1
         "second_payment_percentage": Decimal(40),  # Operativo §3.1
@@ -50,9 +85,10 @@ def default_rules(today: date | None = None) -> dict:
         "guest_tolerance_percentage": Decimal(5),  # Operativo §3.1 "+5%"
         "extra_guest_price": Decimal(1150),  # A07
         "volume_discount_tiers": [{"min_guests": 150, "discount_percentage": 5}, {"min_guests": 200, "discount_percentage": 8}],  # A07
-        "volume_discount_categories": ["BANQUETE"],  # P-21 (A07 "cubierto de banquete")
+        "volume_discount_categories": ["BANQUETE", "BEBIDAS"],  # P-21: lo que se cobra por persona
         "holiday_surcharge_percentage": Decimal(20),  # A07
-        "holiday_dates": [d.isoformat() for y in (year, year + 1) for d in official_holidays(y)],
+        "custom_holidays": [],  # DEC: fechas propias del salón (MM-DD o AAAA-MM-DD)
+        "excluded_legal_holidays": [],  # DEC: festivos de ley que no le aplican
         "tax_percentage": Decimal(16),  # P-11 (A06/A07)
         # Operativo §3.1: >90 días 80%; 30-90 días 50%; <30 días 0%
         "cancellation_policy_json": [
@@ -88,8 +124,10 @@ class Line:
         return money(Decimal(self.quantity) * Decimal(self.unit_price))
 
 
-def calculate(lines: list[Line], rules, guests: int | None, event_date: date | None, coupon_percentage: Decimal | None = None) -> dict:
+def calculate(lines: list[Line], rules, guests: int | None, event_date: date | None, coupon_percentage: Decimal | None = None,
+              today: date | None = None) -> dict:
     """Cotización completa. `rules` es un BUSINESS_RULES (o cualquier objeto con sus atributos)."""
+    today = today or date.today()
     subtotal = money(sum((l.total for l in lines), Decimal(0)))
 
     # Descuentos: no se acumulan; se aplica el mayor (P-13)
@@ -105,7 +143,8 @@ def calculate(lines: list[Line], rules, guests: int | None, event_date: date | N
         discount, discount_source = Decimal("0.00"), None
 
     # Recargo por fecha festiva sobre la renta del recinto (Operativo §2.2, A07)
-    is_holiday = event_date is not None and event_date.isoformat() in rules.holiday_dates
+    holiday_name = holidays_for(event_date.year, rules).get(event_date) if event_date else None
+    is_holiday = holiday_name is not None
     rent_base = money(sum((l.total for l in lines if l.category == "RENTA_RECINTO"), Decimal(0)))
     surcharge = percent_of(rent_base, rules.holiday_surcharge_percentage) if is_holiday else Decimal("0.00")
 
@@ -116,13 +155,21 @@ def calculate(lines: list[Line], rules, guests: int | None, event_date: date | N
     # Esquema de pagos (Operativo §3.1); la liquidación absorbe el redondeo para que sume exacto
     deposit = percent_of(total, rules.deposit_percentage)
     second = percent_of(total, rules.second_payment_percentage)
-    due = lambda days: (event_date - timedelta(days=days)) if event_date else None  # noqa: E731
+    def due(days: int) -> tuple[date | None, bool]:
+        """DEC: si el plazo ya pasó al cotizar (evento muy próximo), vence hoy y se marca."""
+        if event_date is None:
+            return None, False
+        raw = event_date - timedelta(days=days)
+        return (today, True) if raw < today else (raw, False)
+
+    second_due, second_adjusted = due(rules.second_payment_days_before)
+    final_due, final_adjusted = due(rules.final_payment_days_before)
     payments = [
-        {"kind": "DEPOSIT", "percentage": Decimal(rules.deposit_percentage), "amount": deposit, "due_date": None},
+        {"kind": "DEPOSIT", "percentage": Decimal(rules.deposit_percentage), "amount": deposit, "due_date": None, "due_adjusted": False},
         {"kind": "SECOND", "percentage": Decimal(rules.second_payment_percentage), "amount": second,
-         "due_date": due(rules.second_payment_days_before)},
+         "due_date": second_due, "due_adjusted": second_adjusted},
         {"kind": "FINAL", "percentage": Decimal(rules.final_payment_percentage), "amount": total - deposit - second,
-         "due_date": due(rules.final_payment_days_before)},
+         "due_date": final_due, "due_adjusted": final_adjusted},
     ]
 
     # Tolerancia de aforo (Operativo §3.1): invitados de cortesía sin costo
@@ -134,7 +181,8 @@ def calculate(lines: list[Line], rules, guests: int | None, event_date: date | N
         "coupon_discount": {"percentage": Decimal(coupon_percentage or 0), "amount": coupon_amount},
         "discount_amount": discount,
         "discount_source": discount_source,
-        "holiday_surcharge": {"applies": is_holiday, "percentage": Decimal(rules.holiday_surcharge_percentage), "base": rent_base, "amount": surcharge},
+        "holiday_surcharge": {"applies": is_holiday, "name": holiday_name, "percentage": Decimal(rules.holiday_surcharge_percentage),
+                              "base": rent_base, "amount": surcharge},
         "tax": {"percentage": Decimal(rules.tax_percentage), "base": taxable, "amount": tax},
         "total": total,
         "payments": payments,

@@ -323,9 +323,11 @@ class BusinessRules(Base):  # SRS §4 BUSINESS_RULES · una fila por tenant
     guest_tolerance_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="5")  # Operativo §3.1
     extra_guest_price: Mapped[Decimal] = mapped_column(Money, server_default="0")  # Operativo §3.1
     volume_discount_tiers: Mapped[list] = mapped_column(JSONB, server_default="[]")  # Operativo §2.2
-    volume_discount_categories: Mapped[list] = mapped_column(JSONB, server_default='["BANQUETE"]')  # P-21
+    volume_discount_categories: Mapped[list] = mapped_column(JSONB, server_default='["BANQUETE", "BEBIDAS"]')  # P-21
     holiday_surcharge_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="0")  # Operativo §2.2
-    holiday_dates: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    # DEC 05/11/2026: los festivos de ley se calculan por año (app.pricing); aquí solo lo propio del salón
+    custom_holidays: Mapped[list] = mapped_column(JSONB, server_default="[]")  # "MM-DD" cada año o "AAAA-MM-DD" una vez
+    excluded_legal_holidays: Mapped[list] = mapped_column(JSONB, server_default="[]")  # claves de pricing.LEGAL_HOLIDAYS
     tax_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="16")  # P-11
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

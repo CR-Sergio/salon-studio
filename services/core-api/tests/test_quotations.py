@@ -51,17 +51,17 @@ def test_conceptos_del_catalogo_y_calculo_con_reglas(client, setup):
     _add(client, h, qid, items["BAN"], "220")
     q = _add(client, h, qid, items["BEB"], "220").json()
     assert q["subtotal"] == "318000.00"  # 120,000 + 143,000 + 55,000
-    # volumen 8% (220 invitados) sobre banquete: 11,440; IVA 16% sobre 306,560 = 49,049.60
-    assert (q["discount_amount"], q["breakdown"]["discount_source"]) == ("11440.00", "VOLUME")
-    assert (q["tax_amount"], q["total"]) == ("49049.60", "355609.60")
+    # P-21: volumen 8% (220 invitados) sobre banquete + bebidas: 15,840; IVA 16% sobre 302,160 = 48,345.60
+    assert (q["discount_amount"], q["breakdown"]["discount_source"]) == ("15840.00", "VOLUME")
+    assert (q["tax_amount"], q["total"]) == ("48345.60", "350505.60")
     assert [i["line_total"] for i in q["items"]] == ["120000.00", "143000.00", "55000.00"]
-    assert sum(float(p["amount"]) for p in q["breakdown"]["payments"]) == pytest.approx(355609.60)
+    assert sum(float(p["amount"]) for p in q["breakdown"]["payments"]) == pytest.approx(350505.60)
 
     # cambiar cantidad y quitar concepto
     ban = q["items"][1]["id"]
     assert client.patch(f"{Q}/{qid}/items/{ban}", json={"quantity": "100"}, headers=h).json()["subtotal"] == "240000.00"
     q = client.delete(f"{Q}/{qid}/items/{ban}", headers=h).json()
-    assert q["subtotal"] == "175000.00" and q["discount_amount"] == "0.00"  # sin banquete no hay base de volumen
+    assert q["subtotal"] == "175000.00" and q["discount_amount"] == "4400.00"  # queda la barra: 8% de 55,000
 
     # unidades nuevas: POR_HORA y POR_MESA
     q = _add(client, h, qid, items["HRS"], "2").json()
@@ -104,6 +104,17 @@ def test_recargo_festivo_y_cambio_de_fecha(client, setup):
     assert q["surcharge_amount"] == "0.00"
 
 
+def test_evento_muy_proximo_pagos_vencen_hoy(client, setup):
+    """DEC 05/11/2026: si el plazo del 2.º pago o de la liquidación ya pasó al cotizar, vence hoy y se marca."""
+    h, items = setup["h"], setup["items"]
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
+    _add(client, h, qid, items["REN"], "1")
+    soon = (date.today() + timedelta(days=30)).isoformat()  # 2.º pago (90 días antes) ya pasó; liquidación (15) no
+    p = client.patch(f"{Q}/{qid}", json={"event_date": soon}, headers=h).json()["breakdown"]["payments"]
+    assert (p[1]["due_date"], p[1]["due_adjusted"]) == (date.today().isoformat(), True)
+    assert (p[2]["due_date"], p[2]["due_adjusted"]) == ((date.today() + timedelta(days=15)).isoformat(), False)
+
+
 def test_cupones_en_la_cotizacion(client, setup):
     h, h_admin, items = setup["h"], setup["h_admin"], setup["items"]
     future = (date.today() + timedelta(days=30)).isoformat()
@@ -116,7 +127,7 @@ def test_cupones_en_la_cotizacion(client, setup):
     _add(client, h, qid, items["REN"], "1")
     _add(client, h, qid, items["BAN"], "220")
     q = client.patch(f"{Q}/{qid}", json={"coupon_code": "expo-gala"}, headers=h).json()
-    # cupón 10% de 263,000 = 26,300 > volumen 8% de 143,000 = 11,440 → gana el cupón (P-13)
+    # cupón 10% de 263,000 = 26,300 > volumen 8% de 143,000 = 11,440 (no hay bebidas) → gana el cupón (P-13)
     assert (q["coupon_code"], q["discount_amount"], q["breakdown"]["discount_source"]) == ("EXPO-GALA", "26300.00", "COUPON")
     for bad in ("VENCIDO", "APAGADO", "NOEXISTE"):
         assert client.patch(f"{Q}/{qid}", json={"coupon_code": bad}, headers=h).status_code == 422, bad

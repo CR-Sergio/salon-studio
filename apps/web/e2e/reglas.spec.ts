@@ -42,6 +42,33 @@ test("el administrador cambia reglas, ve validaciones y crea un cupón", async (
   await expect(page.getByRole("region", { name: "Horas extra" })).toContainText("Hora extra de barra libre");
 });
 
+test("festivos por año: los de ley se calculan solos y el salón agrega o quita fechas", async ({ page }) => {
+  await loginAs(page, ADMIN);
+  await page.goto("/reglas");
+  await page.getByRole("tab", { name: "Impuestos y recargos" }).click();
+  const festivos = page.getByRole("region", { name: "Días festivos" });
+  const nextYear = festivos.getByRole("button", { name: "Año siguiente" });
+  while ((await festivos.getByRole("group", { name: "Año" }).textContent())?.includes("2029") === false) await nextYear.click();
+  await expect(festivos).toContainText("05/02/2029Día de la Constitución"); // 1er lunes de febrero de 2029
+
+  // fecha propia cada año (14 de febrero) y quitar "Fin de año"
+  await festivos.getByLabel("Nueva fecha del salón").fill("2029-02-14");
+  await festivos.getByRole("button", { name: "Agregar fecha" }).click();
+  await festivos.getByLabel("Aplicar Fin de año").uncheck();
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Reglas guardadas" })).toBeVisible();
+  await expect(festivos).toContainText("14/02/2029Fecha del salón · cada año");
+  await expect(festivos.getByLabel("Aplicar Fin de año")).not.toBeChecked();
+
+  // la cotización lo aplica en cualquier año: 14/02/2031 lleva recargo
+  await page.goto("/cotizador");
+  await page.getByRole("link", { name: "COT-0001" }).click();
+  const fecha = page.getByRole("region", { name: "Datos de la cotización" }).getByLabel("Fecha del evento");
+  await fecha.fill("2031-02-14");
+  await fecha.blur();
+  await expect(page.getByRole("region", { name: "Reglas aplicadas" })).toContainText("Fecha del salón (cada año): +20% sobre la renta");
+});
+
 test("el ejecutivo de ventas ve las reglas pero no las edita", async ({ page }) => {
   await loginAs(page, SALES);
   await page.goto("/reglas");

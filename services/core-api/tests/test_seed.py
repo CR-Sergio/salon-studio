@@ -13,5 +13,6 @@ def test_seed_completo_y_repetible(db):
     count = lambda m: db.scalar(select(func.count()).select_from(m))
     assert (count(Lead), count(Location), count(DecorationCatalog), count(Appointment)) == (10, 2, 16, 3)
     assert (count(Coupon), count(Quotation)) == (2, 1)
-    assert db.scalar(select(Quotation.subtotal)) == Decimal("428500.00")  # conceptos de A06
+    q = db.scalar(select(Quotation))
+    assert (q.subtotal, q.discount_amount) == (Decimal("428500.00"), Decimal("15840.00"))  # conceptos de A06 · P-21
     assert all(p.startswith("+52") for p in db.scalars(select(Lead.phone)))

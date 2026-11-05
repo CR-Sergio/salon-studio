@@ -4,15 +4,15 @@ Operativo §1.1: el Administrador configura las políticas; el Ejecutivo las con
 """
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import BusinessRules, Coupon, Quotation, QuotationStatus, User
-from app.pricing import default_rules
-from app.schemas import BusinessRulesIn, BusinessRulesOut, CouponIn, CouponOut, CouponUpdate
+from app.pricing import LEGAL_HOLIDAYS, default_rules, holidays_for, legal_holidays
+from app.schemas import BusinessRulesIn, BusinessRulesOut, CouponIn, CouponOut, CouponUpdate, HolidayOut
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1", tags=["Reglas de negocio"])
@@ -45,6 +45,18 @@ def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID 
 @router.get("/business-rules", response_model=BusinessRulesOut, summary="Reglas de negocio vigentes del tenant (A07)")
 def read_rules(user: User = Depends(crm_user), db: Session = Depends(get_db)):
     return get_rules(db, user.tenant_id)
+
+
+@router.get("/business-rules/holidays", response_model=list[HolidayOut], summary="Festivos de un año: los de ley y los del salón (A07)")
+def list_holidays(year: int = Query(ge=2000, le=2100), user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    rules = get_rules(db, user.tenant_id)
+    legal = [HolidayOut(date=d, name=LEGAL_HOLIDAYS[k], source="LEY", key=k, excluded=k in rules.excluded_legal_holidays)
+             for k, d in legal_holidays(year).items()]
+    own = [HolidayOut(date=d, name=name, source="SALON") for d, name in holidays_for(year, rules).items()
+           if name.startswith("Fecha del salón")]
+    for h in own:  # el valor guardado, para poder quitarlo
+        h.key = next(v for v in rules.custom_holidays if v in (h.date.isoformat(), h.date.isoformat()[5:]))
+    return sorted(legal + own, key=lambda h: h.date)
 
 
 @router.put("/business-rules", response_model=BusinessRulesOut, summary="Guarda las reglas de negocio (solo ADMIN)")

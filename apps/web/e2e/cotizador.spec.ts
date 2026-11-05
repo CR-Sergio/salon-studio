@@ -10,17 +10,17 @@ test("cotización: reglas automáticas, cupón, conceptos del catálogo y aforo"
   const total = page.getByTestId("quotation-total");
   const rules = page.getByRole("region", { name: "Reglas aplicadas" });
 
-  // $428,500 − volumen 8% sobre banquete ($11,440) + IVA 16% = $483,789.60
-  await expect(total).toHaveText("$483,789.60 MXN");
-  await expect(rules).toContainText("−8% sobre $143,000.00 MXN = −$11,440.00 MXN");
+  // $428,500 − volumen 8% sobre banquete y bebidas ($15,840, P-21) + IVA 16% = $478,685.60
+  await expect(total).toHaveText("$478,685.60 MXN");
+  await expect(rules).toContainText("−8% sobre $198,000.00 MXN = −$15,840.00 MXN");
 
-  // cupón 10% ($42,850) > volumen: gana el cupón (P-13) → (428,500 − 42,850) × 1.16 = $447,354.00
+  // cupón 10% ($42,850) > volumen ($15,840): gana el cupón (P-13) → (428,500 − 42,850) × 1.16 = $447,354.00
   await rules.getByLabel("Código de cupón").fill("boda-otono26");
   await rules.getByRole("button", { name: "Aplicar" }).click();
   await expect(total).toHaveText("$447,354.00 MXN");
   await expect(rules).toContainText("Cupón BODA-OTONO26");
   await rules.getByRole("button", { name: "Quitar cupón" }).click();
-  await expect(total).toHaveText("$483,789.60 MXN");
+  await expect(total).toHaveText("$478,685.60 MXN");
 
   // cupón inexistente: mensaje claro
   await rules.getByLabel("Código de cupón").fill("NOEXISTE");
@@ -50,10 +50,10 @@ test("cotización: reglas automáticas, cupón, conceptos del catálogo y aforo"
   await expect(rules).toContainText("No alcanza ningún tramo");
   await guests.fill("220");
   await guests.blur();
-  await expect(total).toHaveText("$483,789.60 MXN");
+  await expect(total).toHaveText("$478,685.60 MXN");
 
   // esquema de pagos 30/40/30 (Operativo §3.1)
-  await expect(page.getByRole("region", { name: "Esquema de pagos" })).toContainText("Anticipo (30%)$145,136.88 MXN");
+  await expect(page.getByRole("region", { name: "Esquema de pagos" })).toContainText("Anticipo (30%)$143,605.68 MXN");
 });
 
 test("desde la ficha del lead se crea una cotización nueva", async ({ page }) => {

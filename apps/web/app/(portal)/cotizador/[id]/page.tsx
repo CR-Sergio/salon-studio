@@ -170,7 +170,7 @@ export default function QuotationPage() {
                 detail={q.coupon_code ? `−${Number(b.coupon_discount.percentage)}% sobre el subtotal = −${cents(b.coupon_discount.amount)}` : "Sin cupón"} />
               {b.discount_source && <li className="text-label text-on-surface-variant">Los descuentos no se acumulan: se aplica el mayor (P-13).</li>}
               <Rule active={b.holiday_surcharge.applies} icon="celebration" title="Recargo por fecha festiva"
-                detail={b.holiday_surcharge.applies ? `+${Number(b.holiday_surcharge.percentage)}% sobre la renta = +${cents(b.holiday_surcharge.amount)}` : "La fecha no es festiva"} />
+                detail={b.holiday_surcharge.applies ? `${b.holiday_surcharge.name}: +${Number(b.holiday_surcharge.percentage)}% sobre la renta = +${cents(b.holiday_surcharge.amount)}` : "La fecha no es festiva"} />
               <Rule active icon="info" title="Tolerancia de aforo"
                 detail={`+${Number(b.tolerance.percentage)}% (${b.tolerance.guests} invitados) sin costo; excedente: ${cents(b.tolerance.extra_guest_price)} por persona`} />
             </ul>
@@ -209,8 +209,14 @@ export default function QuotationPage() {
               {b.payments.map((p) => (
                 <li key={p.kind}>
                   <p className="flex justify-between font-semibold"><span>{PAYMENT_LABEL[p.kind]} ({Number(p.percentage)}%)</span><span>{cents(p.amount)}</span></p>
-                  <p className="text-label text-on-surface-variant">
-                    {p.kind === "DEPOSIT" ? "Al aceptar la propuesta; bloquea la fecha (Operativo §2.3)" : p.due_date ? `Vence el ${shortDate(p.due_date)}` : "Define la fecha del evento"}
+                  <p className={`text-label ${p.due_adjusted ? "font-bold text-error" : "text-on-surface-variant"}`}>
+                    {p.kind === "DEPOSIT"
+                      ? "Al aceptar la propuesta; bloquea la fecha (Operativo §2.3)"
+                      : !p.due_date
+                        ? "Define la fecha del evento"
+                        : p.due_adjusted
+                          ? `Vence hoy (${shortDate(p.due_date)}): el plazo ya había pasado al cotizar`
+                          : `Vence el ${shortDate(p.due_date)}`}
                   </p>
                 </li>
               ))}

@@ -213,10 +213,14 @@ export default function RulesPage() {
             </section>
             <section className={card} aria-label="Recargo por fecha festiva">
               <h2 className="text-xl font-bold">Recargo por fecha festiva</h2>
-              <p className="mb-4 text-on-surface-variant">Se aplica a la renta del recinto en días de descanso de ley y fin de año (Operativo §2.2).</p>
+              <p className="mb-4 text-on-surface-variant">Se aplica a la renta del recinto en días festivos (Operativo §2.2).</p>
               {num(rules.holiday_surcharge_percentage, (v) => set("holiday_surcharge_percentage", v), "Recargo", "%", "0.01")}
-              <HolidayDates dates={rules.holiday_dates} onChange={(d) => set("holiday_dates", d)} />
             </section>
+            <Holidays
+              custom={rules.custom_holidays}
+              excluded={rules.excluded_legal_holidays}
+              onChange={(custom, excluded) => setRules({ ...rules, custom_holidays: custom, excluded_legal_holidays: excluded })}
+            />
           </div>
         )}
       </fieldset>
@@ -271,28 +275,90 @@ function Tiers({ rows, labels, onChange, blank }: {
   );
 }
 
-function HolidayDates({ dates, onChange }: { dates: string[]; onChange: (d: string[]) => void }) {
+// DEC 05/11/2026: festivos de ley calculados por año (la API los da) + fechas propias del salón y exclusiones
+function Holidays({ custom, excluded, onChange }: { custom: string[]; excluded: string[]; onChange: (custom: string[], excluded: string[]) => void }) {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [legal, setLegal] = useState<{ date: string; name: string; key: string }[]>([]);
   const [next, setNext] = useState("");
+  const [yearly, setYearly] = useState(true);
+
+  useEffect(() => {
+    api<{ date: string; name: string; source: string; key: string }[]>(`/business-rules/holidays?year=${year}`)
+      .then((days) => setLegal(days.filter((d) => d.source === "LEY")))
+      .catch(() => setLegal([]));
+  }, [year]);
+
+  // las fechas propias se muestran con el estado local (incluye cambios sin guardar)
+  const own = custom
+    .map((v) => ({ value: v, date: v.length === 5 ? `${year}-${v}` : v }))
+    // ida y vuelta: descarta el 29/02 en años no bisiestos (Date lo correría al 1/03)
+    .filter((o) => o.date.startsWith(`${year}-`) && new Date(`${o.date}T00:00:00Z`).toISOString().startsWith(o.date));
+  const rows = [
+    ...legal.map((d) => ({ ...d, own: false, value: d.key })),
+    ...own.map((o) => ({ date: o.date, name: o.value.length === 5 ? "Fecha del salón · cada año" : "Fecha del salón · una vez", key: o.value, own: true, value: o.value })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const toAdd = next ? (yearly ? next.slice(5) : next) : "";
+
   return (
-    <div className="mt-4">
-      <p className="font-semibold">Fechas festivas ({dates.length})</p>
-      <ul className="mt-2 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
-        {[...dates].sort().map((d) => (
-          <li key={d} className="flex items-center gap-1 rounded-full bg-surface-low px-3 py-1">
-            {shortDate(d)}
-            <button type="button" aria-label={`Quitar ${shortDate(d)}`} onClick={() => onChange(dates.filter((x) => x !== d))} className="text-on-surface-variant hover:text-error">
-              <span className="material-symbols-outlined text-base" aria-hidden>close</span>
-            </button>
-          </li>
-        ))}
+    <section className="rounded-card border border-outline bg-surface p-6 shadow-card lg:col-span-2" aria-label="Días festivos">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Días festivos</h2>
+          <p className="text-on-surface-variant">Los de ley (art. 74 LFT) + 31 de diciembre se calculan solos para cada año. Agrega fechas propias o desactiva las que no te apliquen.</p>
+        </div>
+        <div className="flex items-center gap-1" role="group" aria-label="Año">
+          <button type="button" aria-label="Año anterior" onClick={() => setYear(year - 1)} className="rounded-control p-2 hover:bg-surface-low"><span className="material-symbols-outlined" aria-hidden>chevron_left</span></button>
+          <span className="w-16 text-center text-lg font-bold" aria-live="polite">{year}</span>
+          <button type="button" aria-label="Año siguiente" onClick={() => setYear(year + 1)} className="rounded-control p-2 hover:bg-surface-low"><span className="material-symbols-outlined" aria-hidden>chevron_right</span></button>
+        </div>
+      </div>
+      <ul className="mt-4 divide-y divide-outline/60">
+        {rows.map((r) => {
+          const off = !r.own && excluded.includes(r.key);
+          return (
+            <li key={`${r.date}-${r.key}`} className={`flex items-center justify-between gap-3 py-2 ${off ? "text-on-surface-variant line-through" : ""}`}>
+              <span className="flex items-center gap-3">
+                <span className="w-24 font-semibold">{shortDate(r.date)}</span>
+                {r.name}
+                <span className={`rounded-full px-2 py-0.5 text-label no-underline ${r.own ? "bg-gold-soft/40 text-gold-ink" : "bg-surface-high"}`}>{r.own ? "Del salón" : "Ley"}</span>
+              </span>
+              {r.own ? (
+                <button type="button" onClick={() => onChange(custom.filter((v) => v !== r.value), excluded)} className="font-semibold text-error hover:underline">Quitar</button>
+              ) : (
+                <label className="flex items-center gap-2 no-underline">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5 accent-gold"
+                    checked={!off}
+                    aria-label={`Aplicar ${r.name}`}
+                    onChange={(e) => onChange(custom, e.target.checked ? excluded.filter((k) => k !== r.key) : [...excluded, r.key])}
+                  />
+                  Aplica
+                </label>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <div className="mt-3 flex gap-2">
-        <input type="date" aria-label="Nueva fecha festiva" value={next} onChange={(e) => setNext(e.target.value)} className={inputCls} />
-        <button type="button" disabled={!next || dates.includes(next)} onClick={() => { onChange([...dates, next]); setNext(""); }} className="h-10 whitespace-nowrap rounded-control border border-outline px-4 font-semibold disabled:opacity-50">
+      <div className="mt-4 flex flex-wrap items-end gap-3 rounded-card bg-surface-low p-4">
+        <label className="space-y-1">
+          <span className="text-label text-on-surface-variant">Nueva fecha del salón</span>
+          <input type="date" value={next} onChange={(e) => setNext(e.target.value)} className={inputCls} />
+        </label>
+        <label className="flex h-10 items-center gap-2">
+          <input type="checkbox" className="h-5 w-5 accent-gold" checked={yearly} onChange={(e) => setYearly(e.target.checked)} />
+          Repetir cada año
+        </label>
+        <button
+          type="button"
+          disabled={!toAdd || custom.includes(toAdd)}
+          onClick={() => { onChange([...custom, toAdd], excluded); setNext(""); }}
+          className="h-10 rounded-control border border-outline bg-surface px-4 font-semibold disabled:opacity-50"
+        >
           Agregar fecha
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 

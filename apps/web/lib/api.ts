@@ -227,7 +227,8 @@ export interface BusinessRules {
   volume_discount_tiers: { min_guests: number; discount_percentage: string | number }[];
   volume_discount_categories: CatalogCategory[];
   holiday_surcharge_percentage: string;
-  holiday_dates: string[];
+  custom_holidays: string[]; // DEC: "MM-DD" cada año o "AAAA-MM-DD" una vez
+  excluded_legal_holidays: string[];
   tax_percentage: string;
   cancellation_policy_json: { min_days_before: number; refund_percentage: string | number }[];
   updated_at?: string;
@@ -288,10 +289,11 @@ export interface Quotation extends QuotationSummary {
     coupon_discount: Amount;
     discount_amount: string;
     discount_source: "VOLUME" | "COUPON" | null;
-    holiday_surcharge: Amount & { applies: boolean; base: string };
+    holiday_surcharge: Amount & { applies: boolean; name: string | null; base: string };
     tax: Amount & { base: string };
     total: string;
-    payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null }[];
+    // due_adjusted: el plazo ya había pasado al cotizar y vence hoy (DEC 05/11/2026)
+    payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null; due_adjusted: boolean }[];
     tolerance: { percentage: string; guests: number; extra_guest_price: string };
   };
 }

@@ -39,3 +39,20 @@ def test_0002_convierte_texto_libre_a_listas_cerradas():
         assert got["None-None"] is None
     finally:
         command.upgrade(cfg, "head")
+
+
+def test_0010_festivos_fijos_a_fechas_propias_y_p21():
+    """La lista fija de festivos se convierte: los de ley se calculan solos; lo demás queda como fecha propia."""
+    cfg = _cfg()
+    command.downgrade(cfg, "0009")
+    try:
+        with engine.begin() as conn:
+            tid = conn.execute(text("INSERT INTO tenants (id, name) VALUES (gen_random_uuid(), 'T') RETURNING id")).scalar()
+            conn.execute(text("""INSERT INTO business_rules (id, tenant_id, deposit_percentage, holiday_dates, volume_discount_categories)
+                                 VALUES (gen_random_uuid(), :t, 30, '["2027-01-01", "2027-02-14", "2027-12-31"]', '["BANQUETE"]')"""), {"t": tid})
+        command.upgrade(cfg, "head")
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT custom_holidays, excluded_legal_holidays, volume_discount_categories FROM business_rules")).one()
+        assert row == (["2027-02-14"], [], ["BANQUETE", "BEBIDAS"])
+    finally:
+        command.upgrade(cfg, "head")

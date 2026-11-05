@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
@@ -212,6 +212,30 @@ class VolumeTier(BaseModel):
     discount_percentage: Pct
 
 
+def _custom_holiday(value: str) -> str:
+    """DEC: "MM-DD" (cada año) o "AAAA-MM-DD" (una sola vez), con fecha real."""
+    try:
+        date.fromisoformat(value if len(value) == 10 else f"2000-{value}")  # 2000 es bisiesto: acepta 02-29
+    except ValueError:
+        raise ValueError(f"Fecha festiva no válida: {value} (usa MM-DD o AAAA-MM-DD)")
+    return value
+
+
+CustomHoliday = Annotated[str, Field(pattern=r"^(\d{4}-)?\d{2}-\d{2}$"), AfterValidator(_custom_holiday)]
+LegalHolidayKey = Literal[
+    "ANIO_NUEVO", "CONSTITUCION", "BENITO_JUAREZ", "TRABAJO", "INDEPENDENCIA", "TRANSMISION_PODER", "REVOLUCION", "NAVIDAD", "FIN_DE_ANIO",
+]
+
+
+class HolidayOut(BaseModel):
+    """Festivo de un año concreto, para A07."""
+    date: date
+    name: str
+    source: Literal["LEY", "SALON"]
+    key: str | None = None  # clave del festivo de ley (para excluirlo) o el valor guardado del salón
+    excluded: bool = False
+
+
 class BusinessRulesIn(BaseModel):
     """Operativo §3.1 "parametrizar sin programar" · A07."""
     deposit_percentage: Pct
@@ -226,7 +250,8 @@ class BusinessRulesIn(BaseModel):
     volume_discount_tiers: list[VolumeTier] = Field(max_length=20)
     volume_discount_categories: list[CatalogCategory] = Field(max_length=12)
     holiday_surcharge_percentage: Pct
-    holiday_dates: list[date] = Field(max_length=200)
+    custom_holidays: list[CustomHoliday] = Field(max_length=200)
+    excluded_legal_holidays: list[LegalHolidayKey] = Field(max_length=9)
     tax_percentage: Pct
     cancellation_policy_json: list[CancellationTier] = Field(min_length=1, max_length=20)
 

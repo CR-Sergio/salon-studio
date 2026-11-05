@@ -16,8 +16,9 @@ def test_valores_iniciales_del_operativo(client, make_user):
         {"min_days_before": 91, "refund_percentage": "80"}, {"min_days_before": 30, "refund_percentage": "50"},
         {"min_days_before": 0, "refund_percentage": "0"},
     ]
-    assert r["volume_discount_categories"] == ["BANQUETE"]
-    assert date.today().replace(month=12, day=25).isoformat() in r["holiday_dates"]
+    assert r["volume_discount_categories"] == ["BANQUETE", "BEBIDAS"]  # P-21
+    assert r["quote_validity_days"] == 7  # Operativo §2.2
+    assert (r["custom_holidays"], r["excluded_legal_holidays"]) == ([], [])
 
 
 def test_admin_guarda_y_ventas_solo_consulta(client, make_user, db):
@@ -26,9 +27,9 @@ def test_admin_guarda_y_ventas_solo_consulta(client, make_user, db):
     rules = client.get(URL, headers=h_admin).json()
     rules.pop("updated_at")
     new = {**rules, "deposit_percentage": "50", "second_payment_percentage": "30", "final_payment_percentage": "20",
-           "volume_discount_categories": ["BANQUETE", "BEBIDAS"], "holiday_dates": ["2027-12-31"]}
+           "volume_discount_categories": ["BANQUETE"], "custom_holidays": ["02-14", "2027-06-10"], "excluded_legal_holidays": ["FIN_DE_ANIO"]}
     r = client.put(URL, json=new, headers=h_admin)
-    assert r.status_code == 200 and r.json()["deposit_percentage"] == "50.00" and r.json()["holiday_dates"] == ["2027-12-31"]
+    assert r.status_code == 200 and r.json()["deposit_percentage"] == "50.00" and r.json()["custom_holidays"] == ["02-14", "2027-06-10"]
     assert client.get(URL, headers=h_sales).json()["deposit_percentage"] == "50.00"
     assert client.put(URL, json=new, headers=h_sales).status_code == 403
 
@@ -44,6 +45,10 @@ def test_validaciones_de_reglas(client, make_user):
         {"cancellation_policy_json": [{"min_days_before": 0, "refund_percentage": 0}, {"min_days_before": 0, "refund_percentage": 5}]},
         {"tax_percentage": "101"},
         {"volume_discount_categories": ["FLORES"]},
+        {"custom_holidays": ["13-01"]},
+        {"custom_holidays": ["2027-02-30"]},
+        {"custom_holidays": ["14/02"]},
+        {"excluded_legal_holidays": ["CUMPLEANOS"]},
         {"volume_discount_tiers": [{"min_guests": 0, "discount_percentage": 5}]},
         {"quote_validity_days": 0},
     ]
@@ -75,3 +80,19 @@ def test_cupones(client, make_user, db):
     assert client.patch(f"/api/v1/coupons/{cid}", json={"active": False}, headers=h_other).status_code == 404
     assert [x["code"] for x in client.get("/api/v1/coupons", headers=h_sales).json()] == ["BODA-OTONO26"]
     assert client.get("/api/v1/coupons", headers=h_other).json() == []
+
+
+def test_festivos_de_un_anio_para_a07(client, make_user):
+    """DEC 05/11/2026: festivos de ley calculados para el año pedido + fechas del salón."""
+    _, h = make_user(role=UserRole.ADMIN)
+    rules = client.get(URL, headers=h).json()
+    rules.pop("updated_at")
+    client.put(URL, json={**rules, "custom_holidays": ["02-14", "2029-06-10"], "excluded_legal_holidays": ["FIN_DE_ANIO"]}, headers=h)
+    days = client.get(f"{URL}/holidays?year=2029", headers=h).json()
+    by_date = {d["date"]: d for d in days}
+    assert by_date["2029-02-05"] == {"date": "2029-02-05", "name": "Día de la Constitución", "source": "LEY", "key": "CONSTITUCION", "excluded": False}
+    assert by_date["2029-12-31"]["excluded"] is True
+    assert by_date["2029-02-14"]["source"] == "SALON" and by_date["2029-02-14"]["key"] == "02-14"
+    assert by_date["2029-06-10"]["key"] == "2029-06-10"
+    assert "2028-06-10" not in {d["date"] for d in client.get(f"{URL}/holidays?year=2028", headers=h).json()}
+    assert client.get(f"{URL}/holidays?year=1999", headers=h).status_code == 422
