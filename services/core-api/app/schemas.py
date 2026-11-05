@@ -2,9 +2,15 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
 from app.models import EventType, LeadSource, LeadStage, LightingPreset, UserRole
+from app.phones import to_e164
+
+# DEC: teléfono del lead en E.164 (+52 por defecto) al crear y al editar
+Phone = Annotated[str, Field(min_length=7, max_length=40), AfterValidator(to_e164)]
 
 
 class LoginIn(BaseModel):
@@ -55,13 +61,13 @@ class LeadFields(BaseModel):
 
 class LeadCreate(LeadFields):
     first_name: str = Field(min_length=1, max_length=200)
-    phone: str = Field(min_length=7, max_length=40)
+    phone: Phone
 
 
 class LeadUpdate(LeadFields):
     """Sin `stage`: la etapa solo cambia por PATCH /stage (DEC P-6)."""
     first_name: str | None = Field(default=None, min_length=1, max_length=200)
-    phone: str | None = Field(default=None, min_length=7, max_length=40)
+    phone: Phone | None = None
 
 
 class StageUpdate(BaseModel):
@@ -76,6 +82,19 @@ class LeadOut(LeadFields):
     stage: LeadStage
     created_at: datetime
     updated_at: datetime
+
+
+class LeadRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    first_name: str
+    last_name: str | None
+    stage: LeadStage
+
+
+class LeadWriteOut(LeadOut):
+    """Respuesta de alta/edición: avisa (no bloquea) si otro lead del tenant tiene el mismo teléfono (DEC)."""
+    possible_duplicates: list[LeadRef] = []
 
 
 # SRS §5 /api/v1/ai/render-decoration (se implementa en la Fase 2)

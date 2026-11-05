@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import EventType, Lead, LeadSource, LeadStage, Location, User
-from app.schemas import LeadCreate, LeadFields, LeadOut, LeadUpdate, StageUpdate
+from app.schemas import LeadCreate, LeadFields, LeadOut, LeadUpdate, LeadWriteOut, StageUpdate
 from app.security import crm_user
 
 router = APIRouter(prefix="/api/v1/crm/leads", tags=["CRM"])
@@ -27,6 +27,11 @@ def _lead_data(body: LeadFields, **dump) -> dict:
     return data
 
 
+def _with_duplicates(db: Session, lead: Lead) -> LeadWriteOut:
+    dups = db.scalars(select(Lead).where(Lead.tenant_id == lead.tenant_id, Lead.phone == lead.phone, Lead.id != lead.id)).all()
+    return LeadWriteOut.model_validate(lead).model_copy(update={"possible_duplicates": dups})
+
+
 def _check_refs(db: Session, user: User, data: dict) -> None:
     """Las referencias (responsable, recinto) deben ser del mismo tenant."""
     if data.get("assigned_user_id") and not db.scalar(
@@ -41,7 +46,7 @@ def _check_refs(db: Session, user: User, data: dict) -> None:
 
 @router.post(
     "",
-    response_model=LeadOut,
+    response_model=LeadWriteOut,
     status_code=status.HTTP_201_CREATED,
     summary="Captura nuevo lead vinculando preferencias de ambientación y presupuesto",  # texto exacto del SRS §5
 )
@@ -52,7 +57,7 @@ def create_lead(body: LeadCreate, user: User = Depends(crm_user), db: Session = 
     db.add(lead)
     db.commit()
     db.refresh(lead)
-    return lead
+    return _with_duplicates(db, lead)
 
 
 @router.get("", response_model=list[LeadOut], summary="Lista los leads del tenant (Kanban, A02)")
@@ -85,7 +90,7 @@ def get_lead(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Session = D
     return _get_lead(db, user, lead_id)
 
 
-@router.patch("/{lead_id}", response_model=LeadOut, summary="Edita los datos de un lead (no su etapa)")
+@router.patch("/{lead_id}", response_model=LeadWriteOut, summary="Edita los datos de un lead (no su etapa)")
 def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     lead = _get_lead(db, user, lead_id)
     data = _lead_data(body, exclude_unset=True)
@@ -97,7 +102,7 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_u
         setattr(lead, key, value)
     db.commit()
     db.refresh(lead)
-    return lead
+    return _with_duplicates(db, lead)
 
 
 @router.patch("/{lead_id}/stage", response_model=LeadOut, summary="Mueve el lead de etapa en el Kanban")

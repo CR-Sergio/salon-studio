@@ -36,8 +36,10 @@ def run() -> None:
         db.add_all([mariana, carlos, sofia, otro])
         db.flush()
 
+        phones = iter(range(1000))
+
         def lead(first, last, stage, etype, d, guests, budget, source, resp, score, nxt):
-            return Lead(tenant_id=t1.id, first_name=first, last_name=last, phone="+52 81 0000 0000", stage=stage,
+            return Lead(tenant_id=t1.id, first_name=first, last_name=last, phone=f"+52818249{next(phones):04d}", stage=stage,
                         event_type=etype, tentative_date=d, guest_count=guests, budget=Decimal(budget), source=source,
                         assigned_user_id=resp.id, score=score, next_action=nxt)
 
@@ -52,7 +54,7 @@ def run() -> None:
             lead("Camila Herrera", "& Andrés Mora", LeadStage.QUALIFIED, ET.BODA, date(2027, 3, 20), 220, 380000, LS.WHATSAPP, mariana, 94, "Confirmar degustación"),
             lead("XV Años Regina Leal", None, LeadStage.LOST, ET.XV_ANOS, date(2027, 5, 15), 200, 120000, LS.REDES_SOCIALES, sofia, 60, None),
         ])
-        db.add(Lead(tenant_id=t2.id, first_name="Lead privado", last_name="de Hacienda Demo", phone="+52 33 0000 0000", stage=LeadStage.NEW, budget=Decimal(50000)))
+        db.add(Lead(tenant_id=t2.id, first_name="Lead privado", last_name="de Hacienda Demo", phone="+523312345678", stage=LeadStage.NEW, budget=Decimal(50000)))
         db.commit()
         print("Datos demo creados. Contraseña de desarrollo en app/seed.py (DEV_PASSWORD).")
 

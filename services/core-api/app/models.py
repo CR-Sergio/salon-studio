@@ -134,10 +134,11 @@ class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG
 
 class Lead(Base):  # SRS §4 LEADS
     __tablename__ = "leads"
+    __table_args__ = (Index("ix_leads_tenant_phone", "tenant_id", "phone"),)  # DEC: duplicados y bot de WhatsApp (Fase 3)
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     first_name: Mapped[str] = mapped_column(String(200))
-    phone: Mapped[str] = mapped_column(String(40))
+    phone: Mapped[str] = mapped_column(String(40))  # E.164 (DEC)
     stage: Mapped[LeadStage] = mapped_column(Enum(LeadStage, name="lead_stage"), default=LeadStage.NEW, server_default=LeadStage.NEW.value)
     budget: Mapped[Decimal | None] = mapped_column(Money)
     # DEC P-1: campos extra que piden el Kanban (A02), la ficha (A03) y Operativo §2.1
