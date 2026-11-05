@@ -1,0 +1,87 @@
+"""SRS §5 POST /api/v1/crm/leads, CRUD del Kanban (SRS §3) y aislamiento multi-tenant (SRS §6 Fase 1)."""
+import uuid
+
+from app.models import Location
+
+NEW_LEAD = {"first_name": "Camila Herrera", "phone": "+52 81 8249 1120", "budget": "380000", "event_type": "Boda",
+            "guest_count": 220, "tentative_date": "2027-03-20", "source": "WhatsApp",
+            "ambiance_preferences": {"mantel": "Velvet", "silla": "Crossback"}}
+
+
+def test_crear_lead_entra_en_new(client, make_user):
+    user, h = make_user()
+    r = client.post("/api/v1/crm/leads", json={**NEW_LEAD, "stage": "WON"}, headers=h)  # stage se ignora
+    assert r.status_code == 201
+    body = r.json()
+    assert body["stage"] == "NEW"
+    assert body["first_name"] == "Camila Herrera" and body["budget"] == "380000.00"
+    assert body["ambiance_preferences"] == {"mantel": "Velvet", "silla": "Crossback"}
+
+
+def test_crear_lead_valida_campos(client, make_user):
+    _, h = make_user()
+    assert client.post("/api/v1/crm/leads", json={"phone": "+52 81 1111 1111"}, headers=h).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={"first_name": "X"}, headers=h).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "budget": "-1"}, headers=h).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "score": 101}, headers=h).status_code == 422
+
+
+def test_listar_filtrar_editar_y_borrar(client, make_user):
+    _, h = make_user()
+    a = client.post("/api/v1/crm/leads", json=NEW_LEAD, headers=h).json()
+    client.post("/api/v1/crm/leads", json={**NEW_LEAD, "first_name": "Gala Banregio", "event_type": "Corporativo"}, headers=h)
+    assert len(client.get("/api/v1/crm/leads", headers=h).json()) == 2
+    assert [x["first_name"] for x in client.get("/api/v1/crm/leads?event_type=Corporativo", headers=h).json()] == ["Gala Banregio"]
+    assert len(client.get("/api/v1/crm/leads?q=camila", headers=h).json()) == 1
+
+    r = client.patch(f"/api/v1/crm/leads/{a['id']}", json={"next_action": "Enviar brochure", "guest_count": 250}, headers=h)
+    assert r.status_code == 200 and r.json()["guest_count"] == 250 and r.json()["first_name"] == "Camila Herrera"
+    assert client.patch(f"/api/v1/crm/leads/{a['id']}", json={"first_name": None}, headers=h).status_code == 422
+
+    assert client.delete(f"/api/v1/crm/leads/{a['id']}", headers=h).status_code == 204
+    assert client.get(f"/api/v1/crm/leads/{a['id']}", headers=h).status_code == 404
+
+
+def test_mover_de_etapa(client, make_user):
+    _, h = make_user()
+    lead = client.post("/api/v1/crm/leads", json=NEW_LEAD, headers=h).json()
+    url = f"/api/v1/crm/leads/{lead['id']}/stage"
+    for stage in ("CONTACTED", "APPOINTMENT", "PROPOSAL_SENT", "QUALIFIED", "LOST", "NEW"):
+        r = client.patch(url, json={"stage": stage}, headers=h)
+        assert r.status_code == 200 and r.json()["stage"] == stage
+    assert client.patch(url, json={"stage": "INVENTADA"}, headers=h).status_code == 422
+    # DEC P-6: a WON solo con el anticipo
+    assert client.patch(url, json={"stage": "WON"}, headers=h).status_code == 409
+
+
+def test_aislamiento_entre_tenants(client, make_user):
+    _, h_a = make_user()
+    _, h_b = make_user()
+    lead_a = client.post("/api/v1/crm/leads", json=NEW_LEAD, headers=h_a).json()
+    url = f"/api/v1/crm/leads/{lead_a['id']}"
+
+    assert client.get("/api/v1/crm/leads", headers=h_b).json() == []
+    assert client.get(url, headers=h_b).status_code == 404
+    assert client.patch(url, json={"first_name": "Hackeado"}, headers=h_b).status_code == 404
+    assert client.patch(url + "/stage", json={"stage": "LOST"}, headers=h_b).status_code == 404
+    assert client.delete(url, headers=h_b).status_code == 404
+    # sigue intacto para su dueño
+    assert client.get(url, headers=h_a).json()["first_name"] == "Camila Herrera"
+
+
+def test_no_se_puede_asignar_usuario_o_recinto_de_otro_tenant(client, make_user, db):
+    _, h_a = make_user()
+    user_b, _ = make_user()
+    loc_b = Location(name="Salón ajeno", tenant_id=user_b.tenant_id)
+    db.add(loc_b)
+    db.commit()
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "assigned_user_id": str(user_b.id)}, headers=h_a).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "preferred_location_id": str(loc_b.id)}, headers=h_a).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "assigned_user_id": str(uuid.uuid4())}, headers=h_a).status_code == 422
+
+
+def test_usuarios_del_tenant(client, make_user):
+    user_a, h_a = make_user()
+    make_user()  # otro tenant
+    ids = [u["id"] for u in client.get("/api/v1/users", headers=h_a).json()]
+    assert ids == [str(user_a.id)]

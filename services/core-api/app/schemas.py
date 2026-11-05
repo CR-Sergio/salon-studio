@@ -1,0 +1,74 @@
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+from app.models import LeadStage, LightingPreset, UserRole
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1)
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    email: str
+    full_name: str
+    role: UserRole
+
+
+# SRS §4 LEADS (first_name, phone, stage, budget) + DEC P-1 / P-19
+class LeadFields(BaseModel):
+    budget: Decimal | None = Field(default=None, ge=0)
+    last_name: str | None = Field(default=None, max_length=200)
+    email: EmailStr | None = None
+    event_type: str | None = Field(default=None, max_length=100)
+    tentative_date: date | None = None
+    guest_count: int | None = Field(default=None, ge=0)
+    preferred_location_id: uuid.UUID | None = None
+    source: str | None = Field(default=None, max_length=100)
+    assigned_user_id: uuid.UUID | None = None
+    score: int | None = Field(default=None, ge=0, le=100)
+    next_action: str | None = None
+    ambiance_preferences: dict | None = None
+
+
+class LeadCreate(LeadFields):
+    first_name: str = Field(min_length=1, max_length=200)
+    phone: str = Field(min_length=7, max_length=40)
+
+
+class LeadUpdate(LeadFields):
+    """Sin `stage`: la etapa solo cambia por PATCH /stage (DEC P-6)."""
+    first_name: str | None = Field(default=None, min_length=1, max_length=200)
+    phone: str | None = Field(default=None, min_length=7, max_length=40)
+
+
+class StageUpdate(BaseModel):
+    stage: LeadStage
+
+
+class LeadOut(LeadFields):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    first_name: str
+    phone: str
+    stage: LeadStage
+    created_at: datetime
+    updated_at: datetime
+
+
+# SRS §5 /api/v1/ai/render-decoration (se implementa en la Fase 2)
+class RenderDecorationIn(BaseModel):
+    location_photo_id: uuid.UUID
+    selected_decoration_ids: list[str]
+    lighting_preset: LightingPreset

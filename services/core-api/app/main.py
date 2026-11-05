@@ -1,0 +1,46 @@
+"""Core API transaccional (SRS §1.1) · OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0 (SRS §5)."""
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
+
+from app.config import CORS_ORIGINS
+from app.routers import auth, future, leads, users
+
+app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+for r in (auth.router, users.router, leads.router, future.router):
+    app.include_router(r)
+
+
+@app.get("/health", include_in_schema=False)
+def health():
+    return {"status": "ok"}
+
+
+def _to_openapi_303(node):
+    """Pydantic v2 emite JSON Schema de OpenAPI 3.1; se baja a 3.0.3 (anyOf+null → nullable)."""
+    if isinstance(node, list):
+        return [_to_openapi_303(n) for n in node]
+    if not isinstance(node, dict):
+        return node
+    node = {k: _to_openapi_303(v) for k, v in node.items()}
+    any_of = node.get("anyOf")
+    if any_of and {"type": "null"} in any_of:
+        rest = [s for s in any_of if s != {"type": "null"}]
+        node.pop("anyOf")
+        if len(rest) == 1 and "$ref" not in rest[0]:
+            node = {**rest[0], **node}
+        else:
+            node["allOf" if len(rest) == 1 else "anyOf"] = rest
+        node["nullable"] = True
+    return node
+
+
+def custom_openapi():
+    if not app.openapi_schema:
+        schema = get_openapi(title=app.title, version=app.version, openapi_version="3.0.3", routes=app.routes)
+        app.openapi_schema = _to_openapi_303(schema)
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
