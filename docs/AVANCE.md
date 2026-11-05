@@ -1,84 +1,79 @@
-# Avance · Fase 1 · Sprint 1
+# Avance · Fase 1
 
-**Estado:** Sprint 1 terminado. Espera la revisión de MrM antes de empezar el Sprint 2.
-**Fecha:** 04/11/2026 · Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md`
-
-## 1. Qué se hizo
-
-### Base del proyecto
-- Repositorio git (rama `main`) con `.gitignore`: `.env`, `node_modules`, `__pycache__`, `.venv`, `.next`. La API key de Stitch (`mockups-stitch/.env`) queda fuera.
-- Monorepo con los microservicios del SRS §1.1:
-
-| Carpeta | Qué es | Estado |
-|---|---|---|
-| `services/core-api` | Core API transaccional (Python + FastAPI) | **Funcionando** |
-| `services/whatsapp-broker` | Broker de WhatsApp (FastAPI) | Esqueleto (`/health`), Fase 3 |
-| `services/ai-pipeline` | Pipeline IA en GPU (FastAPI) | Esqueleto (`/health`), Fase 2 |
-| `apps/web` | Portal web (Next.js + React + Tailwind) | **Funcionando** |
-| `apps/mobile` | App móvil (Expo) | Solo README, fases posteriores |
-
-- `docker-compose.yml` con **PostgreSQL 16 + PostGIS 3.4** (SRS §4) y el core-api.
-
-### Core API (`services/core-api`)
-- **SQLAlchemy 2 + Alembic.** La migración `0001` crea:
-  - Las **10 tablas del Esquema v5.0** con sus claves y atributos exactos (SRS §4): `location_photos`, `decoration_catalog`, `ai_render_cache`, `leads`, `quotations`, `events`, `locations` (`geo_coordinates` es `geography(POINT, 4326)` con índice GIST), `guests`, `invitations` y `business_rules`.
-  - Enums tal cual: `area_type` MESAS/ENTRADA/PISTA y `lead_stage` con las 7 etapas de DEC. `lighting_preset` (WARM/AMBER/RGB_PARTY/NATURAL_DAY) está en el contrato de `/ai/render-decoration`.
-  - **`tenants`** y **`users`**, con rol ADMIN/SALES/HOST (DEC P-3).
-  - Extensiones aprobadas: columnas extra en LEADS (P-1), `tenant_id` en LOCATIONS (P-2), `status` de QUOTATIONS (P-10) y `ambiance_preferences` (P-19, pendiente de formato).
-- **Multi-tenant:** cada consulta filtra por el `tenant_id` del usuario. Un recurso de otro tenant responde 404, sin revelar que existe. Tampoco se puede asignar un responsable o un recinto de otro tenant.
-- **Autenticación:** `POST /api/v1/auth/login` devuelve un JWT con `tenant_id` y rol (DEC P-4); `GET /api/v1/auth/me`. La API no arranca sin un `JWT_SECRET` de 32 caracteres o más.
-- **Permisos:** el CRM es para ADMIN y SALES; el Anfitrión (HOST) recibe 403 (Operativo §1.1).
-- **OpenAPI 3.0.3**, título "Event, AI Visual Rendering & CRM API", versión 5.0.0, todo bajo `/api/v1` (SRS §5). FastAPI genera 3.1 y se convierte a 3.0.3; una prueba valida el resultado con `openapi-spec-validator`.
-- **Endpoints:**
-
-| Endpoint | Fuente |
+| Sprint | Estado |
 |---|---|
-| `POST /api/v1/crm/leads` (entra en `NEW`, con el summary exacto del SRS) | SRS §5 |
-| `GET /api/v1/crm/leads` (filtros: stage, event_type, source, assigned_user_id, q) | Kanban, SRS §3 |
-| `GET` / `PATCH` / `DELETE /api/v1/crm/leads/{id}` | Kanban |
-| `PATCH /api/v1/crm/leads/{id}/stage` (pasar a `WON` a mano responde 409) | DEC P-6 |
-| `GET /api/v1/users` (filtro "Vendedor") | A02 |
-| `POST /api/v1/locations/{id}/photos`, `POST /api/v1/ai/render-decoration`, `POST /api/v1/webhooks/whatsapp` → **501** con su contrato | SRS §5, fases 2 y 3 |
+| 1 · Base, multi-tenant y CRM Kanban | ✅ Aprobado por MrM (04/11/2026) |
+| **2 · Ficha del lead, catálogo y recintos** | **Terminado; espera la revisión de MrM** |
+| 3 · Motor de reglas y cotizador | Pendiente |
+| 4 · PDF, cierre comercial y dashboard | Pendiente |
 
-- **Datos demo:** `python -m app.seed` crea 2 tenants, 4 usuarios y los leads del mockup A02. Las credenciales están en `services/core-api/app/seed.py`.
+Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
-### Web (`apps/web`)
-- `tailwind.config.ts` con los tokens de `docs/IDENTIDAD_VISUAL.md`: colores, Playfair Display y Plus Jakarta Sans, radios de 12/8 px y Material Symbols.
-- **Layout del portal:** menú lateral azul noche de 260 px con las secciones de IV (las que aún no existen aparecen deshabilitadas, con el sprint en que llegan) y barra superior con usuario, rol y cerrar sesión.
-- **Login.** No hay mockup; se armó con los tokens.
-- **A02 CRM Kanban**, conectado a la API real:
-  - Las 7 columnas de DEC, con conteo y suma de presupuesto.
-  - Tarjetas como las del mockup: tipo, puntos, fecha, invitados, presupuesto, origen, responsable, "Sin act." y próxima acción.
-  - Filtros por tipo de evento, vendedor y origen, y búsqueda.
-  - Indicadores "N leads en embudo" y "Pipeline estimado total".
-  - **Arrastrar y soltar** entre columnas, más un selector "Mover a…" para teclado y lector de pantalla.
-  - La columna Ganado no acepta tarjetas: avisa que se gana con el anticipo.
-- **Alta de lead** desde "+ Nuevo Lead" (menú y barra), con los campos de SRS §4 y DEC P-1.
+---
 
-## 2. Cómo correrlo (Windows)
+## Sprint 2
 
-Requisitos ya verificados en tu equipo: Docker Desktop 29.6, Node 22.19, Python 3.11 y Git 2.39.
+### 1. Ajustes aprobados al cierre del Sprint 1
+Cada ajuste tiene su migración, sus pruebas y su commit.
 
-1. **Abre Docker Desktop** y espera a que diga "running".
-2. **Secreto JWT.** Ya creé tu `.env` en la raíz con un secreto aleatorio. En otro equipo:
-   ```bash
-   copy .env.example .env
-   ```
-   y pon en `JWT_SECRET` el resultado de:
-   ```bash
-   python -c "import secrets; print(secrets.token_urlsafe(48))"
-   ```
-3. **Base de datos + API:**
+| # | Ajuste | Qué se hizo | Pruebas |
+|---|---|---|---|
+| 1 | **Listas cerradas y P-19** | Enums `event_type` (BODA, XV_ANOS, CORPORATIVO, ANIVERSARIO, OTRO; se usa en LEADS y en EVENTS) y `lead_source` (WHATSAPP, WEB, REDES_SOCIALES, REFERIDO, MANUAL). La migración `0002` convierte el texto libre existente; lo que no reconoce pasa a OTRO o MANUAL. `ambiance_preferences` se valida con la forma de SRS §5 `/ai/render-decoration` y rechaza campos extra | `test_listas_cerradas_de_tipo_y_origen`, `test_preferencias_de_ambientacion_con_forma_del_srs`, `test_migrations.py` (migración de datos real: baja a 0001, inserta texto libre y vuelve a subir) |
+| 2 | **Teléfono E.164 + duplicados** | Se normaliza al crear y al editar con `phonenumbers`, +52 por defecto. También acepta el prefijo `521` que WhatsApp usa para móviles de México, lo que sirve para la Fase 3. Un número inválido da 422. `POST`/`PATCH` devuelven `possible_duplicates` del mismo tenant, sin bloquear. La migración `0003` normaliza los teléfonos existentes y crea el índice (`tenant_id`, `phone`) | `test_phones.py`: formatos de México, otros países, inválidos, alta y edición, aviso solo dentro del tenant |
+| 3 | **Archivado de leads** | `DELETE` marca `archived_at` (soft delete) y solo lo puede hacer ADMIN. El lead archivado no sale en el Kanban, se consulta por id, no se edita (409) y sigue apareciendo como posible duplicado. Migración `0004` | `test_archivar_solo_admin_y_conserva_historial`, `test_ventas_no_puede_archivar` |
+| 4 | **EVENTS con recinto + apartado de 48 h** | `events.location_id` (FK RESTRICT) y `tenant_id`, con índice único (recinto, fecha). Tabla **`date_holds`**: recinto + fecha + lead + `expires_at` + estado (ACTIVE/RELEASED/CONVERTED/EXPIRED), con un solo apartado ACTIVE por recinto y fecha (índice único parcial). Migración `0005`. La lógica de apartar, vencer y convertir es del Sprint 4 | `test_agenda.py`: no hay dos eventos el mismo día en el mismo recinto, un solo apartado vigente, no se borra un recinto con eventos, y EVENTS conserva sus atributos del SRS |
+| 5 | **Zonas exteriores (Fase 2)** | Anotado como pendiente en DECISIONES: el SRS §2.1 menciona "Jardines y Zonas Exteriores", pero `area_type` solo tiene MESAS/ENTRADA/PISTA | No aplica |
+
+### 2. Lo planeado para el Sprint 2
+
+**Core API**
+| Endpoint | Qué hace | Fuente |
+|---|---|---|
+| `GET/POST/PATCH/DELETE /api/v1/catalog/items` | Catálogo de banquete, servicios y decoración: categoría, nombre, foto (URL), precio, **SKU único por tenant**, **unidad de cobro** y **disponible en cotizador**. Filtros por categoría, disponibilidad y búsqueda. Solo ADMIN edita | SRS §4 DECORATION_CATALOG, §6 · DEC P-7, P-8 · Operativo §1.1 |
+| `GET/POST/PATCH /api/v1/locations` | Recintos con `lat`/`lng`, guardados como `geography(POINT, 4326)` en PostGIS. Solo ADMIN da de alta y edita | SRS §4 LOCATIONS · Operativo §5 Fase A |
+| `GET/POST/PATCH /api/v1/crm/leads/{id}/appointments` | Citas y degustaciones del lead (programada, confirmada, realizada, cancelada); reagendar | Operativo §2.1 · DEC APPOINTMENTS |
+| `GET /api/v1/crm/leads/{id}/activity` | Bitácora automática: alta, edición (con los campos que cambiaron), etapa, citas y archivado | A03 · Operativo §2.6 · DEC LEAD_ACTIVITIES |
+| `GET /api/v1/crm/leads` | Ahora incluye `next_appointment`, la próxima cita vigente, en una sola consulta | A02 "Cita agendada" |
+
+Migración `0006`: campos P-8 del catálogo y tablas `appointments` y `lead_activities`.
+
+**Web**
+- **A08 Catálogo** (`/catalogo`):
+  - Vista de galería y de tabla, filtros por categoría con conteo, búsqueda, panel de detalle e indicador "N insumos activos".
+  - El interruptor "Disponible en cotizador" solo funciona para ADMIN; los demás lo ven deshabilitado.
+  - Alta, edición y borrado de insumos, también solo ADMIN.
+- **A03 Ficha del lead** (`/crm/[id]`, se abre desde el nombre en el Kanban):
+  - Expediente editable y selector de etapa.
+  - Citas: agendar, cambiar estado y reagendar.
+  - Cotizaciones vinculadas (vacío hasta el Sprint 3).
+  - Montajes de catálogo seleccionados, tomados de las preferencias P-19.
+  - Bitácora.
+  - Botón "Archivar" (solo ADMIN) y aviso de posibles duplicados al editar el teléfono.
+  - "Registrar anticipo" aparece deshabilitado hasta el Sprint 4.
+  - La columna del chat de WhatsApp queda como hueco hasta la Fase 3.
+- **Recintos** (`/recintos`, con A09 como base visual): tarjetas de recinto, con alta y edición de nombre, dirección y coordenadas (enlace a OpenStreetMap).
+- **Barra superior:** el **recinto activo** ya funciona; filtra el Kanban por el recinto preferido del lead y se guarda en el navegador.
+- **Kanban:**
+  - Etiquetas de las listas cerradas.
+  - El nombre del lead lleva a su ficha.
+  - Tarjeta de la próxima cita (como en A02).
+- **Formulario de lead** (alta y edición): listas desplegables de tipo, origen y recinto, y aviso de duplicados.
+- **Seed:** ahora también crea 2 recintos, 13 insumos tomados de A06 y A08, recintos preferidos y 3 citas. Funciona sobre una base vacía o sobre una que ya tiene los datos del Sprint 1.
+
+## Cómo correrlo (Windows)
+Los pasos 1 a 5 son los mismos del Sprint 1.
+
+1. Abre **Docker Desktop**.
+2. Si es otro equipo: `.env` en la raíz con `JWT_SECRET` (ver `.env.example`).
+3. Base de datos + API (aplica las migraciones 0001 a 0006):
    ```bash
    docker compose up -d --build
    ```
-   La API aplica las migraciones al arrancar.
-4. **Datos demo** (solo la primera vez):
+4. Datos demo (agrega los del Sprint 2 si ya tenías los del Sprint 1):
    ```bash
    docker compose exec core-api python -m app.seed
    ```
-5. **Documentación de la API (Swagger):** http://127.0.0.1:8000/docs
-6. **Web:**
+5. Web:
    ```bash
    cd apps/web
    ```
@@ -88,13 +83,10 @@ Requisitos ya verificados en tu equipo: Docker Desktop 29.6, Node 22.19, Python 
    ```bash
    npm run dev
    ```
-   Abre http://localhost:3000 e inicia sesión con un usuario de `services/core-api/app/seed.py`. Con el usuario del tenant "Hacienda Demo" no se ven los leads del otro tenant.
-7. **Pruebas del core-api** (con el contenedor `db` arriba):
+   Abre http://localhost:3000 y entra con un usuario de `services/core-api/app/seed.py`. Con Mariana (ADMIN) ves todas las acciones; con Carlos (SALES), el catálogo y los recintos son de solo lectura.
+6. Pruebas del core-api (con el contenedor `db` arriba):
    ```bash
    cd services/core-api
-   ```
-   ```bash
-   python -m venv .venv
    ```
    ```bash
    .venv\Scripts\pip install -r requirements-dev.txt
@@ -102,55 +94,73 @@ Requisitos ya verificados en tu equipo: Docker Desktop 29.6, Node 22.19, Python 
    ```bash
    .venv\Scripts\python -m pytest
    ```
+7. Pruebas de interfaz (con la API y los datos demo arriba; la primera vez instala el navegador):
+   ```bash
+   cd apps/web
+   ```
+   ```bash
+   npx playwright install chromium
+   ```
+   ```bash
+   npx playwright test
+   ```
 
-> PostgreSQL se publica en **127.0.0.1:5433**, no en el 5432, porque tu Windows ya tiene un PostgreSQL 17 en ese puerto (DEC P-20). Las pruebas usan otra base, `salon_test`, que se crea sola.
+## Pruebas que pasan
+- **pytest: 53/53** (unos 25 s):
 
-## 3. Pruebas que pasan
+| Archivo | Pruebas | Qué cubre |
+|---|---|---|
+| `test_schema.py` | 5 | Esquema v5.0 del SRS §4 |
+| `test_auth.py` | 5 | Autenticación y roles |
+| `test_leads.py` | 11 | CRUD del lead, aislamiento, listas cerradas, P-19 y archivado |
+| `test_phones.py` | 9 | E.164 y duplicados |
+| `test_migrations.py` | 1 | Migración de datos 0002 |
+| `test_agenda.py` | 4 | EVENTS con recinto y apartados |
+| `test_catalog.py` | 5 | Catálogo: CRUD, permisos, validaciones, SKU único y aislamiento |
+| `test_locations.py` | 4 | Recintos: PostGIS, validaciones, permisos y aislamiento |
+| `test_appointments.py` | 4 | Citas, próxima cita, tenant y archivado, y bitácora |
+| `test_openapi.py` | 4 | La spec sigue siendo OpenAPI 3.0.3 válida |
+| `test_seed.py` | 1 | El seed es completo y repetible |
 
-**21/21 en pytest** (unos 9 s):
+- Las migraciones 0001 a 0006 suben y bajan limpias, y `alembic check` no detecta diferencias con los modelos.
+- **Playwright: 5/5**, contra la API y la web reales:
+  - A08: el ADMIN da de alta un insumo; el SKU duplicado da error; desactiva, edita, filtra y elimina.
+  - A08: el ejecutivo de ventas solo consulta.
+  - A03: agenda y confirma una cita, cambia la etapa, edita el teléfono con aviso de duplicado y archiva.
+  - Kanban: próxima cita, filtro por recinto activo y enlace a la ficha.
+  - Recintos: alta y edición con coordenadas.
+- `tsc --noEmit` y `next build` sin errores.
 
-| Archivo | Qué comprueba |
-|---|---|
-| `test_schema.py` (5) | Las 10 tablas con sus claves y atributos del SRS §4; las FK del SRS; los enums `area_type` y `lead_stage`; `geo_coordinates` de tipo PostGIS `geography`; tablas multi-tenant y roles |
-| `test_auth.py` (5) | Login correcto con `tenant_id` en el token; login incorrecto 401; `/me`; sin token o con token falsificado 401; el Anfitrión recibe 403 en el CRM |
-| `test_leads.py` (7) | Alta en `NEW`; validaciones (incluye presupuesto o invitados fuera de rango: 422, no 500); listar, filtrar, editar y borrar; movimiento por las etapas; `WON` a mano 409; **aislamiento entre tenants** (listar, leer, editar, mover y borrar); no se asigna usuario ni recinto ajeno; usuarios del tenant |
-| `test_openapi.py` (4) | `openapi: 3.0.3`, título y versión; spec válida; los 4 paths del SRS §5 con su summary exacto; esquema de `render-decoration` (uuid, string[], enum de luz); 501 en las fases futuras |
+## Desviaciones y pendientes
+**Para revisar** (registrado en DECISIONES, "Diseño del Sprint 2"): estas listas las derivé de los documentos y los mockups; confírmalas o ajústalas.
+- Las 12 **categorías** del catálogo: 5 del SRS §2.2, 3 zonas del SRS §2.1 y 4 de banquete y servicios, según A06 y P-7.
+- Las **unidades de cobro**: por evento, por persona, por pieza y por servicio.
+- Los **estados de cita**: programada, confirmada, realizada y cancelada.
+- La tabla nueva **LEAD_ACTIVITIES** para la bitácora.
 
-Además, `alembic check` no detecta diferencias entre los modelos y la migración, y la migración sube y baja limpia.
+**Fuera de este sprint** (por plan o por fase):
+- **Catálogo:** la foto es una URL, porque la subida de archivos llega con el almacenamiento de imágenes de la Fase 2. Stock y variantes de acabado quedan para después (P-8). "Usado en renders IA" llega en la Fase 2.
+- **Recintos:** A09 muestra m², aforo, fotos por zona y croquis. Aforo y m² no están en LOCATIONS del SRS; si los quieres, se registran como propuesta. Fotos y croquis son de las Fases 2 y 4. No hay borrado de recintos (el plan no lo incluye, y un recinto con eventos o apartados no se puede borrar).
+- **A03:** no están "Descargar expediente" ni el folio del lead, porque ningún documento los define. La disponibilidad de la fecha ("Fecha disponible") se valida al apartar, en el Sprint 4.
+- **Apartado de 48 h:** solo existe la tabla. Apartar, vencer, convertir y cruzar contra EVENTS es del Sprint 4.
 
-**Web:** `tsc --noEmit` y `next build` sin errores. Revisión manual en el navegador:
-- Login, carga del Kanban y alta de lead.
-- Mover tarjetas, tanto arrastrando como con el selector; el cambio persiste al recargar.
-- Bloqueo de la columna Ganado.
-- Mensaje de error de validación en el formulario.
+**Atajos conocidos** (marcados con `shortcut:` en el código):
+- El borrado de un insumo es físico. En el Sprint 3, QUOTATION_ITEMS lo va a referenciar y un insumo ya cotizado no se podrá borrar.
+- Siguen los del Sprint 1: token en `localStorage` y Kanban sin paginar.
 
-No hay pruebas automáticas de la interfaz; el plan las incluye a partir del Sprint 2.
+**Datos de desarrollo:**
+- En tu base local, los 9 leads demo del Sprint 1 tenían el mismo teléfono (+528100000000), así que todos salían como duplicados. Les asigné números distintos con un `UPDATE` directo, solo en desarrollo. El seed ya genera números distintos.
+- Las pruebas de Playwright escriben en la base de desarrollo: dejan leads "Prueba E2E …" archivados y reutilizan siempre el recinto "Terraza E2E".
 
-## 4. Desviaciones y pendientes
+**Nota técnica:** no corras `next build` mientras `npm run dev` está activo, porque comparten `.next` y el servidor de desarrollo empieza a dar 500. Si pasa, detenlo, borra `apps/web/.next` y vuelve a arrancarlo.
 
-**Desviaciones del mockup A02** (todas por fase o por dato que aún no existe):
-- La franja "Bot IA atendiendo / Tomar chat" y la etiqueta "IA activo" no aparecen: son de WhatsApp (Fase 3) y no hay dato que las alimente. El plan decía "se muestra apagado"; preferí no mostrarla para no dar a entender que hay un bot activo.
-- La cita dentro de la tarjeta (columna "Cita agendada") llega con APPOINTMENTS en el Sprint 2.
-- "Descargar reporte" no está; "Vista Lista" aparece deshabilitada.
-- No está la tarjeta "Capacidad mensual" del menú: necesita eventos (Sprint 4).
-- El selector de recinto y la búsqueda global de la barra aparecen deshabilitados (recintos llegan en el Sprint 2).
-- Mi interpretación del "Pipeline estimado total": suma de presupuestos de los leads visibles que no están en Ganado ni Perdido.
-- El texto mínimo es de 12 px (IV), aunque el mockup usa 11 px en algunas etiquetas.
-- El verde de WhatsApp no se usa en el ícono de origen; IV lo reserva para los botones "Enviar por WhatsApp".
+## Qué sigue · Sprint 3 (PLAN_FASE1.md)
+- **Motor de reglas** (`BUSINESS_RULES` + P-9 + tabla COUPONS): esquema de pagos 30/40/30, cancelación por tramos, tolerancia de aforo y costo por excedente, horas extra, descuento por volumen, recargo festivo, vigencia de la cotización, apartado de 48 h e IVA configurable (P-11). Pantalla **A07**.
+- **Cotizador** (`QUOTATIONS` + `QUOTATION_ITEMS`): conceptos desde el catálogo activo ("disponible en cotizador"), cálculo de subtotal, descuento y total con las reglas, y cupones (P-13: no se acumulan). Pantalla **A06** y "Cotizaciones vinculadas" en A03.
 
-**Atajos técnicos conocidos** (marcados en el código con `shortcut:`):
-- El token de sesión se guarda en `localStorage`. Antes de producción conviene pasarlo a una cookie httpOnly.
-- El Kanban trae todos los leads del tenant y filtra en el navegador. Hay que paginar cuando pasen de unos 1,000.
+---
 
-**Pendientes para MrM** (en `docs/DECISIONES.md`):
-- **Duración de cada sprint**: sigue abierto.
-- **P-19:** qué forma tienen las "preferencias de ambientación" del lead (SRS §5). Por ahora es un JSON libre y opcional.
-- **Tipo de evento y canal de origen** se guardan como texto libre, sin lista cerrada, porque ningún documento los enumera. El formulario sugiere Boda, XV Años y Corporativo, y WhatsApp, Web, Redes sociales y Referido. Si quieres una lista cerrada, se registra como propuesta.
-
-**Seguridad:** el revisor automático marcó el `JWT_SECRET` por defecto y la base de datos expuesta. Ya está corregido: el secreto es obligatorio y los puertos quedan solo en `127.0.0.1`. Las credenciales `salon/salon` de PostgreSQL son solo para desarrollo local.
-
-## 5. Qué sigue · Sprint 2 (PLAN_FASE1.md)
-- **Catálogo** (`DECORATION_CATALOG` + SKU, unidad de cobro y "disponible en cotizador", DEC P-7/P-8) con su CRUD y permisos por rol. Pantalla **A08**.
-- **Recintos** (`LOCATIONS` con PostGIS): alta y edición. Esto activa el selector de recinto de la barra superior.
-- **Ficha del lead (A03)**: expediente, cambio de etapa, citas (`APPOINTMENTS`) y bitácora. El chat de WhatsApp queda como hueco hasta la Fase 3.
-- Primeras pruebas automáticas de la interfaz (A03 y A08).
+## Sprint 1 (aprobado) · resumen
+- Monorepo con core-api, whatsapp-broker y ai-pipeline (esqueletos), web y mobile (README); docker-compose con PostGIS en 127.0.0.1:5433.
+- Esquema v5.0 completo (SRS §4) más TENANTS y USERS; JWT por tenant; aislamiento por `tenant_id`; OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0 con los 4 endpoints del SRS §5 (los de fases futuras responden 501).
+- Web: tokens de IDENTIDAD_VISUAL, layout del portal, login y Kanban A02.
