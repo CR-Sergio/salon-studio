@@ -27,13 +27,16 @@ class UserOut(BaseModel):
 
 
 # SRS §4 LEADS (first_name, phone, stage, budget) + DEC P-1 / P-19
+INT4_MAX = 2_147_483_647  # límite de la columna INTEGER de PostgreSQL
+
+
 class LeadFields(BaseModel):
-    budget: Decimal | None = Field(default=None, ge=0)
+    budget: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)  # NUMERIC(12,2)
     last_name: str | None = Field(default=None, max_length=200)
     email: EmailStr | None = None
     event_type: str | None = Field(default=None, max_length=100)
     tentative_date: date | None = None
-    guest_count: int | None = Field(default=None, ge=0)
+    guest_count: int | None = Field(default=None, ge=0, le=INT4_MAX)
     preferred_location_id: uuid.UUID | None = None
     source: str | None = Field(default=None, max_length=100)
     assigned_user_id: uuid.UUID | None = None

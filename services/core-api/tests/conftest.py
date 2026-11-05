@@ -3,7 +3,7 @@ from pathlib import Path
 
 # Antes de importar la app: las pruebas usan su propia base (docker/db/init crea salon_test)
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-pruebas-0123456789abcdef")
-os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://salon:salon@localhost:5433/salon_test")
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://salon:salon@127.0.0.1:5433/salon_test")
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

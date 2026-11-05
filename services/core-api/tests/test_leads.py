@@ -24,6 +24,10 @@ def test_crear_lead_valida_campos(client, make_user):
     assert client.post("/api/v1/crm/leads", json={"first_name": "X"}, headers=h).status_code == 422
     assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "budget": "-1"}, headers=h).status_code == 422
     assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "score": 101}, headers=h).status_code == 422
+    # valores que no caben en la columna: 422, nunca 500
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "budget": "200000200000"}, headers=h).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "budget": "10.123"}, headers=h).status_code == 422
+    assert client.post("/api/v1/crm/leads", json={**NEW_LEAD, "guest_count": 2**31}, headers=h).status_code == 422
 
 
 def test_listar_filtrar_editar_y_borrar(client, make_user):
