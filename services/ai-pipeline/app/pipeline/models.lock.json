@@ -1,6 +1,83 @@
 {
-  "_nota": "Mismas revisiones exactas en LOCAL y en la imagen de RunPod (DEC 06/11/2026, P-22; licencias P-31). Cambiar aquí = cambiar en ambos.",
-  "depth": {"repo": "depth-anything/Depth-Anything-V2-Small-hf", "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99", "license": "apache-2.0"},
-  "detector": {"repo": "IDEA-Research/grounding-dino-tiny", "revision": "a2bb814dd30d776dcf7e30523b00659f4f141c71", "license": "apache-2.0"},
-  "segmenter": {"repo": "facebook/sam2.1-hiera-tiny", "revision": "de431c4043854a71d8101e17995dfe596bf101a5", "license": "apache-2.0"}
+  "_nota": "Mismas revisiones exactas en LOCAL y en la imagen de RunPod (DEC 06/11/2026, P-22; licencias P-31). Cambiar aquí = cambiar en ambos. 'files': solo lo que se baja (sin los pesos fp32 que no se usan).",
+  "depth": {
+    "repo": "depth-anything/Depth-Anything-V2-Small-hf",
+    "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+    "license": "apache-2.0"
+  },
+  "detector": {
+    "repo": "IDEA-Research/grounding-dino-tiny",
+    "revision": "a2bb814dd30d776dcf7e30523b00659f4f141c71",
+    "license": "apache-2.0"
+  },
+  "segmenter": {
+    "repo": "facebook/sam2.1-hiera-tiny",
+    "revision": "de431c4043854a71d8101e17995dfe596bf101a5",
+    "license": "apache-2.0"
+  },
+  "embedder": {
+    "repo": "google/siglip-base-patch16-224",
+    "revision": "7fd15f0689c79d79e38b1c2e2e2370a7bf2761ed",
+    "license": "apache-2.0",
+    "files": [
+      "config.json",
+      "preprocessor_config.json",
+      "tokenizer_config.json",
+      "special_tokens_map.json",
+      "spiece.model",
+      "model.safetensors"
+    ]
+  },
+  "sdxl_base": {
+    "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+    "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+    "license": "openrail++",
+    "files": [
+      "model_index.json",
+      "scheduler/*",
+      "text_encoder/config.json",
+      "text_encoder/model.fp16.safetensors",
+      "text_encoder_2/config.json",
+      "text_encoder_2/model.fp16.safetensors",
+      "tokenizer/*",
+      "tokenizer_2/*",
+      "unet/config.json"
+    ]
+  },
+  "render_unet": {
+    "repo": "ByteDance/SDXL-Lightning",
+    "revision": "c9a24f48e1c025556787b0c58dd67a091ece2e44",
+    "license": "openrail++",
+    "files": [
+      "sdxl_lightning_4step_unet.safetensors"
+    ]
+  },
+  "vae": {
+    "repo": "madebyollin/sdxl-vae-fp16-fix",
+    "revision": "207b116dae70ace3637169f1ddd2434b91b3a8cd",
+    "license": "mit",
+    "files": [
+      "config.json",
+      "diffusion_pytorch_model.safetensors"
+    ]
+  },
+  "controlnet_depth": {
+    "repo": "diffusers/controlnet-depth-sdxl-1.0-small",
+    "revision": "daf3835d036574dff7c158882e8e77b75b024ee5",
+    "license": "openrail++",
+    "files": [
+      "config.json",
+      "diffusion_pytorch_model.fp16.safetensors"
+    ]
+  },
+  "ip_adapter": {
+    "repo": "h94/IP-Adapter",
+    "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
+    "license": "apache-2.0",
+    "files": [
+      "sdxl_models/ip-adapter_sdxl_vit-h.safetensors",
+      "models/image_encoder/config.json",
+      "models/image_encoder/model.safetensors"
+    ]
+  }
 }

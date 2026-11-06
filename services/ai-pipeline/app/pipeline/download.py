@@ -10,5 +10,5 @@ if __name__ == "__main__":
     for key, m in LOCK.items():
         if key.startswith("_"):
             continue
-        path = snapshot_download(m["repo"], revision=m["revision"], allow_patterns=["*.json", "*.safetensors", "*.txt"])
+        path = snapshot_download(m["repo"], revision=m["revision"], allow_patterns=m.get("files") or ["*.json", "*.safetensors", "*.txt"])
         print(f"{key}: {m['repo']}@{m['revision'][:8]} → {path}")

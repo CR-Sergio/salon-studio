@@ -39,7 +39,10 @@ AI_RENDER_VERSION = os.environ.get("AI_RENDER_VERSION", "1")
 RENDERS_PER_MINUTE = int(os.environ.get("RENDERS_PER_MINUTE", "6"))  # P-32: tope por minuto (costo de la GPU)
 WAIT_SECONDS = float(os.environ.get("RENDER_WAIT_SECONDS", "6"))  # P-25: espera antes de responder 202
 
-# Qué clase de la foto puede reemplazar cada categoría del catálogo (el Embedding Match elige entre las candidatas)
+# Qué clase de la foto puede reemplazar cada categoría del catálogo, en orden de preferencia. En MATCH_CATEGORIES el
+# Embedding Match elige entre las que haya en la foto (mobiliario: silla o mesa); en las demás va la primera que exista
+# (un mantel va sobre la cubierta; solo si no hay cubierta, sobre la mesa).
+MATCH_CATEGORIES = {CatalogCategory.SILLERIA_MOBILIARIO}
 TARGETS = {
     CatalogCategory.MANTELERIA_TEXTILES: ["mantel", "mesa"],
     CatalogCategory.SILLERIA_MOBILIARIO: ["silla", "mesa"],
@@ -149,7 +152,8 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
         elif not any(t in present for t in targets):
             warnings.append(_warn(item, "NO_TARGET", f"En esta foto no hay dónde poner «{item.item_name}» ({' o '.join(targets)})."))
         else:
-            renderable.append((item, [t for t in targets if t in present]))
+            found = [t for t in targets if t in present]
+            renderable.append((item, found if item.category in MATCH_CATEGORIES else found[:1]))
     if not renderable:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "NOTHING_TO_RENDER", "message": "Ninguno de los insumos elegidos se puede representar en esta foto.", "warnings": warnings})

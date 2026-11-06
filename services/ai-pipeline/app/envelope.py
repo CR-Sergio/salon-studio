@@ -7,7 +7,7 @@ import time
 
 INTERNAL_SECRET = os.environ.get("INTERNAL_SECRET", "")
 AI_MODULE = "AMBIENTACION_IA"
-TENANT_KINDS = {"PREPROCESS", "RENDER_PREVIEW", "RENDER_HIGH"}  # trabajos de un salón: exigen el módulo
+TENANT_KINDS = {"PREPROCESS", "RENDER_PREVIEW", "RENDER_HIGH", "EMBED_ITEM"}  # trabajos de un salón: exigen el módulo
 PLATFORM_KINDS = {"TEST", "BENCHMARK"}  # trabajos del panel del super admin
 
 

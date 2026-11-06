@@ -80,11 +80,11 @@ def test_prioridad_de_traslapes():
     assert summary["fondo"]["protected"] and not summary["mesa"]["protected"]
 
 
-def test_benchmark_no_finge_la_meta_del_render():
+def test_benchmark_mide_el_render():
     out = pipeline.benchmark({"n": 3, "target_ms": 4000})
-    assert out["stage"] == "PREPROCESS" and out["render_available"] is False and out["meets_target"] is None
+    assert out["stage"] == "RENDER_PREVIEW" and out["render_available"] is True and isinstance(out["meets_target"], bool)
     assert len(out["times_ms"]) == 3 and out["p95_ms"] >= out["p50_ms"]
-
+    assert out["meets_target"] == (out["p95_ms"] < 4000)
 
 def test_percentil_igual_que_core_api():
     assert pipeline.percentile([100, 200, 300, 400], 50) == 200

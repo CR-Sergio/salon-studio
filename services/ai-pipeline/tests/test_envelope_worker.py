@@ -81,6 +81,6 @@ def test_firma_invalida_ni_se_reporta(reports):
     assert reports == []
 
 
-def test_render_aun_no_existe(reports):
-    worker.handle(message(kind="RENDER_PREVIEW"))
-    assert reports[-1]["status"] == "FAILED" and "Sprint 6" in reports[-1]["error"]
+def test_alta_calidad_aun_no_existe(reports):
+    worker.handle(message(kind="RENDER_HIGH"))
+    assert reports[-1]["status"] == "FAILED" and "Sprint 7" in reports[-1]["error"]

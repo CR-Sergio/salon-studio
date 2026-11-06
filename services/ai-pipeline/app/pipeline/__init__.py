@@ -3,9 +3,9 @@
 - PREPROCESS (Sprint 5, SRS §2.3 pasos 1 y 2): baja la foto por URL firmada, calcula profundidad y máscaras, y sube
   los resultados a las URLs firmadas que manda core-api. El pipeline no conoce el almacenamiento ni la base.
 - TEST: inferencia pequeña para el botón "Probar conexión" del panel.
-- BENCHMARK: corre n veces lo que ya existe y da p50/p95. Mientras no exista el render (Sprint 6) mide el
-  pre-proceso y lo dice: nunca se reporta la meta de render < 4 s como medida sin un render real.
-- RENDER_*: Sprint 6.
+- BENCHMARK: n renders de vista previa y su p50/p95 contra la meta de < 4 s (Plan Fase 2 §3).
+- EMBED_ITEM (Sprint 6, P-27): textura de un insumo → parche + embedding (render.embed_item).
+- RENDER_PREVIEW (Sprint 6, SRS §2.3 pasos 3 y 4): render.render. RENDER_HIGH (paso 5): Sprint 7.
 """
 import io
 import math
@@ -30,7 +30,11 @@ def run_job(kind: str, payload: dict) -> dict:
         return test(payload)
     if kind == "BENCHMARK":
         return benchmark(payload)
-    raise NotImplementedError(f"{kind}: el render llega en la Fase 2 · Sprint 6")
+    if kind in ("RENDER_PREVIEW", "EMBED_ITEM"):
+        from app.pipeline import render  # import tardío: diffusers solo se carga cuando se usa
+
+        return render.render(payload) if kind == "RENDER_PREVIEW" else render.embed_item(payload)
+    raise NotImplementedError(f"{kind}: la alta calidad (paso 5, upscaling) llega en la Fase 2 · Sprint 7")
 
 
 # ---------- E/S por URLs firmadas ----------
@@ -129,16 +133,24 @@ def percentile(values: list[int], p: float) -> int:
 
 
 def benchmark(payload: dict) -> dict:
+    """Plan Fase 2 §3: n renders de vista previa (pasos 3 y 4, SDXL-Lightning) sobre una escena sintética y su p95 contra
+    la meta de < 4 s. Mide el render completo en el proveedor, sin descargas (texturas y máscaras ya en memoria)."""
+    from app.pipeline import render
+
     n, target = int(payload.get("n", 50)), int(payload.get("target_ms", 4000))
-    image = Image.new("RGB", (1024, 768), (140, 120, 100))
-    times = []
-    for _ in range(n):
+    image = Image.new("RGB", (768, 1024), (150, 140, 120))
+    labels = np.zeros((1024, 768), np.uint8)
+    labels[600:900, 100:300] = stages.CLASS_ID["silla"]
+    labels[500:650, 250:700] = stages.CLASS_ID["mantel"]
+    depth = Image.fromarray(np.tile(np.linspace(0, 255, 1024, dtype=np.uint8)[:, None], (1, 768)))
+    assignments = [{"item_id": "benchmark-silla", "name": "chair", "class": "silla", "patch": Image.new("RGB", (512, 512), (120, 80, 40))},
+                   {"item_id": "benchmark-mantel", "name": "tablecloth", "class": "mantel", "patch": Image.new("RGB", (512, 512), (180, 60, 40))}]
+    regions = [render.dilate(labels == stages.CLASS_ID[a["class"]], render.DILATE_PX) for a in assignments]
+    times, mode = [], None
+    for i in range(n):
         t0 = time.perf_counter()
-        stages.depth(image)
-        dets = stages.detect(image, stages.zone_classes("MESAS"))
-        stages.compose((image.height, image.width), dets, stages.segment(image, dets))
+        _, mode = render.paint(image, depth, assignments, regions, "WARM", seed=i)
         times.append(round((time.perf_counter() - t0) * 1000))
-    return {"stage": "PREPROCESS", "render_available": False, "n": n, "times_ms": times,
-            "p50_ms": percentile(times, 50), "p95_ms": percentile(times, 95), "target_ms": target,
-            "meets_target": None,  # la meta < 4 s es del render (Sprint 6): no se marca con otra etapa
-            **gpu_info()}
+    p95 = percentile(times, 95)
+    return {"stage": "RENDER_PREVIEW", "render_available": True, "n": n, "times_ms": times, "memory_mode": mode,
+            "p50_ms": percentile(times, 50), "p95_ms": p95, "target_ms": target, "meets_target": p95 < target, **gpu_info()}
