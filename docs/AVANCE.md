@@ -13,7 +13,76 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 | Sprint | Estado |
 |---|---|
 | Fase 1 completa y corrección de zona horaria | ✅ Aprobadas por MrM (06/11/2026) |
-| **5 · Módulos contratables, procesamiento IA intercambiable, almacenamiento y fotos por zona** | **Terminado; espera la revisión de MrM** |
+| 5 · Módulos contratables, procesamiento IA intercambiable, almacenamiento y fotos por zona | ✅ Aprobado por MrM (06/11/2026), con P-33 |
+| **Máscaras v2 (antes del Sprint 6)** | **Terminado; espera la revisión de las máscaras** |
+
+---
+
+## Máscaras v2 · antes del Sprint 6 (DEC 06/11/2026)
+
+MrM probó con una foto real de la zona Mesas ("Prueba mesas": jardín con muro de follaje, mesa montada, sillas Chiavari doradas, vajilla y copas). Problemas: "pista" y "arco" falsos, sillas incompletas, pasto cubierto a medias y faltaban clases que el render necesita.
+
+### Qué cambió
+- **Vocabulario por zona** (`services/ai-pipeline/app/pipeline/vocabulary.json`). Mesas busca mesa, mantel, silla, vajilla y cristalería, piso y fondo; lo de otras zonas ya no se busca.
+- **Umbral de confianza por clase**, configurable en el mismo archivo. A09 muestra la confianza ("Silla 67%").
+- **Calidad de máscara:**
+  - Grounding DINO hace una pasada por clase (antes mezclaba frases).
+  - Sillas y vajilla se buscan también por mosaicos.
+  - Una máscara de SAM por caja. Las sillas van recortadas a mayor resolución y se toma su máscara más completa (marco + cojín).
+  - Unión por clase, cierre morfológico, relleno de huecos y prioridad vajilla > mantel > mesa > silla > piso > fondo.
+- **"fondo" protegido:** lleva un candado en A09 y el render del Sprint 6 no lo tocará.
+- **Corrección manual (ADMIN):** "Corregir clases" → apagar una clase → "Volver a procesar". Cada proceso sube `masks_version`, que entrará en la llave de caché.
+- **Vista "Máscaras":** leyenda de colores y un interruptor para cada clase.
+- **Medición:** `services/ai-pipeline/scripts/fotos_reales.py` deja en `datos/reportes/<nombre>/index.html` la foto, la profundidad, las máscaras, cada clase por separado y el IoU por clase si hay máscaras a mano (`datos/README.md`). `datos/` no se sube a git.
+
+### Antes y después con "Prueba mesas" (1536 × 2048, GTX 1660)
+La imagen comparativa está en `datos/reportes/antes-despues-prueba-mesas.jpg` y el reporte en `datos/reportes/despues/index.html`. Los dos son locales porque contienen la foto del cliente.
+
+| Clase | Antes (Sprint 5) | Después |
+|---|---|---|
+| Pista | **Falso positivo:** el pasto como pista (60%, 26.7% de la foto) | No se busca en Mesas |
+| Arco | **Falso positivo:** el barandal del fondo (31%) | No se busca en Mesas |
+| Piso (pasto) | 45%, cubierto en parte (lo demás se lo llevaba "pista") | 46%, **27.9%** de la foto: el pasto completo |
+| Silla | 11 sillas; las de la derecha sin cojín | 11 sillas, máx. 67%, **con cojín** (12.8% de la foto) |
+| Mesa | 49%, toda la mesa como una sola cosa | 77%: patas y estructura (2.5%) |
+| Mantel / superficie | No existía | 48%: la cubierta (3.9%) |
+| Vajilla y cristalería | No existía | 49 piezas, máx. 65% (4.8%) |
+| Fondo (protegido) | No existía | Muro rosa, follaje y barandal: 6 cajas, máx. 52% (42.6%) |
+
+**IoU: pendiente.** No hay máscaras marcadas a mano en `datos/fotos-reales/mesas/etiquetas/`. Si se marcan, el mismo script reporta el IoU por clase.
+
+**Límites que quedan para revisar:**
+- **P-34:** la máscara de la mesa se pasa al cojín de la silla de enfrente y, por la prioridad aprobada (mesa > silla), ese pedazo queda como mesa. Propuse resolver esos traslapes con la profundidad.
+- Los huecos entre las varillas del respaldo de las sillas quedan dentro de la silla.
+
+### Tiempos en la GTX 1660 (foto de 1536 × 2048)
+La GPU se comparte con el escritorio (navegadores, Discord, Steam), así que los tiempos varían de una corrida a otra.
+
+| Qué | Antes | Después |
+|---|---|---|
+| Profundidad | ~0.9 s | 0.7 – 3.9 s |
+| Detección | 1 pasada | 12 – 18 s (una pasada por clase + 4 mosaicos) |
+| SAM | 1 pasada | 5 – 13 s (11 recortes de silla + mesa + 49 piezas + superficies) |
+| Unión y limpieza | — | ~2 s |
+| Total del trabajo (subida → "Lista") | 6 – 7 s | **~25 – 45 s** en caliente; hasta ~2 min en frío |
+
+El pre-proceso corre una sola vez por foto y en segundo plano: la pantalla no se bloquea. **La meta de render < 4 s sigue PENDIENTE** (Sprint 6) y no depende de este tiempo.
+
+### Pruebas
+- **core-api: 131/131.** Nuevas:
+  - Corrección manual: solo ADMIN, clases fuera de la zona → 422, no se puede mientras se procesa, `masks_version` sube.
+  - Fotos con el formato anterior.
+- **ai-pipeline: 34 + 1 en GPU.** Vocabulario por zona, NMS y mosaicos, limpieza de huecos y motas, prioridad de traslapes, elección de la máscara más completa.
+- **Playwright: 15/15.** El E2E de fotos ahora prueba en la GPU la leyenda con %, el interruptor de una clase y la corrección "apagar Piso → volver a procesar".
+
+### Respaldo en GitHub
+- Revisé todo el historial: no hay `.env` (solo los `.env.example`), ni fotos de clientes (solo mockups y fixtures sintéticos), y ninguno de los 6 secretos reales del `.env` y de `mockups-stitch/.env` aparece en ningún commit.
+- `gh` no está instalado en esta máquina, así que el repositorio privado espera a que MrM instale y autentique `gh`.
+
+### Para revisar
+- Las máscaras nuevas en A09 (Recintos → Jardín Principal → "Prueba mesas" → Máscaras) y el reporte local.
+- P-34.
+- Marcar a mano algunas clases para tener el IoU.
 
 ---
 

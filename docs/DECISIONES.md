@@ -71,6 +71,7 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 - **Meta de render < 4.0 s (SRS §2.4, Op §4):** sin medir con un proveedor capaz. No se marca como cumplida hasta medirla.
 - ~~**P-33**~~ ✅ aprobado el 06/11/2026 (ver Propuestas aprobadas).
 - **P-33 · Almacenamiento S3 de desarrollo (Sprint 5).** P-24 dice MinIO, pero MinIO ya no publica imágenes de Docker: Docker Hub y quay.io piden acceso (verificado el 05/11/2026). Mientras MrM decide, `docker-compose` usa **SeaweedFS 4.50** (Apache-2.0, compatible con S3, privado con llaves y URLs firmadas). El código solo usa la API S3 (boto3), así que cambiarlo es tocar `docker-compose.yml`. Producción sigue P-24 (R2 o S3). Propuesta: aprobar SeaweedFS para desarrollo.
+- **P-34 · Traslape mesa/silla (límite visto en la foto real).** Con la prioridad aprobada (mesa > silla), donde la máscara de la mesa se pasa al cojín de una silla de enfrente, ese pedazo queda como mesa. Propuesta: en los traslapes entre objetos, que gane el que está más cerca de la cámara según el mapa de profundidad que ya se calcula, y dejar la prioridad para los empates (vajilla sobre mantel sobre mesa). No se aplicó: contradice el orden aprobado.
 - **Validar la detección con fotos reales.** Los tiempos de la GTX 1660 se midieron con una imagen sintética de 12 MP (no hay fotos de salones en el proyecto). Falta subir fotos reales de los salones para revisar qué tan bien reconoce mesas, piso, sillas, pista y arcos.
 
 ### Pendientes antes de producción (MrM, 06/11/2026)
@@ -164,6 +165,11 @@ Los mockups no coinciden y los documentos no lo dicen:
 | Foto fallida | La tarjeta muestra "Rehacer foto" y se quita y se vuelve a subir; no hay botón de reprocesar | Mockup A09 |
 | `POST /internal/preprocess` | ai-pipeline lo expone (lo lista el plan) y acepta el mismo mensaje firmado de la cola; la vía normal es la cola | Plan Fase 2 Sprint 5 |
 | Panel del PLATFORM_OWNER | No hay mockup de Stitch para este panel: se armó con los tokens de `IDENTIDAD_VISUAL.md` | DEC módulos contratables |
+| Máscaras v2: configuración | `services/ai-pipeline/app/pipeline/vocabulary.json`: vocabulario por zona, umbral, prioridad, color y limpieza por clase (es el "configurable" del umbral). Sus cambios llegan a LOCAL y a RunPod con la imagen; el hash del archivo va en cada resultado (`vocabulary_version`) | DEC 06/11/2026 |
+| Máscaras v2: detección | Grounding DINO hace **una pasada por clase** (en lotes de 2: con 6 a la vez la GTX 1660 se queda sin memoria). Con todas las clases en un solo prompt el modelo mezcla frases ("table tablecloth table top") y la mesa completa salía como mantel. "Mantel" busca solo *tablecloth*: una mesa sin mantel cuenta como mesa | Prueba con la foto real |
+| Máscaras v2: SAM | Sillas: recorte con margen y la más completa de sus 3 máscaras (con una caja, SAM a veces da el marco sin el cojín). Mesa: la más completa sobre la foto completa. Vajilla y mantel: una máscara por pieza. Superficies (piso, fondo, pista, carpa): unión de sus máscaras confiables. Se descarta la máscara que se sale de su caja | Prueba con la foto real |
+| Mapa de clases en A09 | El navegador lee el mapa de etiquetas (URL firmada con CORS) y pinta cada clase en un `canvas`; no hace falta un archivo por clase | DEC 06/11/2026 |
+| Fotos procesadas antes | Las que se procesaron con la versión anterior no tienen confianza por clase; A09 pide volver a procesarlas | — |
 | Puertos de desarrollo | ai-pipeline en el **8002** del host (el 8001 lo usa la API de E2E), almacenamiento en el 8333, Redis en el 6379; todos ligados a `127.0.0.1` | Entorno local |
 
 ## Decisiones técnicas de implementación (Fase 1, ✅ aprobadas)
