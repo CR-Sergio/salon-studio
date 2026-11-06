@@ -76,7 +76,8 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
         except Exception as exc:  # cualquier falla de la textura se reporta (nunca se inventa una)
             reason = str(exc) if isinstance(exc, tex.TextureError) else "la imagen no se pudo descargar"  # mensajes fijos
             if not isinstance(exc, tex.TextureError):
-                log.warning("Textura de %s: %r", item["id"], exc)  # el detalle técnico solo en el log
+                status_code = getattr(getattr(exc, "response", None), "status_code", "")
+                log.warning("Textura de %s: %s %s", item["id"], type(exc).__name__, status_code)  # sin URL: puede traer una firma
             warnings.append({"item_id": item["id"], "code": "TEXTURE_ERROR", "message": f"No se pudo leer la textura de «{item['name']}»: {reason}."})
             continue
         emb = np.asarray(item["embedding"], np.float32) if item.get("embedding") else tex.embed_images([img])[0]

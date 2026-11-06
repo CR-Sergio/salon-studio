@@ -14,7 +14,85 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 |---|---|
 | Fase 1 completa y corrección de zona horaria | ✅ Aprobadas por MrM (06/11/2026) |
 | 5 · Módulos contratables, procesamiento IA intercambiable, almacenamiento y fotos por zona | ✅ Aprobado por MrM (06/11/2026), con P-33 |
-| **Máscaras v2 (antes del Sprint 6)** | **Terminado; espera la revisión de las máscaras** |
+| Máscaras v2 (antes del Sprint 6) | ✅ Aprobadas por MrM (06/11/2026), con P-34 aplicado |
+| **6 · Embedding Match, render de vista previa, cola y caché** | **Terminado; espera la revisión de MrM** |
+
+---
+
+## Sprint 6 · render de vista previa (SRS §2.3 pasos 1-4)
+
+### Antes de empezar
+- **Respaldo:** repositorio **privado** `CR-Sergio/salon-studio` con `main`. Se verificó: `isPrivate: true` y sin acceso anónimo (404).
+- **P-34 aplicado:** en traslapes entre objetos gana el más cercano a la cámara; la prioridad solo desempata. Con "Prueba mesas", el cojín de la silla de enfrente ya queda completo como silla.
+
+### Qué se hizo
+- **`POST /api/v1/ai/render-decoration`** con el contrato exacto del SRS §5 más `level` y `quotation_id` opcionales (P-25, P-26). Responde `200` si sale de la caché o termina en ~6 s; si no, `202` y se consulta en `GET /api/v1/ai/renders/{id}`.
+- **Paso 3 · Embedding Match:**
+  - Al guardar una textura en el catálogo se encola `EMBED_ITEM`: un parche de 512 px a nuestro almacenamiento y un embedding SigLIP a pgvector.
+  - La categoría fija el destino (mantel → cubierta, plato → vajilla). En mobiliario, el Embedding Match decide entre silla y mesa.
+- **Paso 4 · inpainting:**
+  - SDXL-Lightning de 4 pasos + ControlNet Depth + IP-Adapter, con una máscara por insumo.
+  - Solo se repinta la silueta de lo que se reemplaza, ampliada 6 px. Afuera, la foto queda idéntica, incluido el fondo protegido.
+- **Caché:** la misma combinación responde al instante y **no consume cuota**. Un render fallido se devuelve a la cuota del mes. Hay tope por minuto.
+- **Avisos claros por insumo:** sin foto de textura, no es decoración visible, no va en la vista previa (florales e iluminación, P-35) o no hay dónde ponerlo en esa foto.
+- **Datos guardados:** el proveedor y `generation_time_ms` de cada render. El benchmark del panel ahora mide el render.
+- **Base de datos:** imagen con pgvector (`docker/db/Dockerfile`), migración `0018`.
+- **Texturas demo:** las fotos del mockup A08 para los insumos que las tienen.
+
+### Problemas resueltos en la GTX 1660
+- **Imagen negra (NaN) en fp16:** las convoluciones fp16 de cuDNN fallan en las GTX 16xx. En esas tarjetas se apaga cuDNN y se usa la atención "math". La imagen sale bien.
+- **Memoria:** el UNet de SDXL (4.9 GB) no cabe en los ~5 GB libres. Se carga por fases (textos → texturas → UNet) con CPU offload secuencial, como se pidió.
+- **Match:** con la foto de A08 (un mantel puesto sobre una mesa), SigLIP mandaba el mantel a la mesa. La categoría manda y el match solo decide en mobiliario.
+
+### Prueba con "Prueba mesas" (por el sistema completo: core-api → cola → GPU)
+Cambios pedidos:
+- Sillas → **Silla Crossback roble envejecido**
+- Mantel → **Mantel Velvet Terracota**
+- Vajilla → **Plato base cristal con filo dorado**
+- Más un **Menú de gala**, que debe salir con aviso
+
+Las imágenes antes/después están en `datos/reportes/renders/`: `sistema-warm-antes-despues.jpg` y `sistema-warm-vs-amber.jpg`. Son locales porque contienen la foto del cliente.
+
+| Qué | Resultado |
+|---|---|
+| Asignaciones | Silla → silla, mantel → cubierta (`mantel`), plato → vajilla. El menú sale con el aviso `NOT_VISUAL` |
+| Lo que no se tocó | Muro rosa, follaje, pasto y patas doradas de la mesa (no se reemplazaron): idénticos a la foto |
+| Repintado | 29.4 % de la imagen (las tres siluetas ampliadas) |
+| Render 1 (WARM, texturas bajadas de A08) | `generation_time_ms` **257 522** (preparación 13 s + difusión 244 s) |
+| Render 2 (AMBER, parche y embedding ya guardados) | `generation_time_ms` **148 117** (preparación 3 s + difusión 145 s) |
+| Mismo pedido que el render 1, en otro orden | **200 al instante desde la caché**, `cached: true`, sin GPU y sin consumir cuota (consumo: 2) |
+| `EMBED_ITEM` de cada textura | 1.8 – 2.5 s |
+| Tamaño de la vista previa | 768 × 1024 (lado largo 1024) |
+
+**Benchmark del panel en la GTX 1660** (3 renders de una escena sintética, desde "Procesamiento IA"): 308 s, 148 s y 114 s → p50 **148 s**, p95 **308 s**, `meets_target: false`, modo `sequential_offload`. La primera corrida incluye cargar los modelos desde el disco.
+
+**Meta < 4.0 s: PENDIENTE.** En la GTX 1660 un render tarda 2.5 – 4 minutos por el CPU offload, así que la meta no se cumple en local, como ya se sabía (DEC 06/11/2026). Se medirá con un proveedor capaz (RunPod) siguiendo la guía.
+
+### Pruebas
+- **core-api: 138/138.** Nuevas en `test_renders.py`:
+  - Avisos por insumo y la carga del trabajo.
+  - Resultado y caché sin consumo.
+  - Un render fallido no cuenta.
+  - Nada que pintar → 422.
+  - Cuota mensual y tope por minuto (la caché se sirve aunque no quede cuota).
+  - Validaciones y aislamiento entre salones.
+  - Foto en proceso → 409.
+  - El parche y el embedding viajan al render, y se invalidan si cambia la textura.
+- **ai-pipeline: 51 + 1 en GPU.** Nuevas en `test_render.py`:
+  - Solo se repintan las siluetas (el fondo queda idéntico).
+  - Avisos sin inventar y nada que pintar.
+  - La composición no toca lo de afuera.
+  - Protección SSRF de las texturas y conexión fijada a la IP validada.
+  - Errores técnicos fuera de la respuesta.
+  - Parche y embedding; match con margen.
+  - P-34; el benchmark mide el render.
+- Revisión de seguridad atendida: DNS rebinding en las texturas y errores técnicos que llegaban al usuario.
+
+### Para revisar
+- Los renders de "Prueba mesas" en `datos/reportes/renders/`.
+- Las decisiones técnicas del Sprint 6 en DECISIONES.
+- **P-35:** cómo agregar elementos que no existen en la foto (centros de mesa, flores).
+- La meta < 4 s, que sigue pendiente hasta tener la cuenta de RunPod.
 
 ---
 

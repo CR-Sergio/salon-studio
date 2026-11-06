@@ -42,7 +42,7 @@ docker build -f services/ai-pipeline/Dockerfile.runpod -t TU_USUARIO/salon-ai-ru
 docker push TU_USUARIO/salon-ai-runpod:0.5.0
 ```
 
-- La imagen trae los pesos horneados (Depth Anything V2 Small, Grounding DINO tiny, SAM 2.1 tiny), así que el arranque en frío no depende de Hugging Face.
+- La imagen trae los pesos horneados, así que el arranque en frío no depende de Hugging Face. Desde el Sprint 6 son unos 12.5 GB: pre-proceso (Depth Anything V2 Small, Grounding DINO tiny, SAM 2.1 tiny) y render (SDXL-Lightning, ControlNet Depth, IP-Adapter, SigLIP).
 - Usa siempre una **etiqueta con versión** (no `latest`) para saber qué corre en la nube. Si cambias `models.lock.json` o `requirements-gpu.txt`, publica una versión nueva y reconstruye también la imagen local (`docker compose up -d --build ai-pipeline`) para que sigan iguales.
 - Si el registro es privado, en RunPod agrega las credenciales del registro (Settings → Container Registry Auth) y selecciónalas al crear el endpoint.
 
@@ -57,7 +57,7 @@ docker push TU_USUARIO/salon-ai-runpod:0.5.0
    - **Idle timeout** (5 s): súbelo a 60–120 s para que un worker que acaba de terminar espere al siguiente trabajo y no arranque en frío otra vez.
    - **Execution timeout** (600 s): déjalo en 600 s. Un pre-proceso tarda segundos; un render alta calidad, menos de un minuto.
    - **FlashBoot**: encendido (la consola lo trae encendido) para arranques en frío más rápidos.
-   - Disco del contenedor: al menos 30 GB (la imagen con CUDA y pesos es grande).
+   - Disco del contenedor: al menos 40 GB (la imagen con CUDA y unos 12.5 GB de pesos).
    - Variables de entorno: no hace falta ninguna.
 5. Crea el endpoint y copia su **Endpoint ID** (aparece en la página del endpoint y en sus URLs: `https://api.runpod.ai/v2/<ENDPOINT_ID>/run`).
 
@@ -95,8 +95,8 @@ Cambiar la API key o el endpoint invalida la prueba anterior: hay que volver a p
 La meta del Operativo §4 es que el render de vista previa salga en menos de 4.0 s (p95). Con el proveedor ya activo y un worker tibio:
 
 1. En el panel, **Benchmark** → proveedor de la nube → 50 corridas.
-2. Hasta el Sprint 6 el benchmark mide el **pre-proceso** (aún no hay render) y lo dice; la meta **no** se marca como cumplida con esa medición.
-3. Desde el Sprint 6 medirá el render de vista previa y comparará el p95 contra 4.0 s. La tabla **Tiempos reales por proveedor** guarda también los tiempos de los trabajos reales.
+2. Desde el Sprint 6 el benchmark mide el **render de vista previa** (SDXL-Lightning de 4 pasos) y compara su p95 contra 4.0 s. La tabla **Tiempos reales por proveedor** guarda también los tiempos de los renders reales (`generation_time_ms`).
+3. Con 24 GB o más el render corre todo en la GPU; con menos, el mismo código usa CPU offload y tarda mucho más.
 
 ## Problemas comunes
 
