@@ -29,3 +29,7 @@ mockups-stitch/_borrar/
 test-results/
 playwright-report/
 .next-e2e/
+
+# Fotos reales de clientes y reportes (no se suben: datos/README.md explica la estructura)
+datos/*
+!datos/README.md

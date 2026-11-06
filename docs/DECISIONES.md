@@ -54,14 +54,32 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 06/11/2026 | **P-30:** se aceptan JPEG, PNG, WebP **y HEIC** (fotos de iPhone), que se convierte al subirlo | Decisión de MrM |
 | 06/11/2026 | **P-24 a P-29, P-31 y P-32 aprobados** tal como están en `docs/PLAN_FASE2.md` §4. Por P-28, `area_type` = MESAS, ENTRADA, PISTA (SRS §4, tal cual) + **JARDIN** | Plan de la Fase 2 |
 | 06/11/2026 | **Módulos contratables (extensión aprobada; no quita nada de los documentos).** Rol **PLATFORM_OWNER** (por encima de los tenants, sin salón) con panel propio para crear tenants, asignar módulos y límites, ver consumo y administrar el procesamiento IA. Módulos por tenant según el SRS §6: CORE (siempre), AMBIENTACION_IA, WHATSAPP_COMERCIAL, WHATSAPP_INVITADOS, CROQUIS_2D, CHECKIN_QR. Límites por tenant: renders/mes, usuarios, recintos y mensajes de WhatsApp/mes, con registro de consumo. Protección en 3 capas: backend (`require_module` → 403 `MODULE_NOT_ENABLED`), web (menú y pantallas según `/me`) y microservicios (rechazan trabajos sin el módulo). Degradación limpia: apagar un módulo no borra datos. "Funciones en desarrollo" = banderas globales por entorno, separadas de lo contratado. Los tenants demo quedan con todos los módulos y el proveedor LOCAL. El ADMIN del salón no cambia sus módulos ni el proveedor | Decisión de MrM · va al inicio del Sprint 5 |
+| 06/11/2026 | **Sprint 5 aprobado** y **P-33 aprobado**: SeaweedFS para el almacenamiento S3 de **desarrollo**; producción sigue P-24 (R2 o S3) | Revisión de MrM del Sprint 5 |
+| 06/11/2026 | **Vocabulario de segmentación según la zona** (`area_type`) de la foto. Lo que no corresponde a la zona no se busca. **MESAS**: mesa, mantel/superficie de mesa, silla, vajilla y cristalería, piso, fondo. **PISTA**: pista, escenario, piso, fondo. **ENTRADA**: arco, entrada/puerta, piso, fondo. **JARDIN**: pasto/piso, mesa, silla, carpa, fondo/vegetación. Se admiten fotos ya decoradas ("con distribución base", SRS §2.1) | Prueba con foto real de MrM · SRS §2.1, §2.3 |
+| 06/11/2026 | **Umbral de confianza por clase, configurable.** Se guarda la confianza de cada detección y A09 la muestra ("silla 82%"); lo que queda debajo del umbral de su clase no se marca | Prueba con foto real de MrM |
+| 06/11/2026 | **Calidad de máscara:** una máscara de SAM por cada caja (cada silla por separado) y luego la unión por clase; limpieza de huecos (cierre morfológico y relleno de agujeros pequeños); objetos delgados (sillas Chiavari) detectados y recortados a mayor resolución; traslapes resueltos por prioridad **vajilla > mantel > mesa > silla > piso > fondo** | Prueba con foto real de MrM |
+| 06/11/2026 | **"fondo" (pared, muro, vegetación) es zona PROTEGIDA**: el render del Sprint 6 nunca lo modifica | SRS §1.1 ("sin alterar la arquitectura real del espacio") · SRS §2.3 ("sin alterar las dimensiones estructurales") |
+| 06/11/2026 | **Corrección manual en A09 (extensión aprobada):** el ADMIN desactiva una clase mal detectada en una foto ("esto no es una pista") y vuelve a procesarla. El editor de máscaras con pincel queda pendiente | Decisión de MrM |
+| 06/11/2026 | **Vista "Máscaras" de A09** con leyenda de colores por clase e interruptor para ver cada clase por separado | Decisión de MrM |
+| 06/11/2026 | **Medición de máscaras:** un script corre el pre-proceso sobre `datos/fotos-reales/<zona>/` y genera un reporte visual en `datos/reportes/`, con IoU por clase si hay máscaras marcadas a mano en `datos/fotos-reales/<zona>/etiquetas/`. `datos/` no se sube a git (fotos de un cliente) | Decisión de MrM |
+| 06/11/2026 | **Caché de renders (Sprint 6, AI_RENDER_CACHE · SRS §4):** la llave es un hash de foto + versión de sus máscaras + insumos en orden canónico + `lighting_preset` + nivel + versiones de los modelos. Un acierto responde al instante y **no consume cuota** | Decisión de MrM para el Sprint 6 |
 
 ## Pendientes (preguntar a MrM)
 - **Cancelación de un evento confirmado.** Flujo para cancelar un EVENT con reembolso según `cancellation_policy_json` (Operativo §3.1: >90 días 80%, 30-90 días 50%, <30 días 0%). El motor ya calcula el porcentaje (`pricing.refund_percentage`), pero ningún sprint del SRS §6 incluye el flujo. MrM decide dónde entra.
 - ~~**Fase 2 · P-22 a P-32**~~ ✅ resueltos el 06/11/2026 (ver Propuestas aprobadas).
 - ~~**Fase 2 · zona "Jardines y Zonas Exteriores".**~~ ✅ resuelto por P-28: se agrega `JARDIN` a `area_type`.
 - **Meta de render < 4.0 s (SRS §2.4, Op §4):** sin medir con un proveedor capaz. No se marca como cumplida hasta medirla.
+- ~~**P-33**~~ ✅ aprobado el 06/11/2026 (ver Propuestas aprobadas).
 - **P-33 · Almacenamiento S3 de desarrollo (Sprint 5).** P-24 dice MinIO, pero MinIO ya no publica imágenes de Docker: Docker Hub y quay.io piden acceso (verificado el 05/11/2026). Mientras MrM decide, `docker-compose` usa **SeaweedFS 4.50** (Apache-2.0, compatible con S3, privado con llaves y URLs firmadas). El código solo usa la API S3 (boto3), así que cambiarlo es tocar `docker-compose.yml`. Producción sigue P-24 (R2 o S3). Propuesta: aprobar SeaweedFS para desarrollo.
 - **Validar la detección con fotos reales.** Los tiempos de la GTX 1660 se midieron con una imagen sintética de 12 MP (no hay fotos de salones en el proyecto). Falta subir fotos reales de los salones para revisar qué tan bien reconoce mesas, piso, sillas, pista y arcos.
+
+### Pendientes antes de producción (MrM, 06/11/2026)
+- **Verificación en dos pasos (TOTP)** para el PLATFORM_OWNER.
+- **Token de sesión en cookie httpOnly** en lugar de `localStorage` (hoy marcado como atajo en `apps/web/lib/api.ts`).
+- **Almacenamiento R2 o S3** (P-24) alcanzable desde internet, con bucket privado.
+- **Cuenta de RunPod y prueba real** del proveedor CLOUD_RUNPOD (`docs/GUIA_GPU_NUBE.md`).
+- **Cancelación de eventos con reembolso** según `cancellation_policy_json` (ver arriba).
+- **Editor de máscaras con pincel** en A09 (la corrección por clase ya está aprobada).
 
 ### Fase 1: pendientes P-1 a P-18 (✅ propuestas APROBADAS por MrM el 04/11/2026)
 | # | Tema | Qué falta definir | Propuesta aprobada |
