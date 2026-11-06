@@ -114,3 +114,26 @@ def test_se_elige_la_mascara_mas_completa_y_confiable():
     assert out[75, 35] and not out[5, 5]  # la completa; el fondo se descarta aunque tenga mejor puntaje
     assert not stages.pick_mask(masks, np.array([0.95, 0.60, 0.97]), box, most_complete=True)[75, 35]  # la completa no es confiable
     assert not stages.pick_mask(masks, np.array([0.95, 0.90, 0.97]), box)[75, 35]  # sin most_complete: la de mejor puntaje dentro
+
+
+def test_p34_traslapes_por_profundidad():
+    """P-34: la silla de enfrente gana a la mesa donde se traslapan; la vajilla sobre el mantel la decide la prioridad."""
+    shape = (100, 100)
+    def box(x0, y0, x1, y1):
+        m = np.zeros(shape, bool)
+        m[y0:y1, x0:x1] = True
+        return m
+    depth = np.full(shape, 0.5, np.float32)
+    depth[60:100, 0:40] = 0.9  # silla de enfrente: más cerca
+    depth[0:30, 60:100] = 0.2  # silla del fondo: más lejos que la mesa
+    depth[0, 0], depth[-1, -1] = 0.0, 1.0
+    dets = [{"label": n, "score": 0.9} for n in ("mesa", "silla", "silla", "mantel", "vajilla")]
+    masks = [box(10, 20, 90, 80),  # mesa (se fuga al cojín de la silla de enfrente)
+             box(0, 60, 40, 100), box(60, 0, 100, 30), box(15, 20, 85, 45), box(40, 25, 50, 35)]
+    labels, _ = stages.compose(shape, dets, masks, depth)
+    ids = stages.CLASS_ID
+    assert labels[70, 20] == ids["silla"]  # cojín de enfrente: gana la silla aunque la mesa tenga más prioridad
+    assert labels[25, 70] == ids["mantel"]  # silla del fondo tapada por la mesa con su mantel
+    assert labels[30, 45] == ids["vajilla"] and labels[40, 20] == ids["mantel"]  # misma profundidad: prioridad
+    labels_sin, _ = stages.compose(shape, dets, masks)  # sin profundidad: solo la prioridad (mesa > silla)
+    assert labels_sin[70, 20] == ids["mesa"]

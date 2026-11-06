@@ -96,7 +96,7 @@ def preprocess(payload: dict) -> dict:
     t1 = time.perf_counter()
     detections = stages.detect(image, names)
     masks = stages.segment(image, detections)
-    labels, classes = stages.compose((h, w), detections, masks)
+    labels, classes = stages.compose((h, w), detections, masks, d)
     t2 = time.perf_counter()
 
     up = payload["uploads"]

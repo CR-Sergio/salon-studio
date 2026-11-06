@@ -1,5 +1,5 @@
 {
-  "_nota": "DEC 06/11/2026 (revisión del Sprint 5). Vocabulario por zona, umbral de confianza por clase (configurable aquí), prioridad de traslapes (mayor gana) y limpieza. 'protected': el render nunca lo modifica. Los id son fijos: van en el PNG del mapa de etiquetas (0 = sin etiqueta). thin: también se busca por mosaicos; crop: SAM la recorta a mayor resolución; complete: de las máscaras de SAM se toma la más completa (si no, la de mejor puntaje); stuff: superficie grande (unión de máscaras múltiples). Grounding DINO corre una pasada por clase para que las frases no se mezclen.",
+  "_nota": "DEC 06/11/2026 (revisión del Sprint 5). Vocabulario por zona, umbral de confianza por clase (configurable aquí), prioridad de traslapes (mayor gana) y limpieza. 'protected': el render nunca lo modifica. Los id son fijos: van en el PNG del mapa de etiquetas (0 = sin etiqueta). thin: también se busca por mosaicos; crop: SAM la recorta a mayor resolución; complete: de las máscaras de SAM se toma la más completa (si no, la de mejor puntaje); stuff: superficie grande (unión de máscaras múltiples). Grounding DINO corre una pasada por clase para que las frases no se mezclen. depth_tolerance (P-34): diferencia de profundidad (0-1) debajo de la cual un traslape entre objetos lo decide la prioridad y no la cercanía.",
   "text_threshold": 0.25,
   "classes": {
     "vajilla":   {"id": 7,  "priority": 110, "threshold": 0.25, "color": [56, 189, 248],  "prompts": ["plate", "wine glass", "goblet", "cutlery", "napkin"], "thin": true,  "stuff": false, "close_px": 2, "fill_holes_pct": 0.02},
@@ -21,5 +21,6 @@
     "JARDIN":  ["piso", "mesa", "silla", "carpa", "fondo"]
   },
   "tiles": {"min_long_side": 1500, "grid": 2, "overlap": 0.25},
-  "min_component_pct": 0.01
+  "min_component_pct": 0.01,
+  "depth_tolerance": 0.04
 }

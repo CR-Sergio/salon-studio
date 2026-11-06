@@ -62,6 +62,10 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 06/11/2026 | **Corrección manual en A09 (extensión aprobada):** el ADMIN desactiva una clase mal detectada en una foto ("esto no es una pista") y vuelve a procesarla. El editor de máscaras con pincel queda pendiente | Decisión de MrM |
 | 06/11/2026 | **Vista "Máscaras" de A09** con leyenda de colores por clase e interruptor para ver cada clase por separado | Decisión de MrM |
 | 06/11/2026 | **Medición de máscaras:** un script corre el pre-proceso sobre `datos/fotos-reales/<zona>/` y genera un reporte visual en `datos/reportes/`, con IoU por clase si hay máscaras marcadas a mano en `datos/fotos-reales/<zona>/etiquetas/`. `datos/` no se sube a git (fotos de un cliente) | Decisión de MrM |
+| 06/11/2026 | **Máscaras v2 aprobadas.** Respaldo en GitHub: repositorio **privado** `CR-Sergio/salon-studio` con `main` | Revisión de MrM |
+| 06/11/2026 | **P-34 aprobado · traslapes por profundidad:** donde se traslapan objetos distintos gana el más cercano a la cámara según el mapa de profundidad. El orden fijo (vajilla > mantel > mesa > silla > piso > fondo) se usa solo cuando la diferencia de profundidad es pequeña (un objeto encima de otro, como la vajilla sobre el mantel) | Decisión de MrM · SRS §2.3 paso 1 |
+| 06/11/2026 | **Siluetas completas:** los huecos dentro de la silueta de un objeto (entre las varillas del respaldo) se quedan en su máscara, a propósito. Al reemplazar un objeto se repinta su silueta completa **ampliada unos pixeles**, para que no queden "fantasmas" del objeto anterior. **"Fondo" está protegido solo fuera** de las siluetas de los objetos que se reemplazan | Decisión de MrM · SRS §1.1, §2.3 |
+| 06/11/2026 | **IoU:** se calcula cuando haya más fotos reales con etiquetas; no bloquea el Sprint 6 | Decisión de MrM |
 | 06/11/2026 | **Caché de renders (Sprint 6, AI_RENDER_CACHE · SRS §4):** la llave es un hash de foto + versión de sus máscaras + insumos en orden canónico + `lighting_preset` + nivel + versiones de los modelos. Un acierto responde al instante y **no consume cuota** | Decisión de MrM para el Sprint 6 |
 
 ## Pendientes (preguntar a MrM)
@@ -71,6 +75,7 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 - **Meta de render < 4.0 s (SRS §2.4, Op §4):** sin medir con un proveedor capaz. No se marca como cumplida hasta medirla.
 - ~~**P-33**~~ ✅ aprobado el 06/11/2026 (ver Propuestas aprobadas).
 - **P-33 · Almacenamiento S3 de desarrollo (Sprint 5).** P-24 dice MinIO, pero MinIO ya no publica imágenes de Docker: Docker Hub y quay.io piden acceso (verificado el 05/11/2026). Mientras MrM decide, `docker-compose` usa **SeaweedFS 4.50** (Apache-2.0, compatible con S3, privado con llaves y URLs firmadas). El código solo usa la API S3 (boto3), así que cambiarlo es tocar `docker-compose.yml`. Producción sigue P-24 (R2 o S3). Propuesta: aprobar SeaweedFS para desarrollo.
+- ~~**P-34**~~ ✅ aprobado el 06/11/2026 (ver Propuestas aprobadas).
 - **P-34 · Traslape mesa/silla (límite visto en la foto real).** Con la prioridad aprobada (mesa > silla), donde la máscara de la mesa se pasa al cojín de una silla de enfrente, ese pedazo queda como mesa. Propuesta: en los traslapes entre objetos, que gane el que está más cerca de la cámara según el mapa de profundidad que ya se calcula, y dejar la prioridad para los empates (vajilla sobre mantel sobre mesa). No se aplicó: contradice el orden aprobado.
 - **Validar la detección con fotos reales.** Los tiempos de la GTX 1660 se midieron con una imagen sintética de 12 MP (no hay fotos de salones en el proyecto). Falta subir fotos reales de los salones para revisar qué tan bien reconoce mesas, piso, sillas, pista y arcos.
 

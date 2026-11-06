@@ -82,7 +82,7 @@ def run(root: Path, name: str) -> Path:
             t1 = time.perf_counter()
             dets = stages.detect(image, names)
             masks = stages.segment(image, dets)
-            labels, classes = stages.compose((h, w), dets, masks)
+            labels, classes = stages.compose((h, w), dets, masks, depth)
             t2 = time.perf_counter()
             label_dir = zone_dir / "etiquetas" / path.stem
             ious = iou_by_class(labels, label_dir) if label_dir.is_dir() else {}

@@ -239,6 +239,12 @@ def segment(image: Image.Image, detections: list[dict]) -> list[np.ndarray]:
 
 
 # ---------- unión, limpieza y prioridad ----------
+def normalized_depth(depth: np.ndarray) -> np.ndarray:
+    """Profundidad relativa 0-1 (Depth Anything: mayor = más cerca)."""
+    lo, hi = float(depth.min()), float(depth.max())
+    return ((depth - lo) / (hi - lo)).astype(np.float32) if hi > lo else np.zeros_like(depth, np.float32)
+
+
 def cleanup(mask: np.ndarray, close_px: int, fill_holes_pct: float, min_component_pct: float) -> np.ndarray:
     """Cierre morfológico, relleno de agujeros pequeños y fuera motas sueltas. Los porcentajes son del área de la foto."""
     from scipy import ndimage
@@ -262,18 +268,50 @@ def cleanup(mask: np.ndarray, close_px: int, fill_holes_pct: float, min_componen
     return mask
 
 
-def compose(shape: tuple[int, int], detections: list[dict], masks: list[np.ndarray]) -> tuple[np.ndarray, dict]:
+def compose(shape: tuple[int, int], detections: list[dict], masks: list[np.ndarray],
+            depth: np.ndarray | None = None) -> tuple[np.ndarray, dict]:
     """Mapa de etiquetas (PNG de 8 bits con el id de cada clase; 0 = sin etiqueta) y resumen por clase.
-    Las clases de menor prioridad se pintan primero: vajilla > mantel > mesa > silla > … > piso > fondo."""
+
+    Superficies (piso, fondo, pista…): se pintan primero, por prioridad.
+    Objetos (P-34, DEC 06/11/2026): donde se traslapan objetos distintos gana el más cercano a la cámara según la
+    profundidad del paso 1 (mediana de cada objeto); si la diferencia es pequeña (uno encima de otro, como la vajilla
+    sobre el mantel) decide la prioridad: vajilla > mantel > mesa > silla. Sin profundidad, solo la prioridad."""
     total = shape[0] * shape[1]
     labels = np.zeros(shape, np.uint8)
     unions: dict[str, np.ndarray] = {}
     for det, m in zip(detections, masks):
         det["area_pct"] = round(100 * float(m.sum()) / total, 2)
         unions[det["label"]] = unions.get(det["label"], np.zeros(shape, bool)) | m
-    for name in sorted(unions, key=lambda n: CLASSES[n]["priority"]):
-        c = CLASSES[name]
-        labels[cleanup(unions[name], c["close_px"], c["fill_holes_pct"], VOCAB["min_component_pct"])] = c["id"]
+    clean = {n: cleanup(u, CLASSES[n]["close_px"], CLASSES[n]["fill_holes_pct"], VOCAB["min_component_pct"]) for n, u in unions.items()}
+    for name in sorted((n for n in clean if CLASSES[n]["stuff"]), key=lambda n: CLASSES[n]["priority"]):
+        labels[clean[name]] = CLASSES[name]["id"]
+
+    near = normalized_depth(depth) if depth is not None else None
+    # cada objeto, con su silueta limpia; lo que la limpieza agregó a la clase cuenta como un objeto más de esa clase
+    pieces: list[tuple[str, np.ndarray]] = []
+    for name in (n for n in clean if not CLASSES[n]["stuff"]):
+        own = [m & clean[name] for d, m in zip(detections, masks) if d["label"] == name]
+        rest = clean[name] & ~np.logical_or.reduce(own) if own else clean[name]
+        pieces += [(name, m) for m in own + [rest] if m.any()]
+    win_prio = np.full(shape, -1, np.int16)
+    win_depth = np.zeros(shape, np.float32)
+    tol = VOCAB.get("depth_tolerance", 0.04)
+    for name, m in pieces:
+        prio = CLASSES[name]["priority"]
+        d = float(np.median(near[m])) if near is not None else 0.0
+        if near is None:
+            take = m & (prio > win_prio)
+        else:
+            cur_d = win_depth[m]
+            cur_p = win_prio[m]
+            closer = d - cur_d > tol
+            tie = np.abs(d - cur_d) <= tol
+            take_local = (cur_p < 0) | closer | (tie & (prio > cur_p))
+            take = np.zeros(shape, bool)
+            take[m] = take_local
+        labels[take] = CLASSES[name]["id"]
+        win_prio[take] = prio
+        win_depth[take] = d
     summary = {}
     for name in unions:
         dets = [d for d in detections if d["label"] == name]
