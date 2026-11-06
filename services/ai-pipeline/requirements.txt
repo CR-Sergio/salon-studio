@@ -6,3 +6,4 @@ redis>=5
 cryptography>=42
 numpy>=1.26
 pillow>=10.4
+scipy>=1.11

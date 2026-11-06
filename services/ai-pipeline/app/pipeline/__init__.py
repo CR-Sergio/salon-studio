@@ -21,7 +21,6 @@ from app.pipeline.gpu import gpu_info
 Image.MAX_IMAGE_PIXELS = 50_000_000  # las fotos ya vienen normalizadas por core-api; esto frena imágenes bomba
 MAX_DOWNLOAD = 30 * 2**20
 PREVIEW_LONG_SIDE = 1024
-COLORS = {"mesa": (233, 196, 106), "piso": (42, 157, 143), "silla": (231, 111, 81), "pista": (138, 99, 210), "arco": (244, 162, 97)}
 
 
 def run_job(kind: str, payload: dict) -> dict:
@@ -79,35 +78,26 @@ def depth_png16(d: np.ndarray) -> Image.Image:
     return Image.fromarray((normalized(d) * 65535).astype(np.uint16))
 
 
-def label_map(shape: tuple[int, int], detections: list[dict], masks: list[np.ndarray]) -> np.ndarray:
-    """Un PNG de 8 bits: cada pixel trae la clase (0 fondo, 1 mesa, 2 piso, 3 silla, 4 pista, 5 arco).
-    Las máscaras grandes se pintan primero para que una silla quede encima del piso."""
-    out = np.zeros(shape, np.uint8)
-    for det, m in sorted(zip(detections, masks), key=lambda p: -int(p[1].sum())):
-        out[m] = stages.CLASS_ID[det["label"]]
-    return out
-
-
 def overlay(image: Image.Image, labels: np.ndarray) -> Image.Image:
+    """Vista rápida de todas las clases con su color (A09 dibuja la leyenda y cada clase por separado con el mapa)."""
     base = np.asarray(image, dtype=np.float32)
     tint = base.copy()
-    for name, cid in stages.CLASS_ID.items():
-        tint[labels == cid] = COLORS[name]
+    for c in stages.CLASSES.values():
+        tint[labels == c["id"]] = c["color"]
     return Image.fromarray((base * 0.45 + tint * 0.55).astype(np.uint8))
 
 
 def preprocess(payload: dict) -> dict:
     image = fetch_image(payload["source_url"])
     w, h = image.size
+    names = stages.zone_classes(payload.get("area_type"), payload.get("disabled_classes"))
     t0 = time.perf_counter()
     d = stages.depth(image)  # paso 1; su modelo se libera antes del paso 2
     t1 = time.perf_counter()
-    detections = stages.detect(image)
+    detections = stages.detect(image, names)
     masks = stages.segment(image, detections)
+    labels, classes = stages.compose((h, w), detections, masks)
     t2 = time.perf_counter()
-    labels = label_map((h, w), detections, masks)
-    for det, m in zip(detections, masks):
-        det["area_pct"] = round(100 * float(m.mean()), 2)
 
     up = payload["uploads"]
     put(up["depth"], png(depth_png16(d)), "image/png")
@@ -116,7 +106,9 @@ def preprocess(payload: dict) -> dict:
     small = thumb(image)  # el overlay es solo para ver: se pinta sobre la miniatura
     put(up["overlay"], jpeg(overlay(small, np.asarray(Image.fromarray(labels).resize(small.size, Image.Resampling.NEAREST)))), "image/jpeg")
     t3 = time.perf_counter()
-    return {"width": w, "height": h, "detections": detections, "classes": stages.CLASS_ID,
+    return {"width": w, "height": h, "zone": payload.get("area_type"), "searched": names,
+            "disabled": payload.get("disabled_classes") or [], "detections": detections, "classes": classes,
+            "protected": stages.PROTECTED, "vocabulary_version": stages.VOCAB_VERSION,
             "depth_ms": round((t1 - t0) * 1000), "segmentation_ms": round((t2 - t1) * 1000),
             "outputs_ms": round((t3 - t2) * 1000), "gpu": gpu_info().get("gpu")}
 
@@ -143,7 +135,8 @@ def benchmark(payload: dict) -> dict:
     for _ in range(n):
         t0 = time.perf_counter()
         stages.depth(image)
-        stages.segment(image, stages.detect(image))
+        dets = stages.detect(image, stages.zone_classes("MESAS"))
+        stages.compose((image.height, image.width), dets, stages.segment(image, dets))
         times.append(round((time.perf_counter() - t0) * 1000))
     return {"stage": "PREPROCESS", "render_available": False, "n": n, "times_ms": times,
             "p50_ms": percentile(times, 50), "p95_ms": percentile(times, 95), "target_ms": target,
