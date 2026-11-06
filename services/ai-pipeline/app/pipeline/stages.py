@@ -210,14 +210,18 @@ def segment(image: Image.Image, detections: list[dict]) -> list[np.ndarray]:
                                                        detections[i]["box"], (c[0], c[1]),
                                                        most_complete=bool(CLASSES[detections[i]["label"]].get("complete")))
                 masks[i] = full
-        # demás objetos (mesa, vajilla…): una sola pasada sobre la foto completa, una máscara por caja
-        if whole:
-            inputs = processor(images=image, input_boxes=[[detections[i]["box"] for i in whole]], return_tensors="pt").to(model.device)
-            outputs = model(**inputs, multimask_output=True)
-            post = processor.post_process_masks(outputs.pred_masks.cpu(), inputs["original_sizes"])[0]  # (n, 3, H, W)
-            for k, i in enumerate(whole):
+        # demás objetos (mesa, vajilla…): pasadas sobre la foto completa, una máscara por caja. Solo las clases
+        # "complete" piden las 3 máscaras (escalarlas a la foto completa cuesta: con 49 piezas de vajilla son segundos)
+        for group, multi in (([i for i in whole if CLASSES[detections[i]["label"]].get("complete")], True),
+                             ([i for i in whole if not CLASSES[detections[i]["label"]].get("complete")], False)):
+            if not group:
+                continue
+            inputs = processor(images=image, input_boxes=[[detections[i]["box"] for i in group]], return_tensors="pt").to(model.device)
+            outputs = model(**inputs, multimask_output=multi)
+            post = processor.post_process_masks(outputs.pred_masks.cpu(), inputs["original_sizes"])[0]  # (n, 3 o 1, H, W)
+            for k, i in enumerate(group):
                 masks[i] = pick_mask(post[k].numpy().astype(bool), outputs.iou_scores.cpu()[0, k].numpy(), detections[i]["box"],
-                                     most_complete=bool(CLASSES[detections[i]["label"]].get("complete")))
+                                     most_complete=multi)
         # superficies: la foto completa, unión de las máscaras múltiples confiables dentro de su caja
         if stuff:
             inputs = processor(images=image, input_boxes=[[detections[i]["box"] for i in stuff]], return_tensors="pt").to(model.device)
