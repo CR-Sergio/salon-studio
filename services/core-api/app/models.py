@@ -219,6 +219,9 @@ class LocationPhoto(Base):  # SRS §4 LOCATION_PHOTOS
     # Plan Fase 2: se archiva (no se borra) si ya se usó en renders
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # DEC 06/11/2026: corrección manual (clases que el ADMIN apagó) y versión de las máscaras (llave de caché del Sprint 6)
+    disabled_classes: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    masks_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de banquetes/servicios (SRS §6, DEC P-7)

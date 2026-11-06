@@ -149,3 +149,38 @@ def test_resultado_de_otro_tenant_no_toca_la_foto(client, salon, queue, db, make
     db.commit()
     callback(client, job.id, status="DONE", result={})
     assert db.scalar(select(LocationPhoto.status).where(LocationPhoto.id == uuid.UUID(p["id"]))).value == "PROCESSING"
+
+
+def test_correccion_manual_y_version_de_mascaras(client, salon, queue):
+    """DEC 06/11/2026: el ADMIN apaga una clase mal detectada y vuelve a procesar; la versión de las máscaras sube."""
+    p = upload(client, salon, photo_bytes()).json()
+    url = f"/api/v1/locations/{salon['loc']}/photos/{p['id']}/reprocess"
+    assert queue[-1]["payload"]["area_type"] == "MESAS" and queue[-1]["payload"]["disabled_classes"] == []  # vocabulario de la zona
+    assert client.post(url, json={"disabled_classes": []}, headers=salon["admin"]).status_code == 409  # todavía procesando
+    callback(client, queue[-1]["job_id"], status="DONE", provider_used="LOCAL", duration_ms=9000,
+             result={"searched": ["mesa", "silla", "piso", "fondo"], "protected": ["fondo"],
+                     "classes": {"silla": {"max_score": 0.82, "count": 4}, "piso": {"max_score": 0.41, "count": 1}},
+                     "detections": [{"label": "silla", "score": 0.82}]})
+    photos = client.get(f"/api/v1/locations/{salon['loc']}/photos", headers=salon["admin"]).json()
+    assert photos[0]["masks_version"] == 1 and photos[0]["classes"]["silla"]["max_score"] == 0.82
+    assert photos[0]["protected"] == ["fondo"] and photos[0]["segmentation_url"].endswith("/segmentation.png")
+
+    assert client.post(url, json={"disabled_classes": ["piso"]}, headers=salon["sales"]).status_code == 403  # solo ADMIN
+    r = client.post(url, json={"disabled_classes": ["pista"]}, headers=salon["admin"])
+    assert r.status_code == 422 and "pista" in r.json()["detail"]  # no es de la zona de mesas
+    r = client.post(url, json={"disabled_classes": ["piso"]}, headers=salon["admin"])
+    assert r.status_code == 202 and r.json()["status"] == "PROCESSING" and r.json()["disabled_classes"] == ["piso"]
+    assert queue[-1]["payload"]["disabled_classes"] == ["piso"]
+    callback(client, queue[-1]["job_id"], status="DONE", provider_used="LOCAL", duration_ms=8000,
+             result={"searched": ["mesa", "silla", "fondo"], "classes": {}, "detections": []})
+    photo = client.get(f"/api/v1/locations/{salon['loc']}/photos", headers=salon["admin"]).json()[0]
+    assert photo["masks_version"] == 2 and photo["disabled_classes"] == ["piso"]
+    # se puede volver a encender una clase apagada
+    assert client.post(url, json={"disabled_classes": []}, headers=salon["admin"]).status_code == 202
+
+
+def test_fotos_procesadas_con_el_formato_anterior(client, salon, queue):
+    p = upload(client, salon, photo_bytes()).json()
+    callback(client, queue[-1]["job_id"], status="DONE", result={"classes": {"mesa": 1, "piso": 2}, "detections": []})
+    photo = client.get(f"/api/v1/locations/{salon['loc']}/photos", headers=salon["admin"]).json()[0]
+    assert photo["id"] == p["id"] and photo["status"] == "READY" and photo["classes"] == {}
