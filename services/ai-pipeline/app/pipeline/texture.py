@@ -28,8 +28,8 @@ class TextureError(Exception):
     pass
 
 
-def _public_host(url: str) -> None:
-    """shortcut: se valida la IP al resolver; un DNS que cambie entre la validación y la conexión no se cubre (rebinding)."""
+def _public_host(url: str) -> str:
+    """Resuelve el host una vez y devuelve una IP pública; cualquier IP interna en la resolución la rechaza."""
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
         raise TextureError("La URL de la textura debe ser http o https")
@@ -37,27 +37,37 @@ def _public_host(url: str) -> None:
         infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
     except socket.gaierror:
         raise TextureError("No se encontró el servidor de la textura")
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global:
-            raise TextureError("La URL de la textura apunta a una red interna")
+    ips = [ipaddress.ip_address(info[4][0]) for info in infos]
+    if not ips or any(not ip.is_global for ip in ips):
+        raise TextureError("La URL de la textura apunta a una red interna")
+    return str(ips[0])
+
+
+def _pinned(url: str, ip: str) -> tuple[str, dict, dict]:
+    """La petición va a la IP ya validada (sin volver a resolver: evita el DNS rebinding); el nombre original viaja en
+    el encabezado Host y en el SNI de TLS, así el certificado se sigue verificando contra ese nombre."""
+    u = urlparse(url)
+    host = f"[{ip}]" if ":" in ip else ip
+    netloc = f"{host}:{u.port}" if u.port else host
+    return u._replace(netloc=netloc).geturl(), {"Host": u.netloc}, {"sni_hostname": u.hostname}
 
 
 def fetch_texture(url: str) -> Image.Image:
     """Baja una imagen de una URL que escribió el usuario (protegida contra SSRF)."""
-    for _ in range(4):  # hasta 3 redirecciones, cada una validada
-        _public_host(url)
-        with httpx.stream("GET", url, timeout=15, follow_redirects=False) as r:
-            if r.is_redirect:
-                url = urljoin(url, r.headers.get("location", ""))
-                continue
-            if r.status_code != 200:
-                raise TextureError(f"La textura respondió {r.status_code}")
-            data = bytearray()
-            for chunk in r.iter_bytes():
-                data += chunk
-                if len(data) > MAX_TEXTURE:
-                    raise TextureError("La textura pesa más de 10 MB")
+    for _ in range(4):  # hasta 3 redirecciones, cada una validada y fijada a su IP
+        target, headers, ext = _pinned(url, _public_host(url))
+        with httpx.Client(timeout=15, follow_redirects=False) as client:
+            with client.stream("GET", target, headers=headers, extensions=ext) as r:
+                if r.is_redirect:
+                    url = urljoin(url, r.headers.get("location", ""))
+                    continue
+                if r.status_code != 200:
+                    raise TextureError(f"La URL de la textura respondió con el código {r.status_code}")
+                data = bytearray()
+                for chunk in r.iter_bytes():
+                    data += chunk
+                    if len(data) > MAX_TEXTURE:
+                        raise TextureError("La textura pesa más de 10 MB")
         try:
             return Image.open(io.BytesIO(bytes(data))).convert("RGB")
         except Exception:

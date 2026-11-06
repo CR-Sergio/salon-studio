@@ -82,7 +82,7 @@ def test_textura_solo_desde_internet_publico(monkeypatch, ip, ok):
     """SSRF: la URL la escribe el salón; nunca debe alcanzar la red interna (core-api, redis, metadatos de la nube)."""
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(None, None, None, None, (ip, 443))])
     if ok:
-        tex._public_host("https://texturas.example/mantel.jpg")
+        assert tex._public_host("https://texturas.example/mantel.jpg") == ip
     else:
         with pytest.raises(tex.TextureError, match="red interna"):
             tex._public_host("https://texturas.example/mantel.jpg")
@@ -118,3 +118,20 @@ def test_match_prefiere_la_clase_principal_salvo_diferencia_clara(monkeypatch):
     assert tex.match(e, ["silla", "mesa"])[0] == "silla"  # casi empate (caso de la foto real): gana la principal
     monkeypatch.setattr(tex, "embed_texts", sims(0.05, 0.12))
     assert tex.match(e, ["silla", "mesa"])[0] == "mesa"  # diferencia clara: una mesa dada de alta como mobiliario
+
+
+def test_conexion_fijada_a_la_ip_validada():
+    """DNS rebinding: la petición va a la IP ya validada; el nombre viaja en Host y en el SNI de TLS."""
+    assert tex._pinned("https://texturas.example/a/b.jpg?x=1", "93.184.216.34") == (
+        "https://93.184.216.34/a/b.jpg?x=1", {"Host": "texturas.example"}, {"sni_hostname": "texturas.example"})
+    assert tex._pinned("http://t.example:8080/a.jpg", "2606:2800::1")[0] == "http://[2606:2800::1]:8080/a.jpg"
+
+
+def test_error_tecnico_no_llega_al_usuario(escena, monkeypatch):
+    payload, *_ = escena
+    monkeypatch.setattr(tex, "fetch_texture", lambda url: (_ for _ in ()).throw(OSError("connect to 10.0.0.7:6379 refused")))
+    payload["items"].append({"id": "i-x", "name": "Silla X", "candidates": ["silla"], "texture_url": "https://t.example/x.jpg"})
+    payload["items"] = payload["items"][1:]  # la silla queda solo con el insumo de textura rota
+    out = render.render(payload)
+    msg = next(w["message"] for w in out["warnings"] if w["item_id"] == "i-x")
+    assert "10.0.0.7" not in msg and "no se pudo descargar" in msg

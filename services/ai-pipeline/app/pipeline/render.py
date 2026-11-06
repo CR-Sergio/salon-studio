@@ -9,6 +9,7 @@
 """
 import hashlib
 import json
+import logging
 import os
 import time
 
@@ -35,6 +36,7 @@ LIGHTING = {  # SRS §5 lighting_preset → descripción de la escena
 CLASS_NOUN = {"mesa": "banquet table", "mantel": "tablecloth", "silla": "chairs", "vajilla": "tableware and glassware",
               "pista": "dance floor", "escenario": "stage", "arco": "decorative arch", "entrada": "entrance", "carpa": "tent", "piso": "floor"}
 RENDER_KEYS = ("sdxl_base", "render_unet", "vae", "controlnet_depth", "ip_adapter", "embedder")
+log = logging.getLogger("ai-pipeline.render")
 MODELS_VERSION = hashlib.sha256(json.dumps({k: LOCK[k]["revision"] for k in RENDER_KEYS}, sort_keys=True).encode()
                                 + f"{STEPS}{CONTROLNET_SCALE}{IP_ADAPTER_SCALE}{DILATE_PX}".encode()).hexdigest()[:12]
 
@@ -71,9 +73,11 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
             continue
         try:
             img = fetch_image(item["patch_url"]) if item.get("patch_url") else tex.patch(tex.fetch_texture(item["texture_url"]))
-        except (tex.TextureError, Exception) as exc:  # noqa: B014 — cualquier falla de la textura se reporta, no se inventa
-            warnings.append({"item_id": item["id"], "code": "TEXTURE_ERROR",
-                             "message": f"No se pudo leer la textura de «{item['name']}»: {exc}"})
+        except Exception as exc:  # cualquier falla de la textura se reporta (nunca se inventa una)
+            reason = str(exc) if isinstance(exc, tex.TextureError) else "la imagen no se pudo descargar"  # mensajes fijos
+            if not isinstance(exc, tex.TextureError):
+                log.warning("Textura de %s: %r", item["id"], exc)  # el detalle técnico solo en el log
+            warnings.append({"item_id": item["id"], "code": "TEXTURE_ERROR", "message": f"No se pudo leer la textura de «{item['name']}»: {reason}."})
             continue
         emb = np.asarray(item["embedding"], np.float32) if item.get("embedding") else tex.embed_images([img])[0]
         target, scores = tex.match(emb, candidates)
