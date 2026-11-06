@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 from app.models import (
+    RenderLevel,
     AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, PaymentKind, QuotationStatus, UserRole,
 )
 from app.phones import to_e164
@@ -118,9 +119,13 @@ class LeadWriteOut(LeadOut):
 
 # SRS §5 /api/v1/ai/render-decoration (se implementa en la Fase 2)
 class RenderDecorationIn(BaseModel):
+    # SRS §5: contrato exacto
     location_photo_id: uuid.UUID
     selected_decoration_ids: list[str]
     lighting_preset: LightingPreset
+    # campos extra aprobados (DEC P-25, P-26): opcionales, el contrato del SRS sigue funcionando tal cual
+    level: RenderLevel = RenderLevel.PREVIEW
+    quotation_id: uuid.UUID | None = None
 
 
 # ---------- Sprint 2 ----------

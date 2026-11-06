@@ -22,6 +22,29 @@ from app.security import hash_password
 
 DEV_PASSWORD = "salon2026"
 
+# Sprint 6 · texturas de los insumos demo: las fotos que el mockup A08 muestra para esos mismos insumos
+# (mockups-stitch/mockups/A08-catalogo/screen.html). Insumos sin foto en A08 quedan sin textura: el render lo avisa.
+A08_TEXTURES = {
+    "INS-SIL-042": "https://lh3.googleusercontent.com/aida-public/AB6AXuBLnSHFp876k83WB2kh2vo_scHco4HYItDzKwXSso5-DETno59lndlDLVeL_8Azu82lkrcfHbrKOhzBxxViPFzLPHNno_pqUzLaiWM4JahbZSbD8bPZihlSfS0Xd5liGyo6Sa17v9Mk8i-BS5TCrapBvlcndJPIkgaChyl60UnUSjZNKw8fbYx9-cq2UKtTd-OCj7gCi1cvV5kt0LMqbwPkT0pEUlTDNIE-XyL4CGx6NwpgJX3rlLAt6ni09pYgu-YbQSa09lsG2qc",  # Detailed architectural photograph of an authenti
+    "INS-SIL-008": "https://lh3.googleusercontent.com/aida-public/AB6AXuCiheRCic72ug9mV0K6tmsg4tRTRQD8ZrEXyj0ucQ51RsKgS3xeqxbWPgjyYPwSaMo1O_Q0seSQYXY5kZTTIQXLiOSS-QeRGsuEGkpGsFvqZOP3OTZwralcTGZd3lR1U1645LBXSJGhRDI00fC1BSRk9qz5wdAxL740i0FxRfRDu3kAMfmzxfAd6jWYcUdluyVDSVBPi-iCsuk2Hv6eBjkdmb9tWza-xy0bpUCMqcj90Tzo4vYCFkpZi7l7WctxUv4QzAv7hhDc-3M",  # High-end photograph of classic Tiffany gold banq
+    "INS-MAN-019": "https://lh3.googleusercontent.com/aida-public/AB6AXuC-uUNsZf9pmvcZx_EEwta9GUejpWxuyPgdDjhEbr96btyOUYskZmQF8jIsqfMdjHjCJ1h8Y-xXNhCf8iqh8fEWKEq7yo1p3P9LxietG2JNM0nHN2or9IHwUyVpQ9vmYHdoAdQ8fZD90Kg2YCO0K3Q5v5cu5DeiLEWnPah2KmpK8x7c2YRdhUaa4-M2gqhuZdKJunbAINv2KLTQ9WP-eRRAZR_BbQBQLgLWipVWr7xjqugOfLwEHAajJE8a8l1fTxnwdTnbg9kXnZY",  # Editorial still life photograph of rich terracot
+    "INS-FLR-008": "https://lh3.googleusercontent.com/aida-public/AB6AXuCSVnCZOX24c4pHME8s95VaCiC0RIoLH2JLes2tW-yYy5KDcs2bKA-4g-p9hoxDUC4huklpFTDEeWmZ3-KGUDUlF0Z0w_sc5mO4WbT4WAhzE46em2fLrQ7UV36-9FOAdCYGZi2r1Y2VKVSodH1wNHoz2XM6uQ2JfBpbReOgPBTDqr1ay8pNJ_xD3uVj9B6BbYiGO_bwP_uZjKqiVxlrCdq7NXQ1oYJ_5yCR4pFBwzZ-uvz-NwevReDdEYkWmvqFkS6pi3U4zpy1xM0",  # Close-up photograph of an elevated grand wedding
+    "INS-VAJ-003": "https://lh3.googleusercontent.com/aida-public/AB6AXuA9G59lgjPyT_nQ1Dj2R6wSukuiiaOah2O8_V27KJu6jlmkqo9lw5Fj-yAe6YOfYj4INh_RgxXHQ5R2jcgVi0ON988xu5lrjCep-GIK0NYbMNW3SIFu2EtQfyKb6JgrfT5g3hUeeeP54GtWX5_Jhqra6EjrBo9OCIBZRqGeSrTIoOkZUQHnc0bQX6-4w0Nab7KPFEw3SeUCTWIg_aOgtX0eP83vxfCTXuCcFLJAatiwMHHM9CfB2InC-8mK1YO487Eg49E6g5n9XIk",  # Refined close-up photo of luxury porcelain dinne
+}
+
+
+def seed_sprint6(db) -> None:
+    """Pone la textura de A08 a los insumos demo que no tienen una (no pisa lo que el salón haya capturado)."""
+    mariana = db.scalar(select(User).where(User.email == "mariana@salon-studio.example"))
+    if mariana is None:
+        return
+    items = db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == mariana.tenant_id,
+                                                       DecorationCatalog.sku.in_(A08_TEXTURES), DecorationCatalog.texture_sample_url.is_(None))).all()
+    for item in items:
+        item.texture_sample_url = A08_TEXTURES[item.sku]
+    db.commit()
+    print(f"Texturas demo del Sprint 6: {len(items)} insumos con la foto de A08.")
+
 
 def run() -> None:
     with SessionLocal() as db:
@@ -33,6 +56,7 @@ def run() -> None:
         seed_sprint3(db)
         seed_sprint4(db)
         seed_platform(db)
+        seed_sprint6(db)
 
 
 def seed_sprint1(db) -> None:

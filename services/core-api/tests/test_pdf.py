@@ -62,13 +62,15 @@ def test_pdf_sin_modulo_de_ia_sale_sin_renders(client, setup, db, monkeypatch): 
 
     h = setup["h"]
     qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
-    db.add(AIRenderCache(quotation_id=uuid.UUID(qid), selected_items_json={}, rendered_image_url="s3://salon-fotos/r/1.jpg"))
+    tenant_id = db.scalar(select(User.tenant_id).limit(1))
+    db.add(AIRenderCache(quotation_id=uuid.UUID(qid), selected_items_json={}, rendered_image_url="s3://salon-fotos/r/1.jpg",
+                         tenant_id=tenant_id, cache_key="k", lighting_preset="WARM", status="DONE"))
     db.commit()
     seen = []
     monkeypatch.setattr(quotations, "to_pdf", lambda html: b"%PDF-falso")
     monkeypatch.setattr(quotations, "quotation_html", lambda *a, renders=(), **kw: seen.append(list(renders)) or "<p></p>")
     assert client.get(f"{Q}/{qid}/pdf", headers=h).status_code == 200
-    db.get(Tenant, db.scalar(select(User.tenant_id).limit(1))).modules = []
+    db.get(Tenant, tenant_id).modules = []
     db.commit()
     assert client.get(f"{Q}/{qid}/pdf", headers=h).status_code == 200
     assert seen == [["https://internal.s3/get/r/1.jpg"], []]

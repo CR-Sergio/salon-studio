@@ -4,32 +4,13 @@ Se declaran con su contrato para que el OpenAPI esté completo y responden 501
 hasta su fase (decisión técnica aprobada en DEC).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-
-from app.db import get_db
-from app.models import Module, UsageKind, User
-from app.modules import check_quota, require_module
-from app.schemas import RenderDecorationIn
-
-ai_module = require_module(Module.AMBIENTACION_IA)  # DEC 06/11/2026: capa 1 (backend)
+from fastapi import APIRouter, HTTPException, status
 
 router = APIRouter(prefix="/api/v1")
 
 
 def _pending(phase: str):
     raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, f"Se implementa en la {phase} (SRS §6)")
-
-
-@router.post(
-    "/ai/render-decoration",
-    tags=["Ambientación IA"],
-    summary="Genera render fotorrealista de ambientación combinando foto del salón e insumos decorativos",
-    responses={501: {"description": "Sprint 6"}, 429: {"description": "Límite mensual de renders del plan (P-32)"}},
-)
-def render_decoration(body: RenderDecorationIn, user: User = Depends(ai_module), db: Session = Depends(get_db)):
-    check_quota(db, user.tenant_id, UsageKind.RENDER)  # P-32: el límite ya protege antes de que exista el render
-    _pending("Fase 2 · Sprint 6")
 
 
 @router.post(

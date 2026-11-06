@@ -131,7 +131,8 @@ def test_quitar_borra_o_archiva_si_ya_se_uso(client, salon, queue, bucket, db):
     q = Quotation(tenant_id=salon["tenant"], lead_id=lead.id, quote_number="COT-9")
     db.add(q)
     db.flush()
-    db.add(AIRenderCache(quotation_id=q.id, selected_items_json={"location_photo_id": usada["id"]}))
+    db.add(AIRenderCache(quotation_id=q.id, selected_items_json={"location_photo_id": usada["id"]}, tenant_id=salon["tenant"],
+                         cache_key="k", lighting_preset="WARM", status="DONE"))
     db.commit()
     assert client.delete(f"{url}/{libre['id']}", headers=salon["admin"]).status_code == 204
     assert client.delete(f"{url}/{usada['id']}", headers=salon["admin"]).status_code == 204

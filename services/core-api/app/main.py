@@ -4,14 +4,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
 from app.config import CORS_ORIGINS, JWT_SECRET
-from app.routers import ai_admin, auth, business_rules, catalog, dashboard, future, leads, locations, photos, platform, quotations, users
+from app.routers import ai_admin, auth, business_rules, catalog, dashboard, future, leads, locations, photos, platform, quotations, renders, users
 
 if len(JWT_SECRET) < 32:
     raise RuntimeError("Falta JWT_SECRET (mínimo 32 caracteres). Ver .env.example")
 
 app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
-for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, business_rules.router, quotations.router, dashboard.router, future.router):
+for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, business_rules.router, quotations.router, dashboard.router, future.router):
     app.include_router(r)
 
 

@@ -18,3 +18,6 @@ def test_seed_completo_y_repetible(db):
     won = db.scalars(select(Lead.first_name).where(Lead.stage == LeadStage.WON)).all()
     assert sorted(won) == ["Fernanda Garza", "Lucía Canales"]  # anticipo → WON (Operativo §2.3)
     assert all(p.startswith("+52") for p in db.scalars(select(Lead.phone)))
+    # Sprint 6: texturas de A08 para los insumos que el mockup muestra (los demás sin textura: el render lo avisa)
+    textured = db.scalars(select(DecorationCatalog.sku).where(DecorationCatalog.texture_sample_url.is_not(None))).all()
+    assert sorted(textured) == sorted(seed.A08_TEXTURES)

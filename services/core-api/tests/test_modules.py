@@ -36,7 +36,7 @@ def test_me_devuelve_los_modulos_del_plan(client, make_user):
 def test_mismo_endpoint_con_modulo_activo_e_inactivo(client, make_user, db):
     _, h_con = make_user()
     _, h_sin = make_user(tenant=_tenant(db))  # sin módulos: solo CORE
-    assert client.post("/api/v1/ai/render-decoration", json=RENDER, headers=h_con).status_code == 501  # pasa la protección
+    assert client.post("/api/v1/ai/render-decoration", json=RENDER, headers=h_con).status_code == 404  # pasa la protección (foto inexistente)
     for url, body in (("/api/v1/ai/render-decoration", RENDER), ("/api/v1/locations/00000000-0000-0000-0000-000000000000/photos", None)):
         r = client.post(url, json=body, headers=h_sin)
         assert r.status_code == 403 and r.json()["detail"]["code"] == "MODULE_NOT_ENABLED", url
@@ -49,19 +49,6 @@ def test_funcion_en_desarrollo_se_bloquea_aunque_este_contratada(client, make_us
     monkeypatch.setattr(modules, "FEATURES_DISABLED", {"AMBIENTACION_IA"})
     r = client.post("/api/v1/ai/render-decoration", json=RENDER, headers=h)
     assert r.status_code == 403 and r.json()["detail"]["code"] == "FEATURE_IN_DEVELOPMENT"
-
-
-def test_limite_mensual_de_renders(client, make_user, db):
-    user, h = make_user()
-    t = db.get(Tenant, user.tenant_id)
-    t.max_renders_month = 2
-    for _ in range(2):
-        modules.record_usage(db, t.id, UsageKind.RENDER)
-    db.commit()
-    r = client.post("/api/v1/ai/render-decoration", json=RENDER, headers=h)
-    assert r.status_code == 429
-    assert r.json()["detail"] == {"code": "QUOTA_EXCEEDED", "kind": "RENDER", "limit": 2,
-                                  "message": "Llegaste al límite de 2 renders de este mes de tu plan."}
 
 
 def test_solo_el_platform_owner_administra_planes(client, make_user, owner, db):

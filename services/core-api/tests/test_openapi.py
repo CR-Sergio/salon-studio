@@ -34,7 +34,4 @@ def test_render_decoration_request_body(client):
 
 
 def test_endpoints_de_fases_futuras_responden_501(client, make_user):
-    _, h = make_user()
-    body = {"location_photo_id": "00000000-0000-0000-0000-000000000000", "selected_decoration_ids": [], "lighting_preset": "WARM"}
-    assert client.post("/api/v1/ai/render-decoration", json=body, headers=h).status_code == 501
-    assert client.post("/api/v1/webhooks/whatsapp").status_code == 501
+    assert client.post("/api/v1/webhooks/whatsapp").status_code == 501  # Fase 3

@@ -61,6 +61,7 @@ def create_item(body: CatalogItemIn, user: User = Depends(admin_user), db: Sessi
     item = DecorationCatalog(**body.model_dump(), tenant_id=user.tenant_id)
     db.add(item)
     _commit(db)
+    _process_texture(db, item)
     return item
 
 
@@ -73,10 +74,25 @@ def update_item(item_id: uuid.UUID, body: CatalogItemUpdate, user: User = Depend
     required = {"category", "item_name", "unit_price", "sku", "charge_unit", "available_in_quoter"}
     if any(data.get(k) is None for k in required & data.keys()):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Los campos obligatorios no pueden quedar vacíos")
+    texture_changed = "texture_sample_url" in data and data["texture_sample_url"] != item.texture_sample_url
     for key, value in data.items():
         setattr(item, key, value)
     _commit(db)
+    if texture_changed:
+        _process_texture(db, item)
     return item
+
+
+def _process_texture(db: Session, item: DecorationCatalog) -> None:
+    """P-27 (Sprint 6): al dar de alta o cambiar la textura se encolan su parche y su embedding. Si la IA no está
+    disponible el insumo igual se guarda; el render la procesará al usarla."""
+    from app.routers.renders import submit_embedding
+
+    try:
+        submit_embedding(db, item)
+        db.commit()
+    except Exception:  # noqa: BLE001 — el catálogo nunca falla por la cola de IA
+        db.rollback()
 
 
 @router.delete(

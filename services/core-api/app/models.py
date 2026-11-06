@@ -11,6 +11,7 @@ from decimal import Decimal
 from geoalchemy2 import Geography, Geometry
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy import cast
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
@@ -28,6 +29,7 @@ def fk(target: str, nullable: bool = False) -> Mapped:
 
 
 Money = Numeric(12, 2)
+EMBEDDING_DIM = 768  # SigLIP base (google/siglip-base-patch16-224), DEC P-27/P-31
 
 
 # ---------- Enums (SRS §4, §5 + DEC) ----------
@@ -80,6 +82,22 @@ class Module(str, enum.Enum):  # DEC 06/11/2026 "Módulos contratables" · fases
 class AiProvider(str, enum.Enum):  # DEC P-22: procesamientos de IA intercambiables
     LOCAL = "LOCAL"
     CLOUD_RUNPOD = "CLOUD_RUNPOD"
+
+
+class AiJobKind(str, enum.Enum):
+    PREPROCESS = "PREPROCESS"  # pasos 1 y 2 del SRS §2.3 al subir una foto
+    RENDER_PREVIEW = "RENDER_PREVIEW"  # vista previa (P-23, Sprint 6)
+    RENDER_HIGH = "RENDER_HIGH"  # alta calidad (Sprint 7)
+    EMBED_ITEM = "EMBED_ITEM"  # textura de un insumo: parche + embedding (Sprint 6, P-27)
+    TEST = "TEST"  # "Probar conexión" del panel
+    BENCHMARK = "BENCHMARK"  # "Benchmark" del panel
+
+
+class AiJobStatus(str, enum.Enum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
 
 
 class UsageKind(str, enum.Enum):  # DEC: consumo por tenant para cobrar
@@ -236,6 +254,11 @@ class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de ban
     item_name: Mapped[str] = mapped_column(String(200))
     texture_sample_url: Mapped[str | None] = mapped_column(Text)
     unit_price: Mapped[Decimal] = mapped_column(Money)
+    # DEC P-27 (Sprint 6): embedding SigLIP de la textura (pgvector) y su parche guardado en nuestro almacenamiento.
+    # texture_source_url = la texture_sample_url que se procesó: si cambia, el parche y el embedding ya no valen.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
+    texture_patch_url: Mapped[str | None] = mapped_column(Text)
+    texture_source_url: Mapped[str | None] = mapped_column(Text)
     # DEC P-8
     sku: Mapped[str] = mapped_column(String(50))
     charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))
@@ -297,13 +320,31 @@ class Quotation(Base):  # SRS §4 QUOTATIONS
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class RenderLevel(str, enum.Enum):  # DEC P-25 / P-23: campo extra sobre el contrato del SRS §5
+    PREVIEW = "PREVIEW"  # SDXL-Lightning (Sprint 6)
+    HIGH = "HIGH"  # SDXL completo + upscaling (Sprint 7)
+
+
 class AIRenderCache(Base):  # SRS §4 AI_RENDER_CACHE
     __tablename__ = "ai_render_cache"
+    __table_args__ = (Index("ix_render_cache_tenant_key", "tenant_id", "cache_key"),)
     id: Mapped[uuid.UUID] = pk()
-    quotation_id: Mapped[uuid.UUID] = fk("quotations.id")
-    selected_items_json: Mapped[dict] = mapped_column(JSONB)
+    quotation_id: Mapped[uuid.UUID | None] = fk("quotations.id", nullable=True)  # DEC P-26: opcional hasta adjuntarlo
+    selected_items_json: Mapped[dict] = mapped_column(JSONB)  # foto, insumos, luz, nivel y llave de caché
     rendered_image_url: Mapped[str | None] = mapped_column(Text)
     generation_time_ms: Mapped[int | None] = mapped_column(Integer)
+    # Sprint 6 (DEC 06/11/2026): aislamiento, estado del trabajo, proveedor que lo hizo y avisos
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    location_photo_id: Mapped[uuid.UUID | None] = fk("location_photos.id", nullable=True)
+    cache_key: Mapped[str] = mapped_column(String(64))
+    level: Mapped[RenderLevel] = mapped_column(Enum(RenderLevel, name="render_level"), default=RenderLevel.PREVIEW)
+    lighting_preset: Mapped[LightingPreset] = mapped_column(Enum(LightingPreset, name="lighting_preset"))
+    status: Mapped[AiJobStatus] = mapped_column(Enum(AiJobStatus, name="ai_job_status", create_type=False), default=AiJobStatus.QUEUED)
+    provider: Mapped[AiProvider | None] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False))
+    warnings: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def fk_restrict(target: str) -> Mapped:
@@ -473,21 +514,6 @@ class UsageEvent(Base):  # DEC 06/11/2026: registro de consumo por tenant (rende
 
 
 # ---------- Procesamiento IA (DEC 06/11/2026, P-22) ----------
-class AiJobKind(str, enum.Enum):
-    PREPROCESS = "PREPROCESS"  # pasos 1 y 2 del SRS §2.3 al subir una foto
-    RENDER_PREVIEW = "RENDER_PREVIEW"  # vista previa (P-23, Sprint 6)
-    RENDER_HIGH = "RENDER_HIGH"  # alta calidad (Sprint 7)
-    TEST = "TEST"  # "Probar conexión" del panel
-    BENCHMARK = "BENCHMARK"  # "Benchmark" del panel
-
-
-class AiJobStatus(str, enum.Enum):
-    QUEUED = "QUEUED"
-    RUNNING = "RUNNING"
-    DONE = "DONE"
-    FAILED = "FAILED"
-
-
 class AiSettings(Base):
     """Configuración global del procesamiento IA (una sola fila). En base de datos para cambiarla en caliente."""
     __tablename__ = "ai_settings"
