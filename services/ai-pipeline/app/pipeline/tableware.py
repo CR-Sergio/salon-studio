@@ -139,8 +139,8 @@ def see_through(image: Image.Image, labels: np.ndarray, surface_ids: list[int], 
         spread = np.median(np.abs(px - ref), axis=0)
         near |= np.sqrt((((lab - ref) / np.maximum(spread * 3, 6)) ** 2).sum(-1)) < 1
     for i in insts:
-        if i["kind"] in ("cubierto", "copa"):
-            out |= ndimage.binary_opening(i["mask"] & near, iterations=1 if i["kind"] == "cubierto" else 2)
+        if i["kind"] in ("cubierto", "servilleta"):  # las copas se conservan enteras (cambio 1); el plato detrás, con matting (cambio 6)
+            out |= ndimage.binary_opening(i["mask"] & near, iterations=1)
     return out
 
 

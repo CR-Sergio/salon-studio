@@ -44,6 +44,7 @@ CONTROLNET_SCALE = 0.55
 IP_ADAPTER_SCALE = 0.9
 DILATE_PX = 6  # "silueta ampliada unos pixeles" (DEC 06/11/2026)
 FEATHER_PX = 4  # costuras: rampa de mezcla dentro de la ampliación
+BACKGROUND_PX = 3  # fuera de la silueta nueva + 3 px, la foto original (con la luz del preset)
 SOFT_DEPTH_PX = 24  # profundidad difuminada dentro de lo que se reemplaza (forma nueva)
 FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}  # superficies: su geometría manda
 OPAQUE = {"silla", "mesa", "mantel", "pista", "escenario", "arco", "entrada", "carpa"}  # la cristalería deja ver lo de atrás
@@ -441,14 +442,23 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
     graded = Image.fromarray(color.grade(np.asarray(image), lighting))  # 5. luz uniforme en toda la escena
     plate_item = next((a for a in assignments if a["class"] == "vajilla" and a.get("kind") == "plato"), None) if plate_list else None
     diffused = [a is not plate_item for a in assignments]
-    paint_regions = [dilate(s, DILATE_PX) if d else np.zeros_like(s) for s, d in zip(sils, diffused)]
+    keep = np.zeros(sils[0].shape, bool) if keep is None else keep
+    # Cambio 1 (reporte de fidelidad): lo que se conserva (copas, cubiertos, servilletas) no entra al inpainting ni al
+    # anillo de los platos; se compone al final, entero
+    protect = dilate(keep, 2)
+    paint_regions = [dilate(s, DILATE_PX) if d else np.zeros_like(s) for s, d in zip(sils, diffused)]  # debajo de las piezas también: se tapan al final
     union = np.logical_or.reduce(paint_regions)
-    keep = np.zeros(union.shape, bool) if keep is None else keep
     rings = np.zeros(union.shape, bool)
     for p in plate_list if plate_item is not None else ():
         e = tableware.ellipse_mask(union.shape, p["ellipse"])
         rings |= dilate(e, RING_OUT_PX) & ~erode(e, RING_IN_PX)
-    rings &= ~keep
+    rings &= ~protect
+    # ...y el fondo original vuelve FUERA de la silueta nueva (borde suave): el follaje o el pasto nunca se regeneran
+    new_area = feather(dilate(np.logical_or.reduce(sils), BACKGROUND_PX), BACKGROUND_PX)[..., None]
+
+    def background(img: Image.Image) -> Image.Image:
+        out = np.asarray(graded, np.float32) * (1 - new_area) + np.asarray(img, np.float32) * new_area
+        return Image.fromarray(np.where(keep[..., None], np.asarray(graded), np.clip(out + 0.5, 0, 255).astype(np.uint8)))
 
     def assemble(generated: Image.Image) -> Image.Image:
         out = composite(graded, generated, union) if union.any() else graded
@@ -477,7 +487,7 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
                 soft = run(final, _mask_img(rings), ctrl, embeds, ip_embeds, ring_masks, seed, strength=RING_STRENGTH)
                 final = composite(final, soft, rings)
                 final = Image.fromarray(np.where(keep[..., None], np.asarray(graded), np.asarray(final)))
-    final, checks = anchor(final, assignments, sils, lighting)
+    final, checks = anchor(background(final), assignments, sils, lighting)
     return final, mode, checks
 
 

@@ -150,17 +150,3 @@ def test_cubiertos_sin_halo_del_mantel_viejo():
     gap = tableware.see_through(Image.fromarray(img), labels, [IDS["mesa"]], [{"kind": "cubierto", "mask": mask}])
     assert gap[50, 50] and not gap[50, 45] and not gap[50, 54]  # el mármol de en medio se va; el metal se queda
 
-
-def test_copa_deja_ver_el_plato_nuevo_y_conserva_su_borde():
-    img = np.full((100, 100, 3), 120, np.uint8)  # mantel
-    img[20:80, 20:80] = 245  # plato viejo blanco
-    img[30:70, 40:60] = 245  # la copa transparente deja ver el plato viejo
-    img[30:70, 40] = 60  # borde de la copa (oscuro)
-    labels = np.full((100, 100), IDS["mantel"], np.uint8)
-    plate = np.zeros((100, 100), bool)
-    plate[20:80, 20:80] = True
-    glass = np.zeros((100, 100), bool)
-    glass[30:70, 40:61] = True
-    gap = tableware.see_through(Image.fromarray(img), labels, [IDS["mantel"]],
-                                [{"kind": "plato", "mask": plate}, {"kind": "copa", "mask": glass}], ("plato",))
-    assert gap[50, 50] and not gap[50, 40]  # el plato viejo detrás del cristal se va; el borde se queda
