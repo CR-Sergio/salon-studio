@@ -100,7 +100,7 @@ def test_si_faltan_platos_en_el_render_se_marca(mesa):
 
 def test_escala_fuera_de_tolerancia():
     def plate(cx, area):
-        return {"ellipse": {"cx": cx, "cy": 50.0, "a": 20.0, "b": 10.0, "theta": 0.0, "area": area}}
+        return {"ellipse": {"cx": cx, "cy": 50.0, "a": 20.0, "b": 10.0, "theta": 0.0, "area": 0}, "box_area": area}
 
     before = [plate(50, 1000), plate(150, 1000)]
     assert tableware.verify(before, [plate(50, 1100), plate(150, 900)])["ok"]
@@ -115,7 +115,7 @@ def test_plato_sobre_plato_base_cuenta_como_un_lugar():
     small[80:120, 80:120] = True
     other = np.zeros((200, 200), bool)
     other[10:30, 170:195] = True
-    ps = tableware.plates([{"mask": m, "kind": "plato"} for m in (small, big, other)])
+    ps = tableware.plates([{"mask": m, "kind": "plato", "box": [0, 0, 1, 1]} for m in (small, big, other)])
     assert len(ps) == 2 and ps[0]["mask"] is big
 
 
@@ -137,3 +137,30 @@ def test_homografia_lleva_la_muestra_a_la_elipse_del_plato():
                                         ("Juego de cubiertos dorados", "cubierto"), ("Servilleta de lino", "servilleta")])
 def test_tipo_de_pieza_por_nombre(name, kind):
     assert tableware.item_kind(name) == kind
+
+
+def test_cubiertos_sin_halo_del_mantel_viejo():
+    """Lo que dentro de la máscara de un cubierto es la mesa vieja no se conserva: ahí va el mantel nuevo."""
+    img = np.full((100, 100, 3), 235, np.uint8)  # mesa de mármol blanco
+    img[40:60, 45:47] = (190, 160, 70)  # tenedor dorado
+    img[40:60, 53:55] = (190, 160, 70)  # cuchillo
+    labels = np.full((100, 100), IDS["mesa"], np.uint8)
+    mask = np.zeros((100, 100), bool)
+    mask[38:62, 43:57] = True  # SAM toma el par completo, con el mármol de en medio
+    gap = tableware.see_through(Image.fromarray(img), labels, [IDS["mesa"]], [{"kind": "cubierto", "mask": mask}])
+    assert gap[50, 50] and not gap[50, 45] and not gap[50, 54]  # el mármol de en medio se va; el metal se queda
+
+
+def test_copa_deja_ver_el_plato_nuevo_y_conserva_su_borde():
+    img = np.full((100, 100, 3), 120, np.uint8)  # mantel
+    img[20:80, 20:80] = 245  # plato viejo blanco
+    img[30:70, 40:60] = 245  # la copa transparente deja ver el plato viejo
+    img[30:70, 40] = 60  # borde de la copa (oscuro)
+    labels = np.full((100, 100), IDS["mantel"], np.uint8)
+    plate = np.zeros((100, 100), bool)
+    plate[20:80, 20:80] = True
+    glass = np.zeros((100, 100), bool)
+    glass[30:70, 40:61] = True
+    gap = tableware.see_through(Image.fromarray(img), labels, [IDS["mantel"]],
+                                [{"kind": "plato", "mask": plate}, {"kind": "copa", "mask": glass}], ("plato",))
+    assert gap[50, 50] and not gap[50, 40]  # el plato viejo detrás del cristal se va; el borde se queda

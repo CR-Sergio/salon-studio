@@ -51,8 +51,8 @@ DRAPE_RATIO = 0.45  # caída del mantel: 45 % de la altura de la mesa (~35 cm en
 DRAPE_DEPTH_TOL = 0.02
 STRIP = 0.3  # centro de mesa (P-35): franja de ±30 % del ancho de la cubierta alrededor de su eje
 STRIP_TRIM = 0.12  # sin las puntas de la mesa
-RING_OUT_PX, RING_IN_PX = 8, 3  # anillo alrededor de cada plato compuesto: sombras afuera, reflejos en el borde
-RING_STRENGTH = 0.35  # inpainting suave: integra sin redibujar el plato
+RING_OUT_PX, RING_IN_PX = 5, 2  # anillo alrededor de cada plato compuesto: sombras afuera, reflejos en el borde
+RING_STRENGTH = 0.3  # inpainting suave: integra sin redibujar el plato
 COLOR_TOLERANCE = 12.0  # delta Lab (color.delta) entre el insumo en el render y su muestra bajo la misma luz
 LIGHTING = {  # SRS §5 lighting_preset → descripción de la escena (además de color.grade)
     "WARM": "warm golden evening lighting, soft ambient glow",
@@ -207,19 +207,17 @@ def placement(surface: np.ndarray, strip: float = STRIP, trim: float = STRIP_TRI
 
 
 def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
-            insts: list[dict] = ()) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+            insts: list[dict] = (), image: Image.Image | None = None) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
     """Silueta de cada insumo, profundidad de control (difuminada donde cambia la forma, firme en superficies) y la
     vajilla que se conserva de la foto (va encima de todo: el mantel nunca borra la vajilla)."""
     sils, control = [], depth.copy()
     vajilla = labels == CLASS_ID["vajilla"]
     replaced = {a["kind"] for a in assignments if a["class"] == "vajilla"}
-    keep = vajilla.copy()
-    for i in insts:
-        if i["kind"] in replaced:
-            keep &= ~i["mask"]
-    for i in insts:  # una servilleta o un cubierto sobre un plato reemplazado se conserva encima
-        if i["kind"] not in replaced:
-            keep |= i["mask"]
+    # con piezas detectadas se conserva solo la máscara de cada pieza no elegida (la etiqueta "vajilla" del mapa trae
+    # bordes del mantel o la mesa viejos: dejaba un halo blanco alrededor de cubiertos y copas)
+    keep = np.logical_or.reduce([i["mask"] for i in insts if i["kind"] not in replaced] or [vajilla & False]) if insts else vajilla.copy()
+    if insts and image is not None and (replaced or any(a["category"] == "MANTELERIA_TEXTILES" for a in assignments)):
+        keep &= ~tableware.see_through(image, labels, [CLASS_ID["mantel"], CLASS_ID["mesa"]], insts, tuple(replaced))
     for a in assignments:
         m = labels == a["class_id"]
         if a["class"] == "vajilla":
@@ -231,7 +229,7 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
             m = placement(m) & ~vajilla  # la vajilla que ya está queda delante del arreglo
         elif a["category"] == "MANTELERIA_TEXTILES" and a["class"] == "mantel":
             fall, control = drape(m, labels, control)
-            m = m | fall
+            m = m | fall | (vajilla & ~keep)  # bajo la vajilla que no se conserva también va mantel nuevo
         sils.append(m)
     for i, a in enumerate(assignments):  # lo que se agrega va encima de lo que se reemplaza
         if a["mode"] == "ADD":
@@ -474,7 +472,8 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
                             progress=progress) if union.any() else graded
             final = assemble(generated)
             if rings.any():  # anillo suave: sombras y reflejos del plato nuevo sobre el mantel, sin redibujarlo
-                ring_masks = [_mask_img(rings if a is plate_item else np.zeros_like(rings)) for a in assignments]
+                # sin textura en el anillo: con la del plato, el IP-Adapter "alargaba" el plato (borde doble, +20 % de área)
+                ring_masks = [_mask_img(np.zeros_like(rings)) for _ in assignments]
                 soft = run(final, _mask_img(rings), ctrl, embeds, ip_embeds, ring_masks, seed, strength=RING_STRENGTH)
                 final = composite(final, soft, rings)
                 final = Image.fromarray(np.where(keep[..., None], np.asarray(graded), np.asarray(final)))
@@ -496,7 +495,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
     depth = np.asarray(fetch_image(payload["photo"]["depth_url"]).convert("L").resize(size, Image.Resampling.BILINEAR), np.float32) / 255
     insts = tableware.instances(image) if (labels == CLASS_ID["vajilla"]).any() else []
     before = tableware.plates(insts)
-    sils, control, keep = regions(labels, depth, assignments, insts)
+    sils, control, keep = regions(labels, depth, assignments, insts, image)
     for a, s in zip(assignments, sils):
         if a["mode"] == "ADD" and not s.any():
             warnings.append({"item_id": a["item_id"], "code": "NO_TARGET", "message": f"La mesa de esta foto no deja espacio para «{a['name']}»."})

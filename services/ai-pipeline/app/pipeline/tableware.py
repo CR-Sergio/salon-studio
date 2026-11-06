@@ -107,7 +107,40 @@ def plates(insts: list[dict]) -> list[dict]:
     for p in cands:
         e = p["ellipse"]
         if e and not any(ellipse_mask(o["mask"].shape, o["ellipse"])[int(e["cy"]), int(e["cx"])] for o in out):
-            out.append(p)
+            x0, y0, x1, y1 = p["box"]
+            out.append({**p, "box_area": float((x1 - x0) * (y1 - y0))})
+    return out
+
+
+def see_through(image: Image.Image, labels: np.ndarray, surface_ids: list[int], insts: list[dict],
+                replaced: tuple[str, ...] = ()) -> np.ndarray:
+    """Lo que dentro de un cubierto o una copa es la mesa vieja (entre tenedor y cuchillo, a través del cristal) o el
+    plato viejo detrás de la copa: no se conserva, así se ve el mantel o el plato nuevo. Solo zonas sólidas (apertura
+    morfológica): bordes, reflejos y el tallo se quedan, para que la pieza no se rompa. Sin esto quedaba un halo del
+    mantel viejo y restos de los platos viejos, que la verificación contaba como platos de más."""
+    from app.pipeline import color
+
+    lab = color.rgb_to_lab(np.asarray(image))
+    refs = []
+    surface = np.isin(labels, surface_ids)
+    if surface.sum() >= 100:
+        refs.append(lab[surface])
+    if "plato" in replaced:
+        old = np.logical_or.reduce([i["mask"] for i in insts if i["kind"] == "plato"] or [surface & False])
+        bright = old & (lab[..., 0] > 70)  # la loza; no la servilleta oscura ni el plato base dorado
+        if bright.sum() >= 100:
+            refs.append(lab[bright])
+    out = np.zeros(labels.shape, bool)
+    if not refs:
+        return out
+    near = np.zeros(labels.shape, bool)
+    for px in refs:
+        ref = np.median(px, axis=0)
+        spread = np.median(np.abs(px - ref), axis=0)
+        near |= np.sqrt((((lab - ref) / np.maximum(spread * 3, 6)) ** 2).sum(-1)) < 1
+    for i in insts:
+        if i["kind"] in ("cubierto", "copa"):
+            out |= ndimage.binary_opening(i["mask"] & near, iterations=1 if i["kind"] == "cubierto" else 2)
     return out
 
 
@@ -145,14 +178,16 @@ def warp(sample: Image.Image, src: dict, dst: dict, size: tuple[int, int]) -> tu
 
 
 def verify(before: list[dict], after: list[dict]) -> dict:
-    """Conteo (±1) y escala (±25 % del área de cada plato original, emparejado por cercanía)."""
+    """Conteo (±1) y escala (±25 % del área de cada plato original, emparejado por cercanía). El área es la de la caja
+    del detector: con SAM, en la foto la máscara toma el plato base completo y en el render a veces solo el plato de
+    encima (la muestra del catálogo es un juego de dos), y la medida no era comparable."""
     scale = []
     for p in before:
         e = p["ellipse"]
         near = [q for q in after if np.hypot(q["ellipse"]["cx"] - e["cx"], q["ellipse"]["cy"] - e["cy"]) < max(e["b"], 8)]
         if near:
             q = min(near, key=lambda q: np.hypot(q["ellipse"]["cx"] - e["cx"], q["ellipse"]["cy"] - e["cy"]))
-            scale.append(round(q["ellipse"]["area"] / max(e["area"], 1), 2))
+            scale.append(round(q.get("box_area", q["ellipse"]["area"]) / max(p.get("box_area", e["area"]), 1), 2))
     count_ok = abs(len(after) - len(before)) <= COUNT_TOLERANCE
     scale_ok = all(abs(r - 1) <= SCALE_TOLERANCE for r in scale)
     return {"plates_before": len(before), "plates_after": len(after), "count_ok": count_ok, "scale": scale, "scale_ok": scale_ok,
