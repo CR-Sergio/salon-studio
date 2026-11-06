@@ -140,9 +140,10 @@ def detect(image: Image.Image, names: list[str]) -> list[dict]:
                     text_threshold=VOCAB["text_threshold"], target_sizes=[(img.height, img.width)] * len(part))
             out = []
             for label, r in zip(wanted, results):
-                for box, score in zip(r["boxes"].tolist(), r["scores"].tolist()):
+                phrases = r.get("text_labels") or r.get("labels") or [""] * len(r["scores"])
+                for box, score, phrase in zip(r["boxes"].tolist(), r["scores"].tolist(), phrases):
                     if score >= CLASSES[label]["threshold"]:  # umbral por clase
-                        out.append({"label": label, "score": round(score, 3),
+                        out.append({"label": label, "score": round(score, 3), "phrase": str(phrase),  # frase del prompt (p. ej. "plate")
                                     "box": [round(box[0] + ox, 1), round(box[1] + oy, 1), round(box[2] + ox, 1), round(box[3] + oy, 1)]})
             return out
 

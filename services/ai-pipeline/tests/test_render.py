@@ -132,7 +132,7 @@ def test_profundidad_suelta_en_lo_que_se_reemplaza_y_firme_en_superficies():
     depth[:, ::8] = 1.0  # rayas finas: el difuminado las borra
     a = [{"item_id": "s", "name": "Silla", "class": "silla", "class_id": IDS["silla"], "mode": "REPLACE", "category": "SILLERIA_MOBILIARIO"},
          {"item_id": "m", "name": "Mantel", "class": "mantel", "class_id": IDS["mantel"], "mode": "REPLACE", "category": "MANTELERIA_TEXTILES"}]
-    sils, control = render.regions(labels, depth, a)
+    sils, control, _ = render.regions(labels, depth, a)
     assert control[100:140, 30:50].std() < 0.1  # silla: suelta
     assert (control[10:40, 100:190] == depth[10:40, 100:190]).all()  # fondo: firme
     assert (control[90:100, 100:190] == depth[90:100, 100:190]).all()  # cubierta del mantel: firme

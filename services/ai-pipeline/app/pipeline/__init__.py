@@ -150,7 +150,7 @@ def benchmark(payload: dict) -> dict:
                     "mode": "REPLACE", "category": "SILLERIA_MOBILIARIO", "color": "#785028", "patch": Image.new("RGB", (512, 512), (120, 80, 40))},
                    {"item_id": "benchmark-mantel", "name": "mantel terracota", "class": "mantel", "class_id": stages.CLASS_ID["mantel"],
                     "mode": "REPLACE", "category": "MANTELERIA_TEXTILES", "color": "#b43c28", "patch": Image.new("RGB", (512, 512), (180, 60, 40))}]
-    sils, control = render.regions(labels, depth, assignments)
+    sils, control, _ = render.regions(labels, depth, assignments)
     times, mode = [], None
     for i in range(n):
         t0 = time.perf_counter()

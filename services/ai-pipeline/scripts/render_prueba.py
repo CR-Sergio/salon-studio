@@ -65,7 +65,7 @@ def main(root: Path, foto: str, insumos: str, luces: list[str], level: str, tag:
         final.save(out_dir / f"{stem}-{tag}-{luz.lower()}.jpg", quality=92)
         print(f"{luz}: total {result['total_ms']} ms · difusión {result['diffusion_ms']} ms · escalado {result['upscale_ms']} ms · "
               f"modo {result['memory_mode']} · color {[(c['class'], c['delta_before'], c['delta']) for c in result['color_checks']]} · "
-              f"fuera MAE {result['fuera_mae']} · avisos {[w['code'] for w in result['warnings']]}")
+              f"vajilla {result['tableware_check']} · fuera MAE {result['fuera_mae']} · avisos {[w['code'] for w in result['warnings']]}")
     before = photo.resize(finals[0][1].size)
     tiles = [("Foto real", before)] + finals
     w, h = before.size

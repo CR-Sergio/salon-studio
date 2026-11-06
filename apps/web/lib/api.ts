@@ -494,6 +494,8 @@ export interface Render {
   image_url: string | null;
   image_4k_url: string | null;
   progress: number | null;
+  checks_ok: boolean; // false: falló el color o la vajilla (conteo/escala); no se adjunta solo
+  tableware_check: { plates_before: number; plates_after: number; count_ok: boolean; scale: number[]; scale_ok: boolean; ok: boolean } | null;
   generation_time_ms: number | null;
   provider: AiProvider | null;
   warnings: RenderWarning[];

@@ -77,6 +77,8 @@ class RenderOut(BaseModel):
     warnings: list[dict]
     assignments: list[dict]
     color_checks: list[dict] = []
+    tableware_check: dict | None = None  # conteo (±1) y escala (±25 %) de los platos (DEC vajilla por instancia)
+    checks_ok: bool = True  # False: el render quedó marcado; no se adjunta solo a la cotización
     error: str | None
 
 
@@ -90,6 +92,7 @@ def _out(r: AIRenderCache, cached: bool = False, extra_warnings: list[dict] | No
         # de la URL guardada (no del id): una copia adjunta a otra cotización apunta a los mismos archivos
         image_4k_url=storage.presign(storage.key_of(r.rendered_image_url).removesuffix(".jpg") + "-4k.jpg") if done and r.level == RenderLevel.HIGH else None,
         progress=100 if r.status == AiJobStatus.DONE else progress, color_checks=data.get("color_checks", []),
+        tableware_check=data.get("tableware_check"), checks_ok=data.get("checks_ok", True),
         generation_time_ms=r.generation_time_ms, provider=r.provider.value if r.provider else None,
         warnings=extra_warnings if extra_warnings is not None else (r.warnings or []), assignments=data.get("assignments", []),
         error="No se pudo generar el render. Inténtalo de nuevo." if r.status == AiJobStatus.FAILED else None,
@@ -280,7 +283,11 @@ def _apply_render(db: Session, job: AiJob) -> None:
     render.warnings = (render.warnings or []) + [w for w in result.get("warnings", []) if w not in (render.warnings or [])]
     render.selected_items_json = {**(render.selected_items_json or {}), "assignments": result.get("assignments", []),
                                   "models_version": result.get("models_version"), "repainted_pct": result.get("repainted_pct"),
-                                  "color_checks": result.get("color_checks", [])}
+                                  "color_checks": result.get("color_checks", []), "tableware_check": result.get("tableware_check"),
+                                  "checks_ok": result.get("checks_ok", True)}
+    if not result.get("checks_ok", True) and render.quotation_id:  # marcado: no se adjunta solo; el ejecutivo decide
+        render.selected_items_json = {**render.selected_items_json, "requested_quotation_id": str(render.quotation_id)}
+        render.quotation_id = None
 
 
 def _apply_embedding(db: Session, job: AiJob) -> None:
@@ -312,7 +319,8 @@ def _quotation(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
 
 
 @quotation_router.post("/{quotation_id}/renders/{render_id}", response_model=RenderOut, summary="Adjunta un render a la cotización (SRS §2.4 paso 4)")
-def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, confirm: bool = False, user: User = Depends(crm_user),
+                  db: Session = Depends(get_db)):
     q = _quotation(db, user, quotation_id)
     if q.status != QuotationStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se adjuntan renders a una cotización en borrador")
@@ -321,6 +329,10 @@ def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, user: User = De
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Render no encontrado")
     if r.status != AiJobStatus.DONE:
         raise HTTPException(status.HTTP_409_CONFLICT, "El render todavía no está listo")
+    if not (r.selected_items_json or {}).get("checks_ok", True) and not confirm:  # DEC: un render marcado se adjunta solo a propósito
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "QUALITY_CHECK_FAILED",
+            "message": "Este render no pasó las verificaciones (vajilla o color). Revísalo; si aun así quieres adjuntarlo, confírmalo."})
     if r.quotation_id not in (None, q.id):  # el mismo render (caché) ya está en otra cotización: cada una tiene su fila
         r = AIRenderCache(id=uuid.uuid4(), tenant_id=r.tenant_id, location_photo_id=r.location_photo_id, cache_key=r.cache_key, level=r.level,
                           lighting_preset=r.lighting_preset, status=r.status, provider=r.provider, warnings=r.warnings,

@@ -232,3 +232,22 @@ def test_impacto_en_la_cotizacion_con_el_motor_de_la_fase_1(client, lista, cotiz
     assert out["already_in_quotation"] == [lista["mantel"]]
     assert float(out["difference"]) >= 100 * 100 and float(out["new_total"]) > float(out["current_total"])  # 100 sillas de $100
     assert float(client.get(f"/api/v1/quotations/{q}", headers=h).json()["total"]) == float(out["current_total"])  # no cambió nada
+
+
+def test_render_marcado_no_se_adjunta_solo(client, lista, queue, cotizacion):
+    """DEC vajilla por instancia: si falla el conteo o la escala de los platos (o el color), el render queda marcado,
+    no se adjunta automáticamente aunque se haya pedido con la cotización, y adjuntarlo a mano pide confirmación."""
+    h = lista["salon"]["sales"]
+    q = cotizacion["id"]
+    r = pedir(client, lista, "silla", quotation_id=q).json()
+    check = {"plates_before": 7, "plates_after": 2, "count_ok": False, "scale": [], "scale_ok": True, "ok": False}
+    callback(client, last_render(queue)["job_id"], status="DONE", provider_used="LOCAL", duration_ms=1000,
+             result={"checks_ok": False, "tableware_check": check,
+                     "warnings": [{"item_id": None, "code": "TABLEWARE_MISMATCH", "message": "La vajilla del render no coincide"}]})
+    got = client.get(f"/api/v1/ai/renders/{r['id']}", headers=h).json()
+    assert got["checks_ok"] is False and got["quotation_id"] is None and got["tableware_check"]["plates_after"] == 2
+    assert any(w["code"] == "TABLEWARE_MISMATCH" for w in got["warnings"])
+    assert client.get(f"/api/v1/quotations/{q}/renders", headers=h).json() == []
+    no = client.post(f"/api/v1/quotations/{q}/renders/{r['id']}", headers=h)
+    assert no.status_code == 409 and no.json()["detail"]["code"] == "QUALITY_CHECK_FAILED"
+    assert client.post(f"/api/v1/quotations/{q}/renders/{r['id']}?confirm=true", headers=h).status_code == 200

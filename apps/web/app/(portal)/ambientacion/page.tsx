@@ -6,7 +6,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
 import {
-  api, AREA_LABEL, CHARGE_UNIT_LABEL, LIGHTING, leadName,
+  api, ApiError, AREA_LABEL, CHARGE_UNIT_LABEL, LIGHTING, leadName,
   type AreaType, type CatalogCategory, type CatalogItem, type Lead, type LightingPreset, type LocationPhoto, type Quotation,
   type QuotationSummary, type Render, type RenderImpact,
 } from "@/lib/api";
@@ -151,10 +151,18 @@ function Ambiance() {
 
   async function attach() {
     if (!render || !quotationId) return;
+    const url = `/quotations/${quotationId}/renders/${render.id}`;
     try {
-      await api(`/quotations/${quotationId}/renders/${render.id}`, { method: "POST" });
-      setNotice(`Render adjuntado a la cotización ${quotation?.quote_number ?? ""}.`);
-    } catch (e) { setNotice((e as Error).message); }
+      await api(url, { method: "POST" });
+    } catch (e) {
+      // DEC vajilla por instancia: un render que no pasó las verificaciones solo se adjunta a propósito
+      if (!(e instanceof ApiError) || e.code !== "QUALITY_CHECK_FAILED" || !window.confirm(`${e.message}\n\n¿Adjuntarlo de todos modos?`)) {
+        setNotice((e as Error).message);
+        return;
+      }
+      try { await api(`${url}?confirm=true`, { method: "POST" }); } catch (e2) { setNotice((e2 as Error).message); return; }
+    }
+    setNotice(`Render adjuntado a la cotización ${quotation?.quote_number ?? ""}.`);
   }
 
   async function applyToBudget() {
@@ -280,6 +288,12 @@ function Ambiance() {
                 className="mt-4 h-2 overflow-hidden rounded-full bg-surface-high">
                 <div className="h-full bg-gold transition-all" style={{ width: `${running ? render!.progress ?? 0 : 100}%` }} />
               </div>
+            )}
+            {done && !done.checks_ok && (
+              <p role="alert" className="mt-3 flex items-center gap-2 rounded-control bg-error-bg px-3 py-2 font-semibold text-error">
+                <span className="material-symbols-outlined" aria-hidden>warning</span>
+                Este render no pasó las verificaciones de fidelidad; revísalo antes de adjuntarlo.
+              </p>
             )}
             {done?.image_4k_url && (
               <a href={done.image_4k_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 font-semibold text-gold hover:underline">
