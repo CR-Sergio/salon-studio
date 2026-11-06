@@ -259,6 +259,7 @@ class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de ban
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
     texture_patch_url: Mapped[str | None] = mapped_column(Text)
     texture_source_url: Mapped[str | None] = mapped_column(Text)
+    texture_color: Mapped[str | None] = mapped_column(String(7))  # color del material (#rrggbb): prompt y verificación del render
     # DEC P-8
     sku: Mapped[str] = mapped_column(String(50))
     charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))

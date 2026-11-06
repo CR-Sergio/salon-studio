@@ -18,7 +18,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       { label: "CRM de Leads", icon: "contacts", href: "/crm" },
       { label: "Cotizador", icon: "calculate", href: "/cotizador" },
       { label: "Calendario", icon: "calendar_today", when: "una fase posterior (P-17)" },
-      { label: "Ambientación IA", icon: "auto_awesome", when: "Fase 2 · Sprint 6", module: "AMBIENTACION_IA" },
+      { label: "Ambientación IA", icon: "auto_awesome", href: "/ambientacion", module: "AMBIENTACION_IA" },
     ],
   },
   {

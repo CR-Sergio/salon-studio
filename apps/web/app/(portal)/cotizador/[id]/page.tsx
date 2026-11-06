@@ -123,7 +123,7 @@ const suggestedQty = (unit: ChargeUnit, guests: number | null) =>
 
 export default function QuotationPage() {
   const { id } = useParams<{ id: string }>();
-  const { locations } = usePortal();
+  const { locations, hasModule } = usePortal();
   const [q, setQ] = useState<Quotation | null>(null);
   const [lead, setLead] = useState<Lead | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -215,6 +215,11 @@ export default function QuotationPage() {
               className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
               <span className="material-symbols-outlined" aria-hidden>download</span>Descargar PDF
             </button>
+            {editable && hasModule("AMBIENTACION_IA") && (
+              <Link href={`/ambientacion?cotizacion=${id}`} className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">
+                <span className="material-symbols-outlined" aria-hidden>auto_awesome</span>Ambientación IA
+              </Link>
+            )}
             {editable && (
               <button type="button" onClick={() => send("/send", "POST")} title="Congela los precios y fija la vigencia (Operativo §2.2)"
                 className="flex h-12 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">

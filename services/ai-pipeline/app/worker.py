@@ -27,14 +27,14 @@ def report(callback_url: str, job_id: str, **body) -> None:
         log.error("No se pudo reportar el resultado a core-api: %s", exc)
 
 
-def execute(job: dict) -> dict:
+def execute(job: dict, progress=None) -> dict:
     """Corre el trabajo y devuelve el cuerpo del reporte (sin enviarlo)."""
     attempts = [job["provider"]] + ([job["fallback"]] if job.get("fallback") else [])
     errors = []
     for i, entry in enumerate(attempts):
         start = time.perf_counter()
         try:
-            result = providers.build(entry).run(job["kind"], job["payload"])
+            result = providers.build(entry).run(job["kind"], job["payload"], progress)
         except providers.ProviderUnavailable as exc:
             errors.append(f"{entry['name']}: {exc}")
             continue
@@ -59,7 +59,14 @@ def handle(raw: bytes) -> None:
             pass
         return
     report(job["callback_url"], job["job_id"], status="RUNNING")
-    report(job["callback_url"], job["job_id"], **execute(job))
+    last = [0.0]
+
+    def progress(pct: int) -> None:  # avance para la barra de A05 (como mucho uno por segundo)
+        if time.monotonic() - last[0] >= 1 or pct >= 100:
+            last[0] = time.monotonic()
+            report(job["callback_url"], job["job_id"], status="RUNNING", result={"progress": int(pct)})
+
+    report(job["callback_url"], job["job_id"], **execute(job, progress))
 
 
 def loop(stop: threading.Event) -> None:

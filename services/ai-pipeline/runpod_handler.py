@@ -9,8 +9,17 @@ from app.pipeline import run_job
 
 def handler(event: dict) -> dict:
     data = event.get("input") or {}
+
+    def progress(pct: int) -> None:  # /status lo muestra mientras corre; RunPodProvider lo reenvía al worker
+        try:
+            import runpod
+
+            runpod.serverless.progress_update(event, {"progress": pct})
+        except Exception:  # sin el SDK (pruebas) o sin conexión: el avance es opcional
+            pass
+
     try:
-        return run_job(data["kind"], data.get("payload") or {})
+        return run_job(data["kind"], data.get("payload") or {}, progress)
     except Exception as exc:  # RunPod entrega {"error": ...} y el cliente lo trata como falla del proveedor
         return {"error": f"{exc.__class__.__name__}: {exc}"[:1000]}
 

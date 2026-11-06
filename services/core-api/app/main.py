@@ -11,7 +11,7 @@ if len(JWT_SECRET) < 32:
 
 app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
-for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, business_rules.router, quotations.router, dashboard.router, future.router):
+for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router):
     app.include_router(r)
 
 

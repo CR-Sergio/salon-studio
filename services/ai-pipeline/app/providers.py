@@ -1,6 +1,6 @@
 """Proveedores de inferencia intercambiables (DEC 06/11/2026, P-22).
 
-Interfaz única: `run(kind, payload) -> dict` y `health() -> dict`. El worker no sabe qué hay detrás.
+Interfaz única: `run(kind, payload, progress=None) -> dict` y `health() -> dict` (`progress(pct)` avisa el avance). El worker no sabe qué hay detrás.
 - LOCAL: corre el pipeline en este contenedor, en la GPU de la máquina (GTX 1660 de MrM por ahora).
 - CLOUD_RUNPOD: manda el mismo trabajo a un endpoint de RunPod Serverless, cuya imagen corre el mismo pipeline.
 Para agregar otro (p. ej. Modal) basta con una clase más y su entrada en PROVIDERS.
@@ -22,11 +22,11 @@ class LocalProvider:
     def __init__(self, config: dict | None = None):
         self.config = config or {}
 
-    def run(self, kind: str, payload: dict) -> dict:
+    def run(self, kind: str, payload: dict, progress=None) -> dict:
         from app.pipeline import run_job  # import tardío: torch solo se carga donde hay pipeline
 
         try:
-            return run_job(kind, payload)
+            return run_job(kind, payload, progress)
         except NotImplementedError:
             raise
         except Exception as exc:  # p. ej. CUDA sin memoria o sin GPU
@@ -61,7 +61,7 @@ class RunPodProvider:
         except httpx.HTTPError as exc:
             raise ProviderUnavailable(f"RunPod no responde: {exc.__class__.__name__}") from exc
 
-    def run(self, kind: str, payload: dict) -> dict:
+    def run(self, kind: str, payload: dict, progress=None) -> dict:
         job_id = self._call("POST", "/run", json={"input": {"kind": kind, "payload": payload}})["id"]
         deadline = time.monotonic() + self.timeout_seconds
         while time.monotonic() < deadline:
@@ -72,6 +72,9 @@ class RunPodProvider:
                 if output.get("error"):
                     raise ProviderUnavailable(f"El worker de RunPod falló: {output['error']}")
                 return output
+            # shortcut: el handler publica {"progress": n} con progress_update; falta confirmarlo con una cuenta real de RunPod
+            if state == "IN_PROGRESS" and progress and isinstance(status.get("output"), dict) and "progress" in status["output"]:
+                progress(int(status["output"]["progress"]))
             if state in ("FAILED", "CANCELLED", "TIMED_OUT"):
                 raise ProviderUnavailable(f"RunPod terminó en {state}: {status.get('error', '')}".strip())
             time.sleep(self.poll_seconds)

@@ -5,7 +5,8 @@
 - TEST: inferencia pequeña para el botón "Probar conexión" del panel.
 - BENCHMARK: n renders de vista previa y su p50/p95 contra la meta de < 4 s (Plan Fase 2 §3).
 - EMBED_ITEM (Sprint 6, P-27): textura de un insumo → parche + embedding (render.embed_item).
-- RENDER_PREVIEW (Sprint 6, SRS §2.3 pasos 3 y 4): render.render. RENDER_HIGH (paso 5): Sprint 7.
+- RENDER_PREVIEW (Sprint 6, SRS §2.3 pasos 3 y 4) y RENDER_HIGH (Sprint 7, + paso 5 Upscaling 2K/4K): render.render.
+  `progress(pct)` (opcional) avisa el avance; el worker lo reporta a core-api para la barra de A05.
 """
 import io
 import math
@@ -23,18 +24,20 @@ MAX_DOWNLOAD = 30 * 2**20
 PREVIEW_LONG_SIDE = 1024
 
 
-def run_job(kind: str, payload: dict) -> dict:
+def run_job(kind: str, payload: dict, progress=None) -> dict:
     if kind == "PREPROCESS":
         return preprocess(payload)
     if kind == "TEST":
         return test(payload)
     if kind == "BENCHMARK":
         return benchmark(payload)
-    if kind in ("RENDER_PREVIEW", "EMBED_ITEM"):
+    if kind in ("RENDER_PREVIEW", "RENDER_HIGH", "EMBED_ITEM"):
         from app.pipeline import render  # import tardío: diffusers solo se carga cuando se usa
 
-        return render.render(payload) if kind == "RENDER_PREVIEW" else render.embed_item(payload)
-    raise NotImplementedError(f"{kind}: la alta calidad (paso 5, upscaling) llega en la Fase 2 · Sprint 7")
+        if kind == "EMBED_ITEM":
+            return render.embed_item(payload)
+        return render.render({**payload, "level": "HIGH" if kind == "RENDER_HIGH" else "PREVIEW"}, progress)
+    raise NotImplementedError(f"{kind}: tipo de trabajo desconocido")
 
 
 # ---------- E/S por URLs firmadas ----------
@@ -142,14 +145,16 @@ def benchmark(payload: dict) -> dict:
     labels = np.zeros((1024, 768), np.uint8)
     labels[600:900, 100:300] = stages.CLASS_ID["silla"]
     labels[500:650, 250:700] = stages.CLASS_ID["mantel"]
-    depth = Image.fromarray(np.tile(np.linspace(0, 255, 1024, dtype=np.uint8)[:, None], (1, 768)))
-    assignments = [{"item_id": "benchmark-silla", "name": "chair", "class": "silla", "patch": Image.new("RGB", (512, 512), (120, 80, 40))},
-                   {"item_id": "benchmark-mantel", "name": "tablecloth", "class": "mantel", "patch": Image.new("RGB", (512, 512), (180, 60, 40))}]
-    regions = [render.dilate(labels == stages.CLASS_ID[a["class"]], render.DILATE_PX) for a in assignments]
+    depth = np.tile(np.linspace(0, 1, 1024, dtype=np.float32)[:, None], (1, 768))
+    assignments = [{"item_id": "benchmark-silla", "name": "silla roble", "class": "silla", "class_id": stages.CLASS_ID["silla"],
+                    "mode": "REPLACE", "category": "SILLERIA_MOBILIARIO", "color": "#785028", "patch": Image.new("RGB", (512, 512), (120, 80, 40))},
+                   {"item_id": "benchmark-mantel", "name": "mantel terracota", "class": "mantel", "class_id": stages.CLASS_ID["mantel"],
+                    "mode": "REPLACE", "category": "MANTELERIA_TEXTILES", "color": "#b43c28", "patch": Image.new("RGB", (512, 512), (180, 60, 40))}]
+    sils, control = render.regions(labels, depth, assignments)
     times, mode = [], None
     for i in range(n):
         t0 = time.perf_counter()
-        _, mode = render.paint(image, depth, assignments, regions, "WARM", seed=i)
+        _, mode, _ = render.paint(image, depth, assignments, sils, control, "WARM", seed=i)
         times.append(round((time.perf_counter() - t0) * 1000))
     p95 = percentile(times, 95)
     return {"stage": "RENDER_PREVIEW", "render_available": True, "n": n, "times_ms": times, "memory_mode": mode,

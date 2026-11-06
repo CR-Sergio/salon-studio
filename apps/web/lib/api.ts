@@ -472,3 +472,38 @@ export interface ProviderStatus {
   warm_workers?: number;
   error?: string;
 }
+
+// Ambientación IA · SRS §5 POST /ai/render-decoration · P-25 (200/202 + GET) · Sprint 7 (HIGH, avance, adjuntar)
+export type LightingPreset = "WARM" | "AMBER" | "RGB_PARTY" | "NATURAL_DAY";
+export const LIGHTING: { id: LightingPreset; label: string; icon: string }[] = [ // mockup A05 · "Iluminación y Candelabros"
+  { id: "WARM", label: "Cálida (2700K)", icon: "light_mode" },
+  { id: "AMBER", label: "Ámbar Velas", icon: "local_fire_department" },
+  { id: "NATURAL_DAY", label: "Luz de Día", icon: "wb_sunny" },
+  { id: "RGB_PARTY", label: "RGB Fiesta", icon: "celebration" },
+];
+export interface RenderWarning { item_id: string; item_name?: string; code: string; message: string }
+export interface Render {
+  id: string;
+  status: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+  cached: boolean;
+  level: "PREVIEW" | "HIGH";
+  lighting_preset: LightingPreset;
+  location_photo_id: string | null;
+  quotation_id: string | null;
+  selected_decoration_ids: string[];
+  image_url: string | null;
+  image_4k_url: string | null;
+  progress: number | null;
+  generation_time_ms: number | null;
+  provider: AiProvider | null;
+  warnings: RenderWarning[];
+  error: string | null;
+}
+export interface RenderImpact {
+  current_total: string;
+  new_total: string;
+  difference: string;
+  added: { catalog_item_id: string; item_name: string; quantity: string; unit_price: string; charge_unit: ChargeUnit }[];
+  already_in_quotation: string[];
+  not_in_quoter: string[];
+}

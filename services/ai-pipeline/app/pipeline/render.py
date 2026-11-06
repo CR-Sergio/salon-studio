@@ -1,44 +1,73 @@
-"""Paso 4 del SRS §2.3 · Inpainting condicional (ControlNet Depth + IP-Adapter) — vista previa, Sprint 6.
+"""Paso 4 del SRS §2.3 · Inpainting condicional (ControlNet Depth + IP-Adapter) y paso 5 (Upscaling 2K/4K).
 
-- SDXL con el UNet de **SDXL-Lightning de 4 pasos** (P-23; no SDXL-Turbo) + ControlNet Depth (mapa del paso 1) +
-  IP-Adapter con **una máscara por insumo** (cada región toma la textura de su insumo, sin mezclarse).
-- Solo se repinta la silueta completa de lo que se reemplaza, ampliada unos pixeles (DEC 06/11/2026); lo demás de la
-  foto queda idéntico (composición final con la foto original). "fondo" nunca se repinta fuera de esas siluetas.
-- GTX 1660 (6 GB): se carga por fases — textos → imagen de referencia → UNet — liberando VRAM entre fases, VAE fp16-fix y
-  CPU offload del UNet (DEC 06/11/2026). Con más VRAM (RunPod) el mismo código deja todo en la GPU.
+- Vista previa (P-23): UNet de **SDXL-Lightning de 4 pasos**. Alta calidad: el UNet de **SDXL completo** con más pasos y
+  luego Real-ESRGAN ×4 (4K) y su versión 2K.
+- IP-Adapter con **una máscara por insumo** (cada región toma la textura de su insumo, sin mezclarse).
+- Solo se repinta la silueta completa de lo que se reemplaza, ampliada unos pixeles (DEC 06/11/2026); "fondo" nunca se
+  repinta fuera de esas siluetas.
+- Revisión de calidad del Sprint 6 (DEC 06/11/2026, MrM):
+  1. Sin alucinaciones: prompt negativo explícito (comida, bebida, flores, frutas, objetos extra) y vajilla/cristalería
+     vacías; además el IP-Adapter ve solo el insumo recortado de su foto de muestra (texture.material).
+  2. Material constante: el texto lleva el material y el color del catálogo y, tras componer, se mide el color de cada
+     insumo opaco contra su muestra (bajo la misma luz); si se sale de la tolerancia, se corrige su tono ahí dentro.
+  3. Forma nueva: dentro de lo que se reemplaza la profundidad se difumina (no amarra la silueta vieja); en piso,
+     mesa, mantel y fondo queda firme.
+  4. Mantel con caída: la zona es la cubierta MÁS la caída por los lados, calculada con la mesa y la profundidad.
+  5. Luz uniforme: el preset también es una corrección fotométrica global (color.grade) de toda la foto.
+  6. Bordes difuminados al componer.
+- P-35 (Sprint 7): modo "agregar" — los centros de mesa se generan en la franja central de la cubierta.
+- GTX 1660 (6 GB): carga por fases — textos → imagen de referencia → UNet — liberando VRAM entre fases, VAE fp16-fix y
+  CPU offload del UNet. Con más VRAM (RunPod) el mismo código deja todo en la GPU.
 """
 import hashlib
 import json
 import logging
 import os
 import time
+from typing import Callable
 
 import numpy as np
 from PIL import Image, ImageFilter
 
-from app.pipeline import fetch_image, jpeg, put
+from app.pipeline import color, fetch_image, jpeg, put
 from app.pipeline import texture as tex
 from app.pipeline.gpu import device, fake, free_vram, gpu_info
-from app.pipeline.stages import LOCK
+from app.pipeline.stages import CLASS_ID, LOCK
 
 WORKING_LONG_SIDE = 1024
-STEPS = 4  # SDXL-Lightning 4-step
+LEVELS = {  # P-23: Lightning para la vista previa; SDXL completo para la alta calidad
+    "PREVIEW": {"steps": 4, "guidance": 1.5},
+    "HIGH": {"steps": 24, "guidance": 5.0},
+}
 CONTROLNET_SCALE = 0.55
 IP_ADAPTER_SCALE = 0.9
 DILATE_PX = 6  # "silueta ampliada unos pixeles" (DEC 06/11/2026)
-FEATHER_PX = 3
-LIGHTING = {  # SRS §5 lighting_preset → descripción de la escena
+FEATHER_PX = 4  # costuras: rampa de mezcla dentro de la ampliación
+SOFT_DEPTH_PX = 24  # profundidad difuminada dentro de lo que se reemplaza (forma nueva)
+FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}  # superficies: su geometría manda
+OPAQUE = {"silla", "mesa", "mantel", "pista", "escenario", "arco", "entrada", "carpa"}  # la cristalería deja ver lo de atrás
+DRAPE_RATIO = 0.45  # caída del mantel: 45 % de la altura de la mesa (~35 cm en una mesa de 76 cm)
+DRAPE_DEPTH_TOL = 0.02
+STRIP = 0.3  # centro de mesa (P-35): franja de ±30 % del ancho de la cubierta alrededor de su eje
+STRIP_TRIM = 0.12  # sin las puntas de la mesa
+COLOR_TOLERANCE = 12.0  # delta Lab (color.delta) entre el insumo en el render y su muestra bajo la misma luz
+LIGHTING = {  # SRS §5 lighting_preset → descripción de la escena (además de color.grade)
     "WARM": "warm golden evening lighting, soft ambient glow",
     "AMBER": "amber candlelight, intimate romantic atmosphere",
     "RGB_PARTY": "colorful RGB party lighting, vibrant celebration",
     "NATURAL_DAY": "bright natural daylight, soft shadows",
 }
-CLASS_NOUN = {"mesa": "banquet table", "mantel": "tablecloth", "silla": "chairs", "vajilla": "tableware and glassware",
+CLASS_NOUN = {"mesa": "banquet table", "mantel": "tablecloth", "silla": "chairs", "vajilla": "tableware",
               "pista": "dance floor", "escenario": "stage", "arco": "decorative arch", "entrada": "entrance", "carpa": "tent", "piso": "floor"}
-RENDER_KEYS = ("sdxl_base", "render_unet", "vae", "controlnet_depth", "ip_adapter", "embedder")
+NEGATIVE = ("food, fruit, grapes, drinks, wine, juice, beer, liquid in glasses, ice, candles, people, hands, text, logo, "
+            "watermark, clutter, extra objects, deformed, blurry, cartoon")
+NEGATIVE_FLORAL = "flowers, petals, leaves, plants, bouquet, "  # se quita si el cliente eligió un arreglo floral
+RENDER_KEYS = ("sdxl_base", "render_unet", "vae", "controlnet_depth", "ip_adapter", "embedder", "upscaler")
 log = logging.getLogger("ai-pipeline.render")
 MODELS_VERSION = hashlib.sha256(json.dumps({k: LOCK[k]["revision"] for k in RENDER_KEYS}, sort_keys=True).encode()
-                                + f"{STEPS}{CONTROLNET_SCALE}{IP_ADAPTER_SCALE}{DILATE_PX}".encode()).hexdigest()[:12]
+                                + json.dumps([LEVELS, CONTROLNET_SCALE, IP_ADAPTER_SCALE, DILATE_PX, FEATHER_PX, SOFT_DEPTH_PX,
+                                              DRAPE_RATIO, STRIP, COLOR_TOLERANCE, NEGATIVE, color.GRADES]).encode()).hexdigest()[:12]
+Progress = Callable[[int], None] | None
 
 
 def working_size(w: int, h: int) -> tuple[int, int]:
@@ -47,22 +76,38 @@ def working_size(w: int, h: int) -> tuple[int, int]:
     return max(64, round(w * s / 64) * 64), max(64, round(h * s / 64) * 64)
 
 
+def _mask_img(mask: np.ndarray) -> Image.Image:
+    return Image.fromarray(mask.astype(np.uint8) * 255)
+
+
 def dilate(mask: np.ndarray, px: int) -> np.ndarray:
     if px <= 0 or not mask.any():
         return mask
-    return np.asarray(Image.fromarray(mask.astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(px * 2 + 1))) > 127
+    return np.asarray(_mask_img(mask).filter(ImageFilter.MaxFilter(px * 2 + 1))) > 127
 
 
-def composite(original: Image.Image, generated: Image.Image, region: np.ndarray) -> Image.Image:
-    """Mezcla suave en el borde, pero solo DENTRO de la región: fuera de ella cada pixel es el de la foto original."""
-    alpha = np.asarray(Image.fromarray(region.astype(np.uint8) * 255).filter(ImageFilter.GaussianBlur(FEATHER_PX)), np.float32) / 255
-    alpha = np.where(region, np.maximum(alpha, 0.5), 0.0)[..., None]  # dentro: al menos 50 %, afuera: 0
-    out = np.asarray(original, np.float32) * (1 - alpha) + np.asarray(generated, np.float32) * alpha
-    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+def erode(mask: np.ndarray, px: int) -> np.ndarray:
+    if px <= 0 or not mask.any():
+        return mask
+    return np.asarray(_mask_img(mask).filter(ImageFilter.MinFilter(px * 2 + 1))) > 127
+
+
+def feather(region: np.ndarray, px: int = FEATHER_PX) -> np.ndarray:
+    """Alfa de mezcla: 1 adentro, rampa suave hacia el borde de la región y 0 afuera (nada fuera de ella cambia)."""
+    inner = erode(region, px)
+    alpha = np.asarray(_mask_img(inner).filter(ImageFilter.GaussianBlur(px)), np.float32) / 255
+    return np.where(region, np.maximum(alpha, inner * 1.0), 0.0).astype(np.float32)
+
+
+def composite(base: Image.Image, generated: Image.Image, region: np.ndarray) -> Image.Image:
+    """Fuera de la región cada pixel es el de `base` (la foto con la luz del preset); en el borde, mezcla difuminada."""
+    alpha = feather(region)[..., None]
+    out = np.asarray(base, np.float32) * (1 - alpha) + np.asarray(generated, np.float32) * alpha
+    return Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8))
 
 
 def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
-    """Embedding Match: qué insumo va en qué clase de la foto. Devuelve (asignaciones, avisos)."""
+    """Paso 3 · Embedding Match: qué insumo va en qué clase de la foto. Devuelve (asignaciones, avisos)."""
     present = {name: cid for name, cid in payload["photo"]["class_ids"].items() if (labels == cid).any()}
     assignments, warnings, taken = [], [], {}
     for item in payload["items"]:
@@ -72,7 +117,10 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
                              "message": f"En esta foto no hay dónde poner «{item['name']}»."})
             continue
         try:
-            img = fetch_image(item["patch_url"]) if item.get("patch_url") else tex.patch(tex.fetch_texture(item["texture_url"]))
+            if item.get("patch_url"):
+                img, hex_color = fetch_image(item["patch_url"]), item.get("color")
+            else:
+                img, hex_color, _ = tex.material(tex.fetch_texture(item["texture_url"]), item.get("category"))
         except Exception as exc:  # cualquier falla de la textura se reporta (nunca se inventa una)
             reason = str(exc) if isinstance(exc, tex.TextureError) else "la imagen no se pudo descargar"  # mensajes fijos
             if not isinstance(exc, tex.TextureError):
@@ -80,20 +128,149 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
                 log.warning("Textura de %s: %s %s", item["id"], type(exc).__name__, status_code)  # sin URL: puede traer una firma
             warnings.append({"item_id": item["id"], "code": "TEXTURE_ERROR", "message": f"No se pudo leer la textura de «{item['name']}»: {reason}."})
             continue
+        mode = item.get("mode", "REPLACE")
         emb = np.asarray(item["embedding"], np.float32) if item.get("embedding") else tex.embed_images([img])[0]
         target, scores = tex.match(emb, candidates)
-        if target in taken:
+        slot = f"{target}+{mode}"  # un centro de mesa no le quita su lugar al mantel
+        if slot in taken:
             warnings.append({"item_id": item["id"], "code": "DUPLICATE_TARGET",
-                             "message": f"«{item['name']}» y «{taken[target]}» van en el mismo lugar ({target}); se usó «{taken[target]}»."})
+                             "message": f"«{item['name']}» y «{taken[slot]}» van en el mismo lugar ({target}); se usó «{taken[slot]}»."})
             continue
-        taken[target] = item["name"]
-        assignments.append({"item_id": item["id"], "name": item["name"], "class": target, "class_id": present[target],
-                            "scores": scores, "patch": img})
+        taken[slot] = item["name"]
+        assignments.append({"item_id": item["id"], "name": item["name"], "category": item.get("category"), "mode": mode,
+                            "class": target, "class_id": present[target], "scores": scores, "patch": img,
+                            "color": hex_color or color.dominant(np.asarray(img))})
     return assignments, warnings
 
 
+# ---------- zonas: caída del mantel y franja del centro de mesa ----------
+def drape(top: np.ndarray, labels: np.ndarray, depth: np.ndarray, ratio: float = DRAPE_RATIO) -> tuple[np.ndarray, np.ndarray]:
+    """Caída del mantel por los lados visibles: debajo del borde inferior de la cubierta, columna por columna, una
+    altura proporcional a la de la mesa (del borde al piso, medido con las patas). Solo donde lo de atrás está a la
+    misma distancia o más lejos que el borde (lo que está más cerca, como una silla al frente, queda delante).
+    Devuelve (máscara de la caída, profundidad de control: un plano vertical a la distancia del borde)."""
+    h, w = top.shape
+    out, plane = np.zeros_like(top), depth.copy()
+    cols = np.nonzero(top.any(axis=0))[0]
+    if len(cols) < 2:
+        return out, plane
+    rows = np.arange(h)[:, None]
+    bottom = h - 1 - np.argmax(top[::-1, cols], axis=0)  # borde inferior de la cubierta en cada columna
+    legs = (labels[:, cols] == CLASS_ID["mesa"]) & (rows > bottom[None, :])
+    has = legs.any(axis=0)
+    if has.sum() >= 2:
+        floor = h - 1 - np.argmax(legs[::-1], axis=0)
+        height = np.interp(cols, cols[has], (floor - bottom)[has].astype(float))
+    else:  # sin patas visibles: la altura de una mesa es ~75 % del grosor aparente de su cubierta
+        height = np.full(len(cols), 0.75 * float(np.median(top[:, cols].sum(axis=0))))
+    length = np.round(ratio * height).astype(int)
+    band = (rows <= bottom[None, :]) & (rows > bottom[None, :] - 5) & top[:, cols]
+    edge = np.array([np.median(depth[band[:, i], c]) if band[:, i].any() else depth[bottom[i], c] for i, c in enumerate(cols)])
+    zone = (rows > bottom[None, :]) & (rows <= (bottom + length)[None, :]) & (depth[:, cols] <= edge[None, :] + DRAPE_DEPTH_TOL)
+    out[:, cols] = zone
+    plane[:, cols] = np.where(zone, edge[None, :], depth[:, cols])
+    return out, plane
+
+
+def placement(surface: np.ndarray, strip: float = STRIP, trim: float = STRIP_TRIM) -> np.ndarray:
+    """P-35 · Zona de colocación de los centros de mesa: franja central de la cubierta a lo largo de su eje largo,
+    sin las puntas, más una elevación hacia arriba (el arreglo tiene altura) que no sale de la cubierta."""
+    ys, xs = np.nonzero(surface)
+    out = np.zeros_like(surface)
+    if len(xs) < 50:
+        return out
+    pts = np.stack([xs, ys], 1).astype(np.float32)
+    mean = pts.mean(0)
+    _, _, vt = np.linalg.svd(pts - mean, full_matrices=False)
+    s, t = (pts - mean) @ vt[0], (pts - mean) @ vt[1]
+    n = 40
+    idx = np.clip(((s - s.min()) / max(float(s.max() - s.min()), 1e-6) * n).astype(int), 0, n - 1)
+    keep = np.zeros(len(pts), bool)
+    for b in range(int(n * trim), n - int(n * trim)):
+        sel = idx == b
+        if sel.any():
+            tb = t[sel]
+            keep[sel] = np.abs(tb - (tb.min() + tb.max()) / 2) <= strip * (tb.max() - tb.min()) / 2
+    out[ys[keep], xs[keep]] = True
+    if out.any():
+        lift = max(1, int(np.median(out.sum(axis=0)[out.any(axis=0)]) * 0.6))
+        up = out.copy()
+        for k in range(1, lift + 1):
+            up[:-k] |= out[k:]
+        out = up & surface
+    return out
+
+
+def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict]) -> tuple[list[np.ndarray], np.ndarray]:
+    """Silueta de cada insumo y profundidad de control (difuminada donde cambia la forma, firme en superficies)."""
+    sils, control = [], depth.copy()
+    vajilla = labels == CLASS_ID["vajilla"]
+    for a in assignments:
+        m = labels == a["class_id"]
+        if a["mode"] == "ADD":
+            m = placement(m) & ~vajilla  # la vajilla que ya está queda delante del arreglo
+        elif a["category"] == "MANTELERIA_TEXTILES" and a["class"] == "mantel":
+            fall, control = drape(m, labels, control)
+            m = m | fall
+        sils.append(m)
+    for i, a in enumerate(assignments):  # lo que se agrega va encima de lo que se reemplaza
+        if a["mode"] == "ADD":
+            for j, b in enumerate(assignments):
+                if b["mode"] != "ADD":
+                    sils[j] = sils[j] & ~sils[i]
+    soft = np.asarray(Image.fromarray((depth * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(SOFT_DEPTH_PX)), np.float32) / 255
+    for a, s in zip(assignments, sils):
+        if a["mode"] == "ADD" or a["class"] not in FIRM:
+            control = np.where(dilate(s, DILATE_PX), soft, control)
+    return sils, control
+
+
+# ---------- color del material ----------
+def anchor(image: Image.Image, assignments: list[dict], sils: list[np.ndarray], lighting: str) -> tuple[Image.Image, list[dict]]:
+    """Mide el color de cada insumo opaco contra su muestra bajo la misma luz; si se sale de la tolerancia, mueve el
+    tono de esa región hacia el del catálogo (conserva sombras y textura: solo desplaza su promedio en Lab)."""
+    lab = color.rgb_to_lab(np.asarray(image))
+    checks, touched = [], np.zeros(lab.shape[:2], bool)
+    for a, s in zip(assignments, sils):
+        if a["mode"] == "ADD" or a["class"] not in OPAQUE or s.sum() < 50:
+            continue
+        target = color.rgb_to_lab(color.grade(color.hex_rgb(a["color"])[None, None], lighting))[0, 0]
+        before = np.median(lab[s], axis=0)
+        d0 = color.delta(before, target)
+        if d0 > COLOR_TOLERANCE:
+            shift = (target - before) * np.array([0.5, 1.0, 1.0], np.float32)
+            lab = lab + feather(s, 2)[..., None] * shift
+            touched |= s
+        after = np.median(lab[s], axis=0)
+        checks.append({"item_id": a["item_id"], "class": a["class"], "lighting": lighting, "target": a["color"],
+                       "delta_before": round(d0, 1), "delta": round(color.delta(after, target), 1),
+                       "corrected": d0 > COLOR_TOLERANCE, "ok": color.delta(after, target) <= COLOR_TOLERANCE})
+    if not touched.any():
+        return image, checks
+    return Image.fromarray(np.where(touched[..., None], color.lab_to_rgb(lab), np.asarray(image))), checks  # fuera, ni un pixel cambia
+
+
+# ---------- prompt ----------
+def describe(a: dict) -> str:
+    words, tone = tex.material_words(a["name"]), color.color_name(a["color"])
+    if a["mode"] == "ADD":
+        return f"low elegant {words} floral centerpiece arrangement along the center of the table"
+    if a["class"] == "vajilla":
+        return f"empty clean {words} plates and empty clear glasses, nothing inside"
+    if a["class"] == "mantel":
+        return f"plain smooth {words} {tone} tablecloth draping over the table edges with natural fabric folds"
+    return f"{words} {CLASS_NOUN.get(a['class'], a['class'])}, {tone} color"
+
+
+def prompts(assignments: list[dict], lighting: str) -> tuple[str, str]:
+    positive = ", ".join(["professional photograph of an elegant event venue, accurate real materials"]
+                         + [describe(a) for a in assignments] + [LIGHTING[lighting], "photorealistic, sharp focus"])
+    floral = any(a["mode"] == "ADD" or a.get("category") == "DISENO_FLORAL" for a in assignments)
+    return positive, ("" if floral else NEGATIVE_FLORAL) + NEGATIVE
+
+
 # ---------- difusión (por fases, para caber en 6 GB) ----------
-def _prompt_embeds(prompt: str):
+def _prompt_embeds(prompt: str, negative: str, cfg: bool):
     import torch
     from diffusers import StableDiffusionXLPipeline
     from transformers import CLIPTextModel, CLIPTextModelWithProjection, CLIPTokenizer
@@ -107,15 +284,15 @@ def _prompt_embeds(prompt: str):
                                      tokenizer_2=CLIPTokenizer.from_pretrained(m["repo"], subfolder="tokenizer_2", revision=m["revision"]))
     try:
         with torch.inference_mode():
-            embeds, _, pooled, _ = pipe.encode_prompt(prompt, device=device(), num_images_per_prompt=1, do_classifier_free_guidance=False)
-        return embeds, pooled
+            return pipe.encode_prompt(prompt, negative_prompt=negative, device=device(), num_images_per_prompt=1,
+                                      do_classifier_free_guidance=cfg)  # (embeds, neg, pooled, neg_pooled)
     finally:
         del pipe, te1, te2
         free_vram()
 
 
-def _image_embeds(patches: list[Image.Image]):
-    """Embeddings del IP-Adapter (CLIP ViT-H) de cada textura: forma (1, n_insumos, 1024)."""
+def _image_embeds(patches: list[Image.Image], cfg: bool):
+    """Embeddings del IP-Adapter (CLIP ViT-H) de cada textura: (1, n_insumos, 1024); con CFG, [vacío, textura]."""
     import torch
     from transformers import CLIPImageProcessor, CLIPVisionModelWithProjection
 
@@ -125,29 +302,55 @@ def _image_embeds(patches: list[Image.Image]):
     try:
         with torch.inference_mode():
             pixels = CLIPImageProcessor()(images=patches, return_tensors="pt").pixel_values.to(device(), torch.float16)
-            return enc(pixels).image_embeds.unsqueeze(0)
+            e = enc(pixels).image_embeds.unsqueeze(0)
+            return torch.cat([torch.zeros_like(e), e]) if cfg else e
     finally:
         del enc
         free_vram()
 
 
-def _inpaint(image, mask, control, prompt_embeds, pooled, ip_embeds, ip_masks, seed: int):
+def _unet(level: str):
     import torch
     from accelerate import init_empty_weights
-    from diffusers import AutoencoderKL, ControlNetModel, EulerDiscreteScheduler, StableDiffusionXLControlNetInpaintPipeline, UNet2DConditionModel
-    from diffusers.image_processor import IPAdapterMaskProcessor
+    from diffusers import UNet2DConditionModel
     from huggingface_hub import hf_hub_download
     from safetensors.torch import load_file
 
-    base, light = LOCK["sdxl_base"], LOCK["render_unet"]
+    base = LOCK["sdxl_base"]
+    if level == "HIGH":  # P-23: SDXL completo
+        return UNet2DConditionModel.from_pretrained(base["repo"], subfolder="unet", revision=base["revision"], variant="fp16",
+                                                    torch_dtype=torch.float16)
+    light = LOCK["render_unet"]
     with init_empty_weights():
         unet = UNet2DConditionModel.from_config(UNet2DConditionModel.load_config(base["repo"], subfolder="unet", revision=base["revision"]))
     unet.load_state_dict(load_file(hf_hub_download(light["repo"], light["files"][0], revision=light["revision"])), assign=True)
-    unet = unet.to(torch.float16)
+    return unet.to(torch.float16)
+
+
+def gtx16_fix(gpu: dict) -> None:
+    """GTX 16xx: los kernels optimizados de atención y las convoluciones fp16 de cuDNN dan NaN (imagen negra)."""
+    import torch
+
+    if "GTX 16" in (gpu.get("gpu") or ""):
+        torch.backends.cuda.enable_flash_sdp(False)
+        torch.backends.cuda.enable_mem_efficient_sdp(False)
+        torch.backends.cuda.enable_math_sdp(True)
+        torch.backends.cudnn.enabled = os.environ.get("RENDER_GTX16_CUDNN", "off") != "off"
+
+
+def _inpaint(image, mask, control, embeds, ip_embeds, ip_masks, seed: int, level: str, progress: Progress):
+    import torch
+    from diffusers import AutoencoderKL, ControlNetModel, EulerDiscreteScheduler, StableDiffusionXLControlNetInpaintPipeline
+    from diffusers.image_processor import IPAdapterMaskProcessor
+
+    cfg = LEVELS[level]
+    base = LOCK["sdxl_base"]
+    unet = _unet(level)
     cn = LOCK["controlnet_depth"]
     controlnet = ControlNetModel.from_pretrained(cn["repo"], revision=cn["revision"], variant="fp16", torch_dtype=torch.float16)
     vae = AutoencoderKL.from_pretrained(LOCK["vae"]["repo"], revision=LOCK["vae"]["revision"], torch_dtype=torch.float16)
-    scheduler = EulerDiscreteScheduler.from_pretrained(base["repo"], subfolder="scheduler", revision=base["revision"], timestep_spacing="trailing")
+    scheduler = EulerDiscreteScheduler.from_pretrained(base["repo"], subfolder="scheduler", revision=base["revision"],
+                                                       **({"timestep_spacing": "trailing"} if level == "PREVIEW" else {}))
     pipe = StableDiffusionXLControlNetInpaintPipeline(vae=vae, text_encoder=None, text_encoder_2=None, tokenizer=None, tokenizer_2=None,
                                                       unet=unet, controlnet=controlnet, scheduler=scheduler)
     ipa = LOCK["ip_adapter"]
@@ -155,13 +358,7 @@ def _inpaint(image, mask, control, prompt_embeds, pooled, ip_embeds, ip_masks, s
                          image_encoder_folder=None, revision=ipa["revision"])
     pipe.set_ip_adapter_scale(IP_ADAPTER_SCALE)
     gpu = gpu_info()
-    if "GTX 16" in (gpu.get("gpu") or ""):
-        # GTX 16xx: los kernels optimizados de atención dan NaN en fp16 (imagen negra); el kernel "math" no
-        torch.backends.cuda.enable_flash_sdp(False)
-        torch.backends.cuda.enable_mem_efficient_sdp(False)
-        torch.backends.cuda.enable_math_sdp(True)
-        if os.environ.get("RENDER_GTX16_CUDNN", "off") == "off":
-            torch.backends.cudnn.enabled = False  # convoluciones fp16 de cuDNN dan NaN en TU116
+    gtx16_fix(gpu)
     free = gpu.get("vram_free_mb", 0)
     mode = "gpu" if free > 14000 else "model_offload" if free > 9000 else "sequential_offload"
     if mode == "gpu":
@@ -172,47 +369,63 @@ def _inpaint(image, mask, control, prompt_embeds, pooled, ip_embeds, ip_masks, s
         pipe.enable_sequential_cpu_offload()  # 6 GB: el UNet (4.9 GB) no cabe entero; se pasa por partes
     masks = IPAdapterMaskProcessor().preprocess(ip_masks, height=image.height, width=image.width)
     masks = [masks.reshape(1, masks.shape[0], masks.shape[2], masks.shape[3])]
+    steps = cfg["steps"]
+
+    def on_step(_pipe, i, _t, kw):
+        if progress:
+            progress(10 + round(75 * (i + 1) / steps))
+        return kw
+
+    embeds_, neg, pooled, neg_pooled = embeds
     try:
         with torch.inference_mode():
-            out = pipe(prompt_embeds=prompt_embeds, pooled_prompt_embeds=pooled, image=image, mask_image=mask, control_image=control,
-                       ip_adapter_image_embeds=[ip_embeds], cross_attention_kwargs={"ip_adapter_masks": masks},
-                       num_inference_steps=STEPS, guidance_scale=0.0, strength=1.0, controlnet_conditioning_scale=CONTROLNET_SCALE,
-                       height=image.height, width=image.width, generator=torch.Generator("cpu").manual_seed(seed)).images[0]
+            out = pipe(prompt_embeds=embeds_, negative_prompt_embeds=neg, pooled_prompt_embeds=pooled, negative_pooled_prompt_embeds=neg_pooled,
+                       image=image, mask_image=mask, control_image=control, ip_adapter_image_embeds=[ip_embeds],
+                       cross_attention_kwargs={"ip_adapter_masks": masks}, num_inference_steps=steps, guidance_scale=cfg["guidance"],
+                       strength=1.0, controlnet_conditioning_scale=CONTROLNET_SCALE, height=image.height, width=image.width,
+                       generator=torch.Generator("cpu").manual_seed(seed), callback_on_step_end=on_step).images[0]
         return out, mode
     finally:
         del pipe, unet, controlnet, vae
         free_vram()
 
 
-def _fake_inpaint(image: Image.Image, assignments: list[dict], regions: list[np.ndarray]) -> Image.Image:
-    """Modelos falsos: cada región se llena con el color promedio de su textura (determinista, para las pruebas)."""
+def _fake_inpaint(image: Image.Image, assignments: list[dict], sils: list[np.ndarray], lighting: str) -> Image.Image:
+    """Modelos falsos: cada región se llena con el color de su insumo bajo la luz del preset (determinista)."""
     out = np.asarray(image).copy()
-    for a, r in zip(assignments, regions):
-        out[r] = np.asarray(a["patch"].resize((8, 8))).reshape(-1, 3).mean(axis=0)
+    for a, r in zip(assignments, sils):
+        out[dilate(r, DILATE_PX)] = color.grade(color.hex_rgb(a["color"])[None, None], lighting)[0, 0]
     return Image.fromarray(out)
 
 
-def paint(image: Image.Image, depth: Image.Image, assignments: list[dict], regions: list[np.ndarray], lighting: str,
-          seed: int) -> tuple[Image.Image, str]:
-    """Paso 4: pinta cada región con la textura de su insumo y compone sobre la foto. Devuelve (imagen, modo de memoria)."""
-    union = np.logical_or.reduce(regions)
+def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: list[np.ndarray], control: np.ndarray,
+          lighting: str, seed: int, level: str = "PREVIEW", progress: Progress = None) -> tuple[Image.Image, str, list[dict]]:
+    """Paso 4: la foto con la luz del preset; cada región pintada con su insumo, compuesta con bordes difuminados y con
+    el color del material verificado. Devuelve (imagen, modo de memoria, verificaciones de color)."""
+    graded = Image.fromarray(color.grade(np.asarray(image), lighting))  # 5. luz uniforme en toda la escena
+    paint_regions = [dilate(s, DILATE_PX) for s in sils]
+    union = np.logical_or.reduce(paint_regions)
     if fake():
-        return composite(image, _fake_inpaint(image, assignments, regions), union), "fake"
-    prompt = ", ".join(["professional photograph of an elegant event venue"]
-                       + [f"{CLASS_NOUN.get(a['class'], a['class'])} ({a['name']})" for a in assignments]
-                       + [LIGHTING[lighting], "photorealistic, sharp focus, high detail"])
-    prompt_embeds, pooled = _prompt_embeds(prompt)
-    ip_embeds = _image_embeds([a["patch"] for a in assignments])
-    d = np.asarray(depth.resize(image.size, Image.Resampling.BILINEAR))
-    control = Image.fromarray(np.stack([d] * 3, axis=-1))
-    mask = Image.fromarray(union.astype(np.uint8) * 255)
-    ip_masks = [Image.fromarray(r.astype(np.uint8) * 255) for r in regions]
-    generated, mode = _inpaint(image, mask, control, prompt_embeds, pooled, ip_embeds, ip_masks, seed)
-    return composite(image, generated.resize(image.size), union), mode
+        generated, mode = _fake_inpaint(graded, assignments, sils, lighting), "fake"
+    else:
+        cfg = LEVELS[level]["guidance"] > 1
+        positive, negative = prompts(assignments, lighting)
+        embeds = _prompt_embeds(positive, negative, cfg)
+        if progress:
+            progress(5)
+        ip_embeds = _image_embeds([a["patch"] for a in assignments], cfg)
+        ctrl = Image.fromarray(np.stack([(np.clip(control, 0, 1) * 255).astype(np.uint8)] * 3, axis=-1))
+        generated, mode = _inpaint(graded, _mask_img(union), ctrl, embeds, ip_embeds, [_mask_img(r) for r in paint_regions],
+                                   seed, level, progress)
+        generated = generated.resize(image.size)
+    final, checks = anchor(composite(graded, generated, union), assignments, sils, lighting)
+    return final, mode, checks
 
 
-def render(payload: dict) -> dict:
+def render(payload: dict, progress: Progress = None) -> dict:
+    """RENDER_PREVIEW y RENDER_HIGH. La alta calidad sube además la versión 4K (Real-ESRGAN ×4) y la 2K."""
     t0 = time.perf_counter()
+    level = payload.get("level", "PREVIEW")
     photo = fetch_image(payload["photo"]["source_url"])
     size = working_size(*photo.size)
     image = photo.resize(size, Image.Resampling.LANCZOS)
@@ -220,21 +433,45 @@ def render(payload: dict) -> dict:
     assignments, warnings = plan(payload, labels)
     if not assignments:
         raise ValueError("Ningún insumo se pudo representar: " + " ".join(w["message"] for w in warnings))
-    regions = [dilate(labels == a["class_id"], DILATE_PX) for a in assignments]
-    union = np.logical_or.reduce(regions)
+    depth = np.asarray(fetch_image(payload["photo"]["depth_url"]).convert("L").resize(size, Image.Resampling.BILINEAR), np.float32) / 255
+    sils, control = regions(labels, depth, assignments)
+    for a, s in zip(assignments, sils):
+        if a["mode"] == "ADD" and not s.any():
+            warnings.append({"item_id": a["item_id"], "code": "NO_TARGET", "message": f"La mesa de esta foto no deja espacio para «{a['name']}»."})
     t1 = time.perf_counter()
-    depth = fetch_image(payload["photo"]["depth_url"]).convert("L")
-    final, mode = paint(image, depth, assignments, regions, payload["lighting_preset"], int(payload["seed"]))
+    final, mode, checks = paint(image, depth, assignments, sils, control, payload["lighting_preset"], int(payload["seed"]), level, progress)
+    for c in checks:
+        if not c["ok"]:
+            name = next(a["name"] for a in assignments if a["item_id"] == c["item_id"])
+            warnings.append({"item_id": c["item_id"], "code": "COLOR_MISMATCH",
+                             "message": f"El color de «{name}» en el render no coincide del todo con su muestra; revisa la foto de textura."})
     t2 = time.perf_counter()
-    put(payload["upload_url"], jpeg(final), "image/jpeg")
-    return {"width": size[0], "height": size[1], "memory_mode": mode, "models_version": MODELS_VERSION,
+    out = {"width": size[0], "height": size[1]}
+    if level == "HIGH":  # paso 5 (SRS §2.3): Upscaling 2K/4K
+        from app.pipeline import upscale
+
+        if progress:
+            progress(88)
+        big = upscale.x4(final)
+        two_k = big.resize((big.width // 2, big.height // 2), Image.Resampling.LANCZOS)
+        put(payload["upload_4k_url"], jpeg(big), "image/jpeg")
+        put(payload["upload_url"], jpeg(two_k), "image/jpeg")
+        out = {"width": two_k.width, "height": two_k.height, "width_4k": big.width, "height_4k": big.height}
+    else:
+        put(payload["upload_url"], jpeg(final), "image/jpeg")
+    t3 = time.perf_counter()
+    if progress:
+        progress(100)
+    return {**out, "level": level, "memory_mode": mode, "models_version": MODELS_VERSION,
             "assignments": [{k: v for k, v in a.items() if k != "patch"} for a in assignments], "warnings": warnings,
-            "repainted_pct": round(100 * float(union.mean()), 2),
-            "prepare_ms": round((t1 - t0) * 1000), "diffusion_ms": round((t2 - t1) * 1000), "gpu": gpu_info().get("gpu")}
+            "color_checks": checks, "repainted_pct": round(100 * float(np.logical_or.reduce([dilate(s, DILATE_PX) for s in sils]).mean()), 2),
+            "prepare_ms": round((t1 - t0) * 1000), "diffusion_ms": round((t2 - t1) * 1000), "upscale_ms": round((t3 - t2) * 1000),
+            "gpu": gpu_info().get("gpu")}
 
 
 def embed_item(payload: dict) -> dict:
-    """EMBED_ITEM (P-27): al dar de alta una textura en el catálogo → parche guardado + embedding SigLIP."""
-    img = tex.patch(tex.fetch_texture(payload["texture_url"]))
+    """EMBED_ITEM (P-27): al dar de alta una textura en el catálogo → solo el insumo (recortado), su color y su embedding."""
+    img, hex_color, how = tex.material(tex.fetch_texture(payload["texture_url"]), payload.get("category"))
     put(payload["patch_upload_url"], jpeg(img), "image/jpeg")
-    return {"embedding": [round(float(v), 6) for v in tex.embed_images([img])[0]], "texture_url": payload["texture_url"]}
+    return {"embedding": [round(float(v), 6) for v in tex.embed_images([img])[0]], "texture_url": payload["texture_url"],
+            "color": hex_color, "patch_mode": how}

@@ -38,7 +38,7 @@ class Falla:
     def __init__(self, config):
         pass
 
-    def run(self, kind, payload):
+    def run(self, kind, payload, progress=None):
         raise providers.ProviderUnavailable("GPU apagada")
 
 
@@ -46,7 +46,7 @@ class Funciona:
     def __init__(self, config):
         self.config = config
 
-    def run(self, kind, payload):
+    def run(self, kind, payload, progress=None):
         return {"ok": True, "api_key_vista": self.config.get("api_key")}
 
 
@@ -81,6 +81,18 @@ def test_firma_invalida_ni_se_reporta(reports):
     assert reports == []
 
 
-def test_alta_calidad_aun_no_existe(reports):
+def test_avance_de_la_alta_calidad_se_reporta(reports, monkeypatch):
+    """Sprint 7: la barra de A05 ("Render en alta calidad · 78%") sale de estos reportes RUNNING con su avance."""
+    class ConAvance:
+        def __init__(self, config=None):
+            pass
+
+        def run(self, kind, payload, progress=None):
+            progress(40)
+            progress(100)
+            return {"ok": True}
+
+    monkeypatch.setattr(providers, "PROVIDERS", {"LOCAL": ConAvance})
     worker.handle(message(kind="RENDER_HIGH"))
-    assert reports[-1]["status"] == "FAILED" and "Sprint 7" in reports[-1]["error"]
+    assert [r["result"]["progress"] for r in reports if r["status"] == "RUNNING" and r.get("result")] == [40, 100]
+    assert reports[-1]["status"] == "DONE"

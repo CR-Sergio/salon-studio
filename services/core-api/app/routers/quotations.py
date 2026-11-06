@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -19,7 +20,7 @@ from app.activity import log
 from app.agenda import active_hold, ensure_date_free
 from app.db import get_db
 from app.models import (
-    AIRenderCache, Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Module, Payment, Quotation, QuotationItem,
+    AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Module, Payment, Quotation, QuotationItem,
     QuotationStatus, Tenant, User,
 )
 from app.pdf import quotation_html, to_pdf
@@ -209,6 +210,42 @@ def delete_item(quotation_id: uuid.UUID, item_id: uuid.UUID, user: User = Depend
     db.delete(_get_item(db, q, item_id))
     db.flush()
     return _save(db, q)
+
+
+def suggested_quantity(unit: ChargeUnit, guests: int | None) -> Decimal:
+    """P-21: la misma sugerencia que el cotizador web (1 mesa por cada 10 invitados)."""
+    if unit in (ChargeUnit.POR_PERSONA, ChargeUnit.POR_PIEZA):
+        return Decimal(guests or 1)
+    if unit == ChargeUnit.POR_MESA:
+        return Decimal(max(1, -(-(guests or 0) // 10)))
+    return Decimal(1)
+
+
+class ImpactIn(BaseModel):
+    decoration_ids: list[uuid.UUID] = Field(max_length=100)
+
+
+@router.post("/{quotation_id}/impact", summary="Impacto en la cotización de una combinación de A05 (SRS §2.4 paso 2), sin guardarla")
+def impact(quotation_id: uuid.UUID, body: ImpactIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    """Recalcula con el motor de la Fase 1 (reglas, descuentos, recargos, IVA) como si se agregaran los insumos de la
+    combinación que aún no están en la cotización, con la cantidad sugerida (P-21). No cambia nada."""
+    q = _get(db, user, quotation_id)
+    existing = {i.catalog_item_id for i in _items(db, q)}
+    items = db.scalars(select(DecorationCatalog).where(DecorationCatalog.id.in_(body.decoration_ids), DecorationCatalog.tenant_id == user.tenant_id,
+                                                       DecorationCatalog.archived_at.is_(None))).all()
+    new = [i for i in items if i.id not in existing and i.available_in_quoter]
+    rules = get_rules(db, q.tenant_id)
+    coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
+    lines = [Line(i.category.value, i.quantity, i.unit_price) for i in _items(db, q)]
+    extra = [Line(i.category.value, suggested_quantity(i.charge_unit, q.guest_count), i.unit_price) for i in new]
+    args = (rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None)
+    today = clock.tenant_today(db, q.tenant_id)
+    before, after = calculate(lines, *args, today=today), calculate(lines + extra, *args, today=today)
+    return {"current_total": before["total"], "new_total": after["total"], "difference": after["total"] - before["total"],
+            "added": [{"catalog_item_id": i.id, "item_name": i.item_name, "quantity": line.quantity, "unit_price": i.unit_price,
+                       "charge_unit": i.charge_unit} for i, line in zip(new, extra)],
+            "already_in_quotation": [i.id for i in items if i.id in existing],
+            "not_in_quoter": [i.id for i in items if i.id not in existing and not i.available_in_quoter]}
 
 
 # ---------- Sprint 4 · flujo comercial (Operativo §2.2, §2.3 · DEC "Diseño del Sprint 4") ----------

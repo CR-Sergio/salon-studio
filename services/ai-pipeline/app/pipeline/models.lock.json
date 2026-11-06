@@ -41,7 +41,8 @@
       "text_encoder_2/model.fp16.safetensors",
       "tokenizer/*",
       "tokenizer_2/*",
-      "unet/config.json"
+      "unet/config.json",
+      "unet/diffusion_pytorch_model.fp16.safetensors"
     ]
   },
   "render_unet": {
@@ -79,5 +80,11 @@
       "models/image_encoder/config.json",
       "models/image_encoder/model.safetensors"
     ]
+  },
+  "upscaler": {
+    "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+    "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+    "revision": "v0.1.0",
+    "license": "bsd-3-clause"
   }
 }

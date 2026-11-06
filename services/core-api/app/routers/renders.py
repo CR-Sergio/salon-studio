@@ -1,10 +1,13 @@
-"""Render de ambientación · SRS §5 `POST /api/v1/ai/render-decoration` · SRS §2.3 pasos 3 y 4 · Plan Fase 2, Sprint 6.
+"""Render de ambientación · SRS §5 `POST /api/v1/ai/render-decoration` · SRS §2.3 pasos 3 a 5 · Plan Fase 2, Sprints 6 y 7.
 
 - Contrato exacto del SRS §5 + campos extra aprobados: `level` (P-25, P-23) y `quotation_id` opcional (P-26).
 - Protegido por AMBIENTACION_IA; cuota mensual (P-32) y tope por minuto. **Un acierto de caché responde al instante y
   no consume cuota** (DEC 06/11/2026).
 - Respuesta (P-25): `200` con la imagen si sale de la caché o termina en ~6 s; si no, `202` con el id para consultar
   `GET /api/v1/ai/renders/{id}`.
+- Nivel HIGH (Sprint 7): SDXL completo + Upscaling 2K/4K (paso 5), asíncrono con avance (`progress`, 0-100).
+- P-35 (Sprint 7): los arreglos florales y centros de mesa se AGREGAN en la franja central de la mesa (modo "agregar").
+- Adjuntar un render a la cotización (SRS §2.4 paso 4): `POST /api/v1/quotations/{id}/renders/{render_id}`.
 - Si un insumo no se puede representar (sin foto de textura, no es decoración visible, no hay dónde ponerlo en esta
   foto) la respuesta lo dice con un aviso por insumo; nunca se inventa una textura.
 """
@@ -21,10 +24,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import ai, clock, storage
+from app.activity import log
 from app.db import get_db
 from app.models import (
-    AiJob, AiJobKind, AiJobStatus, AIRenderCache, CatalogCategory, DecorationCatalog, LocationPhoto, Module, PhotoStatus,
-    Quotation, RenderLevel, Tenant, UsageEvent, UsageKind, User,
+    AiJob, AiJobKind, AiJobStatus, AIRenderCache, CatalogCategory, DecorationCatalog, Lead, LocationPhoto, Module, PhotoStatus,
+    Quotation, QuotationStatus, RenderLevel, Tenant, UsageEvent, UsageKind, User,
 )
 from app.modules import check_quota, effective, record_usage, require_module
 from app.routers.ai_admin import RESULT_HANDLERS
@@ -35,7 +39,7 @@ router = APIRouter(prefix="/api/v1/ai", tags=["Ambientación IA"], dependencies=
 
 # Versión del pipeline de render que entra en la llave de caché: súbela al cambiar modelos o parámetros del render
 # (ai-pipeline devuelve su `models_version` en cada resultado y queda guardado con el render).
-AI_RENDER_VERSION = os.environ.get("AI_RENDER_VERSION", "1")
+AI_RENDER_VERSION = os.environ.get("AI_RENDER_VERSION", "2")  # 2: revisión de calidad del Sprint 6 y Sprint 7
 RENDERS_PER_MINUTE = int(os.environ.get("RENDERS_PER_MINUTE", "6"))  # P-32: tope por minuto (costo de la GPU)
 WAIT_SECONDS = float(os.environ.get("RENDER_WAIT_SECONDS", "6"))  # P-25: espera antes de responder 202
 
@@ -50,8 +54,10 @@ TARGETS = {
     CatalogCategory.PISTA_ESCENARIO: ["pista", "escenario"],
     CatalogCategory.ENTRADA_RECEPCION: ["arco", "entrada"],
     CatalogCategory.EXTERIORES: ["carpa"],
+    CatalogCategory.DISENO_FLORAL: ["mantel", "mesa"],  # P-35: se agrega sobre la cubierta, no reemplaza nada
 }
-NOT_IN_PREVIEW = {CatalogCategory.DISENO_FLORAL: "los arreglos florales", CatalogCategory.ILUMINACION: "la iluminación (usa lighting_preset)"}
+ADD_CATEGORIES = {CatalogCategory.DISENO_FLORAL}
+NOT_IN_PREVIEW = {CatalogCategory.ILUMINACION: "la iluminación (usa lighting_preset)"}
 
 
 class RenderOut(BaseModel):
@@ -63,20 +69,27 @@ class RenderOut(BaseModel):
     location_photo_id: uuid.UUID | None
     quotation_id: uuid.UUID | None
     selected_decoration_ids: list[str]
-    image_url: str | None  # URL firmada de 15 min
+    image_url: str | None  # URL firmada de 15 min (en HIGH, la versión 2K)
+    image_4k_url: str | None = None  # solo HIGH (paso 5)
+    progress: int | None = None  # 0-100 mientras corre (barra de A05)
     generation_time_ms: int | None
     provider: str | None
     warnings: list[dict]
     assignments: list[dict]
+    color_checks: list[dict] = []
     error: str | None
 
 
-def _out(r: AIRenderCache, cached: bool = False, extra_warnings: list[dict] | None = None) -> RenderOut:
+def _out(r: AIRenderCache, cached: bool = False, extra_warnings: list[dict] | None = None, progress: int | None = None) -> RenderOut:
     data = r.selected_items_json or {}
+    done = r.status == AiJobStatus.DONE and r.rendered_image_url
     return RenderOut(
         id=r.id, status=r.status, cached=cached, level=r.level, lighting_preset=r.lighting_preset.value,
         location_photo_id=r.location_photo_id, quotation_id=r.quotation_id, selected_decoration_ids=data.get("decoration_ids", []),
-        image_url=storage.presign(storage.key_of(r.rendered_image_url)) if r.status == AiJobStatus.DONE and r.rendered_image_url else None,
+        image_url=storage.presign(storage.key_of(r.rendered_image_url)) if done else None,
+        # de la URL guardada (no del id): una copia adjunta a otra cotización apunta a los mismos archivos
+        image_4k_url=storage.presign(storage.key_of(r.rendered_image_url).removesuffix(".jpg") + "-4k.jpg") if done and r.level == RenderLevel.HIGH else None,
+        progress=100 if r.status == AiJobStatus.DONE else progress, color_checks=data.get("color_checks", []),
         generation_time_ms=r.generation_time_ms, provider=r.provider.value if r.provider else None,
         warnings=extra_warnings if extra_warnings is not None else (r.warnings or []), assignments=data.get("assignments", []),
         error="No se pudo generar el render. Inténtalo de nuevo." if r.status == AiJobStatus.FAILED else None,
@@ -102,9 +115,15 @@ def cache_key(photo: LocationPhoto, items: list[DecorationCatalog], lighting: st
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+def _fresh(item: DecorationCatalog) -> bool:
+    """Parche, color y embedding de la textura vigente (si no, el pipeline la procesa en el render y se encola EMBED_ITEM)."""
+    return bool(item.texture_patch_url and item.texture_color and item.texture_source_url == item.texture_sample_url)
+
+
 def _item_payload(item: DecorationCatalog, candidates: list[str]) -> dict:
-    fresh = item.texture_patch_url and item.texture_source_url == item.texture_sample_url  # parche de la textura vigente
+    fresh = _fresh(item)
     return {"id": str(item.id), "name": item.item_name, "category": item.category.value, "candidates": candidates,
+            "mode": "ADD" if item.category in ADD_CATEGORIES else "REPLACE", "color": item.texture_color if fresh else None,
             "texture_url": item.texture_sample_url,
             "patch_url": storage.presign(storage.key_of(item.texture_patch_url), "pipeline", "get", storage.URL_TTL_SECONDS) if fresh else None,
             "embedding": [float(v) for v in item.embedding] if fresh and item.embedding is not None else None}
@@ -114,11 +133,8 @@ def _item_payload(item: DecorationCatalog, candidates: list[str]) -> dict:
              summary="Genera render fotorrealista de ambientación combinando foto del salón e insumos decorativos",
              responses={202: {"description": "En proceso: consultar GET /api/v1/ai/renders/{id} (P-25)"},
                         422: {"description": "Ningún insumo se puede representar (avisos por insumo)"},
-                        429: {"description": "Límite mensual de renders del plan o tope por minuto (P-32)"},
-                        501: {"description": "Nivel HIGH: Sprint 7"}})
+                        429: {"description": "Límite mensual de renders del plan o tope por minuto (P-32)"}})
 def render_decoration(body: RenderDecorationIn, response: Response, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    if body.level == RenderLevel.HIGH:
-        raise HTTPException(status.HTTP_501_NOT_IMPLEMENTED, "La alta calidad (paso 5, upscaling) llega en la Fase 2 · Sprint 7")
     photo = db.scalar(select(LocationPhoto).where(LocationPhoto.id == body.location_photo_id, LocationPhoto.tenant_id == user.tenant_id,
                                                   LocationPhoto.archived_at.is_(None)))
     if photo is None:
@@ -182,22 +198,24 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
     record_usage(db, user.tenant_id, UsageKind.RENDER, ref_id=render.id)
     ttl = storage.URL_TTL_SECONDS
     photo_key = storage.key_of(photo.raw_photo_url).rsplit("/", 1)[0]
-    job = ai.submit(db, AiJobKind.RENDER_PREVIEW, {
+    high = body.level == RenderLevel.HIGH
+    job = ai.submit(db, AiJobKind.RENDER_HIGH if high else AiJobKind.RENDER_PREVIEW, {
         "render_id": str(render.id), "level": body.level.value, "lighting_preset": body.lighting_preset.value, "seed": int(key[:8], 16),
         "photo": {"source_url": storage.presign(f"{photo_key}/raw.jpg", "pipeline", "get", ttl),
                   "segmentation_url": storage.presign(f"{photo_key}/segmentation.png", "pipeline", "get", ttl),
                   "depth_url": storage.presign(f"{photo_key}/depth_preview.png", "pipeline", "get", ttl), "class_ids": present},
         "items": [_item_payload(i, c) for i, c in renderable],
         "upload_url": storage.presign(_render_key(render), "pipeline", "put", ttl),
+        **({"upload_4k_url": storage.presign(_render_key(render, "4k"), "pipeline", "put", ttl)} if high else {}),
     }, tenant_id=user.tenant_id, ref_id=render.id)
     if job.status == AiJobStatus.FAILED:  # la cola no respondió
         _fail(db, render, job.error)
     for item, _ in renderable:  # P-27: las texturas sin parche/embedding se procesan para la próxima vez
-        if item.texture_source_url != item.texture_sample_url:
+        if not _fresh(item):
             submit_embedding(db, item)
     db.commit()
 
-    deadline = time.monotonic() + WAIT_SECONDS
+    deadline = time.monotonic() + (0 if high else WAIT_SECONDS)  # la alta calidad siempre es asíncrona
     while render.status in (AiJobStatus.QUEUED, AiJobStatus.RUNNING) and time.monotonic() < deadline:
         time.sleep(0.5)
         db.expire_all()
@@ -212,11 +230,22 @@ def get_render(render_id: uuid.UUID, user: User = Depends(crm_user), db: Session
     render = db.scalar(select(AIRenderCache).where(AIRenderCache.id == render_id, AIRenderCache.tenant_id == user.tenant_id))
     if render is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Render no encontrado")
+    progress = None
+    if render.status in (AiJobStatus.QUEUED, AiJobStatus.RUNNING):
+        job = db.scalar(select(AiJob).where(AiJob.ref_id == render.id, AiJob.kind.in_([AiJobKind.RENDER_PREVIEW, AiJobKind.RENDER_HIGH]))
+                        .order_by(AiJob.created_at.desc()).limit(1))
+        if job is not None and job.status == AiJobStatus.RUNNING:
+            progress = int((job.result or {}).get("progress", 0))
+            out = _out(render, progress=progress)
+            out.status = AiJobStatus.RUNNING
+            return out
     return _out(render)
 
 
-def _render_key(render: AIRenderCache) -> str:
-    return f"tenants/{render.tenant_id}/renders/{render.id}.jpg"
+def _render_key(render: AIRenderCache, variant: str = "") -> str:
+    """En HIGH, `{id}.jpg` es la versión 2K y `{id}-4k.jpg` la 4K (misma ruta: sin columna nueva)."""
+    suffix = f"-{variant}" if variant else ""
+    return f"tenants/{render.tenant_id}/renders/{render.id}{suffix}.jpg"
 
 
 def _fail(db: Session, render: AIRenderCache, error: str | None) -> None:
@@ -231,7 +260,7 @@ def submit_embedding(db: Session, item: DecorationCatalog) -> None:
     if not item.texture_sample_url or Module.AMBIENTACION_IA.value not in effective(tenant):
         return
     ai.submit(db, AiJobKind.EMBED_ITEM, {
-        "item_id": str(item.id), "texture_url": item.texture_sample_url,
+        "item_id": str(item.id), "texture_url": item.texture_sample_url, "category": item.category.value,
         "patch_upload_url": storage.presign(f"tenants/{item.tenant_id}/catalog/{item.id}/patch.jpg", "pipeline", "put", storage.URL_TTL_SECONDS),
     }, tenant_id=item.tenant_id, ref_id=item.id)
 
@@ -250,7 +279,8 @@ def _apply_render(db: Session, job: AiJob) -> None:
     render.provider = job.provider_used or job.provider
     render.warnings = (render.warnings or []) + [w for w in result.get("warnings", []) if w not in (render.warnings or [])]
     render.selected_items_json = {**(render.selected_items_json or {}), "assignments": result.get("assignments", []),
-                                  "models_version": result.get("models_version"), "repainted_pct": result.get("repainted_pct")}
+                                  "models_version": result.get("models_version"), "repainted_pct": result.get("repainted_pct"),
+                                  "color_checks": result.get("color_checks", [])}
 
 
 def _apply_embedding(db: Session, job: AiJob) -> None:
@@ -260,10 +290,54 @@ def _apply_embedding(db: Session, job: AiJob) -> None:
         return
     if result.get("texture_url") != item.texture_sample_url:
         return  # la textura cambió mientras se procesaba: vale el trabajo nuevo
-    item.embedding = result["embedding"]
+    item.embedding, item.texture_color = result["embedding"], result.get("color")
     item.texture_patch_url = storage.uri(f"tenants/{item.tenant_id}/catalog/{item.id}/patch.jpg")
     item.texture_source_url = item.texture_sample_url
 
 
 RESULT_HANDLERS[AiJobKind.RENDER_PREVIEW] = _apply_render
+RESULT_HANDLERS[AiJobKind.RENDER_HIGH] = _apply_render
 RESULT_HANDLERS[AiJobKind.EMBED_ITEM] = _apply_embedding
+
+
+# ---------- Sprint 7 · adjuntar a la cotización (SRS §2.4 paso 4: "adjuntarla a la cotización formal en PDF") ----------
+quotation_router = APIRouter(prefix="/api/v1/quotations", tags=["Ambientación IA"], dependencies=[Depends(require_module(Module.AMBIENTACION_IA))])
+
+
+def _quotation(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
+    q = db.scalar(select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id))
+    if q is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
+    return q
+
+
+@quotation_router.post("/{quotation_id}/renders/{render_id}", response_model=RenderOut, summary="Adjunta un render a la cotización (SRS §2.4 paso 4)")
+def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = _quotation(db, user, quotation_id)
+    if q.status != QuotationStatus.DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se adjuntan renders a una cotización en borrador")
+    r = db.scalar(select(AIRenderCache).where(AIRenderCache.id == render_id, AIRenderCache.tenant_id == user.tenant_id))
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Render no encontrado")
+    if r.status != AiJobStatus.DONE:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El render todavía no está listo")
+    if r.quotation_id not in (None, q.id):  # el mismo render (caché) ya está en otra cotización: cada una tiene su fila
+        r = AIRenderCache(id=uuid.uuid4(), tenant_id=r.tenant_id, location_photo_id=r.location_photo_id, cache_key=r.cache_key, level=r.level,
+                          lighting_preset=r.lighting_preset, status=r.status, provider=r.provider, warnings=r.warnings,
+                          selected_items_json=r.selected_items_json, rendered_image_url=r.rendered_image_url,
+                          generation_time_ms=r.generation_time_ms, finished_at=r.finished_at)
+        db.add(r)
+    if r.quotation_id != q.id:
+        r.quotation_id = q.id
+        lead = db.get(Lead, q.lead_id)
+        if lead is not None:
+            log(db, lead, user, "QUOTATION", f"Adjuntó un render de ambientación a la cotización {q.quote_number}")
+    db.commit()
+    return _out(r)
+
+
+@quotation_router.get("/{quotation_id}/renders", response_model=list[RenderOut], summary="Renders adjuntos a la cotización")
+def quotation_renders(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    q = _quotation(db, user, quotation_id)
+    return [_out(r) for r in db.scalars(select(AIRenderCache).where(AIRenderCache.quotation_id == q.id, AIRenderCache.status == AiJobStatus.DONE)
+                                        .order_by(AIRenderCache.created_at))]

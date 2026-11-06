@@ -22,7 +22,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/health`,
       reuseExistingServer: false, // siempre base nueva
       timeout: 120_000,
-      env: { E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}` },
+      env: { E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1" }, // A05: pipeline falso
     },
     {
       command: `npx next dev -p ${WEB_PORT}`,
