@@ -44,8 +44,10 @@ def recreate_database() -> None:
 
 
 FIXTURE = ROOT.parents[1] / "apps" / "web" / "e2e" / "fixtures" / "salon-vacio.jpg"
-A05_CLASSES = {"mantel": {"id": 6, "protected": False}, "silla": {"id": 3, "protected": False}, "vajilla": {"id": 7, "protected": False},
-               "mesa": {"id": 1, "protected": False}, "fondo": {"id": 8, "protected": True}}
+A05_CLASSES = {  # misma forma que el resultado del pre-proceso (A09 dibuja la leyenda con color y confianza)
+    name: {"id": cid, "color": rgb, "count": 1, "max_score": 0.8, "area_pct": 10.0, "protected": name == "fondo"}
+    for name, cid, rgb in (("mantel", 6, [250, 204, 21]), ("silla", 3, [231, 111, 81]), ("vajilla", 7, [56, 189, 248]),
+                           ("mesa", 1, [233, 196, 106]), ("fondo", 8, [100, 116, 139]))}
 
 
 def _jpeg(tint: tuple[int, int, int] | None = None) -> bytes:

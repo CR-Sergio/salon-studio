@@ -15,7 +15,59 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 | Fase 1 completa y corrección de zona horaria | ✅ Aprobadas por MrM (06/11/2026) |
 | 5 · Módulos contratables, procesamiento IA intercambiable, almacenamiento y fotos por zona | ✅ Aprobado por MrM (06/11/2026), con P-33 |
 | Máscaras v2 (antes del Sprint 6) | ✅ Aprobadas por MrM (06/11/2026), con P-34 aplicado |
-| **6 · Embedding Match, render de vista previa, cola y caché** | **Terminado; espera la revisión de MrM** |
+| 6 · Embedding Match, render de vista previa, cola y caché | ✅ Aprobado por MrM en lo técnico (06/11/2026); la calidad se corrigió al inicio del Sprint 7 |
+| **7 · Calidad del render, vajilla por instancia, A05, alta calidad 2K/4K y centros de mesa (P-35)** | **Terminado; espera la revisión de MrM** |
+
+---
+
+## Sprint 7 · calidad del render, vajilla por instancia, A05 y alta calidad (SRS §2.3 pasos 3-5, §2.4)
+
+### 1. Calidad del render (revisión de MrM del Sprint 6; DEC 06/11/2026)
+- **Causa principal de las alucinaciones:** las fotos de textura del demo (A08) son escenas completas (el mantel trae copas con bebida ámbar y flores; el plato, flores y velas; la silla es una captura de pantalla) y el IP-Adapter las copiaba. Ahora el paso 3 recorta **solo el insumo** (objeto sobre gris neutro o muestra limpia del material) y guarda su color (`texture_color`, migración 0019).
+- Prompt negativo (comida, bebida, flores, frutas, objetos extra) con CFG 1.5; vajilla vacía.
+- Material constante: texto con material y color del catálogo + verificación del color en cada preset (corrige el tono si se sale de la tolerancia).
+- Forma nueva (profundidad difuminada dentro de lo que se reemplaza), mantel con caída, luz global por preset y costuras difuminadas.
+- Guía para el salón: `docs/GUIA_FOTOS_CATALOGO.md`.
+
+### 2. Vajilla por instancia (revisión de MrM de la tira de calidad)
+La vajilla salía como dos charolas gigantes y se perdían platos, servilletas, cubiertos y copas. Ahora cada pieza se detecta y se clasifica por la frase de Grounding DINO (en "Prueba mesas": **7 platos, 6 servilletas, 6 cubiertos y 18 copas**); cada plato recibe la muestra del catálogo por homografía sobre su elipse, con un anillo suave de sombras; lo no elegido se conserva encima y el mantel nunca borra la vajilla. Verificaciones nuevas: **conteo** (±1) y **escala** (±25 %); si fallan, el render se marca y no se adjunta solo.
+
+Tres ajustes salieron de las corridas reales (cada uno lo detectaron las verificaciones):
+1. El anillo con la textura del plato "alargaba" los platos (+20 %, borde doble) → el anillo va sin textura.
+2. La escala con la máscara de SAM no era comparable (en la foto toma el plato base; en el render, el plato de encima) → se mide con la caja del detector en ambos.
+3. Halo blanco y restos de los platos viejos detrás de las copas transparentes → en cubiertos y copas se quitan las zonas sólidas que son la mesa o el plato viejo.
+
+**"Prueba mesas", vista previa, GTX 1660** (silla Crossback + mantel Velvet Terracota + plato con filo dorado):
+
+| Luz | Tiempo total | Color silla / mantel (tolerancia 12) | Platos (foto → render) | Escala de cada plato | Resultado |
+|---|---|---|---|---|---|
+| WARM | 231 s | 5.5 / 4.0 | 7 → 9 | 0.84 – 1.00 | ⚠ marcado (conteo) |
+| AMBER | 238 s | 8.7 / 9.3 | 7 → 10 | 0.86 – 1.01 | ⚠ marcado (conteo) |
+| RGB_PARTY | 229 s | 10.8 / 6.7 | 7 → 9 | 0.81 – 0.95 | ⚠ marcado (conteo) |
+| NATURAL_DAY | 234 s | 4.4 / 2.8 | 7 → 8 | 0.82 – 1.00 | ✅ |
+
+- Los platos de más que cuenta el detector en tres presets son **restos blancos de platos viejos detrás de las copas transparentes del centro** (donde además algunas copas se ven cortadas). Es justo lo que la verificación debe atrapar: esos renders salen con aviso `TABLEWARE_MISMATCH` y no se adjuntan solos. Ver "Para revisar".
+- Fuera de las máscaras la diferencia media contra la foto con la luz del preset es 4.0–4.3 (ruido de compresión JPEG en el follaje; con modelos falsos y sin JPEG es 0).
+- Tira y acercamiento: `datos/reportes/renders/prueba-mesas-vajilla-luces.jpg` y `zoom-vajilla-warm.jpg` (fuera de git: foto de un cliente).
+
+### 3. Alta calidad (paso 5) y centros de mesa (P-35)
+- Nivel `HIGH`: SDXL completo (24 pasos, CFG 5) + Real-ESRGAN ×4 → 4K (lado largo 4096) y 2K. **"Prueba mesas" WARM con los 3 insumos + "Centro de mesa Imperial Alto": 929 s en la GTX 1660** (difusión 905 s, escalado 10 s); color OK (el mantel se corrigió de 13.5 a 3.0), **vajilla 7 → 7 platos, escala 0.79–0.99 ✅**. Archivo: `datos/reportes/renders/prueba-mesas-alta-luces.jpg`.
+- En esa foto el centro de la mesa tiene 18 copas que se conservan, así que la zona de colocación del centro de mesa queda casi toda ocupada y **el arreglo no se ve**. Ver "Para revisar".
+- Avance en vivo (`progress`) por el callback firmado; la barra de A05 lo muestra.
+
+### 4. A05 Ambientación IA (`/ambientacion`, mockup A05)
+Recinto, zona y cámara; capas por categoría (mantelería, sillas, vajilla, centros de mesa, iluminación); vista previa y alta calidad con barra de avance; slider antes/después con la leyenda "Representación ilustrativa generada con IA"; modo presentación; renders de la sesión; "Guardar combinación" (lead, P-19); "Adjuntar a cotización" (pide confirmación si el render está marcado); impacto en la cotización con el motor de la Fase 1 y "Aplicar cambios al presupuesto"; "Enviar por WhatsApp" deshabilitado (Fase 3). Desde la cotización hay un botón "Ambientación IA".
+
+### 5. Pruebas
+- **ai-pipeline: 79 + 1 real en GPU.** Nuevas: nada fuera de lo pedido cambia (4 presets), color constante por preset, corrección de color, luz sin cambio de estructura, caída del mantel, franja del centro de mesa, profundidad suelta, prompt negativo, alta calidad 2K/4K con avance, recorte del insumo; vajilla: platos por instancia, el mantel no borra la vajilla, conteo y escala, plato sobre plato base, homografía, sin halo en cubiertos, la copa deja ver el plato nuevo.
+- **core-api: 143.** Nuevas: alta calidad con avance y 4K, centro de mesa en modo agregar, adjuntar (borrador, copia para otra cotización, aislamiento), impacto en la cotización, render marcado no se adjunta solo.
+- **Playwright:** E2E de A05 con pipeline falso (zona, capas, impacto, vista previa, slider, alta calidad con avance, guardar, adjuntar, aplicar al presupuesto). **Suite completa: 16/16.**
+
+### 6. Para revisar
+1. **Copas transparentes sobre platos reemplazados:** quedan restos del plato viejo y algunas copas se ven cortadas; el conteo lo marca en 3 de 4 presets. Propuesta: cuando se reemplazan los platos, las copas transparentes que los tapan se redibujan (inpainting solo en su silueta, con el plato nuevo detrás) en vez de conservarse.
+2. **Centro de mesa en una mesa ya montada:** en "Prueba mesas" no hay espacio libre en el centro. Propuesta: que el arreglo vaya delante de las copas del centro (o pedir fotos base sin montaje, como dice A05: "Foto real vacía").
+3. **Mantel en alta calidad:** con SDXL completo la tela sale más áspera que en la vista previa y el borde derecho de la caída es irregular.
+4. **Tiempos en la GTX 1660:** vista previa ~230 s y alta calidad ~15 min (el prompt negativo y la vajilla por instancia agregan pasadas). La meta de < 4 s sigue pendiente de RunPod.
 
 ---
 
