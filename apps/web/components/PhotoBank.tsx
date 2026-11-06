@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
-import { AREA_LABEL, api, type AreaType, type LocationPhoto } from "@/lib/api";
+import { AREA_LABEL, CLASS_LABEL, api, type AreaType, type LocationPhoto, type MaskClass } from "@/lib/api";
 
 // A09 · "Fotos base para ambientación con IA" (Plan Fase 2, Sprint 5; SRS §2.3 pasos 1 y 2).
 // Protegido por AMBIENTACION_IA (DEC 06/11/2026). El pre-proceso corre en segundo plano: la pantalla
@@ -98,8 +98,11 @@ function StatusPill({ status }: { status: LocationPhoto["status"] }) {
 function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; locationId: string; onChange: () => void }) {
   const { isAdmin } = usePortal();
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("photo");
-  const src = view === "depth" ? photo.depth_preview_url : view === "overlay" ? photo.overlay_url : photo.photo_url;
-  const labels = [...new Set(photo.detections.map((d) => d.label))];
+  const [shown, setShown] = useState<string[] | null>(null); // null = todas las clases encendidas
+  const [fixing, setFixing] = useState(false);
+  const classes = Object.entries(photo.classes ?? {}).sort((a, b) => b[1].area_pct - a[1].area_pct);
+  const active = shown ?? classes.map(([n]) => n);
+  const src = view === "depth" ? photo.depth_preview_url : photo.photo_url;
 
   async function remove() {
     if (!confirm("¿Quitar esta foto? Si ya se usó en un render, se archiva.")) return;
@@ -115,8 +118,14 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
           <StatusPill status={photo.status} />
         </div>
         <p className="mb-3 text-label font-normal text-on-surface-variant">{photo.label || "Sin nombre de toma"}</p>
-        <div className="relative mb-3 h-44 overflow-hidden rounded-control bg-surface-low">
-          <img src={src ?? photo.photo_url} alt={`${AREA_LABEL[photo.area_type]}: ${VIEWS.find((v) => v.id === view)!.label.toLowerCase()}`} className={`h-full w-full object-cover ${photo.status === "PROCESSING" ? "opacity-40" : ""}`} />
+        <div className="relative mb-3 h-56 overflow-hidden rounded-control bg-surface-low">
+          {view === "overlay" && photo.segmentation_url && classes.length ? (
+            <MaskCanvas photoUrl={photo.photo_url} labelsUrl={photo.segmentation_url} classes={photo.classes} active={active} />
+          ) : (
+            <img src={view === "overlay" ? photo.overlay_url ?? photo.photo_url : src ?? photo.photo_url}
+              alt={`${AREA_LABEL[photo.area_type]}: ${VIEWS.find((v) => v.id === view)!.label.toLowerCase()}`}
+              className={`h-full w-full object-contain ${photo.status === "PROCESSING" ? "opacity-40" : ""}`} />
+          )}
           {photo.status === "PROCESSING" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-navy/40 p-4 text-center" role="status">
               <span className="material-symbols-outlined mb-2 animate-spin text-[28px] text-gold-soft" aria-hidden>sync</span>
@@ -134,9 +143,41 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
                 </button>
               ))}
             </div>
-            <p className="text-label font-normal text-on-surface-variant">
-              {labels.length ? `Detectado: ${labels.join(", ")}` : "No se reconocieron elementos; revisa que la foto muestre el salón completo."}
-            </p>
+            {classes.length ? (
+              <ul aria-label="Clases detectadas" className="flex flex-wrap gap-1">
+                {classes.map(([name, c]) => {
+                  const on = active.includes(name);
+                  return (
+                    <li key={name}>
+                      {/* leyenda e interruptor: en la vista "Máscaras" enciende o apaga cada clase */}
+                      <button type="button" aria-pressed={on} disabled={view !== "overlay"}
+                        onClick={() => setShown((prev) => {
+                          const cur = prev ?? classes.map(([n]) => n);
+                          return cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name];
+                        })}
+                        title={c.protected ? "Zona protegida: el render nunca la modifica" : `${c.count} detecciones`}
+                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${on || view !== "overlay" ? "border-outline bg-surface" : "border-outline/40 opacity-50"}`}>
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: `rgb(${c.color.join(",")})` }} aria-hidden />
+                        {CLASS_LABEL[name] ?? name} {Math.round(c.max_score * 100)}%
+                        {c.protected && <span className="material-symbols-outlined text-[13px]" aria-label="protegida">lock</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="text-label font-normal text-on-surface-variant">
+                {photo.detections.length ? "Procesada con la versión anterior: vuelve a procesarla para ver la confianza por clase." : "No se reconocieron elementos; revisa que la foto muestre el salón completo."}
+              </p>
+            )}
+            {photo.disabled_classes.length > 0 && (
+              <p className="mt-1 text-label font-normal text-on-surface-variant">Apagadas a mano: {photo.disabled_classes.map((n) => CLASS_LABEL[n] ?? n).join(", ")}</p>
+            )}
+            {isAdmin && (fixing ? (
+              <Corrector photo={photo} locationId={locationId} onDone={() => { setFixing(false); setShown(null); onChange(); }} onCancel={() => setFixing(false)} />
+            ) : (
+              <button type="button" onClick={() => setFixing(true)} className="mt-2 text-label text-gold hover:underline">Corregir clases</button>
+            ))}
           </>
         )}
         {photo.error && <p className="text-label text-on-surface">{photo.error}</p>}
@@ -148,6 +189,88 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
         </button>
       )}
     </article>
+  );
+}
+
+// Dibuja la foto y encima, en su color, solo las clases encendidas (lee el id de cada pixel del mapa de etiquetas).
+function MaskCanvas({ photoUrl, labelsUrl, classes, active }: { photoUrl: string; labelsUrl: string; classes: Record<string, MaskClass>; active: string[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+  const key = active.join(",");
+
+  useEffect(() => {
+    const load = (url: string) => new Promise<HTMLImageElement>((ok, ko) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous"; // URL firmada del almacenamiento (manda CORS): sin esto el canvas no se puede leer
+      img.onload = () => ok(img);
+      img.onerror = ko;
+      img.src = url;
+    });
+    let cancelled = false;
+    Promise.all([load(photoUrl), load(labelsUrl)]).then(([photo, labels]) => {
+      const canvas = ref.current;
+      if (cancelled || !canvas) return;
+      const scale = Math.min(1, 900 / Math.max(photo.width, photo.height));
+      canvas.width = Math.round(photo.width * scale);
+      canvas.height = Math.round(photo.height * scale);
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
+      const base = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = false; // los ids no se promedian
+      ctx.drawImage(labels, 0, 0, canvas.width, canvas.height);
+      const ids = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const color = new Map(key.split(",").filter(Boolean).map((n) => [classes[n]?.id, classes[n]?.color] as const));
+      const px = base.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const c = color.get(ids[i]);
+        for (let k = 0; k < 3; k++) px[i + k] = c ? px[i + k] * 0.45 + c[k] * 0.55 : px[i + k] * 0.45;
+      }
+      ctx.putImageData(base, 0, 0);
+    }).catch(() => setFailed(true));
+    return () => { cancelled = true; };
+  }, [photoUrl, labelsUrl, classes, key]);
+
+  if (failed) return <p className="p-4 text-label text-on-surface-variant">No se pudo dibujar el mapa de clases.</p>;
+  return <canvas ref={ref} role="img" aria-label={`Máscaras: ${active.map((n) => CLASS_LABEL[n] ?? n).join(", ") || "ninguna clase"}`} className="h-full w-full object-contain" />;
+}
+
+// DEC 06/11/2026 (extensión aprobada): el ADMIN apaga una clase mal detectada y vuelve a procesar la foto.
+function Corrector({ photo, locationId, onDone, onCancel }: { photo: LocationPhoto; locationId: string; onDone: () => void; onCancel: () => void }) {
+  const zone = [...new Set([...photo.searched, ...photo.disabled_classes])];
+  const [off, setOff] = useState<string[]>(photo.disabled_classes);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/locations/${locationId}/photos/${photo.id}/reprocess`, { method: "POST", body: JSON.stringify({ disabled_classes: off }) });
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo volver a procesar");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <fieldset className="mt-2 rounded-control border border-outline p-2">
+      <legend className="px-1 text-label text-on-surface-variant">Clases que se buscan en esta foto</legend>
+      <div className="grid grid-cols-2 gap-1">
+        {zone.map((n) => (
+          <label key={n} className="flex items-center gap-1.5 text-label font-normal">
+            <input type="checkbox" checked={!off.includes(n)} onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== n) : [...off, n])} className="h-4 w-4 accent-gold" />
+            {CLASS_LABEL[n] ?? n}
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-label font-normal text-on-surface-variant">Apaga lo que se detectó por error (por ejemplo, &ldquo;esto no es una pista&rdquo;).</p>
+      {error && <p role="alert" className="mt-1 rounded-control bg-error-bg px-2 py-1 text-label text-error">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <button type="button" onClick={save} disabled={busy} className="h-8 flex-1 rounded-control bg-gold text-label text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Enviando…" : "Volver a procesar"}</button>
+        <button type="button" onClick={onCancel} className="h-8 rounded-control border border-outline px-2 text-label hover:bg-surface-low">Cancelar</button>
+      </div>
+    </fieldset>
   );
 }
 

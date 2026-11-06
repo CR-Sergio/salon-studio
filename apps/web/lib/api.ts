@@ -389,9 +389,22 @@ export const AREA_LABEL: Record<AreaType, string> = {
 export type PhotoStatus = "PROCESSING" | "READY" | "FAILED";
 export interface Detection {
   label: string;
-  score: number;
+  score: number; // confianza 0-1
   area_pct?: number;
 }
+// DEC 06/11/2026: resumen por clase que devuelve el pre-proceso
+export interface MaskClass {
+  id: number; // valor del pixel en el mapa de etiquetas
+  color: [number, number, number];
+  count: number;
+  max_score: number;
+  area_pct: number;
+  protected: boolean; // "fondo": el render nunca lo modifica
+}
+export const CLASS_LABEL: Record<string, string> = {
+  mesa: "Mesa", mantel: "Mantel", silla: "Silla", vajilla: "Vajilla y cristalería", piso: "Piso", fondo: "Fondo",
+  pista: "Pista", escenario: "Escenario", arco: "Arco", entrada: "Entrada", carpa: "Carpa",
+};
 export interface LocationPhoto {
   id: string;
   location_id: string;
@@ -403,6 +416,12 @@ export interface LocationPhoto {
   depth_preview_url: string | null;
   overlay_url: string | null;
   detections: Detection[];
+  classes: Record<string, MaskClass>;
+  searched: string[];
+  disabled_classes: string[];
+  protected: string[];
+  segmentation_url: string | null;
+  masks_version: number;
   error: string | null;
 }
 
