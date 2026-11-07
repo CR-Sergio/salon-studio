@@ -48,8 +48,9 @@ INSERT_STRENGTH = float(os.environ.get("RENDER_INSERT_STRENGTH", "0.45"))  # cam
 CONTROL_MODES = [1, 3]  # ControlNet Union ProMax: 1 = profundidad, 3 = canny (bordes)
 BACKGROUND_PX = 3  # fuera de la silueta nueva + 3 px, la foto original (con la luz del preset)
 SOFT_DEPTH_PX = 24  # profundidad difuminada dentro de lo que se reemplaza (forma nueva)
-FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}
-ERASE = {"silla", "arco", "entrada", "carpa"}  # cambio 2: objetos cuya forma cambia; se borran antes de insertar  # superficies: su geometría manda
+FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}  # superficies: su geometría manda
+ERASE = {"silla", "arco", "entrada", "carpa"}  # cambio 2: objetos cuya forma cambia; se borran antes de insertar
+CHAIR_MODE = os.environ.get("RENDER_CHAIR_MODE", "recorte")  # "sprint7": generación de sillas del Sprint 7 (bake-off)
 OPAQUE = {"silla", "mesa", "mantel", "pista", "escenario", "arco", "entrada", "carpa"}  # la cristalería deja ver lo de atrás
 DRAPE_RATIO = 0.45  # caída del mantel: 45 % de la altura de la mesa (~35 cm en una mesa de 76 cm)
 DRAPE_DEPTH_TOL = 0.02
@@ -609,7 +610,9 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
         depth_img = Image.fromarray(np.stack([(np.clip(control, 0, 1) * 255).astype(np.uint8)] * 3, axis=-1))
         # bordes: la escena limpia con los artículos nuevos ya puestos (sus bordes guían la forma, cambio 3)
         guide = paste(graded) if any(a.get("placed") for a in assignments) else graded
-        edge_img = Image.fromarray(np.stack([place.edges(np.asarray(guide)).astype(np.uint8) * 255] * 3, axis=-1))
+        edge = place.edges(np.asarray(guide))
+        edge &= ~np.logical_or.reduce([r for a, r in zip(assignments, paint_regions) if not a.get("placed")] or [edge & False])  # sin bordes de lo viejo que se regenera
+        edge_img = Image.fromarray(np.stack([edge.astype(np.uint8) * 255] * 3, axis=-1))
         ctrl = [depth_img, edge_img]
         with _diffuser(level) as (run, mode):
             generated = run(graded, _mask_img(union), ctrl, embeds, ip_embeds, [_mask_img(r) for r in paint_regions], seed,
@@ -660,11 +663,14 @@ def render(payload: dict, progress: Progress = None) -> dict:
     insts = tableware.instances(image) if (labels == CLASS_ID["vajilla"]).any() else []
     before = tableware.plates(insts)
     # cambio 2: borrar lo que se reemplaza (con su sombra) y volver a medir la profundidad sobre la foto limpia
+    # CHAIR_MODE="sprint7" (bake-off, DEC 06/11/2026): las sillas se generan con SDXL dentro de su silueta como en el
+    # Sprint 7 (sin borrar ni pegar el recorte, que MrM rechazó); las demás protecciones siguen iguales
+    erase_cls = ERASE - ({"silla"} if CHAIR_MODE == "sprint7" else set())
     erase_mask = np.logical_or.reduce([dilate(labels == a["class_id"], erase.ERASE_PX) for a in assignments
-                                       if a["mode"] == "REPLACE" and a["class"] in ERASE] or [labels < 0])
+                                       if a["mode"] == "REPLACE" and a["class"] in erase_cls] or [labels < 0])
     clean, clean_depth = erase.clean(image, erase_mask)
     for a in assignments:  # cambio 3: cada instancia vieja recibe el artículo del catálogo en perspectiva
-        if a["mode"] == "REPLACE" and a["class"] in ERASE and clean_depth is not None:
+        if a["mode"] == "REPLACE" and a["class"] in erase_cls and clean_depth is not None:
             a["placed"] = place.place_all(image, a["patch"], a["class"], labels, depth, clean_depth)
     depth = depth if clean_depth is None else clean_depth
     sils, control, keep = regions(labels, depth, assignments, insts, image)
