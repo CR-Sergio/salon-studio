@@ -33,7 +33,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from app.pipeline import color, erase, fetch_image, jpeg, matting, metrics, place, put, tableware
 from app.pipeline import texture as tex
 from app.pipeline.gpu import device, fake, free_vram, gpu_info
-from app.pipeline.stages import CLASS_ID, LOCK
+from app.pipeline.stages import CLASS_ID, LOCK, TABLEWARE_IDS
 
 WORKING_LONG_SIDE = 1024
 LEVELS = {  # P-23: Lightning para la vista previa; SDXL completo para la alta calidad
@@ -50,7 +50,9 @@ BACKGROUND_PX = 3  # fuera de la silueta nueva + 3 px, la foto original (con la 
 SOFT_DEPTH_PX = 24  # profundidad difuminada dentro de lo que se reemplaza (forma nueva)
 FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}  # superficies: su geometría manda
 ERASE = {"silla", "arco", "entrada", "carpa"}  # cambio 2: objetos cuya forma cambia; se borran antes de insertar
-CHAIR_MODE = os.environ.get("RENDER_CHAIR_MODE", "recorte")  # "sprint7": generación de sillas del Sprint 7 (bake-off)
+# DEC 07/11/2026: las sillas se GENERAN en su lugar (Sprint 7, ControlNet Depth); "recorte" (rechazado) queda para pruebas
+CHAIR_MODE = os.environ.get("RENDER_CHAIR_MODE", "sprint7")
+UNION = CHAIR_MODE == "recorte"  # ControlNet Union (bordes + profundidad) solo tiene sentido con el recorte pegado
 OPAQUE = {"silla", "mesa", "mantel", "pista", "escenario", "arco", "entrada", "carpa"}  # la cristalería deja ver lo de atrás
 DRAPE_RATIO = 0.45  # caída del mantel: 45 % de la altura de la mesa (~35 cm en una mesa de 76 cm)
 DRAPE_DEPTH_TOL = 0.02
@@ -72,7 +74,7 @@ CLASS_NOUN = {"mesa": "banquet table", "mantel": "tablecloth", "silla": "chairs"
 NEGATIVE = ("food, fruit, grapes, drinks, wine, juice, beer, liquid in glasses, ice, candles, people, hands, text, logo, "
             "watermark, clutter, extra objects, deformed, blurry, cartoon")
 NEGATIVE_FLORAL = "flowers, petals, leaves, plants, bouquet, "  # se quita si el cliente eligió un arreglo floral
-RENDER_KEYS = ("sdxl_base", "render_unet", "vae", "controlnet_union", "ip_adapter", "embedder", "upscaler", "eraser")
+RENDER_KEYS = ("sdxl_base", "render_unet", "vae", "controlnet_depth", "controlnet_union", "ip_adapter", "embedder", "upscaler", "eraser")
 log = logging.getLogger("ai-pipeline.render")
 MODELS_VERSION = hashlib.sha256(json.dumps({k: LOCK[k]["revision"] for k in RENDER_KEYS}, sort_keys=True).encode()
                                 + json.dumps([LEVELS, CONTROLNET_SCALE, IP_ADAPTER_SCALE, DILATE_PX, FEATHER_PX, SOFT_DEPTH_PX,
@@ -286,7 +288,7 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
     """Silueta de cada insumo, profundidad de control (difuminada donde cambia la forma, firme en superficies) y la
     vajilla que se conserva de la foto (va encima de todo: el mantel nunca borra la vajilla)."""
     sils, control = [], depth.copy()
-    vajilla = labels == CLASS_ID["vajilla"]
+    vajilla = np.isin(labels, TABLEWARE_IDS)
     replaced = {a["kind"] for a in assignments if a["class"] == "vajilla"}
     # con piezas detectadas se conserva solo la máscara de cada pieza no elegida (la etiqueta "vajilla" del mapa trae
     # bordes del mantel o la mesa viejos: dejaba un halo blanco alrededor de cubiertos y copas)
@@ -443,7 +445,8 @@ def _diffuser(level: str):
     import torch
     import json as _json
 
-    from diffusers import AutoencoderKL, ControlNetUnionModel, EulerDiscreteScheduler, StableDiffusionXLControlNetUnionInpaintPipeline
+    from diffusers import (AutoencoderKL, ControlNetModel, ControlNetUnionModel, EulerDiscreteScheduler,
+                           StableDiffusionXLControlNetInpaintPipeline, StableDiffusionXLControlNetUnionInpaintPipeline)
     from diffusers.image_processor import IPAdapterMaskProcessor
     from huggingface_hub import hf_hub_download
     from safetensors.torch import load_file
@@ -451,19 +454,23 @@ def _diffuser(level: str):
     cfg = LEVELS[level]
     base = LOCK["sdxl_base"]
     unet = _unet(level)
-    cn = LOCK["controlnet_union"]  # cambio 3: ControlNet Union SDXL ProMax (xinsir, Apache-2.0): profundidad + bordes
-    conf = _json.loads(open(hf_hub_download(cn["repo"], cn["files"][0], revision=cn["revision"])).read())
-    dtype = torch.get_default_dtype()
-    torch.set_default_dtype(torch.float16)  # se construye directo en fp16 (2.5 GB): con init_empty_weights quedaba un buffer en "meta"
-    try:
-        controlnet = ControlNetUnionModel.from_config(conf)
-    finally:
-        torch.set_default_dtype(dtype)
-    controlnet.load_state_dict(load_file(hf_hub_download(cn["repo"], cn["files"][1], revision=cn["revision"])))
+    if UNION:
+        cn = LOCK["controlnet_union"]  # cambio 3: ControlNet Union SDXL ProMax (xinsir, Apache-2.0): profundidad + bordes
+        conf = _json.loads(open(hf_hub_download(cn["repo"], cn["files"][0], revision=cn["revision"])).read())
+        dtype = torch.get_default_dtype()
+        torch.set_default_dtype(torch.float16)  # se construye directo en fp16 (2.5 GB): con init_empty_weights quedaba un buffer en "meta"
+        try:
+            controlnet = ControlNetUnionModel.from_config(conf)
+        finally:
+            torch.set_default_dtype(dtype)
+        controlnet.load_state_dict(load_file(hf_hub_download(cn["repo"], cn["files"][1], revision=cn["revision"])))
+    else:  # DEC 07/11/2026: ControlNet Depth, como en el Sprint 7
+        cn = LOCK["controlnet_depth"]
+        controlnet = ControlNetModel.from_pretrained(cn["repo"], revision=cn["revision"], variant="fp16", torch_dtype=torch.float16)
     vae = AutoencoderKL.from_pretrained(LOCK["vae"]["repo"], revision=LOCK["vae"]["revision"], torch_dtype=torch.float16)
     scheduler = EulerDiscreteScheduler.from_pretrained(base["repo"], subfolder="scheduler", revision=base["revision"],
                                                        **({"timestep_spacing": "trailing"} if level == "PREVIEW" else {}))
-    pipe = StableDiffusionXLControlNetUnionInpaintPipeline(vae=vae, text_encoder=None, text_encoder_2=None, tokenizer=None, tokenizer_2=None,
+    pipe = (StableDiffusionXLControlNetUnionInpaintPipeline if UNION else StableDiffusionXLControlNetInpaintPipeline)(vae=vae, text_encoder=None, text_encoder_2=None, tokenizer=None, tokenizer_2=None,
                                                       unet=unet, controlnet=controlnet, scheduler=scheduler)
     ipa = LOCK["ip_adapter"]
     pipe.load_ip_adapter(ipa["repo"], subfolder="sdxl_models", weight_name="ip-adapter_sdxl_vit-h.safetensors",
@@ -482,7 +489,8 @@ def _diffuser(level: str):
         # ControlNet Union usa nn.MultiheadAttention, que el offload secuencial deja en "meta": va entero en la GPU (2.5 GB)
         from accelerate.hooks import remove_hook_from_module
 
-        remove_hook_from_module(pipe.controlnet, recurse=True)
+        if UNION:
+            remove_hook_from_module(pipe.controlnet, recurse=True)
         pipe.vae.enable_tiling()  # el decodificado a 1024 px no cabe junto al ControlNet
 
     def run(image, mask, control, embeds, ip_embeds, ip_masks, seed: int, strength: float = 1.0, progress: Progress = None):
@@ -495,18 +503,20 @@ def _diffuser(level: str):
         def on_step(_pipe, i, _t, kw):
             if progress:
                 progress(10 + round(75 * (i + 1) / n_steps))
-            if mode == "sequential_offload" and i + 1 >= n_steps:
+            if UNION and mode == "sequential_offload" and i + 1 >= n_steps:
                 pipe.controlnet.to("cpu")  # libera 2.5 GB antes de decodificar con el VAE
                 free_vram()
             return kw
 
-        if mode == "sequential_offload":
+        if UNION and mode == "sequential_offload":
             pipe.controlnet.to(device())
+        extra = {"control_mode": CONTROL_MODES} if UNION else {}
+        control = control if UNION else control[0]  # Depth: solo la profundidad
 
         embeds_, neg, pooled, neg_pooled = embeds
         with torch.inference_mode():
             return pipe(prompt_embeds=embeds_, negative_prompt_embeds=neg, pooled_prompt_embeds=pooled, negative_pooled_prompt_embeds=neg_pooled,
-                        image=image, mask_image=mask, control_image=control, control_mode=CONTROL_MODES, ip_adapter_image_embeds=[ip_embeds],
+                        image=image, mask_image=mask, control_image=control, ip_adapter_image_embeds=[ip_embeds], **extra,
                         cross_attention_kwargs={"ip_adapter_masks": masks}, num_inference_steps=steps, guidance_scale=cfg["guidance"],
                         strength=strength, controlnet_conditioning_scale=CONTROLNET_SCALE, height=image.height, width=image.width,
                         generator=torch.Generator("cpu").manual_seed(seed), callback_on_step_end=on_step).images[0].resize(image.size)
@@ -660,7 +670,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
     if not assignments:
         raise ValueError("Ningún insumo se pudo representar: " + " ".join(w["message"] for w in warnings))
     depth = np.asarray(fetch_image(payload["photo"]["depth_url"]).convert("L").resize(size, Image.Resampling.BILINEAR), np.float32) / 255
-    insts = tableware.instances(image) if (labels == CLASS_ID["vajilla"]).any() else []
+    insts = tableware.instances(image) if np.isin(labels, TABLEWARE_IDS).any() else []
     before = tableware.plates(insts)
     # cambio 2: borrar lo que se reemplaza (con su sombra) y volver a medir la profundidad sobre la foto limpia
     # CHAIR_MODE="sprint7" (bake-off, DEC 06/11/2026): las sillas se generan con SDXL dentro de su silueta como en el
@@ -713,7 +723,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
     if not background_check["ok"]:
         warnings.append({"item_id": None, "code": "BACKGROUND_CHANGED", "message": "El fondo del render cambió más de lo esperado fuera de lo que se eligió."})
     cloth_a = next((a for a in assignments if a.get("drape") is not None), None)
-    texture_check = (metrics.texture(final, sils[assignments.index(cloth_a)] & ~dilate((labels == CLASS_ID["vajilla"]) | keep, 4), cloth_a["patch"])
+    texture_check = (metrics.texture(final, sils[assignments.index(cloth_a)] & ~dilate(np.isin(labels, TABLEWARE_IDS) | keep, 4), cloth_a["patch"])
                      if cloth_a else None)  # solo tela: sin platos, copas ni piezas encima
     if tableware_check and not tableware_check["ok"]:
         warnings.append({"item_id": None, "code": "TABLEWARE_MISMATCH",

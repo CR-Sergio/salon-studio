@@ -404,6 +404,7 @@ export interface MaskClass {
 export const CLASS_LABEL: Record<string, string> = {
   mesa: "Mesa", mantel: "Mantel", silla: "Silla", vajilla: "Vajilla y cristalería", piso: "Piso", fondo: "Fondo",
   pista: "Pista", escenario: "Escenario", arco: "Arco", entrada: "Entrada", carpa: "Carpa",
+  copa: "Copas", cubierteria: "Cubertería", servilleta: "Servilletas", camino: "Camino de mesa", centro: "Centro de mesa",
 };
 export interface LocationPhoto {
   id: string;

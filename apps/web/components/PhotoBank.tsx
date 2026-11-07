@@ -174,7 +174,7 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
               // DEC 06/11/2026: fotos base vacías como estándar (SRS §2.1, §2.3: "foto del salón vacía")
               <p role="note" className="mt-1 flex items-start gap-1 rounded-control bg-gold-soft/30 px-2 py-1 text-label font-normal text-gold-ink">
                 <span className="material-symbols-outlined text-base" aria-hidden>info</span>
-                Mesa montada: se detectó vajilla. Para la ambientación sube también la foto de la mesa VACÍA (con o sin mantel); con la mesa montada los centros de mesa pueden no tener espacio.
+                <span><strong>Mesa montada (modo Reestilizar)</strong>: se detectaron vajilla, copas o centro de mesa. Para vestir la mesa sube también la foto de la zona vacía o con distribución base; con la mesa montada solo se reemplazan elementos y los centros de mesa pueden no tener espacio.</span>
               </p>
             )}
             {photo.disabled_classes.length > 0 && (
@@ -323,7 +323,9 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
           <input name="file" type="file" required accept={ACCEPT} className="block w-full text-label file:mr-2 file:rounded-control file:border-0 file:bg-surface-high file:px-3 file:py-1.5" />
         </label>
         <p className="text-label font-normal text-on-surface-variant">
-          Foto horizontal del salón vacío. JPEG, PNG, WebP o HEIC; máx. 25 MB; lado corto de al menos 1024 px.
+          Foto de la zona <strong>vacía o con distribución base</strong> (SRS §2.1): por ejemplo, las mesas con su mantel liso y las sillas
+          puestas, sin vajilla ni centros de mesa; la pista despejada; la entrada sin arreglos. JPEG, PNG, WebP o HEIC; máx. 25 MB;
+          lado corto de al menos 1024 px.
         </p>
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       </div>

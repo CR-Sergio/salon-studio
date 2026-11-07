@@ -47,6 +47,10 @@ class PhotoOut(BaseModel):
     error: str | None = None
 
 
+# DEC 07/11/2026: piezas que delatan una mesa ya montada (foto para el modo Reestilizar, no para Vestir)
+SET_TABLE = {"vajilla", "copa", "cubierteria", "servilleta", "centro"}
+
+
 def _key(photo: LocationPhoto, name: str) -> str:
     return f"tenants/{photo.tenant_id}/locations/{photo.location_id}/photos/{photo.id}/{name}"
 
@@ -66,7 +70,7 @@ def _out(photo: LocationPhoto, job: AiJob | None) -> PhotoOut:
         segmentation_url=storage.presign(_key(photo, OUTPUTS["segmentation"])) if ready else None,
         disabled_classes=photo.disabled_classes or [], masks_version=photo.masks_version,
         set_table=bool(ready and job and photo.area_type == AreaType.MESAS
-                       and ((job.result or {}).get("classes") or {}).get("vajilla")),
+                       and SET_TABLE & set(((job.result or {}).get("classes") or {}))),
         error="No se pudo procesar la foto. Bórrala y súbela de nuevo." if photo.status == PhotoStatus.FAILED else None,
     )
 

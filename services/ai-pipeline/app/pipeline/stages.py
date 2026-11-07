@@ -30,6 +30,8 @@ VOCAB_VERSION = hashlib.sha256(_VOCAB_RAW).hexdigest()[:12]  # entra en la versi
 CLASSES: dict[str, dict] = VOCAB["classes"]
 CLASS_ID = {name: c["id"] for name, c in CLASSES.items()}
 PROTECTED = [name for name, c in CLASSES.items() if c.get("protected")]
+TABLEWARE = ("vajilla", "copa", "cubierteria", "servilleta")  # piezas sobre la mesa (DEC 07/11/2026: clases separadas)
+TABLEWARE_IDS = [CLASS_ID[n] for n in TABLEWARE]
 SAM_BATCH = 4  # con 8 la GTX 1660 se quedaba sin memoria al re-segmentar el render (métricas)
 DET_BATCH = 2
 

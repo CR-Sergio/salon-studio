@@ -47,13 +47,14 @@ def _shape_kind(box: list[float]) -> str | None:
     return None
 
 
+LABEL_KIND = {"copa": "copa", "cubierteria": "cubierto", "servilleta": "servilleta"}  # "vajilla" (platos) va por la frase
 PHRASE_KIND = {"plate": "plato", "wine glass": "copa", "goblet": "copa", "cutlery": "cubierto", "napkin": "servilleta"}
 
 
 def classify(image: Image.Image, dets: list[dict]) -> list[str]:
     """Tipo de cada pieza: la frase del prompt con la que la encontró Grounding DINO ("plate", "napkin"…). En la
     foto real es exacta; recortar y volver a clasificar con SigLIP fallaba (la servilleta negra tapa el plato)."""
-    kinds = [PHRASE_KIND.get(d.get("phrase", "").strip()) for d in dets]
+    kinds = [LABEL_KIND.get(d["label"]) or PHRASE_KIND.get(d.get("phrase", "").strip()) for d in dets]
     if all(kinds):
         return kinds
     if fake():
@@ -71,7 +72,7 @@ def classify(image: Image.Image, dets: list[dict]) -> list[str]:
 
 def instances(image: Image.Image) -> list[dict]:
     """Piezas de vajilla de la imagen: caja, máscara (SAM, sin huecos) y tipo."""
-    dets = [d for d in stages.detect(image, ["vajilla"]) if d["label"] == "vajilla"]
+    dets = [d for d in stages.detect(image, list(stages.TABLEWARE)) if d["label"] in stages.TABLEWARE]
     if not dets:
         return []
     masks = stages.segment(image, dets)

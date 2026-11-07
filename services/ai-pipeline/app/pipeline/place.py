@@ -114,7 +114,7 @@ def row_depth(old: np.ndarray, depth: np.ndarray) -> np.ndarray:
 def place_all(image: Image.Image, patch: Image.Image, cls: str, labels: np.ndarray, depth: np.ndarray, clean_depth: np.ndarray) -> list[dict]:
     """Una colocación por instancia, de la más lejana a la más cercana (las cercanas se pintan encima)."""
     rgb, alpha = cutout_rgba(patch)
-    surfaces = np.isin(labels, [stages.CLASS_ID["mesa"], stages.CLASS_ID["mantel"], stages.CLASS_ID["vajilla"]])
+    surfaces = np.isin(labels, [stages.CLASS_ID["mesa"], stages.CLASS_ID["mantel"], *stages.TABLEWARE_IDS])
     placed = []
     for old in instances(image, cls, labels):
         d = float(np.median(depth[old]))

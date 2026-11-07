@@ -38,7 +38,7 @@ def mesa(monkeypatch):
     def detect(image, names):
         calls.append(names)
         found = boxes["todo"] if len(calls) == 1 else boxes.get("render", boxes["todo"])
-        return [{"label": "vajilla", "score": 0.9, "box": [float(v) for v in b]} for b in found] if names == ["vajilla"] else []
+        return [{"label": "vajilla", "score": 0.9, "box": [float(v) for v in b]} for b in found] if names == list(stages.TABLEWARE) else []
 
     monkeypatch.setattr(stages, "detect", detect)
     monkeypatch.setattr(render, "fetch_image", lambda url: images[url])

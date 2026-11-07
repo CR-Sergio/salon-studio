@@ -112,5 +112,14 @@
       "preprocessor_config.json",
       "model.safetensors"
     ]
+  },
+  "controlnet_depth": {
+    "repo": "diffusers/controlnet-depth-sdxl-1.0-small",
+    "revision": "daf3835d036574dff7c158882e8e77b75b024ee5",
+    "license": "openrail++",
+    "files": [
+      "config.json",
+      "diffusion_pytorch_model.fp16.safetensors"
+    ]
   }
 }

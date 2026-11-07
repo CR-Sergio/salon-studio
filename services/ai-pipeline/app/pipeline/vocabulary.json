@@ -1,8 +1,12 @@
 {
-  "_nota": "DEC 06/11/2026 (revisión del Sprint 5). Vocabulario por zona, umbral de confianza por clase (configurable aquí), prioridad de traslapes (mayor gana) y limpieza. 'protected': el render nunca lo modifica. Los id son fijos: van en el PNG del mapa de etiquetas (0 = sin etiqueta). thin: también se busca por mosaicos; crop: SAM la recorta a mayor resolución; complete: de las máscaras de SAM se toma la más completa (si no, la de mejor puntaje); stuff: superficie grande (unión de máscaras múltiples). Grounding DINO corre una pasada por clase para que las frases no se mezclen. depth_tolerance (P-34): diferencia de profundidad (0-1) debajo de la cual un traslape entre objetos lo decide la prioridad y no la cercanía. \"centro\" (P-35) no está en ninguna zona: solo sirve para recortar el arreglo floral de la foto de muestra del catálogo.",
+  "_nota": "DEC 06/11/2026 (revisión del Sprint 5). Vocabulario por zona, umbral de confianza por clase (configurable aquí), prioridad de traslapes (mayor gana) y limpieza. 'protected': el render nunca lo modifica. Los id son fijos: van en el PNG del mapa de etiquetas (0 = sin etiqueta). thin: también se busca por mosaicos; crop: SAM la recorta a mayor resolución; complete: de las máscaras de SAM se toma la más completa (si no, la de mejor puntaje); stuff: superficie grande (unión de máscaras múltiples). Grounding DINO corre una pasada por clase para que las frases no se mezclen. depth_tolerance (P-34): diferencia de profundidad (0-1) debajo de la cual un traslape entre objetos lo decide la prioridad y no la cercanía. 07/11/2026 (DEC): MESAS busca también copa, cubertería, servilleta, camino de mesa y centro de mesa; vajilla queda para los platos.",
   "text_threshold": 0.25,
   "classes": {
-    "vajilla":   {"id": 7,  "priority": 110, "threshold": 0.25, "color": [56, 189, 248],  "prompts": ["plate", "wine glass", "goblet", "cutlery", "napkin"], "thin": true,  "stuff": false, "close_px": 2, "fill_holes_pct": 0.02},
+    "vajilla":   {"id": 7,  "priority": 110, "threshold": 0.25, "color": [56, 189, 248],  "prompts": ["plate"], "thin": true,  "stuff": false, "close_px": 2, "fill_holes_pct": 0.02},
+    "copa":      {"id": 13, "priority": 112, "threshold": 0.25, "color": [125, 211, 252], "prompts": ["wine glass", "goblet"], "thin": true, "stuff": false, "close_px": 2, "fill_holes_pct": 0.02},
+    "cubierteria": {"id": 14, "priority": 111, "threshold": 0.25, "color": [203, 213, 225], "prompts": ["cutlery"], "thin": true, "stuff": false, "close_px": 1, "fill_holes_pct": 0.0},
+    "servilleta": {"id": 15, "priority": 109, "threshold": 0.25, "color": [251, 146, 60], "prompts": ["napkin"], "thin": true, "stuff": false, "close_px": 2, "fill_holes_pct": 0.05},
+    "camino":    {"id": 16, "priority": 102, "threshold": 0.30, "color": [190, 18, 60], "prompts": ["table runner"], "thin": false, "stuff": false, "close_px": 3, "fill_holes_pct": 0.2},
     "centro":    {"id": 12, "priority": 105, "threshold": 0.30, "color": [244, 114, 182], "prompts": ["flower arrangement", "floral centerpiece"], "thin": false, "stuff": false, "close_px": 3, "fill_holes_pct": 0.2},
     "mantel":    {"id": 6, "priority": 100, "threshold": 0.35, "color": [250, 204, 21],  "prompts": ["tablecloth"], "thin": false, "stuff": false, "close_px": 4, "fill_holes_pct": 0.5},
     "mesa":      {"id": 1,  "priority": 90,  "threshold": 0.30, "color": [233, 196, 106], "prompts": ["table"], "thin": false, "complete": true, "stuff": false, "close_px": 4, "fill_holes_pct": 0.5},
@@ -16,7 +20,7 @@
     "fondo":     {"id": 8,  "priority": 10,  "threshold": 0.25, "color": [100, 116, 139], "prompts": ["wall", "hedge", "foliage", "plants", "trees", "sky", "building", "fence", "curtain"], "thin": false, "stuff": true, "close_px": 6, "fill_holes_pct": 1.0, "protected": true}
   },
   "zones": {
-    "MESAS":   ["mesa", "mantel", "silla", "vajilla", "piso", "fondo"],
+    "MESAS":   ["mesa", "mantel", "silla", "vajilla", "copa", "cubierteria", "servilleta", "camino", "centro", "piso", "fondo"],
     "PISTA":   ["pista", "escenario", "piso", "fondo"],
     "ENTRADA": ["arco", "entrada", "piso", "fondo"],
     "JARDIN":  ["piso", "mesa", "silla", "carpa", "fondo"]

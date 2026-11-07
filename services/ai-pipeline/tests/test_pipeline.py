@@ -29,14 +29,14 @@ def test_preprocess_sube_profundidad_y_mascaras(storage):
     assert labels.shape == (300, 400) and set(np.unique(labels)) <= {0, *stages.CLASS_ID.values()}
     assert (labels == stages.CLASS_ID["mesa"]).any()  # la mesa queda encima del piso
     assert storage[up["overlay"]][1] == "image/jpeg"
-    assert out["searched"] == ["mesa", "mantel", "silla", "vajilla", "piso"]  # vocabulario de MESAS sin "fondo" (desactivado)
+    assert out["searched"] == ["mesa", "mantel", "silla", "vajilla", "copa", "cubierteria", "servilleta", "camino", "centro", "piso"]  # vocabulario de MESAS sin "fondo" (desactivado)
     assert {d["label"] for d in out["detections"]} == {"piso", "mesa"} and all("area_pct" in d and "score" in d for d in out["detections"])
     assert out["classes"]["mesa"]["max_score"] == 0.8 and out["classes"]["piso"]["color"] == stages.CLASSES["piso"]["color"]
     assert out["protected"] == ["fondo"] and len(out["vocabulary_version"]) == 12
 
 
 def test_vocabulario_por_zona():
-    assert stages.zone_classes("MESAS") == ["mesa", "mantel", "silla", "vajilla", "piso", "fondo"]
+    assert stages.zone_classes("MESAS") == ["mesa", "mantel", "silla", "vajilla", "copa", "cubierteria", "servilleta", "camino", "centro", "piso", "fondo"]
     assert "pista" not in stages.zone_classes("MESAS") and "arco" not in stages.zone_classes("MESAS")  # caso de la foto real
     assert stages.zone_classes("PISTA") == ["pista", "escenario", "piso", "fondo"]
     assert stages.zone_classes("ENTRADA") == ["arco", "entrada", "piso", "fondo"]
