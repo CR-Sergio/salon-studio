@@ -1,18 +1,71 @@
 # Bake-off de motores de render · "Prueba mesas"
 
 > Pedido de MrM (06/11/2026) tras rechazar las sillas por "recorte pegado". **No se integra ningún motor nuevo al producto**: esto es para que MrM decida. Skills de ECC: search-first, benchmark-methodology, eval-harness, fal-ai-media (`docs/GUIA_ECC.md`).
-> Script: `services/ai-pipeline/scripts/bakeoff.py`. Resultados e imágenes: `datos/reportes/bakeoff/` (fuera de git: foto de un cliente).
+> Script: `services/ai-pipeline/scripts/bakeoff.py` (`preparar`, `sdxl`, `proteger`, `tira`); notebook de Kaggle: `services/ai-pipeline/notebooks/bakeoff_kaggle/`. Resultados e imágenes: `datos/reportes/bakeoff/` (fuera de git: fotos de un cliente). Ronda 2 (07/11/2026): skills benchmark-methodology, eval-harness, pytorch-patterns, mle-workflow; segunda revisión con el agente mle-reviewer.
 
-## Estado
+## Estado (07/11/2026: ronda 2, todo GRATIS)
 | Motor | Estado |
 |---|---|
-| a) SDXL del SRS, sillas del Sprint 7 + protecciones | ✅ corrido en la GTX 1660 |
-| b) FLUX.2 [klein] 4B | ⏸ **falta `FAL_KEY` en `.env`** (el script está listo; se salta solo) |
-| c) Qwen-Image-Edit-2511 | ⏸ **falta `FAL_KEY` en `.env`** |
-| d) Nano Banana Pro | ⏸ **falta `FAL_KEY` en `.env`** |
-| Ruta B · TRELLIS.2 (3D) | ⏸ **falta una GPU de nube** (llave de RunPod u otro proveedor con ComfyUI ≥ 0.34) |
+| a) SDXL del SRS (sillas Sprint 7 + ControlNet Depth, zoom por objeto, IP-Adapter Plus, color Lab, modo Vestir) | ✅ corrido en la GTX 1660 |
+| b) Qwen-Image-Edit-2511 (GGUF Q4_0 + Lightning 8 pasos) | ✅ corrido en Kaggle (T4, gratis) |
+| c) FLUX.2 [klein] 4B | ✅ corrido en Kaggle (T4, gratis) |
+| d) Nano Banana Pro | ✗ **fuera**: es de pago ($0.15 por imagen) y MrM pidió todo gratis (07/11/2026) |
+| Ruta B · TRELLIS.2 (3D) | ⏸ sin correr (necesita ComfyUI ≥ 0.34 en GPU; queda para otra ronda) |
 
-Cuando MrM ponga `FAL_KEY` (y la llave de la GPU de nube), se corre el mismo comando y se completan las tablas de abajo; el método no cambia.
+La ronda 1 (06/11/2026, "Prueba mesas", motores por fal.ai) queda abajo como historia; la ronda 2 la reemplaza.
+
+## Ronda 2 · Vestir y Reestilizar (07/11/2026)
+
+### Método (igual para los tres)
+- **Fotos** (de un cliente: solo en `datos/`, fuera de git, y en Kaggle como dataset **privado** `salon-studio-bakeoff-entradas`): `salon-base-01` → **Vestir** (mesa vacía con distribución base) y `salon-interior-01` → **Reestilizar** (mesa montada), escaladas ×4 con Real-ESRGAN y llevadas a 1024 px de lado largo.
+- **Alcance:** solo la mesa del frente y sus sillas (regla `SCOPE` en `scripts/bakeoff.py`, fijada mirando las fotos: Vestir 7 sillas, Reestilizar 14 instancias). Todo lo demás es fondo protegido.
+- **Pedido:** silla Crossback roble (en su lugar, mismo número), mantel Velvet Terracota, plato base filo dorado, servilleta de tela con aro, cubertería dorada, copas filo de oro (Vestir: se COLOCA un lugar por silla; Reestilizar: se reemplaza lo que hay), centro bajo con rosas pastel al centro (Reestilizar: reemplaza el existente), luz WARM.
+- **Entradas de b y c:** imagen 1 = foto; imagen 2 = la silla del catálogo; imagen 3 = hoja 3×2 con **una referencia por elemento** (mantel, plato, servilleta, cubertería, copa, centro); instrucción en inglés por modo (`datos/kaggle-dataset/instrucciones.json`). Muestras: `docs/CATALOGO_DEMO_FUENTES.md`; servilleta, cubertería y centro con recorte fijo (el recorte automático tomaba un parche de tela, una taza dorada y pétalos sueltos).
+- **Mismas protecciones para los tres** (a las trae el pipeline; b y c en `bakeoff.py proteger`): fuera de lo editable, la foto original con la luz WARM; en Reestilizar lo editable incluye los **reflejos en el piso** bajo sillas y mesa; copas no pedidas con matting solo en Reestilizar (en este pedido las copas se cambian, así que no aplica).
+- **Medidas:** identidad calibrada de cada silla (SigLIP ≥ 0.743 o DINOv2 ≥ 0.626), platos detectados sobre la mesa, delta Lab del mantel contra la muestra bajo WARM, fondo crudo (LPIPS/SSIM fuera de lo editable, antes de proteger), tiempo, dónde corrió y horas de GPU.
+- **Licencias** (tarjetas oficiales de HF, 07/11/2026): Qwen-Image-Edit-2511 Apache-2.0; GGUF de unsloth Apache-2.0; Lightning de lightx2v Apache-2.0; FLUX.2 [klein] 4B Apache-2.0. Revisiones fijadas en el notebook.
+
+### Lo que se ve (mirado antes de las medidas)
+| | Vestir (`tira-vestir.jpg`) | Reestilizar (`tira-reestilizar.jpg`) |
+|---|---|---|
+| **a) SDXL, GTX 1660** | Sillas: **siguen con forma Chiavari** (madera más clara, cojín crema); el respaldo de la del centro salió como un bloque terracota; las laterales casi sin cambio. Mantel: caída terracota tejida, pero la cubierta quedó tapada por **un estampado de rosas**: la zona del centro de mesa (P-35) es toda la franja central y en una mesa cuadrada es casi toda la cubierta. Lugares: 6 platos de filo dorado a escala, pero **corridos hacia el borde de atrás** y 2 sobre la mesa del fondo; las copas salieron como **bloques blancos**. Sin sombras nuevas. | Sillas: **planchas gris-azuladas** sin forma de silla; la central sigue Chiavari. Mantel satinado terracota correcto, pero el centro nuevo cayó como **una tira de orquídeas por la caída del frente** y donde estaba el centro viejo quedó una mancha café. Vajilla: avisos `NO_TARGET` y `TABLEWARE_MISMATCH`. |
+| **b) Qwen-Image-Edit-2511** | Las 3 sillas del frente: **Crossback** de madera (conserva el cojín crema); izquierda y derecha siguen Chiavari. Mantel terracota con caída hasta el piso. **7 lugares** completos (plato filo dorado, servilleta, cubiertos dorados, copa) a escala creíble. Centro bajo de rosas pastel en vaso de vidrio, al centro. No pedido: pintó de terracota la mesa rosa del fondo (la protección lo devuelve salvo la franja de encima de la mesa). | Sillas del frente y del lado de atrás: **Crossback de madera oscura** (no roble claro); el lado derecho sigue Chiavari. Mantel satinado terracota. Lugares en el mismo sitio: platos dorados, servilleta oscura, cubiertos dorados, copas. Centro bajo de rosas en jarrón oscuro; queda parte del jarrón alto. Reflejos del piso coherentes. |
+| **c) FLUX.2 [klein] 4B** | Las 3 del frente y la izquierda: **Crossback de roble con asiento de mimbre**; a la derecha, 2 Crossback y las del fondo siguen Chiavari. Mantel terracota. **7 lugares** completos a escala. Centro bajo con rosas pastel en cilindro blanco. **No pedido: agregó 2 sillas detrás de la mesa** (quedan dentro de la franja editable). | **Casi todas las sillas de la mesa son Crossback de roble** (frente, lados y fondo): la más fiel al pedido. Mantel terracota con un leve estampado. Lugares completos en su sitio. Centro bajo de rosas pastel. Reflejos más claros, coherentes con la madera. Sin cambios fuera de la mesa (la silla cortada de la izquierda la había cambiado; la protección la devolvió). |
+
+### Medidas, tiempo y dónde
+Medidas corregidas tras la revisión del agente mle-reviewer (`bakeoff.py medir`): cada silla de la foto se empareja con la detectada que más se le traslapa (IoU ≥ 0.3); platos y mantel sobre lo esperado; el mantel se mide en su **caída visible**. Entre paréntesis, el resultado crudo de b y c (antes de las protecciones).
+
+| Motor · modo | Sillas emparejadas / esperadas (sobrantes) | Pasan identidad | Platos / esperados | Mantel ΔLab (caída) | Fondo crudo LPIPS / SSIM | Tiempo por imagen | Dónde |
+|---|---|---|---|---|---|---|---|
+| Foto · Vestir | 7/7 (1) | 1/7 ⚠ | 0/7 | 49.9 (blanco) | — | — | — |
+| a · Vestir | 4/7 (4) | 2/7 | 6/7 | **11.1** | idéntico por construcción | 4 061 s | GTX 1660 local |
+| b · Vestir | 3/7 (6) (crudo 4/7) | 1/7 | 10/7 | 20.1 | 0.059 / 0.785 | 1 121 s | Kaggle T4 |
+| c · Vestir | 1/7 (5) | 0/7 (crudo 1/7) | **7/7** | 17.4 | 0.059 / **0.923** | **280 s** | Kaggle T4 |
+| Foto · Reestilizar | 14/14 (1) | 4/14 ⚠ | 5/5 | 28.5 | — | — | — |
+| a · Reestilizar | 4/14 (5) | 1/14 | 4/5 | **6.6** | idéntico | 2 991 s | GTX 1660 local |
+| b · Reestilizar | 5/14 (4) | 3/14 | 4/5 | 23.8 | 0.086 / 0.643 | 1 082 s | Kaggle T4 |
+| c · Reestilizar | 7/14 (3) | 2/14 | 3/5 | 14.4 | 0.067 / **0.838** | **222 s** | Kaggle T4 |
+
+**Las medidas de sillas no sirven todavía en estas fotos** (por eso manda lo mirado):
+- La regla de identidad (calibrada con "Prueba mesas") deja pasar Chiavari: la foto original pasa 1/7 y 4/14.
+- Emparejar por traslape castiga justo el cambio de forma pedido: la Crossback es más ancha que la Chiavari, así que c, que cambió casi todas, empareja menos.
+- El detector de platos ve 5 de los ~12 lugares de la foto de Reestilizar.
+- Lo que sí se puede leer:
+  - Platos en Vestir (c 7/7 exacto, b pone de más).
+  - Color del mantel: a gana porque corrige el Lab hacia la muestra; c, segundo.
+  - Fondo crudo: c redibuja menos fuera de la mesa que b (SSIM 0.92 / 0.84 contra 0.79 / 0.64).
+- **Tiempo frente al Operativo §4 (render < 4.0 s):** ningún motor se acerca en estas GPU gratuitas (c: 4-5 min en T4; b: ~18 min; a: 50-68 min en la GTX 1660 con el zoom por objeto). Los tiempos de a y de b/c no son comparables entre sí (GPU distinta).
+- **Confusores:**
+  - b recibió sus imágenes a 768² (para caber en la T4) y c a resolución completa.
+  - a usa un parche por elemento en lugar de la hoja 3×2.
+  - Una sola semilla (1234) y 2 fotos.
+  - Las versiones de transformers, accelerate, gguf, bitsandbytes, peft y torch no quedaron fijadas en el notebook (sí los modelos y diffusers).
+
+- **Horas de GPU de Kaggle:** ≈ 1.5 h de la cuota gratuita (~30 h/semana), en 5 corridas: las 4 primeras fallaron por memoria y API (máscara `None`, sin memoria en la atención de la T4, firma de la atención por bloques) y la última corrió todo (0.87 h). La GTX 1660 local: 1.96 h.
+- **Medidas que no sirven tal cual** (para la siguiente ronda): el conteo de sillas "después" incluye sillas del fondo que caen en la franja editable de encima de la mesa (salía 25 en Vestir), y el detector de platos subcuenta los platos dorados en Reestilizar. Las sillas se contaron mirando.
+- **Lo que tuvo que ajustarse para caber gratis en la T4:** Qwen a Q4_0 (11 GiB; Q4_K_M + LoRA no cabía), sus imágenes de entrada a 768² (la salida sigue al tamaño de la foto) y la atención por bloques de consultas (mismo resultado, verificado en CPU).
+
+## Ronda 1 · "Prueba mesas" (06/11/2026, historia)
 
 ## Método (igual para todos)
 - **Misma entrada:** la foto "Prueba mesas" a 768×1024 y las mismas referencias del catálogo, recortadas por el paso 3 (silla Crossback sobre gris neutro, muestra de tela Velvet Terracota). Mismo texto del pedido (en el script): reemplazar las sillas por la de la imagen 2, **mismo número y posición, mirando a la mesa, con sombra**, mantel como la imagen 3, sin tocar paredes, seto, pasto ni encuadre.
@@ -57,7 +110,15 @@ Sin integrar todavía; es el diseño para que MrM decida.
 - Licencia y costo del motor elegido, su endpoint fijo y la política de datos del proveedor (las fotos de los salones salen a un tercero: hay que avisarlo en el contrato del salón).
 - Si gana la ruta B: el modelo 3D por insumo del catálogo como dato nuevo (`DECORATION_CATALOG` + archivo GLB), generado una vez al dar de alta la foto.
 
-## Recomendación (provisional)
+## Recomendación (ronda 2, 07/11/2026) · **exploratoria**, para que MrM decida; nada se integró
+> La revisión independiente (agente mle-reviewer) la marcó como no concluyente: 2 fotos, 1 semilla, medidas de sillas sin calibrar para estas fotos y entradas no idénticas. Se apoya en lo **mirado**. Para decidir en firme hace falta (1) que MrM revise a ciegas los recortes de cada motor y (2) 3 semillas por foto con las versiones fijadas (~1 h de Kaggle).
+
+- **Vestir: c) FLUX.2 [klein] 4B.** Coloca lugares completos a escala y el centro, cambia más sillas a Crossback de roble que b y tarda 4-5 min en una T4 gratis. A vigilar: agrega sillas que no había (la protección no lo evita si caen en la franja de encima de la mesa) y deja Chiavari al fondo.
+- **Reestilizar: c) FLUX.2 [klein] 4B**, con b) Qwen-Image-Edit-2511 de segundo: los dos conservan los lugares en su sitio y el número de sillas; c acierta mejor la madera de roble y cambia casi todas las sillas, b deja Chiavari a la derecha y oscurece la madera, y tarda ~4 veces más.
+- **a) SDXL** se queda solo como opción del SRS y respaldo: en estas fotos no cambia la forma de las sillas (regenerar dentro de la silueta Chiavari conserva la Chiavari) y el modo Vestir nuevo tiene 3 defectos medidos (zona del centro de mesa = toda la cubierta en mesas cuadradas, copas como bloques, lugares laterales corridos hacia atrás) que se pueden corregir, pero no alcanzan a b ni c en sillas.
+- Para integrar un motor hace falta el OK de MrM y lo de las secciones de abajo (P-36, costos de GPU, datos del cliente fuera de su servidor).
+
+## Recomendación de la ronda 1 (06/11/2026, historia)
 Con solo el motor a corrido no hay base para elegir entre b, c y d. El motor a confirma por qué la generación "en su lugar" (Sprint 7) gana en pose, número y sombra a cualquier recorte, pero hoy pierde el material (gris azulado): antes de compararlo en serio hay que volver a probarlo con ControlNet Depth, como era en el Sprint 7. Lo que ya se puede decir:
 1. **La reorientación es el criterio que decide**: un motor que no gira las sillas hacia la mesa repite el defecto que MrM rechazó, aunque la identidad salga bien.
 2. **Fondo:** cualquier motor de edición de imagen completa redibuja todo; con la restauración del fondo fuera de las siluetas el resultado final queda igual de protegido, así que el fondo crudo solo cuenta como señal de cuánto "inventa" el motor.

@@ -17,7 +17,41 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 | Máscaras v2 (antes del Sprint 6) | ✅ Aprobadas por MrM (06/11/2026), con P-34 aplicado |
 | 6 · Embedding Match, render de vista previa, cola y caché | ✅ Aprobado por MrM en lo técnico (06/11/2026); la calidad se corrigió al inicio del Sprint 7 |
 | 7 · Calidad del render, vajilla por instancia, A05, alta calidad 2K/4K y centros de mesa (P-35) | Revisado por MrM; la fidelidad pasó al reporte de investigación |
-| **Reporte de fidelidad: "borrar, componer y armonizar" (cambios 1-8)** | **Terminado; espera la revisión de MrM** |
+| Reporte de fidelidad: "borrar, componer y armonizar" (cambios 1-8) | Revisado por MrM: veredicto y bake-off (06/11/2026) |
+| **Alinear con los documentos + bake-off gratis (encargo del 07/11/2026, fases 1-5)** | **Terminado; espera la decisión de MrM. Ningún motor nuevo integrado** |
+
+---
+
+## Encargo del 07/11/2026 · Vestir / Reestilizar y bake-off gratis (`docs/BAKEOFF_MOTORES.md`)
+- **Alineación:**
+  - Rumbo de MrM en `docs/DECISIONES.md` (fila 07/11/2026).
+  - Capas y zonas en `docs/ESPEC_AMBIENTACION.md`.
+  - A09 pide "zona vacía o con distribución base" y marca "Mesa montada (modo Reestilizar)" cuando hay piezas con confianza ≥ 0.45.
+  - Sillas por defecto: generación del Sprint 7 con ControlNet Depth.
+  - Vocabulario MESAS ampliado: copa, cubierteria, servilleta, camino y centro, con filtros de sentido común.
+- **Fotos de prueba:** `salon-base-01` (Vestir) y `salon-interior-01` (Reestilizar).
+  - Se escalaron ×4 con Real-ESRGAN para cumplir P-30 (lado corto ≥ 1024).
+  - Se subieron a "Jardín Principal", zona MESAS.
+  - Detección revisada mirando los overlays.
+- **Catálogo demo:** 4 muestras con licencia libre (`docs/CATALOGO_DEMO_FUENTES.md`).
+- **Motor a (pipeline SDXL), cambios:**
+  - Causa de las sillas gris-azul: el objetivo de color era el gris del fondo del recorte; corregido con su prueba.
+  - Modo Vestir (`setting.py`, items con `mode: "SET"`): un lugar por silla a escala.
+  - Zoom por objeto (`RENDER_ZOOM`) e IP-Adapter Plus (`RENDER_IP_PLUS`).
+  - En Reestilizar, el centro de mesa nuevo borra el existente.
+  - "Cubertería" se reconoce como cubierto.
+- **Bake-off:**
+  - Arnés `scripts/bakeoff.py` y notebook de Kaggle (dataset privado, T4 gratis, token nunca impreso ni en el notebook).
+  - Resultados mirados y medidos en `docs/BAKEOFF_MOTORES.md`.
+  - Recomendación **exploratoria**: FLUX.2 [klein] 4B en los dos modos (Qwen segundo en Reestilizar). SDXL se queda como opción del SRS y respaldo.
+  - Revisión del agente mle-reviewer: no concluyente con 2 fotos y 1 semilla; falta la revisión a ciegas de MrM y 3 semillas.
+- **GPU:**
+  - Kaggle ≈ 1.5 h de la cuota gratuita.
+  - GTX 1660: 1.96 h (68 min Vestir, 50 min Reestilizar: el zoom por objeto multiplica las pasadas).
+- **Pendiente** (en DECISIONES):
+  - Core-api todavía no manda `mode: "SET"` (Vestir) al render.
+  - Los 3 defectos medidos del modo Vestir de SDXL siguen abiertos.
+  - Medidas de sillas sin calibrar para estas fotos.
 
 ---
 
