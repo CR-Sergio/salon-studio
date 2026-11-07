@@ -33,6 +33,37 @@ A08_TEXTURES = {
 }
 
 
+# DEC 07/11/2026 (modo Vestir): muestras que faltaban en el catálogo demo, con imágenes de licencia libre que permiten
+# uso comercial (fuentes y licencias en docs/CATALOGO_DEMO_FUENTES.md). (categoría, nombre, SKU, precio, unidad, textura)
+VESTIR_ITEMS = [
+    ("MANTELERIA_TEXTILES", "Servilleta de tela con aro metálico", "INS-SER-001", 18, "POR_PIEZA",
+     "https://upload.wikimedia.org/wikipedia/commons/5/53/Napkin_ring.jpg"),
+    ("VAJILLA_CRISTALERIA", "Cubertería dorada", "INS-CUB-002", 35, "POR_PIEZA",
+     "https://live.staticflickr.com/2714/4287595120_199298e9c3_b.jpg"),
+    ("VAJILLA_CRISTALERIA", "Copa de cristal con filo de oro", "INS-COP-004", 22, "POR_PIEZA",
+     "https://ids.si.edu/ids/deliveryService?id=CHSDM-D0191EED93852-000001"),
+    ("DISENO_FLORAL", "Centro bajo cilíndrico con rosas pastel", "INS-FLR-012", 650, "POR_PIEZA",
+     "https://live.staticflickr.com/78/164578909_51f245d3fa_b.jpg"),
+]
+
+
+def seed_vestir(db) -> None:
+    """Agrega las muestras de VESTIR_ITEMS al catálogo de Mariana si no existen (no toca lo que ya hay)."""
+    from decimal import Decimal
+
+    from app.models import CatalogCategory, ChargeUnit
+
+    mariana = db.scalar(select(User).where(User.email == "mariana@salon-studio.example"))
+    if mariana is None:
+        return
+    have = set(db.scalars(select(DecorationCatalog.sku).where(DecorationCatalog.tenant_id == mariana.tenant_id)))
+    for cat, name, sku, price, unit, url in VESTIR_ITEMS:
+        if sku not in have:
+            db.add(DecorationCatalog(tenant_id=mariana.tenant_id, category=CatalogCategory(cat), item_name=name, sku=sku,
+                                     unit_price=Decimal(price), charge_unit=ChargeUnit(unit), texture_sample_url=url))
+    db.commit()
+
+
 def seed_sprint6(db) -> None:
     """Pone la textura de A08 a los insumos demo que no tienen una (no pisa lo que el salón haya capturado)."""
     mariana = db.scalar(select(User).where(User.email == "mariana@salon-studio.example"))
@@ -57,6 +88,7 @@ def run() -> None:
         seed_sprint4(db)
         seed_platform(db)
         seed_sprint6(db)
+        seed_vestir(db)
 
 
 def seed_sprint1(db) -> None:
