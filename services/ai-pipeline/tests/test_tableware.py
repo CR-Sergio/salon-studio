@@ -70,7 +70,9 @@ def test_platos_por_instancia_y_lo_demas_se_conserva(mesa):
     cx, cy = (CUTLERY[0] + CUTLERY[2]) // 2, (CUTLERY[1] + CUTLERY[3]) // 2
     assert np.abs(final[cy, cx] - graded[cy, cx]).max() <= 6  # el cubierto (no elegido) sigue igual
     gx, gy = (GLASS[0] + GLASS[2]) // 2, (GLASS[1] + GLASS[3]) // 2
-    assert np.abs(final[gy, gx] - graded[gy, gx]).max() <= 6  # la copa también
+    rim = final[gy, GLASS[0] + 1]  # el borde de la copa es el original (más cerca de la copa que del mantel nuevo; JPEG)
+    assert np.abs(rim - graded[gy, GLASS[0] + 1]).sum() < np.abs(rim - lit((180, 60, 40))).sum()
+    assert np.abs(final[gy, gx] - graded[gy, gx]).max() > 20  # y a través del cristal se ve el mantel nuevo (cambio 6)
     t = out["tableware_check"]
     assert (t["plates_before"], t["plates_after"], t["ok"]) == (3, 3, True) and out["checks_ok"]
     assert all(abs(r - 1) <= 0.25 for r in t["scale"]) and len(t["scale"]) == 3
@@ -82,9 +84,11 @@ def test_el_mantel_nunca_borra_la_vajilla(mesa):
     out = render.render(payload)
     final = _out(uploads)
     graded = color.grade(np.asarray(img), "WARM").astype(np.int16)
-    for x0, y0, x1, y1 in PLATES + [CUTLERY, GLASS]:
+    for x0, y0, x1, y1 in PLATES + [CUTLERY]:
         c = ((y0 + y1) // 2, (x0 + x1) // 2)
         assert np.abs(final[c] - graded[c]).max() <= 6  # toda la vajilla original, encima del mantel nuevo
+    rim = final[260, GLASS[0] + 1]  # la copa, con su borde original
+    assert np.abs(rim - graded[260, GLASS[0] + 1]).sum() < np.abs(rim - lit((180, 60, 40))).sum()
     assert np.abs(final[420, 150] - lit((180, 60, 40))).max() < 25  # y el mantel sí cambió
     assert out["tableware_check"]["ok"]
 

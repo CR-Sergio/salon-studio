@@ -28,7 +28,7 @@ from contextlib import contextmanager
 from typing import Callable
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from app.pipeline import color, erase, fetch_image, jpeg, matting, place, put, tableware
 from app.pipeline import texture as tex
@@ -212,6 +212,24 @@ def placement(surface: np.ndarray, strip: float = STRIP, trim: float = STRIP_TRI
     return out
 
 
+def table_top(mask: np.ndarray) -> np.ndarray:
+    """La cubierta como polígono convexo de lo que se ve de ella (una mesa rectangular en perspectiva es convexa):
+    rellena lo que tapaban las sillas que se borraron."""
+    from scipy.spatial import ConvexHull, QhullError
+
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 10:
+        return mask
+    pts = np.stack([xs, ys], 1)
+    try:
+        hull = pts[ConvexHull(pts).vertices]
+    except QhullError:
+        return mask
+    img = Image.new("L", (mask.shape[1], mask.shape[0]), 0)
+    ImageDraw.Draw(img).polygon([tuple(map(float, p)) for p in hull], fill=255)
+    return np.asarray(img) > 127
+
+
 def smooth(mask: np.ndarray, px: int = 3) -> np.ndarray:
     """Borde liso: cierre y desenfoque con umbral (quita el serrucho columna por columna de la caída)."""
     if not mask.any():
@@ -220,7 +238,7 @@ def smooth(mask: np.ndarray, px: int = 3) -> np.ndarray:
     return np.asarray(_mask_img(closed).filter(ImageFilter.GaussianBlur(px)), np.float32) / 255 > 0.5
 
 
-def zest_init(base: Image.Image, region: np.ndarray, fall: np.ndarray | None) -> Image.Image:
+def zest_init(base: Image.Image, region: np.ndarray, fall: np.ndarray | None, target_l: float | None = None) -> Image.Image:
     """Cambio 7 (ZeST, MIT): la tela parte del sombreado en gris de la escena, sin su color; en la caída, un degradado
     vertical desde el borde (más oscuro hacia abajo). El material lo pone el IP-Adapter con la muestra de tela."""
     arr = np.asarray(base, np.float32)
@@ -233,6 +251,8 @@ def zest_init(base: Image.Image, region: np.ndarray, fall: np.ndarray | None) ->
         t = np.clip((rows - top[None, :]) / np.maximum(bottom - top, 1)[None, :], 0, 1)
         edge = np.median(lum[region & ~fall]) if (region & ~fall).any() else 160.0
         lum = np.where(fall, edge * (0.85 - 0.3 * t), lum)
+    if target_l is not None and region.any():  # el sombreado relativo se queda; el brillo es el de la tela del catálogo
+        lum = np.where(region, lum * (target_l / max(float(np.median(lum[region])), 1.0)), lum)
     gray = np.repeat(lum[..., None], 3, axis=-1)
     return Image.fromarray(np.clip(np.where(region[..., None], gray, arr) + 0.5, 0, 255).astype(np.uint8))
 
@@ -259,6 +279,7 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
         elif a["mode"] == "ADD":
             m = placement(m) & ~vajilla  # la vajilla que ya está queda delante del arreglo
         elif a["category"] == "MANTELERIA_TEXTILES" and a["class"] == "mantel":
+            m = table_top(m | vajilla)  # cambio 7: la cubierta completa, también donde la tapaban las sillas viejas
             fall, control = drape(m, labels, control)
             a["drape"] = smooth(fall)  # cambio 7: borde de la caída suavizado (el dentado era aliasing de la máscara)
             m = m | a["drape"] | (vajilla & ~keep)  # bajo la vajilla que no se conserva también va mantel nuevo
@@ -573,9 +594,10 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
             base = composite(graded, generated, union) if union.any() else graded
             if cloth is not None:  # cambio 7: material de la muestra sobre el sombreado; luego detalle; borde liso
                 ci = assignments.index(cloth)
-                c_region = dilate(sils[ci], DILATE_PX) & ~protect
+                c_region = dilate(sils[ci], DILATE_PX)  # también debajo de copas y piezas: van encima al final
+                target = color.grade(color.hex_rgb(cloth["color"])[None, None], lighting)[0, 0].astype(np.float32)
                 c_masks = [_mask_img(c_region if j == ci else np.zeros_like(c_region)) for j in range(len(assignments))]
-                tela = run(zest_init(base, sils[ci], cloth["drape"]), _mask_img(c_region), ctrl, embeds, ip_embeds, c_masks, seed,
+                tela = run(zest_init(base, sils[ci], cloth["drape"], float(target @ np.array([0.299, 0.587, 0.114]))), _mask_img(c_region), ctrl, embeds, ip_embeds, c_masks, seed,
                            strength=ZEST_STRENGTH)
                 base = composite(base, tela, c_region)
                 detalle = run(base, _mask_img(c_region), ctrl, embeds, ip_embeds, c_masks, seed + 1, strength=DETAIL_STRENGTH)
@@ -592,7 +614,11 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
                 soft = run(final, _mask_img(rings), ctrl, embeds, ip_embeds, ring_masks, seed, strength=RING_STRENGTH)
                 final = composite(final, soft, rings)
                 final = on_top(final)
-    final, checks = anchor(background(final), assignments, sils, lighting)
+    # el color de cada material se mide y corrige solo en él: ni los platos compuestos ni lo que se conserva
+    covered = keep | (ga[..., 0] > 0)
+    for p in plate_list if plate_item is not None else ():
+        covered |= tableware.ellipse_mask(covered.shape, p["ellipse"])
+    final, checks = anchor(background(final), assignments, [s_ & ~covered for s_ in sils], lighting)
     return final, mode, checks
 
 
@@ -668,7 +694,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
     if progress:
         progress(100)
     return {**out, "level": level, "memory_mode": mode, "models_version": MODELS_VERSION,
-            "assignments": [{**{k: v for k, v in a.items() if k not in ("patch", "placed")}, "instances": len(a.get("placed") or [])}
+            "assignments": [{**{k: v for k, v in a.items() if k not in ("patch", "placed", "drape")}, "instances": len(a.get("placed") or [])}
                             for a in assignments], "warnings": warnings,
             "color_checks": checks, "tableware_check": tableware_check, "erased_pct": round(100 * float(erase_mask.mean()), 2),
             "glasses_matted": int(sum(glass_ok)), "glasses_kept": int(len(glass_ok) - sum(glass_ok)),
