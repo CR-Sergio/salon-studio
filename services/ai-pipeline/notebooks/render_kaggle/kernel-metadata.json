@@ -1,0 +1,14 @@
+{
+  "id": "sergiomondragonortiz/salon-studio-render",
+  "title": "salon-studio-render",
+  "code_file": "render_kaggle.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": ["sergiomondragonortiz/salon-studio-render-lote"],
+  "competition_sources": [],
+  "kernel_sources": []
+}

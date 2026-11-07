@@ -65,3 +65,15 @@ def test_medidas_de_deteccion_contra_la_verdad_humana():
           "b": {"presentes": [], "ausentes": ["copa"], "cajas": []}}
     r = evaluate(dets, gt, {"a": "mesas_base", "b": "mesas_base"})["total"]["clases"]
     assert r["silla"]["recall_iou50"] == 0.5 and r["copa"]["falsos_obvios"] == 1.0
+
+
+def test_coherencia_de_profundidad_plano_y_tamano():
+    from scripts.diag_profundidad import measure
+
+    h, w = 400, 600
+    depth = np.repeat((np.arange(h, dtype=np.float32) / h)[:, None], w, 1)  # piso: más cerca (mayor) hacia abajo
+    boxes = [("silla", [x, y - 0.4 * y, x + 40, y]) for x, y in ((50, 150), (200, 220), (350, 300), (500, 390))]
+    r = measure(depth, boxes)
+    assert r["incoherencia_plano"] < 0.05 and r["plano_cerca_abajo"] and r["rho_tamano"] > 0.9
+    al_reves = [("silla", [x, y - 100, x + 40, y]) for x, y in ((50, 390), (200, 150), (350, 300), (500, 220))]
+    assert measure(depth, al_reves)["rho_tamano"] < 0.3  # misma altura en cualquier profundidad: incoherente
