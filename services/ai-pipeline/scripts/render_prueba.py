@@ -65,6 +65,8 @@ def main(root: Path, foto: str, insumos: str, luces: list[str], level: str, tag:
         final.save(out_dir / f"{stem}-{tag}-{luz.lower()}.jpg", quality=92)
         print(f"{luz}: total {result['total_ms']} ms · difusión {result['diffusion_ms']} ms · escalado {result['upscale_ms']} ms · "
               f"modo {result['memory_mode']} · color {[(c['class'], c['delta_before'], c['delta']) for c in result['color_checks']]} · "
+              f"objetos {[(o.get('identity_siglip'), o.get('top_shift'), o['ok']) for r in result.get('object_checks', {}).values() for o in r]} · "
+              f"fondo {result.get('background_check')} · textura {result.get('texture_check')} · checks_ok {result.get('checks_ok')} · "
               f"vajilla {result['tableware_check']} · fuera MAE {result['fuera_mae']} · avisos {[w['code'] for w in result['warnings']]}")
     limpias = sorted((p for p in render.erase.CACHE.glob("*.png") if not p.stem.endswith("-depth")), key=lambda p: p.stat().st_mtime)
     if limpias:  # cambio 2: la foto limpia (sin lo que se reemplaza) que usó el render

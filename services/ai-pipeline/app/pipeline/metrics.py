@@ -19,14 +19,19 @@ from app.pipeline import texture as tex
 from app.pipeline.gpu import device, fake, free_vram
 from app.pipeline.stages import LOCK
 
-THRESHOLDS = {  # se reemplazan con los calibrados (scripts/calibrar.py)
+THRESHOLDS = {
+    # calibrados con 121 recortes de sillas etiquetados a mano en 19 imágenes de "Prueba mesas" (datos/calidad/,
+    # docs/AVANCE.md): un objeto pasa con SigLIP ≥ 0.743 O DINOv2 ≥ 0.626 (85 % de acierto; deja pasar 2 de 89 malos)
+    "identity_siglip": 0.743,
+    "identity_dino": 0.626,
+    # sin calibrar (faltan ejemplos malos en el set): valores iniciales
     "top_shift": 0.06,  # el borde superior del objeto puede quedar como mucho 6 % de su alto más abajo de lo esperado
     "area_ratio": 0.75,  # y conservar al menos 75 % del área esperada
-    "identity": 0.55,  # coseno DINOv2 mínimo contra la foto del catálogo
     "lpips": 0.08,  # fondo: distancia perceptual máxima fuera de la máscara
     "ssim": 0.90,  # fondo: similitud estructural mínima fuera de la máscara
-    "texture_ratio": (0.4, 2.5),  # mantel: energía de detalle del render / de la muestra
+    "texture_ratio": (0.4, 2.5),  # mantel (informativo: en el set no separó la textura de "borra")
 }
+PROMINENT = 2  # las sillas más visibles deben pasar siempre
 
 
 def _neutral_crop(img: np.ndarray, mask: np.ndarray, pad: int = 6) -> Image.Image:
@@ -85,12 +90,20 @@ def objects(final: Image.Image, cls: str, placed: list[dict], sample: Image.Imag
         crops.append(_neutral_crop(arr, got))
         pairs.append(len(report) - 1)
     if crops:
-        emb = dino(crops + [sample])
-        sims = emb[:-1] @ emb[-1]
-        for j, s in zip(pairs, sims):
-            report[j]["identity"] = round(float(s), 3)
-            report[j]["ok"] = report[j]["ok"] and s >= THRESHOLDS["identity"]
+        d_emb, s_emb = dino(crops + [sample]), tex.embed_images(crops + [sample])
+        for j, d, s in zip(pairs, d_emb[:-1] @ d_emb[-1], s_emb[:-1] @ s_emb[-1]):
+            report[j]["identity_dino"], report[j]["identity_siglip"] = round(float(d), 3), round(float(s), 3)
+            same = s >= THRESHOLDS["identity_siglip"] or d >= THRESHOLDS["identity_dino"]
+            report[j]["ok"] = report[j]["ok"] and bool(same)
     return report
+
+
+def objects_ok(report: list[dict], placed: list[dict]) -> bool:
+    """Regla del render: las PROMINENT sillas más visibles pasan y, de todas, al menos la mitad."""
+    if not report:
+        return True
+    order = sorted(range(len(report)), key=lambda i: -int(placed[report[i]["object"]]["new"].sum()))
+    return all(report[i]["ok"] for i in order[:PROMINENT]) and sum(r["ok"] for r in report) >= len(report) / 2
 
 
 def ssim(a: np.ndarray, b: np.ndarray, mask: np.ndarray) -> float:

@@ -60,3 +60,22 @@ def test_bordes_para_controlnet():
     e = place.edges(img)
     assert e[25, 24] or e[25, 25]
     assert not e[25, 5] and not e[25, 45]
+
+
+def test_centro_de_mesa_solo_en_espacio_libre():
+    """Cambio 8: en la mesa vacía el arreglo cabe; en la montada (vajilla en la franja central) se pide la foto vacía."""
+    from app.pipeline import render
+
+    zone = np.zeros((100, 200), bool)
+    zone[45:55, 30:170] = True
+    depth = np.full((100, 200), 0.5, np.float32)
+    keep = np.zeros_like(zone)
+    spot, _ = render.free_spot(zone, [], np.zeros_like(zone), depth, keep)
+    assert spot.sum() == zone.sum()
+    copas = []
+    for x in range(30, 170, 14):  # copas a todo lo largo del centro
+        m = np.zeros_like(zone)
+        m[40:58, x:x + 8] = True
+        copas.append({"mask": m, "kind": "copa"})
+    spot, _ = render.free_spot(zone, copas, np.zeros_like(zone), depth, keep)
+    assert not spot.any()

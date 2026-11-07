@@ -30,7 +30,7 @@ from typing import Callable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from app.pipeline import color, erase, fetch_image, jpeg, matting, place, put, tableware
+from app.pipeline import color, erase, fetch_image, jpeg, matting, metrics, place, put, tableware
 from app.pipeline import texture as tex
 from app.pipeline.gpu import device, fake, free_vram, gpu_info
 from app.pipeline.stages import CLASS_ID, LOCK
@@ -257,6 +257,29 @@ def zest_init(base: Image.Image, region: np.ndarray, fall: np.ndarray | None, ta
     return Image.fromarray(np.clip(np.where(region[..., None], gray, arr) + 0.5, 0, 255).astype(np.uint8))
 
 
+FREE_MIN = 0.35  # cambio 8: fracción mínima libre de la franja central para poner un centro de mesa
+
+
+def free_spot(zone: np.ndarray, insts: list[dict], vajilla: np.ndarray, depth: np.ndarray,
+              keep: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """DEC 06/11/2026 (mesa montada, modo secundario): el centro de mesa va en la línea central, solo en el espacio
+    LIBRE de vajilla; si no hay suficiente, no se pone (el render pide la foto vacía). Orden por profundidad: lo que
+    está más cerca que el arreglo lo sigue tapando; lo de atrás queda detrás del arreglo."""
+    from scipy import ndimage
+
+    if not zone.any():
+        return zone, keep
+    pieces = np.logical_or.reduce([i["mask"] for i in insts] or [vajilla])
+    free = zone & ~dilate(pieces, 4)
+    if free.sum() < FREE_MIN * zone.sum():
+        return np.zeros_like(zone), keep
+    lab, n = ndimage.label(free)
+    spot = lab == 1 + int(np.argmax(ndimage.sum(free, lab, range(1, n + 1))))
+    d = float(np.median(depth[spot]))
+    behind = np.logical_or.reduce([i["mask"] for i in insts if float(np.median(depth[i["mask"]])) < d - 0.01] or [zone & False])
+    return spot, keep & ~(behind & dilate(spot, 2))
+
+
 def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
             insts: list[dict] = (), image: Image.Image | None = None) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
     """Silueta de cada insumo, profundidad de control (difuminada donde cambia la forma, firme en superficies) y la
@@ -277,7 +300,7 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
             elif insts:
                 m = np.logical_or.reduce([i["mask"] for i in insts if i["kind"] == a["kind"]] or [m & False])
         elif a["mode"] == "ADD":
-            m = placement(m) & ~vajilla  # la vajilla que ya está queda delante del arreglo
+            m, keep = free_spot(placement(m), insts, vajilla, depth, keep)
         elif a["category"] == "MANTELERIA_TEXTILES" and a["class"] == "mantel":
             m = table_top(m | vajilla)  # cambio 7: la cubierta completa, también donde la tapaban las sillas viejas
             fall, control = drape(m, labels, control)
@@ -659,7 +682,8 @@ def render(payload: dict, progress: Progress = None) -> dict:
                          "message": f"Cristalería original en {len(glass_ok) - sum(glass_ok)} copa(s): el plato o el mantel detrás puede no coincidir."})
     for a, s in zip(assignments, sils):
         if a["mode"] == "ADD" and not s.any():
-            warnings.append({"item_id": a["item_id"], "code": "NO_TARGET", "message": f"La mesa de esta foto no deja espacio para «{a['name']}»."})
+            warnings.append({"item_id": a["item_id"], "code": "NO_SPACE",
+                             "message": f"Esta foto no tiene espacio libre en el centro de la mesa para «{a['name']}»: sube una foto de la mesa vacía."})
         if a["class"] == "vajilla" and not s.any():
             warnings.append({"item_id": a["item_id"], "code": "NO_TARGET",
                              "message": f"No se encontraron piezas de ese tipo en la vajilla de esta foto para «{a['name']}»."})
@@ -667,6 +691,23 @@ def render(payload: dict, progress: Progress = None) -> dict:
     final, mode, checks = paint(clean, depth, assignments, sils, control, payload["lighting_preset"], int(payload["seed"]), level,
                                 progress, keep, before, original=image, glass_alpha=glass_alpha)
     tableware_check = tableware.verify(before, tableware.plates(tableware.instances(final))) if before else None
+    # cambio 5: métricas por objeto (verificación principal); color y conteo de platos quedan como extra
+    object_checks, objects_good = {}, True
+    for a in assignments:
+        if a.get("placed"):
+            rep_ = metrics.objects(final, a["class"], a["placed"], a["patch"])
+            object_checks[a["item_id"]] = rep_
+            if not metrics.objects_ok(rep_, a["placed"]):
+                objects_good = False
+                warnings.append({"item_id": a["item_id"], "code": "OBJECT_MISMATCH",
+                                 "message": f"Algunas piezas de «{a['name']}» no se parecen lo suficiente a su foto del catálogo o salieron cortadas; revisa el render."})
+    touched = erase_mask | np.logical_or.reduce([dilate(s, DILATE_PX) for s in sils]) | np.logical_or.reduce(
+        [p["insert"] for a in assignments for p in a.get("placed") or ()] or [erase_mask & False])
+    background_check = metrics.background(final, color.grade(np.asarray(image), payload["lighting_preset"]), touched)
+    if not background_check["ok"]:
+        warnings.append({"item_id": None, "code": "BACKGROUND_CHANGED", "message": "El fondo del render cambió más de lo esperado fuera de lo que se eligió."})
+    cloth_a = next((a for a in assignments if a.get("drape") is not None), None)
+    texture_check = metrics.texture(final, sils[assignments.index(cloth_a)], cloth_a["patch"]) if cloth_a else None
     if tableware_check and not tableware_check["ok"]:
         warnings.append({"item_id": None, "code": "TABLEWARE_MISMATCH",
                          "message": (f"La vajilla del render no coincide con la foto ({tableware_check['plates_after']} platos de "
@@ -698,7 +739,9 @@ def render(payload: dict, progress: Progress = None) -> dict:
                             for a in assignments], "warnings": warnings,
             "color_checks": checks, "tableware_check": tableware_check, "erased_pct": round(100 * float(erase_mask.mean()), 2),
             "glasses_matted": int(sum(glass_ok)), "glasses_kept": int(len(glass_ok) - sum(glass_ok)),
-            "checks_ok": all(c["ok"] for c in checks) and (tableware_check is None or tableware_check["ok"]), "repainted_pct": round(100 * float(np.logical_or.reduce([dilate(s, DILATE_PX) for s in sils]).mean()), 2),
+            "object_checks": object_checks, "background_check": background_check, "texture_check": texture_check,
+            "checks_ok": objects_good and background_check["ok"] and all(c["ok"] for c in checks)
+                         and (tableware_check is None or tableware_check["ok"]), "repainted_pct": round(100 * float(np.logical_or.reduce([dilate(s, DILATE_PX) for s in sils]).mean()), 2),
             "prepare_ms": round((t1 - t0) * 1000), "diffusion_ms": round((t2 - t1) * 1000), "upscale_ms": round((t3 - t2) * 1000),
             "gpu": gpu_info().get("gpu")}
 
