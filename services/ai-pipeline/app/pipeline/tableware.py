@@ -31,7 +31,7 @@ def item_kind(name: str) -> str:
     n = name.lower()
     if any(w in n for w in ("copa", "vaso", "cristalería", "cristaleria")):
         return "copa"
-    if any(w in n for w in ("cubierto", "tenedor", "cuchillo", "cuchara")):
+    if any(w in n for w in ("cubierto", "cubertería", "cuberteria", "tenedor", "cuchillo", "cuchara")):
         return "cubierto"
     if "servilleta" in n:
         return "servilleta"

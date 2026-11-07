@@ -30,7 +30,7 @@ from typing import Callable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from app.pipeline import color, erase, fetch_image, jpeg, matting, metrics, place, put, tableware
+from app.pipeline import color, erase, fetch_image, jpeg, matting, metrics, place, put, setting, tableware
 from app.pipeline import texture as tex
 from app.pipeline.gpu import device, fake, free_vram, gpu_info
 from app.pipeline.stages import CLASS_ID, LOCK, TABLEWARE_IDS
@@ -53,6 +53,10 @@ ERASE = {"silla", "arco", "entrada", "carpa"}  # cambio 2: objetos cuya forma ca
 # DEC 07/11/2026: las sillas se GENERAN en su lugar (Sprint 7, ControlNet Depth); "recorte" (rechazado) queda para pruebas
 CHAIR_MODE = os.environ.get("RENDER_CHAIR_MODE", "sprint7")
 UNION = CHAIR_MODE == "recorte"  # ControlNet Union (bordes + profundidad) solo tiene sentido con el recorte pegado
+ZOOM = os.environ.get("RENDER_ZOOM", "1") == "1"  # Fase 3a (MrM 07/11/2026): cada objeto en su recorte ampliado
+ZOOM_SIDE = 1024
+ZOOM_MARGIN = 0.15
+IP_PLUS = os.environ.get("RENDER_IP_PLUS", "1") == "1"  # Fase 3a: IP-Adapter Plus (257 tokens por muestra, más detalle)
 OPAQUE = {"silla", "mesa", "mantel", "pista", "escenario", "arco", "entrada", "carpa"}  # la cristalería deja ver lo de atrás
 DRAPE_RATIO = 0.45  # caída del mantel: 45 % de la altura de la mesa (~35 cm en una mesa de 76 cm)
 DRAPE_DEPTH_TOL = 0.02
@@ -144,7 +148,8 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
         mode = item.get("mode", "REPLACE")
         emb = np.asarray(item["embedding"], np.float32) if item.get("embedding") else tex.embed_images([img])[0]
         target, scores = tex.match(emb, candidates)
-        slot = f"{target}+{mode}"  # un centro de mesa no le quita su lugar al mantel
+        kind = tableware.item_kind(item["name"]) if target == "vajilla" or mode == "SET" else None
+        slot = f"{target}+{mode}" + (f"+{kind}" if mode == "SET" else "")  # un centro de mesa no le quita su lugar al mantel
         if slot in taken:
             warnings.append({"item_id": item["id"], "code": "DUPLICATE_TARGET",
                              "message": f"«{item['name']}» y «{taken[slot]}» van en el mismo lugar ({target}); se usó «{taken[slot]}»."})
@@ -152,7 +157,7 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
         taken[slot] = item["name"]
         assignments.append({"item_id": item["id"], "name": item["name"], "category": item.get("category"), "mode": mode,
                             "class": target, "class_id": present[target], "scores": scores, "patch": img,
-                            "kind": tableware.item_kind(item["name"]) if target == "vajilla" else None,
+                            "kind": kind,
                             "color": hex_color or _patch_color(img)})
     return assignments, warnings
 
@@ -304,7 +309,9 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
         keep &= ~tableware.see_through(image, labels, [CLASS_ID["mantel"], CLASS_ID["mesa"]], insts, tuple(replaced))
     for a in assignments:
         m = labels == a["class_id"]
-        if a["class"] == "vajilla":
+        if a["mode"] == "SET":  # Vestir: el lugar puesto que calculó setting.places
+            m = a["sil"]
+        elif a["class"] == "vajilla":
             if a["kind"] == "plato" and insts:  # se compone por instancia (tableware.warp), no se difunde
                 m = np.logical_or.reduce([tableware.ellipse_mask(labels.shape, p["ellipse"]) for p in tableware.plates(insts)] or [m & False])
             elif insts:
@@ -320,7 +327,7 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
     for i, a in enumerate(assignments):  # lo que se agrega va encima de lo que se reemplaza
         if a["mode"] == "ADD":
             for j, b in enumerate(assignments):
-                if b["mode"] != "ADD":
+                if b["mode"] not in ("ADD", "SET"):
                     sils[j] = sils[j] & ~sils[i]
     soft = np.asarray(Image.fromarray((depth * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(SOFT_DEPTH_PX)), np.float32) / 255
     for i, (a, s) in enumerate(zip(assignments, sils)):
@@ -340,7 +347,7 @@ def anchor(image: Image.Image, assignments: list[dict], sils: list[np.ndarray], 
     lab = color.rgb_to_lab(np.asarray(image))
     checks, touched = [], np.zeros(lab.shape[:2], bool)
     for a, s in zip(assignments, sils):
-        if a["mode"] == "ADD" or a["class"] not in OPAQUE or s.sum() < 50:
+        if a["mode"] in ("ADD", "SET") or a["class"] not in OPAQUE or s.sum() < 50:
             continue
         target = color.rgb_to_lab(color.grade(color.hex_rgb(a["color"])[None, None], lighting))[0, 0]
         before = np.median(lab[s], axis=0)
@@ -359,8 +366,16 @@ def anchor(image: Image.Image, assignments: list[dict], sils: list[np.ndarray], 
 
 
 # ---------- prompt ----------
+SET_TEXT = {"cubierto": "polished {words} cutlery, a fork and a knife lying flat on the tablecloth beside the plate",
+            "servilleta": "a folded {words} cloth napkin with a metal napkin ring lying on the tablecloth",
+            "copa": "one empty clear crystal wine glass with {words} rim standing on the tablecloth",
+            "plato": "a {words} charger plate"}
+
+
 def describe(a: dict) -> str:
     words, tone = tex.material_words(a["name"]), color.color_name(a["color"])
+    if a["mode"] == "SET":
+        return SET_TEXT[a["kind"]].format(words=words)
     if a["mode"] == "ADD":
         return f"low elegant {words} floral centerpiece arrangement along the center of the table"
     if a["class"] == "vajilla":
@@ -410,6 +425,12 @@ def _image_embeds(patches: list[Image.Image], cfg: bool):
     try:
         with torch.inference_mode():
             pixels = CLIPImageProcessor()(images=patches, return_tensors="pt").pixel_values.to(device(), torch.float16)
+            if IP_PLUS:  # Plus: tokens de la penúltima capa; el "vacío" es la codificación de una imagen en ceros
+                def hidden(px):
+                    return enc(px, output_hidden_states=True).hidden_states[-2].unsqueeze(0)
+
+                e = hidden(pixels)
+                return torch.cat([hidden(torch.zeros_like(pixels)), e]) if cfg else e
             e = enc(pixels).image_embeds.unsqueeze(0)
             return torch.cat([torch.zeros_like(e), e]) if cfg else e
     finally:
@@ -480,7 +501,7 @@ def _diffuser(level: str):
     pipe = (StableDiffusionXLControlNetUnionInpaintPipeline if UNION else StableDiffusionXLControlNetInpaintPipeline)(vae=vae, text_encoder=None, text_encoder_2=None, tokenizer=None, tokenizer_2=None,
                                                       unet=unet, controlnet=controlnet, scheduler=scheduler)
     ipa = LOCK["ip_adapter"]
-    pipe.load_ip_adapter(ipa["repo"], subfolder="sdxl_models", weight_name="ip-adapter_sdxl_vit-h.safetensors",
+    pipe.load_ip_adapter(ipa["repo"], subfolder="sdxl_models", weight_name="ip-adapter-plus_sdxl_vit-h.safetensors" if IP_PLUS else "ip-adapter_sdxl_vit-h.safetensors",
                          image_encoder_folder=None, revision=ipa["revision"])
     pipe.set_ip_adapter_scale(IP_ADAPTER_SCALE)
     gpu = gpu_info()
@@ -550,24 +571,64 @@ def compose_plates(image: Image.Image, sample: Image.Image, plate_list: list[dic
     out = np.asarray(image, np.float32).copy()
     for p in plate_list:
         rgb, alpha = tableware.warp(lit, src, p["ellipse"], image.size)
+        alpha = alpha * ~p["occluded"] if "occluded" in p else alpha  # Vestir: la silla de adelante tapa el plato
         out = out * (1 - alpha[..., None]) + rgb.astype(np.float32) * alpha[..., None]
     return Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8))
+
+
+def _crop_box(mask: np.ndarray) -> tuple[int, int, int, int]:
+    ys, xs = np.nonzero(mask)
+    x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    mx, my = int((x1 - x0) * ZOOM_MARGIN) + 8, int((y1 - y0) * ZOOM_MARGIN) + 8
+    return max(0, x0 - mx), max(0, y0 - my), min(mask.shape[1], x1 + mx), min(mask.shape[0], y1 + my)
+
+
+def zoomed(run, base: Image.Image, region: np.ndarray, objects: list[np.ndarray], control: list[Image.Image], embeds, ip_embeds,
+           ip_regions: list[np.ndarray], seed: int, strength: float = 1.0) -> Image.Image:
+    """Fase 3a (MrM 07/11/2026): cada objeto (una silla, la cubierta, un lugar puesto) en su propio recorte ampliado a
+    ~ZOOM_SIDE px y devuelto a su lugar con borde suave; fuera de `region` nada cambia. Lo que no cae en ningún objeto
+    va en un recorte más. Sin ZOOM, una pasada sobre la foto entera (Sprint 7)."""
+    if not ZOOM:
+        return composite(base, run(base, _mask_img(region), control, embeds, ip_embeds, [_mask_img(r) for r in ip_regions], seed,
+                                   strength=strength), region)
+    parts = [p for p in (region & dilate(o, DILATE_PX) for o in sorted(objects, key=lambda o: np.nonzero(o)[0].mean())) if p.sum() >= 50]
+    rest = region & ~np.logical_or.reduce(parts or [region & False])
+    parts += [rest] if rest.sum() >= 50 else []
+    out = base
+    for k, part in enumerate(parts):  # de lo más lejano (arriba) a lo más cercano
+        x0, y0, x1, y1 = _crop_box(part)
+        f = ZOOM_SIDE / max(x1 - x0, y1 - y0)
+        size = (max(64, round((x1 - x0) * f / 8) * 8), max(64, round((y1 - y0) * f / 8) * 8))
+
+        def cut(img: Image.Image) -> Image.Image:
+            return img.crop((x0, y0, x1, y1)).resize(size, Image.Resampling.LANCZOS)
+
+        def cut_mask(m: np.ndarray) -> Image.Image:
+            return _mask_img(m[y0:y1, x0:x1]).resize(size, Image.Resampling.NEAREST)
+
+        gen = run(cut(out), cut_mask(part), [cut(c) for c in control], embeds, ip_embeds, [cut_mask(r & part) for r in ip_regions],
+                  seed + k, strength=strength)
+        full = np.asarray(out).copy()
+        full[y0:y1, x0:x1] = np.asarray(gen.resize((x1 - x0, y1 - y0), Image.Resampling.LANCZOS))
+        out = composite(out, Image.fromarray(full), part)
+    return out
 
 
 def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: list[np.ndarray], control: np.ndarray,
           lighting: str, seed: int, level: str = "PREVIEW", progress: Progress = None, keep: np.ndarray | None = None,
           plate_list: list[dict] = (), original: Image.Image | None = None,
-          glass_alpha: np.ndarray | None = None) -> tuple[Image.Image, str, list[dict]]:
+          glass_alpha: np.ndarray | None = None, objects: list[np.ndarray] = ()) -> tuple[Image.Image, str, list[dict]]:
     """Paso 4: la foto con la luz del preset; lo que se reemplaza, pintado con su insumo y compuesto con bordes
     difuminados; los platos, compuestos por instancia con un anillo suave de sombras; la vajilla que no se eligió,
     encima tal cual; y el color del material verificado. Devuelve (imagen, modo de memoria, verificaciones de color)."""
     graded = Image.fromarray(color.grade(np.asarray(image), lighting))  # 5. luz uniforme en toda la escena (foto limpia)
     kept = color.grade(np.asarray(original if original is not None else image), lighting)  # la vajilla que se conserva, de la foto
-    plate_item = next((a for a in assignments if a["class"] == "vajilla" and a.get("kind") == "plato"), None) if plate_list else None
+    plate_item = next((a for a in assignments if a.get("kind") == "plato"), None) if plate_list else None
     compose = INSERT_STRENGTH < 1  # cambio 4: se pega el recorte real y la difusión solo armoniza
     inserted = [bool(a.get("placed")) and compose for a in assignments]
     cloth = next((a for a in assignments if a.get("drape") is not None), None)  # cambio 7: el mantel va en su propia pasada
-    diffused = [a is not plate_item and not ins and (fake() or a is not cloth) for a, ins in zip(assignments, inserted)]
+    diffused = [a is not plate_item and not ins and a["mode"] != "SET" and (fake() or a is not cloth) for a, ins in zip(assignments, inserted)]
+    staged = [a["mode"] == "SET" and a is not plate_item for a in assignments]  # Vestir: después del mantel, encima de él
     keep = np.zeros(sils[0].shape, bool) if keep is None else keep
     ga = (np.zeros(keep.shape, np.float32) if glass_alpha is None else glass_alpha)[..., None]
 
@@ -585,11 +646,13 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
     insert_regions = [region(a, s) if ins else np.zeros_like(s) for a, s, ins in zip(assignments, sils, inserted)]
     union = np.logical_or.reduce(paint_regions)
     insert_union = np.logical_or.reduce(insert_regions)
+    set_regions = [dilate(s, 2) & ~protect if st else np.zeros_like(s) for s, st in zip(sils, staged)]
+    set_union = np.logical_or.reduce(set_regions)
     rings = np.zeros(union.shape, bool)
     for p in plate_list if plate_item is not None else ():
         e = tableware.ellipse_mask(union.shape, p["ellipse"])
         rings |= dilate(e, RING_OUT_PX) & ~erode(e, RING_IN_PX)
-    rings &= ~protect
+    rings &= ~protect & ~np.logical_or.reduce([p["occluded"] for p in plate_list if "occluded" in p] or [rings & False])
     # ...y el fondo (de la foto limpia) vuelve FUERA de la silueta nueva (borde suave): el follaje o el pasto nunca se regeneran
     new_area = feather(dilate(np.logical_or.reduce(sils), BACKGROUND_PX), BACKGROUND_PX)[..., None]
 
@@ -615,8 +678,8 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
         return on_top(out)  # la vajilla que se conserva, encima
 
     if fake():
-        final, mode = assemble(_fake_inpaint(graded, [a for a, d in zip(assignments, diffused) if d],
-                                             [s for s, d in zip(sils, diffused) if d], lighting)), "fake"
+        final, mode = assemble(_fake_inpaint(graded, [a for a, d, st in zip(assignments, diffused, staged) if d or st],
+                                             [s for s, d, st in zip(sils, diffused, staged) if d or st], lighting)), "fake"
     else:
         cfg = LEVELS[level]["guidance"] > 1
         positive, negative = prompts(assignments, lighting)
@@ -632,19 +695,19 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
         edge_img = Image.fromarray(np.stack([edge.astype(np.uint8) * 255] * 3, axis=-1))
         ctrl = [depth_img, edge_img]
         with _diffuser(level) as (run, mode):
-            generated = run(graded, _mask_img(union), ctrl, embeds, ip_embeds, [_mask_img(r) for r in paint_regions], seed,
-                            progress=progress) if union.any() else graded
-            base = composite(graded, generated, union) if union.any() else graded
+            base = zoomed(run, graded, union, list(objects), ctrl, embeds, ip_embeds, paint_regions, seed) if union.any() else graded
+            generated = base
             if cloth is not None:  # cambio 7: material de la muestra sobre el sombreado; luego detalle; borde liso
                 ci = assignments.index(cloth)
                 c_region = dilate(sils[ci], DILATE_PX)  # también debajo de copas y piezas: van encima al final
                 target = color.grade(color.hex_rgb(cloth["color"])[None, None], lighting)[0, 0].astype(np.float32)
-                c_masks = [_mask_img(c_region if j == ci else np.zeros_like(c_region)) for j in range(len(assignments))]
-                tela = run(zest_init(base, sils[ci], cloth["drape"], float(target @ np.array([0.299, 0.587, 0.114]))), _mask_img(c_region), ctrl, embeds, ip_embeds, c_masks, seed,
-                           strength=ZEST_STRENGTH)
+                c_regs = [c_region if j == ci else np.zeros_like(c_region) for j in range(len(assignments))]
+                tela = zoomed(run, zest_init(base, sils[ci], cloth["drape"], float(target @ np.array([0.299, 0.587, 0.114]))), c_region,
+                              [c_region], ctrl, embeds, ip_embeds, c_regs, seed, strength=ZEST_STRENGTH)
                 base = composite(base, tela, c_region)
-                detalle = run(base, _mask_img(c_region), ctrl, embeds, ip_embeds, c_masks, seed + 1, strength=DETAIL_STRENGTH)
-                base = composite(base, detalle, c_region)
+                base = zoomed(run, base, c_region, [c_region], ctrl, embeds, ip_embeds, c_regs, seed + 1, strength=DETAIL_STRENGTH)
+            if set_union.any():  # Vestir: cubiertos, servilletas y copas, cada lugar en su recorte, sobre el mantel nuevo
+                base = zoomed(run, base, set_union, list(objects), ctrl, embeds, ip_embeds, set_regions, seed + 2)
             final = assemble(generated, base)
             if insert_union.any():  # cambio 4: armonizar (luz, bordes y sombra) sin reinventar el artículo
                 soft = run(final, _mask_img(insert_union), ctrl, embeds, ip_embeds, [_mask_img(r) for r in insert_regions], seed,
@@ -663,6 +726,30 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
         covered |= tableware.ellipse_mask(covered.shape, p["ellipse"])
     final, checks = anchor(background(final), assignments, [s_ & ~covered for s_ in sils], lighting)
     return final, mode, checks
+
+
+def vestir(assignments: list[dict], labels: np.ndarray, depth: np.ndarray, chairs: list[np.ndarray]) -> list[dict]:
+    """Modo Vestir (mode SET): la silueta de cada pieza = sus lugares puestos (setting.places) sobre la mesa más grande;
+    devuelve los platos base como elipses para compose_plates (vacío si no hay piezas que colocar)."""
+    from scipy import ndimage
+
+    sets = [a for a in assignments if a["mode"] == "SET"]
+    if not sets:
+        return []
+    lab, n = ndimage.label(np.isin(labels, [CLASS_ID["mantel"], CLASS_ID["mesa"]]))
+    # shortcut: una sola mesa (la más grande) por foto; para varias, un lugar por silla en la mesa más cercana a cada silla
+    table = table_top(lab == 1 + int(np.argmax(ndimage.sum(lab > 0, lab, range(1, n + 1))))) if n else labels < 0
+    spots = setting.places(table, chairs, depth)
+    for p in spots:
+        p["plato"] = tableware.ellipse_mask(labels.shape, p["plate"]) & ~p["occluded"]
+    for a in sets:
+        a["sil"] = np.logical_or.reduce([p[a["kind"]] for p in spots] or [labels < 0])
+        a["places"] = [np.logical_or.reduce([p[k] for k in ("plato", "cubierto", "servilleta", "copa")]) for p in spots]
+    return [{"ellipse": p["plate"], "occluded": p["occluded"]} for p in spots] if any(a["kind"] == "plato" for a in sets) else []
+
+
+def places_of(assignments: list[dict]) -> list[np.ndarray]:
+    return next((a["places"] for a in assignments if a.get("places")), [])
 
 
 def render(payload: dict, progress: Progress = None) -> dict:
@@ -685,11 +772,15 @@ def render(payload: dict, progress: Progress = None) -> dict:
     erase_cls = ERASE - ({"silla"} if CHAIR_MODE == "sprint7" else set())
     erase_mask = np.logical_or.reduce([dilate(labels == a["class_id"], erase.ERASE_PX) for a in assignments
                                        if a["mode"] == "REPLACE" and a["class"] in erase_cls] or [labels < 0])
+    if any(a["mode"] == "ADD" and a.get("category") == "DISENO_FLORAL" for a in assignments):  # Reestilizar: el centro nuevo reemplaza al existente
+        erase_mask |= dilate(labels == CLASS_ID["centro"], erase.ERASE_PX)
     clean, clean_depth = erase.clean(image, erase_mask)
     for a in assignments:  # cambio 3: cada instancia vieja recibe el artículo del catálogo en perspectiva
         if a["mode"] == "REPLACE" and a["class"] in erase_cls and clean_depth is not None:
             a["placed"] = place.place_all(image, a["patch"], a["class"], labels, depth, clean_depth)
     depth = depth if clean_depth is None else clean_depth
+    chairs = place.instances(image, "silla", labels) if (labels == CLASS_ID["silla"]).any() else []
+    plate_list = vestir(assignments, labels, depth, chairs) or before
     sils, control, keep = regions(labels, depth, assignments, insts, image)
     # cambio 6: si cambia lo que está detrás de las copas (plato o mantel), van con matting; si falla, enteras con aviso
     replaced = {a.get("kind") for a in assignments if a["class"] == "vajilla"}
@@ -712,7 +803,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
                              "message": f"No se encontraron piezas de ese tipo en la vajilla de esta foto para «{a['name']}»."})
     t1 = time.perf_counter()
     final, mode, checks = paint(clean, depth, assignments, sils, control, payload["lighting_preset"], int(payload["seed"]), level,
-                                progress, keep, before, original=image, glass_alpha=glass_alpha)
+                                progress, keep, plate_list, original=image, glass_alpha=glass_alpha, objects=chairs + places_of(assignments))
     tableware_check = tableware.verify(before, tableware.plates(tableware.instances(final))) if before else None
     # cambio 5: métricas por objeto (verificación principal); color y conteo de platos quedan como extra
     object_checks, objects_good = {}, True
@@ -759,7 +850,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
     if progress:
         progress(100)
     return {**out, "level": level, "memory_mode": mode, "models_version": MODELS_VERSION,
-            "assignments": [{**{k: v for k, v in a.items() if k not in ("patch", "placed", "drape")}, "instances": len(a.get("placed") or [])}
+            "assignments": [{**{k: v for k, v in a.items() if k not in ("patch", "placed", "drape", "sil", "places")}, "instances": len(a.get("placed") or [])}
                             for a in assignments], "warnings": warnings,
             "color_checks": checks, "tableware_check": tableware_check, "erased_pct": round(100 * float(erase_mask.mean()), 2),
             "glasses_matted": int(sum(glass_ok)), "glasses_kept": int(len(glass_ok) - sum(glass_ok)),
