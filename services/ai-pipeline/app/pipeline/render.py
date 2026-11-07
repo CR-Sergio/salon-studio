@@ -300,7 +300,7 @@ def regions(labels: np.ndarray, depth: np.ndarray, assignments: list[dict],
             elif insts:
                 m = np.logical_or.reduce([i["mask"] for i in insts if i["kind"] == a["kind"]] or [m & False])
         elif a["mode"] == "ADD":
-            m, keep = free_spot(placement(m), insts, vajilla, depth, keep)
+            m, keep = free_spot(placement(table_top(m | vajilla)), insts, vajilla, depth, keep)  # la línea central de TODA la cubierta
         elif a["category"] == "MANTELERIA_TEXTILES" and a["class"] == "mantel":
             m = table_top(m | vajilla)  # cambio 7: la cubierta completa, también donde la tapaban las sillas viejas
             fall, control = drape(m, labels, control)
@@ -707,7 +707,8 @@ def render(payload: dict, progress: Progress = None) -> dict:
     if not background_check["ok"]:
         warnings.append({"item_id": None, "code": "BACKGROUND_CHANGED", "message": "El fondo del render cambió más de lo esperado fuera de lo que se eligió."})
     cloth_a = next((a for a in assignments if a.get("drape") is not None), None)
-    texture_check = metrics.texture(final, sils[assignments.index(cloth_a)], cloth_a["patch"]) if cloth_a else None
+    texture_check = (metrics.texture(final, sils[assignments.index(cloth_a)] & ~dilate((labels == CLASS_ID["vajilla"]) | keep, 4), cloth_a["patch"])
+                     if cloth_a else None)  # solo tela: sin platos, copas ni piezas encima
     if tableware_check and not tableware_check["ok"]:
         warnings.append({"item_id": None, "code": "TABLEWARE_MISMATCH",
                          "message": (f"La vajilla del render no coincide con la foto ({tableware_check['plates_after']} platos de "

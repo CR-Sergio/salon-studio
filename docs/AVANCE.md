@@ -16,7 +16,39 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 | 5 · Módulos contratables, procesamiento IA intercambiable, almacenamiento y fotos por zona | ✅ Aprobado por MrM (06/11/2026), con P-33 |
 | Máscaras v2 (antes del Sprint 6) | ✅ Aprobadas por MrM (06/11/2026), con P-34 aplicado |
 | 6 · Embedding Match, render de vista previa, cola y caché | ✅ Aprobado por MrM en lo técnico (06/11/2026); la calidad se corrigió al inicio del Sprint 7 |
-| **7 · Calidad del render, vajilla por instancia, A05, alta calidad 2K/4K y centros de mesa (P-35)** | **Terminado; espera la revisión de MrM** |
+| 7 · Calidad del render, vajilla por instancia, A05, alta calidad 2K/4K y centros de mesa (P-35) | Revisado por MrM; la fidelidad pasó al reporte de investigación |
+| **Reporte de fidelidad: "borrar, componer y armonizar" (cambios 1-8)** | **Terminado; espera la revisión de MrM** |
+
+---
+
+## Reporte de fidelidad · borrar, componer y armonizar (`docs/INVESTIGACION_FIDELIDAD_RENDERS.md`)
+
+Decisiones de MrM y extensiones del SRS §2.3 en `docs/DECISIONES.md`. Cada cambio se verificó con "Prueba mesas" (WARM, vista previa, GTX 1660) **mirando el render**, en el orden del reporte. Tiras y acercamientos en `datos/reportes/renders/` (fuera de git: foto de un cliente): `cmp-cambios.jpg` (foto → Sprint 7 → cambio 1 … final), `cmp-cambios-mesa.jpg` (acercamiento), `prueba-mesas-final-4luces.jpg` (los 4 presets) y un `cmp-cN*.jpg` por cambio.
+
+| Cambio | Lo que se ve en el render (antes → después) | Tiempo total |
+|---|---|---|
+| Antes (Sprint 7, tira revisada por MrM) | Sillas con la silueta Chiavari vieja, las de la derecha fundidas con el follaje; mantel con textura de "borra" y borde dentado; restos de los platos viejos detrás de las copas; copas cortadas | 231 s |
+| 1 · copas fuera del inpainting, fondo original fuera de la silueta | Copas enteras (ya no cortadas); servilletas y cubiertos sin halo; seto y pasto idénticos a la foto. Quedaba el plato viejo detrás de las copas y las sillas de la derecha con el respaldo cortado en recto (el fondo pegado recortaba lo que salía de la silueta vieja: lo arregla el cambio 3) | 237 s |
+| 2 · borrado previo (LaMa) y profundidad limpia | La foto limpia quita bien las 13 sillas (seto y pasto rellenos, la mesa y sus patas en X intactas). Sin la silla vieja en la profundidad desaparecen los fantasmas Chiavari, pero las sillas salían débiles: patas y asientos que se deshacían en el pasto | 262 s |
+| 3 · unión de siluetas + ControlNet Union ProMax (bordes + profundidad) | La forma ya es la Crossback del catálogo y el respaldo cabe completo, pero a fuerza completa SDXL las dibujaba planas, color óxido, casi como trazo; una silla duplicada en el borde derecho | 319 s |
+| 4 · componer y armonizar (recorte real + denoise 0.45) | **Las sillas ya son la del catálogo** (respaldo en X, asiento de rattan, patas curvas). El detector daba una sola caja para la fila derecha: con una segunda pasada con zoom se pasó de 5 a ~9 sillas. Límites: todas miran a la cámara (la foto del catálogo es una sola vista) y casi no dan sombra en el pasto | 400–411 s |
+| 6 · copas con matting (ViTMatte) | Las 18 copas con alfa (ninguna cayó al respaldo): a través del cristal se ven el mantel y el plato nuevos, sin restos del plato blanco viejo, con el borde de la copa original | (mismo render) |
+| 7 · mantel estilo ZeST + detalle + borde liso | Tela lisa terracota con pliegues suaves en la caída frontal y bordes rectos (sin "borra" ni serrucho). Hubo que ajustar: el gris de partida con el brillo de la tela del catálogo (salía salmón), no medir el color sobre los platos (los teñía) y usar la cubierta completa (quedaban bloques rojos donde estaban los respaldos viejos) | 461 s |
+| 5 · métricas por objeto | Ver abajo | +~30 s |
+| 8 · fotos vacías y espacio libre | A09 marca "Mesa montada" y recomienda la foto vacía. En "Prueba mesas" (mesa montada) el centro de mesa se pintaba como una mancha dorada en el borde; ahora la franja se calcula sobre toda la cubierta y el render dice `NO_SPACE`: "sube una foto de la mesa vacía" | 511 s |
+| **Final (los 4 presets)** | WARM 509 s · AMBER 482 s · RGB_PARTY 490 s · NATURAL_DAY 493 s. Mismas sillas, mantel y copas en las 4 luces; la luz cambia toda la escena | ~8 min |
+
+**Lo que todavía se ve mal en el final** (para la revisión): las sillas miran todas a la cámara (no a la mesa); en la fila derecha hay ~3 sillas donde la foto tiene 5; casi sin sombra al pasto; en la esquina izquierda de la mesa el travesaño del respaldo de la silla de enfrente cruza la mesa con un tono rojizo; una mancha borrosa en el pasto del borde derecho (resto del borrado de LaMa). El tiempo en la GTX 1660 subió de ~4 a ~8.5 min por las pasadas nuevas (borrado, sillas, mantel, matting, métricas).
+
+**Métricas (cambio 5) y calibración.** `scripts/calibrar.py` sobre 19 imágenes de "Prueba mesas" (la foto y 18 renders de los Sprints 6-7 y de los cambios) → 163 recortes de sillas etiquetados a ojo (32 bien, 89 mal, 42 no eran una silla), en `datos/calidad/` (medidas, etiquetas, hojas de recortes, umbrales).
+- **Identidad**: un objeto pasa con SigLIP ≥ 0.743 o DINOv2 ≥ 0.626 → 85 % de acierto (siempre "mal" daría 74 %); deja pasar 2 de 89 sillas malas y rechaza 15 de 32 buenas (sobre todo sillas del fondo, que solo enseñan el respaldo). Un render se marca si falla alguna de sus 2 sillas más visibles o más de la mitad de las medibles.
+- **Geometría** (respaldo cortado y área): sin calibrar (faltan siluetas etiquetadas). Al re-segmentar sillas encimadas el detector no las aísla; con IoU < 0.5 la medida es "no medible" en vez de fallar. En el render final, las 2 sillas de enfrente pasan (SigLIP 0.83 y 0.79, sin corte arriba) y las 7 encimadas son "no medibles".
+- **Fondo (LPIPS/SSIM)**: por construcción del cambio 1, fuera de lo que se tocó el render es la foto con la luz del preset pixel por pixel (LPIPS 0.0, SSIM 1.0). En el set no hubo fondos dañados con qué calibrar.
+- **Textura del mantel**: en el set no separó la "borra" (72 %, peor que siempre "mal"); queda informativa. En el final da 2.31 midiendo solo tela.
+- **Armonía con libcom**: no se instaló (ver DECISIONES); pendiente.
+- Lo que sigue marcando los renders finales es la **escala de los platos** (0.53 y 1.29): desde el matting, los platos que se ven a través de las copas confunden su re-detección. Por eso `checks_ok` queda en falso y el render no se adjuntaría solo.
+
+**Pruebas:** ai-pipeline 88 + 1 real en GPU (nuevas: borrado solo dentro de la máscara, recorte con huecos, silla apoyada en el piso o desde arriba con la mesa delante, bordes, espacio libre para el centro, respaldo cortado, regla de las sillas visibles, fondo intacto/cambiado, textura); core-api 144 (A09: mesa montada); Playwright 16/16.
 
 ---
 
