@@ -32,14 +32,36 @@ def test_difuminado_solo_dentro_de_la_cara_y_su_margen():
 def test_seccion_por_etiquetas_humanas_escena_y_pistas():
     from scripts.dataset_secciones import section
 
-    mesa, silla, plato = ({"label": n, "score": 0.6, "box": [0, 0, 1, 1]} for n in ("mesa", "silla", "vajilla"))
-    assert section({"Photo booth"}, "", []) == "photobooth_arco"
-    assert section({"Arch"}, "", []) == "otro"  # un arco de edificio no es un arco floral
-    assert section({"Wedding cake"}, "banquet_hall", [mesa]) == "mesa_postres"
-    assert section({"Banquet"}, "banquet_hall", [mesa, silla, plato]) == "mesas_montadas"
-    assert section({"Banquet"}, "banquet_hall", [mesa, silla]) == "mesas_base"
-    assert section({"Ballroom"}, "ballroom", []) == "salon_vacio"
-    assert section({"Wedding"}, "lobby", []) == "entrada"
-    assert section({"Garden"}, "lawn", [mesa, silla]) == "jardin"
-    assert section({"Stage"}, "stage/indoor", []) == "otro"  # concierto o teatro
-    assert section({"Stage", "Wedding"}, "stage/indoor", []) == "pista_escenario"
+    plato = {"label": "vajilla", "score": 0.6, "box": [0, 0, 1, 1]}
+    assert section({"Photo booth"}, "", set(), []) == "photobooth_arco"
+    assert section({"Arch"}, "", set(), []) == "otro"  # un arco de edificio no es un arco floral
+    assert section({"Wedding cake", "Table"}, "banquet_hall", set(), []) == "mesa_postres"
+    assert section({"Banquet"}, "banquet_hall", {"silla", "copa"}, []) == "mesas_montadas"  # vajilla por etiqueta humana
+    assert section({"Table", "Chair"}, "banquet_hall", set(), [plato]) == "mesas_montadas"  # o por el detector
+    assert section({"Table", "Chair"}, "banquet_hall", set(), []) == "mesas_base"
+    assert section({"Ballroom"}, "ballroom", set(), []) == "salon_vacio"
+    assert section({"Wedding"}, "lobby", set(), []) == "entrada"
+    assert section({"Garden", "Table", "Chair"}, "lawn", set(), []) == "jardin"
+    assert section({"Stage"}, "stage/indoor", set(), []) == "otro"  # concierto o teatro
+    assert section({"Stage", "Wedding"}, "stage/indoor", set(), []) == "pista_escenario"
+
+
+def test_licencias_permitidas_de_commons():
+    from scripts.dataset_commons import allowed
+
+    assert all(allowed(n) for n in ("CC0", "Public domain", "CC BY 2.0", "CC BY 4.0"))
+    assert not any(allowed(n) for n in ("CC BY-SA 4.0", "CC BY-NC 2.0", "CC BY-ND 3.0", "GFDL", ""))
+
+
+def test_medidas_de_deteccion_contra_la_verdad_humana():
+    from scripts.diag_deteccion import chair_fusion, evaluate
+
+    s1, s2 = [0.1, 0.5, 0.2, 0.9], [0.22, 0.5, 0.32, 0.9]
+    junta = [0.1, 0.5, 0.32, 0.9]  # una caja para dos sillas encimadas
+    assert chair_fusion([junta], [s1, s2]) == (1, 1)
+    assert chair_fusion([s1, s2], [s1, s2]) == (0, 2)
+    dets = {"a": [{"label": "silla", "score": 0.5, "box": s1}], "b": [{"label": "copa", "score": 0.3, "box": s1}]}
+    gt = {"a": {"presentes": ["silla"], "ausentes": [], "cajas": [{"clase": "silla", "box": s1, "grupo": False}, {"clase": "silla", "box": s2, "grupo": False}]},
+          "b": {"presentes": [], "ausentes": ["copa"], "cajas": []}}
+    r = evaluate(dets, gt, {"a": "mesas_base", "b": "mesas_base"})["total"]["clases"]
+    assert r["silla"]["recall_iou50"] == 0.5 and r["copa"]["falsos_obvios"] == 1.0

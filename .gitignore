@@ -33,3 +33,9 @@ playwright-report/
 # Fotos reales de clientes y reportes (no se suben: datos/README.md explica la estructura)
 datos/*
 !datos/README.md
+# Dataset de salones (diagnóstico 07/11/2026): solo README, manifest y atribuciones; nunca fotos
+!datos/dataset-salones/
+datos/dataset-salones/*
+!datos/dataset-salones/README.md
+!datos/dataset-salones/manifest.csv
+!datos/dataset-salones/ATRIBUCIONES.md

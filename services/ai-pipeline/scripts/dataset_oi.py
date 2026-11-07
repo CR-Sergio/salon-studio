@@ -11,6 +11,7 @@ import csv
 import hashlib
 import io
 import sys
+import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -18,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3] / "datos" / "dataset-salones"
 WORK = ROOT / "_trabajo"
 CANDIDATES = WORK / "oi_candidatos.csv"
+SOURCES = [CANDIDATES, WORK / "commons_candidatos.csv"]  # Open Images + complemento de Commons (dataset_commons)
 RAW = WORK / "raw"
 GCS = "https://storage.googleapis.com/openimages"
 LABELS = [f"{GCS}/v7/oidv7-{s}-annotations-human-imagelabels.csv" for s in ("train", "val", "test")]
@@ -94,7 +96,9 @@ def _get(row: dict) -> str:
         return "ya"
     data, origin = None, "s3"
     # el bucket oficial solo trae el subconjunto con cajas; las demás se bajan de su OriginalURL (la fuente original, CC BY)
-    for origin, url in (("s3", S3.format(subset=row["subset"], image_id=row["image_id"])), ("flickr", row["source_url"])):
+    urls = [("commons", row["source_url"])] if row["subset"] == "commons" else [
+        ("s3", S3.format(subset=row["subset"], image_id=row["image_id"])), ("flickr", row["source_url"])]
+    for origin, url in urls:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=60) as r:
                 data = r.read()
@@ -116,8 +120,14 @@ def descargar(lote: int = 0) -> None:
     done = {r["image_id"] for r in csv.DictReader(log.open(encoding="utf-8"))} if log.exists() else set()
     failed = WORK / "descarga_fallida.txt"  # borradas por su autor en Flickr: no se reintentan en cada lote
     done |= set(failed.read_text().split()) if failed.exists() else set()
-    rows = [r for r in csv.DictReader(CANDIDATES.open(encoding="utf-8")) if r["image_id"] not in done]
+    rows = [r for src in SOURCES if src.exists() for r in csv.DictReader(src.open(encoding="utf-8")) if r["image_id"] not in done]
     rows = rows[:lote] if lote else rows
+    for r in [r for r in rows if r["subset"] == "commons"]:  # Commons: de una en una, con pausa (respondió 429 en paralelo)
+        if _get(r) == "error":
+            with failed.open("a") as f:
+                f.write(r["image_id"] + chr(10))
+        time.sleep(1.0)
+    rows = [r for r in rows if r["subset"] != "commons"]
     counts: dict[str, int] = {}
     with ThreadPoolExecutor(16) as pool:
         for k, (row, res) in enumerate(zip(rows, pool.map(_get, rows)), 1):

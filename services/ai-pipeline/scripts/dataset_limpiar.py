@@ -98,7 +98,8 @@ def main() -> None:
     CLEAN.mkdir(parents=True, exist_ok=True)
     done = {r["image_id"] for r in csv.DictReader(LOG.open(encoding="utf-8"))} if LOG.exists() else set()
     seen = {r["dhash"] for r in csv.DictReader(LOG.open(encoding="utf-8")) if r["estado"] == "ok"} if LOG.exists() else set()
-    rows = [r for r in csv.DictReader((WORK / "oi_candidatos.csv").open(encoding="utf-8")) if r["image_id"] not in done]
+    rows = [r for name in ("oi_candidatos.csv", "commons_candidatos.csv") if (WORK / name).exists()
+            for r in csv.DictReader((WORK / name).open(encoding="utf-8")) if r["image_id"] not in done]
     model, cats = places_model()
     det = cv2.FaceDetectorYN.create(str(_fetch(*YUNET)), "", (320, 320), FACE_SCORE)
     new = not LOG.exists()
