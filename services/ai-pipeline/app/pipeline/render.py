@@ -149,7 +149,7 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
         emb = np.asarray(item["embedding"], np.float32) if item.get("embedding") else tex.embed_images([img])[0]
         target, scores = tex.match(emb, candidates)
         kind = tableware.item_kind(item["name"]) if target == "vajilla" or mode == "SET" else None
-        slot = f"{target}+{mode}" + (f"+{kind}" if mode == "SET" else "")  # un centro de mesa no le quita su lugar al mantel
+        slot = f"{target}+{mode}" + (f"+{kind}" if kind else "")  # un centro de mesa no le quita su lugar al mantel
         if slot in taken:
             warnings.append({"item_id": item["id"], "code": "DUPLICATE_TARGET",
                              "message": f"«{item['name']}» y «{taken[slot]}» van en el mismo lugar ({target}); se usó «{taken[slot]}»."})
