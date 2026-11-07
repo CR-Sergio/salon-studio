@@ -170,6 +170,13 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
                 {photo.detections.length ? "Procesada con la versión anterior: vuelve a procesarla para ver la confianza por clase." : "No se reconocieron elementos; revisa que la foto muestre el salón completo."}
               </p>
             )}
+            {photo.set_table && (
+              // DEC 06/11/2026: fotos base vacías como estándar (SRS §2.1, §2.3: "foto del salón vacía")
+              <p role="note" className="mt-1 flex items-start gap-1 rounded-control bg-gold-soft/30 px-2 py-1 text-label font-normal text-gold-ink">
+                <span className="material-symbols-outlined text-base" aria-hidden>info</span>
+                Mesa montada: se detectó vajilla. Para la ambientación sube también la foto de la mesa VACÍA (con o sin mantel); con la mesa montada los centros de mesa pueden no tener espacio.
+              </p>
+            )}
             {photo.disabled_classes.length > 0 && (
               <p className="mt-1 text-label font-normal text-on-surface-variant">Apagadas a mano: {photo.disabled_classes.map((n) => CLASS_LABEL[n] ?? n).join(", ")}</p>
             )}

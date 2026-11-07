@@ -8,3 +8,5 @@ diffusers==0.35.2
 accelerate==1.10.1
 sentencepiece==0.2.1
 protobuf==5.29.5
+# Métricas por objeto (cambio 5 del reporte de fidelidad): LPIPS (BSD-2, trae sus pesos; usa AlexNet de torchvision)
+lpips==0.1.4

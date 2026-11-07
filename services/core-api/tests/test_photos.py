@@ -185,3 +185,14 @@ def test_fotos_procesadas_con_el_formato_anterior(client, salon, queue):
     callback(client, queue[-1]["job_id"], status="DONE", result={"classes": {"mesa": 1, "piso": 2}, "detections": []})
     photo = client.get(f"/api/v1/locations/{salon['loc']}/photos", headers=salon["admin"]).json()[0]
     assert photo["id"] == p["id"] and photo["status"] == "READY" and photo["classes"] == {}
+
+
+def test_mesa_montada_recomienda_la_foto_vacia(client, salon, queue):
+    """DEC 06/11/2026: fotos base VACÍAS como estándar; una de Mesas con vajilla detectada se marca."""
+    cls = {"id": 7, "color": [56, 189, 248], "count": 12, "max_score": 0.6, "area_pct": 4.0, "protected": False}
+    montada = upload(client, salon, photo_bytes()).json()
+    callback(client, queue[-1]["job_id"], status="DONE", provider_used="LOCAL", duration_ms=1, result={"classes": {"vajilla": cls}})
+    vacia = upload(client, salon, photo_bytes()).json()
+    callback(client, queue[-1]["job_id"], status="DONE", provider_used="LOCAL", duration_ms=1, result={"classes": {"mesa": {**cls, "id": 1}}})
+    fotos = {p["id"]: p for p in client.get(f"/api/v1/locations/{salon['loc']}/photos", headers=salon["sales"]).json()}
+    assert fotos[montada["id"]]["set_table"] is True and fotos[vacia["id"]]["set_table"] is False

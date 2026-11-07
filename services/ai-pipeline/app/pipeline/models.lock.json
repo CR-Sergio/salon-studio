@@ -62,15 +62,6 @@
       "diffusion_pytorch_model.safetensors"
     ]
   },
-  "controlnet_depth": {
-    "repo": "diffusers/controlnet-depth-sdxl-1.0-small",
-    "revision": "daf3835d036574dff7c158882e8e77b75b024ee5",
-    "license": "openrail++",
-    "files": [
-      "config.json",
-      "diffusion_pytorch_model.fp16.safetensors"
-    ]
-  },
   "ip_adapter": {
     "repo": "h94/IP-Adapter",
     "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
@@ -92,5 +83,34 @@
     "sha256": "344c77bbcb158f17dd143070d1e789f38a66c04202311ae3a258ef66667a9ea9",
     "revision": "add_big_lama",
     "license": "apache-2.0"
+  },
+  "controlnet_union": {
+    "repo": "xinsir/controlnet-union-sdxl-1.0",
+    "revision": "801a4a3fa3d4c936f4feea95b98607bc6726f80c",
+    "license": "apache-2.0",
+    "files": [
+      "config_promax.json",
+      "diffusion_pytorch_model_promax.safetensors"
+    ]
+  },
+  "matting": {
+    "repo": "hustvl/vitmatte-small-composition-1k",
+    "revision": "6a58ad7646403c1df626fbd746900aec7361ea1d",
+    "license": "apache-2.0",
+    "files": [
+      "config.json",
+      "preprocessor_config.json",
+      "model.safetensors"
+    ]
+  },
+  "identity": {
+    "repo": "facebook/dinov2-small",
+    "revision": "ed25f3a31f01632728cabb09d1542f84ab7b0056",
+    "license": "apache-2.0",
+    "files": [
+      "config.json",
+      "preprocessor_config.json",
+      "model.safetensors"
+    ]
   }
 }

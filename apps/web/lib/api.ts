@@ -422,6 +422,7 @@ export interface LocationPhoto {
   protected: string[];
   segmentation_url: string | null;
   masks_version: number;
+  set_table: boolean; // mesa montada (vajilla detectada): se recomienda la foto vacía
   error: string | null;
 }
 

@@ -43,6 +43,7 @@ class PhotoOut(BaseModel):
     protected: list[str] = []  # "fondo": el render nunca lo toca
     segmentation_url: str | None = None  # mapa de etiquetas (PNG de 8 bits con el id de cada clase)
     masks_version: int = 0
+    set_table: bool = False  # DEC 06/11/2026: mesa montada (vajilla detectada); se recomienda la foto de la mesa VACÍA
     error: str | None = None
 
 
@@ -64,6 +65,8 @@ def _out(photo: LocationPhoto, job: AiJob | None) -> PhotoOut:
         protected=((job.result or {}).get("protected") or []) if job and ready else [],
         segmentation_url=storage.presign(_key(photo, OUTPUTS["segmentation"])) if ready else None,
         disabled_classes=photo.disabled_classes or [], masks_version=photo.masks_version,
+        set_table=bool(ready and job and photo.area_type == AreaType.MESAS
+                       and ((job.result or {}).get("classes") or {}).get("vajilla")),
         error="No se pudo procesar la foto. Bórrala y súbela de nuevo." if photo.status == PhotoStatus.FAILED else None,
     )
 
