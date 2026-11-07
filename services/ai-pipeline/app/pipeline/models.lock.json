@@ -86,5 +86,11 @@
     "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
     "revision": "v0.1.0",
     "license": "bsd-3-clause"
+  },
+  "eraser": {
+    "url": "https://github.com/Sanster/models/releases/download/add_big_lama/big-lama.pt",
+    "sha256": "344c77bbcb158f17dd143070d1e789f38a66c04202311ae3a258ef66667a9ea9",
+    "revision": "add_big_lama",
+    "license": "apache-2.0"
   }
 }

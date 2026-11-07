@@ -30,7 +30,7 @@ from typing import Callable
 import numpy as np
 from PIL import Image, ImageFilter
 
-from app.pipeline import color, fetch_image, jpeg, put, tableware
+from app.pipeline import color, erase, fetch_image, jpeg, put, tableware
 from app.pipeline import texture as tex
 from app.pipeline.gpu import device, fake, free_vram, gpu_info
 from app.pipeline.stages import CLASS_ID, LOCK
@@ -46,7 +46,8 @@ DILATE_PX = 6  # "silueta ampliada unos pixeles" (DEC 06/11/2026)
 FEATHER_PX = 4  # costuras: rampa de mezcla dentro de la ampliación
 BACKGROUND_PX = 3  # fuera de la silueta nueva + 3 px, la foto original (con la luz del preset)
 SOFT_DEPTH_PX = 24  # profundidad difuminada dentro de lo que se reemplaza (forma nueva)
-FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}  # superficies: su geometría manda
+FIRM = {"mesa", "mantel", "piso", "pista", "escenario"}
+ERASE = {"silla", "arco", "entrada", "carpa"}  # cambio 2: objetos cuya forma cambia; se borran antes de insertar  # superficies: su geometría manda
 OPAQUE = {"silla", "mesa", "mantel", "pista", "escenario", "arco", "entrada", "carpa"}  # la cristalería deja ver lo de atrás
 DRAPE_RATIO = 0.45  # caída del mantel: 45 % de la altura de la mesa (~35 cm en una mesa de 76 cm)
 DRAPE_DEPTH_TOL = 0.02
@@ -435,11 +436,12 @@ def compose_plates(image: Image.Image, sample: Image.Image, plate_list: list[dic
 
 def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: list[np.ndarray], control: np.ndarray,
           lighting: str, seed: int, level: str = "PREVIEW", progress: Progress = None, keep: np.ndarray | None = None,
-          plate_list: list[dict] = ()) -> tuple[Image.Image, str, list[dict]]:
+          plate_list: list[dict] = (), original: Image.Image | None = None) -> tuple[Image.Image, str, list[dict]]:
     """Paso 4: la foto con la luz del preset; lo que se reemplaza, pintado con su insumo y compuesto con bordes
     difuminados; los platos, compuestos por instancia con un anillo suave de sombras; la vajilla que no se eligió,
     encima tal cual; y el color del material verificado. Devuelve (imagen, modo de memoria, verificaciones de color)."""
-    graded = Image.fromarray(color.grade(np.asarray(image), lighting))  # 5. luz uniforme en toda la escena
+    graded = Image.fromarray(color.grade(np.asarray(image), lighting))  # 5. luz uniforme en toda la escena (foto limpia)
+    kept = color.grade(np.asarray(original if original is not None else image), lighting)  # la vajilla que se conserva, de la foto
     plate_item = next((a for a in assignments if a["class"] == "vajilla" and a.get("kind") == "plato"), None) if plate_list else None
     diffused = [a is not plate_item for a in assignments]
     keep = np.zeros(sils[0].shape, bool) if keep is None else keep
@@ -458,13 +460,13 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
 
     def background(img: Image.Image) -> Image.Image:
         out = np.asarray(graded, np.float32) * (1 - new_area) + np.asarray(img, np.float32) * new_area
-        return Image.fromarray(np.where(keep[..., None], np.asarray(graded), np.clip(out + 0.5, 0, 255).astype(np.uint8)))
+        return Image.fromarray(np.where(keep[..., None], kept, np.clip(out + 0.5, 0, 255).astype(np.uint8)))
 
     def assemble(generated: Image.Image) -> Image.Image:
         out = composite(graded, generated, union) if union.any() else graded
         if plate_item is not None:
             out = compose_plates(out, plate_item["patch"], plate_list, lighting)
-        return Image.fromarray(np.where(keep[..., None], np.asarray(graded), np.asarray(out)))  # la vajilla que se conserva, encima
+        return Image.fromarray(np.where(keep[..., None], kept, np.asarray(out)))  # la vajilla que se conserva, encima
 
     if fake():
         final, mode = assemble(_fake_inpaint(graded, [a for a, d in zip(assignments, diffused) if d],
@@ -486,7 +488,7 @@ def paint(image: Image.Image, depth: np.ndarray, assignments: list[dict], sils: 
                 ring_masks = [_mask_img(np.zeros_like(rings)) for _ in assignments]
                 soft = run(final, _mask_img(rings), ctrl, embeds, ip_embeds, ring_masks, seed, strength=RING_STRENGTH)
                 final = composite(final, soft, rings)
-                final = Image.fromarray(np.where(keep[..., None], np.asarray(graded), np.asarray(final)))
+                final = Image.fromarray(np.where(keep[..., None], kept, np.asarray(final)))
     final, checks = anchor(background(final), assignments, sils, lighting)
     return final, mode, checks
 
@@ -505,6 +507,11 @@ def render(payload: dict, progress: Progress = None) -> dict:
     depth = np.asarray(fetch_image(payload["photo"]["depth_url"]).convert("L").resize(size, Image.Resampling.BILINEAR), np.float32) / 255
     insts = tableware.instances(image) if (labels == CLASS_ID["vajilla"]).any() else []
     before = tableware.plates(insts)
+    # cambio 2: borrar lo que se reemplaza (con su sombra) y volver a medir la profundidad sobre la foto limpia
+    erase_mask = np.logical_or.reduce([dilate(labels == a["class_id"], erase.ERASE_PX) for a in assignments
+                                       if a["mode"] == "REPLACE" and a["class"] in ERASE] or [labels < 0])
+    clean, clean_depth = erase.clean(image, erase_mask)
+    depth = depth if clean_depth is None else clean_depth
     sils, control, keep = regions(labels, depth, assignments, insts, image)
     for a, s in zip(assignments, sils):
         if a["mode"] == "ADD" and not s.any():
@@ -513,8 +520,8 @@ def render(payload: dict, progress: Progress = None) -> dict:
             warnings.append({"item_id": a["item_id"], "code": "NO_TARGET",
                              "message": f"No se encontraron piezas de ese tipo en la vajilla de esta foto para «{a['name']}»."})
     t1 = time.perf_counter()
-    final, mode, checks = paint(image, depth, assignments, sils, control, payload["lighting_preset"], int(payload["seed"]), level,
-                                progress, keep, before)
+    final, mode, checks = paint(clean, depth, assignments, sils, control, payload["lighting_preset"], int(payload["seed"]), level,
+                                progress, keep, before, original=image)
     tableware_check = tableware.verify(before, tableware.plates(tableware.instances(final))) if before else None
     if tableware_check and not tableware_check["ok"]:
         warnings.append({"item_id": None, "code": "TABLEWARE_MISMATCH",
@@ -544,7 +551,7 @@ def render(payload: dict, progress: Progress = None) -> dict:
         progress(100)
     return {**out, "level": level, "memory_mode": mode, "models_version": MODELS_VERSION,
             "assignments": [{k: v for k, v in a.items() if k != "patch"} for a in assignments], "warnings": warnings,
-            "color_checks": checks, "tableware_check": tableware_check,
+            "color_checks": checks, "tableware_check": tableware_check, "erased_pct": round(100 * float(erase_mask.mean()), 2),
             "checks_ok": all(c["ok"] for c in checks) and (tableware_check is None or tableware_check["ok"]), "repainted_pct": round(100 * float(np.logical_or.reduce([dilate(s, DILATE_PX) for s in sils]).mean()), 2),
             "prepare_ms": round((t1 - t0) * 1000), "diffusion_ms": round((t2 - t1) * 1000), "upscale_ms": round((t3 - t2) * 1000),
             "gpu": gpu_info().get("gpu")}

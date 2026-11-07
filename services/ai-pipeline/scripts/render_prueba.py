@@ -66,6 +66,9 @@ def main(root: Path, foto: str, insumos: str, luces: list[str], level: str, tag:
         print(f"{luz}: total {result['total_ms']} ms · difusión {result['diffusion_ms']} ms · escalado {result['upscale_ms']} ms · "
               f"modo {result['memory_mode']} · color {[(c['class'], c['delta_before'], c['delta']) for c in result['color_checks']]} · "
               f"vajilla {result['tableware_check']} · fuera MAE {result['fuera_mae']} · avisos {[w['code'] for w in result['warnings']]}")
+    limpias = sorted((p for p in render.erase.CACHE.glob("*.png") if not p.stem.endswith("-depth")), key=lambda p: p.stat().st_mtime)
+    if limpias:  # cambio 2: la foto limpia (sin lo que se reemplaza) que usó el render
+        Image.open(limpias[-1]).convert("RGB").save(out_dir / f"{stem}-{tag}-limpia.jpg", quality=90)
     before = photo.resize(finals[0][1].size)
     tiles = [("Foto real", before)] + finals
     w, h = before.size
