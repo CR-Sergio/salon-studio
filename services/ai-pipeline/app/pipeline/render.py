@@ -153,8 +153,15 @@ def plan(payload: dict, labels: np.ndarray) -> tuple[list[dict], list[dict]]:
         assignments.append({"item_id": item["id"], "name": item["name"], "category": item.get("category"), "mode": mode,
                             "class": target, "class_id": present[target], "scores": scores, "patch": img,
                             "kind": tableware.item_kind(item["name"]) if target == "vajilla" else None,
-                            "color": hex_color or color.dominant(np.asarray(img))})
+                            "color": hex_color or _patch_color(img)})
     return assignments, warnings
+
+
+def _patch_color(img: Image.Image) -> str:
+    """Color del insumo sin el fondo gris neutro del recorte (tex.NEUTRAL): con él, la silla de roble salía #808080."""
+    arr = np.asarray(img.convert("RGB"))
+    fg = arr[np.abs(arr.astype(np.int16) - tex.NEUTRAL).max(-1) > 3]
+    return color.dominant(fg if len(fg) >= 50 else arr)
 
 
 # ---------- zonas: caída del mantel y franja del centro de mesa ----------

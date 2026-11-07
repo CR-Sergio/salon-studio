@@ -276,3 +276,14 @@ def test_error_tecnico_no_llega_al_usuario(escena, monkeypatch):
     out = render.render(payload)
     msg = next(w["message"] for w in out["warnings"] if w["item_id"] == "i-x")
     assert "10.0.0.7" not in msg and "no se pudo descargar" in msg
+
+
+def test_color_del_insumo_sin_el_fondo_neutro_del_recorte(escena, monkeypatch):
+    """Fase 3a (07/11/2026): sin "color" en el pedido, el color del insumo sale del recorte SIN su fondo gris neutro
+    (tex.NEUTRAL); antes salía #808080 y la corrección Lab llevaba las sillas de roble hacia el gris."""
+    payload, photo, labels, uploads = escena
+    patch = Image.new("RGB", (512, 512), (tex.NEUTRAL,) * 3)
+    patch.paste((76, 51, 37), (160, 60, 350, 470))  # la silla de roble oscuro, recortada sobre gris
+    monkeypatch.setattr(render, "fetch_image", lambda url: patch if url == "patch-silla" else Image.fromarray(labels))
+    assignments, _ = render.plan({**payload, "items": payload["items"][:1]}, labels)
+    assert color.color_name(assignments[0]["color"]) == "dark walnut brown"
