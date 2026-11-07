@@ -153,7 +153,29 @@ def detect(image: Image.Image, names: list[str]) -> list[dict]:
         thin = [n for n in names if CLASSES[n].get("thin")]
         for t in tiles(w, h) if thin else []:
             found += [d for d in run(image.crop(t), thin, t[0], t[1]) if not _cut_by_tile(d["box"], t, w, h)]
-    return nms(found)
+    return plausible(nms(found))
+
+
+def _contained(inner: list[float], outer: list[float]) -> float:
+    ix = max(0.0, min(inner[2], outer[2]) - max(inner[0], outer[0]))
+    iy = max(0.0, min(inner[3], outer[3]) - max(inner[1], outer[1]))
+    return ix * iy / max((inner[2] - inner[0]) * (inner[3] - inner[1]), 1e-6)
+
+
+def plausible(dets: list[dict]) -> list[dict]:
+    """Filtros de sentido común (prueba con salon-base-01, 07/11/2026): un "camino de mesa" con la misma caja que el
+    mantel ES el mantel; una pieza de vajilla metida en la caja de una silla es parte de su respaldo (las varillas
+    parecen cubiertos o copas)."""
+    manteles = [d["box"] for d in dets if d["label"] == "mantel"]
+    sillas = [d["box"] for d in dets if d["label"] == "silla"]
+    out = []
+    for d in dets:
+        if d["label"] == "camino" and any(iou(d["box"], m) > 0.5 for m in manteles):
+            continue
+        if d["label"] in TABLEWARE and any(_contained(d["box"], s_) >= 0.8 for s_ in sillas):
+            continue
+        out.append(d)
+    return out
 
 
 # ---------- paso 2b: máscaras ----------

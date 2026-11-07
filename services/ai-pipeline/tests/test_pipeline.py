@@ -137,3 +137,13 @@ def test_p34_traslapes_por_profundidad():
     assert labels[30, 45] == ids["vajilla"] and labels[40, 20] == ids["mantel"]  # misma profundidad: prioridad
     labels_sin, _ = stages.compose(shape, dets, masks)  # sin profundidad: solo la prioridad (mesa > silla)
     assert labels_sin[70, 20] == ids["mesa"]
+
+
+def test_filtros_de_sentido_comun():
+    """07/11/2026: el mantel no es "camino de mesa" y las varillas de una silla no son cubiertos ni copas."""
+    dets = [{"label": "mantel", "score": 0.7, "box": [100, 100, 400, 300]},
+            {"label": "camino", "score": 0.71, "box": [102, 98, 398, 305]},  # misma caja que el mantel
+            {"label": "silla", "score": 0.8, "box": [120, 200, 200, 400]},
+            {"label": "cubierteria", "score": 0.4, "box": [130, 210, 190, 300]},  # dentro del respaldo
+            {"label": "copa", "score": 0.5, "box": [300, 150, 320, 200]}]  # sobre la mesa: se queda
+    assert [d["label"] for d in stages.plausible(dets)] == ["mantel", "silla", "copa"]

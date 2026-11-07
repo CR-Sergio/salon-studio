@@ -49,6 +49,7 @@ class PhotoOut(BaseModel):
 
 # DEC 07/11/2026: piezas que delatan una mesa ya montada (foto para el modo Reestilizar, no para Vestir)
 SET_TABLE = {"vajilla", "copa", "cubierteria", "servilleta", "centro"}
+SET_TABLE_SCORE = 0.45  # con detecciones débiles (0.27-0.32) la mesa vacía de salon-base-01 salía "montada"; la montada da 0.53-0.65
 
 
 def _key(photo: LocationPhoto, name: str) -> str:
@@ -70,7 +71,8 @@ def _out(photo: LocationPhoto, job: AiJob | None) -> PhotoOut:
         segmentation_url=storage.presign(_key(photo, OUTPUTS["segmentation"])) if ready else None,
         disabled_classes=photo.disabled_classes or [], masks_version=photo.masks_version,
         set_table=bool(ready and job and photo.area_type == AreaType.MESAS
-                       and SET_TABLE & set(((job.result or {}).get("classes") or {}))),
+                       and any(isinstance(c, dict) and c.get("max_score", 0) >= SET_TABLE_SCORE
+                               for n, c in ((job.result or {}).get("classes") or {}).items() if n in SET_TABLE)),
         error="No se pudo procesar la foto. Bórrala y súbela de nuevo." if photo.status == PhotoStatus.FAILED else None,
     )
 

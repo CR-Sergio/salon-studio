@@ -7,7 +7,7 @@
     "cubierteria": {"id": 14, "priority": 111, "threshold": 0.25, "color": [203, 213, 225], "prompts": ["cutlery"], "thin": true, "stuff": false, "close_px": 1, "fill_holes_pct": 0.0},
     "servilleta": {"id": 15, "priority": 109, "threshold": 0.25, "color": [251, 146, 60], "prompts": ["napkin"], "thin": true, "stuff": false, "close_px": 2, "fill_holes_pct": 0.05},
     "camino":    {"id": 16, "priority": 102, "threshold": 0.30, "color": [190, 18, 60], "prompts": ["table runner"], "thin": false, "stuff": false, "close_px": 3, "fill_holes_pct": 0.2},
-    "centro":    {"id": 12, "priority": 105, "threshold": 0.30, "color": [244, 114, 182], "prompts": ["flower arrangement", "floral centerpiece"], "thin": false, "stuff": false, "close_px": 3, "fill_holes_pct": 0.2},
+    "centro":    {"id": 12, "priority": 113, "threshold": 0.30, "color": [244, 114, 182], "prompts": ["centerpiece", "flower arrangement", "vase"], "thin": false, "stuff": false, "close_px": 3, "fill_holes_pct": 0.2},
     "mantel":    {"id": 6, "priority": 100, "threshold": 0.35, "color": [250, 204, 21],  "prompts": ["tablecloth"], "thin": false, "stuff": false, "close_px": 4, "fill_holes_pct": 0.5},
     "mesa":      {"id": 1,  "priority": 90,  "threshold": 0.30, "color": [233, 196, 106], "prompts": ["table"], "thin": false, "complete": true, "stuff": false, "close_px": 4, "fill_holes_pct": 0.5},
     "silla":     {"id": 3,  "priority": 80,  "threshold": 0.25, "color": [231, 111, 81],  "prompts": ["chair"], "thin": true,  "crop": true,  "complete": true, "stuff": false, "close_px": 3, "fill_holes_pct": 0.05},
