@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-from app.pipeline import color, matting, metrics, normalized, place, render, stages, tableware
+from app.pipeline import color, matting, metrics, normalized, place, render, setting, stages, tableware
 from app.pipeline import texture as tex
 from scripts.fotos_reales import load
 
@@ -191,27 +191,67 @@ def preparar() -> None:
     (ENTRADA / "instrucciones.json").write_text(json.dumps(prompts, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
-def measure(final: Image.Image, scene: dict, its: dict) -> dict:
-    """Medidas calibradas por objeto (metrics.THRESHOLDS), solo en la mesa del frente."""
-    zone = render.dilate(scene["editable"], 8)
-    sillas = [m for m in place.instances(final, "silla", None) if (m & zone).sum() > 0.8 * m.sum()]
+MATCH_IOU = 0.3  # una silla del resultado "es" la silla de la foto si se traslapan al menos 30 %
+
+
+def _iou(a: np.ndarray, b: np.ndarray) -> float:
+    return float((a & b).sum() / max((a | b).sum(), 1))
+
+
+def measure(final: Image.Image, scene: dict, its: dict, mode: str, photo: Image.Image) -> dict:
+    """Medidas calibradas por objeto (metrics.THRESHOLDS), solo en la mesa del frente (revisión mle-reviewer 07/11/2026):
+    cada silla esperada (las de la foto) se empareja con la detectada que más se le traslapa; las detectadas en el alcance
+    sin pareja son sobrantes. Identidad sobre las emparejadas, como pasan/esperadas. Platos sobre esperados. El mantel,
+    en su caída visible (sin vajilla ni sillas encima)."""
+    h, w = scene["labels"].shape
+    det = [m for m in place.instances(final, "silla", None) if (m & scene["editable"]).sum() > 0.8 * m.sum()
+           and SCOPE[mode](np.nonzero(m)[1].mean() / w, np.nonzero(m)[0].mean() / h)]
+    pairs, used = [], set()
+    for c in scene["chairs"]:
+        best = max(((i, _iou(c, m)) for i, m in enumerate(det) if i not in used), key=lambda t: t[1], default=(None, 0.0))
+        if best[0] is not None and best[1] >= MATCH_IOU:
+            used.add(best[0])
+            pairs.append(det[best[0]])
     arr = np.asarray(final)
-    out = {"sillas_antes": len(scene["chairs"]), "sillas_despues": len(sillas), "identidad": []}
-    if sillas:
+    ok = []
+    if pairs:
         ref = its["silla"]["patch"]
-        crops = [metrics._neutral_crop(arr, m) for m in sillas]
-        d, s = metrics.dino(crops + [ref]), tex.embed_images(crops + [ref])
-        for dd, ss in zip(d[:-1] @ d[-1], s[:-1] @ s[-1]):
-            out["identidad"].append(bool(ss >= metrics.THRESHOLDS["identity_siglip"] or dd >= metrics.THRESHOLDS["identity_dino"]))
-    out["sillas_que_pasan"] = sum(out["identidad"])
+        crops = [metrics._neutral_crop(arr, m) for m in pairs]
+        d, s_ = metrics.dino(crops + [ref]), tex.embed_images(crops + [ref])
+        ok = [bool(ss >= metrics.THRESHOLDS["identity_siglip"] or dd >= metrics.THRESHOLDS["identity_dino"]) for dd, ss in zip(d[:-1] @ d[-1], s_[:-1] @ s_[-1])]
     top = render.table_top(scene["table"])
-    platos = [p for p in tableware.plates(tableware.instances(final)) if top[int(p["ellipse"]["cy"]), int(p["ellipse"]["cx"])]]
-    out["platos"] = len(platos)
-    lab = color.rgb_to_lab(arr)
-    cloth = top & ~render.dilate(np.isin(scene["labels"], stages.TABLEWARE_IDS), 6)
+
+    def plates(img: Image.Image) -> int:
+        return sum(top[int(p["ellipse"]["cy"]), int(p["ellipse"]["cx"])] for p in tableware.plates(tableware.instances(img)))
+
+    face, _ = setting.top_face(top)
+    drape = top & ~face & ~render.dilate(np.logical_or.reduce(scene["chairs"] or [top & False]), 6)
     target = color.rgb_to_lab(color.grade(color.hex_rgb(its["mantel"]["color"])[None, None], LIGHT))[0, 0]
-    out["mantel_delta_lab"] = round(color.delta(np.median(lab[cloth], axis=0), target), 1)
-    return out
+    n = len(scene["chairs"])
+    return {"sillas_esperadas": n, "emparejadas": len(pairs), "faltantes": n - len(pairs), "sobrantes": len(det) - len(pairs),
+            "pasan_identidad": f"{sum(ok)}/{n}",
+            "platos": f"{plates(final)}/{n if mode == 'vestir' else plates(photo)}",
+            "mantel_caida_delta_lab": round(color.delta(np.median(color.rgb_to_lab(arr)[drape], axis=0), target), 1) if drape.sum() > 200 else None}
+
+
+def medir() -> None:
+    """Vuelve a medir los 6 resultados (y el crudo de b y c) con las medidas corregidas, sin volver a generar."""
+    its = items()
+    res = _load_results()
+    for mode in FOTOS:
+        scene = _scene(mode)
+        photo = Image.open(ENTRADA / f"foto-{mode}.png").convert("RGB")
+        for k in ("a", "qwen", "flux"):
+            out = {"final": measure(Image.open(OUT / f"{k}-{mode}.jpg").convert("RGB"), scene, its, mode, photo)}
+            raw = OUT / "kaggle" / f"{k}-{mode}.png"
+            if raw.exists():
+                out["crudo"] = measure(Image.open(raw).convert("RGB").resize(photo.size, Image.Resampling.LANCZOS), scene, its, mode, photo)
+            res.setdefault("medidas_v2", {})[f"{k}-{mode}"] = out
+            print(f"{k}-{mode}", json.dumps(out, ensure_ascii=False))
+    res["medidas_v2"]["foto"] = {m: measure(Image.open(ENTRADA / f"foto-{m}.png").convert("RGB"), _scene(m), its, m,
+                                            Image.open(ENTRADA / f"foto-{m}.png").convert("RGB")) for m in FOTOS}
+    print("foto", json.dumps(res["medidas_v2"]["foto"], ensure_ascii=False))
+    _save_results(res)
 
 
 def _scene(mode: str) -> dict:
@@ -243,26 +283,22 @@ def sdxl() -> None:
         res[f"a-{mode}"] = {"segundos": round(time.perf_counter() - t0, 1), "donde": f"local, {out.get('gpu')}", "horas_gpu_kaggle": 0,
                             "avisos": [w["code"] for w in out["warnings"]], "checks_ok": out["checks_ok"],
                             "color": out["color_checks"], "fondo": out["background_check"],
-                            "medidas": measure(final, scene, its)}
+                            "medidas": measure(final, scene, its, mode, image)}
         print(f"a-{mode}", json.dumps(res[f"a-{mode}"], ensure_ascii=False, default=str))
         _save_results(res)
 
 
-def protect(raw: Image.Image, image: Image.Image, scene: dict, mode: str) -> Image.Image:
+def protect(raw: Image.Image, image: Image.Image, scene: dict, mode: str, replaced: frozenset = frozenset(LOCAL) | {"plato"}) -> Image.Image:
     """Las protecciones del pipeline sobre la salida de otro motor: fuera de lo editable, la foto original con la luz del
     preset; en Reestilizar, las copas que el pedido no cambia van encima con su alfa (aquí el pedido cambia las copas)."""
     graded = color.grade(np.asarray(image), LIGHT).astype(np.float32)
     a = render.feather(scene["editable"], 4)[..., None]
     out = graded * (1 - a) + np.asarray(raw, np.float32) * a
-    if mode == "reestilizar" and "copa" not in {k for k in its_kinds_replaced()}:
+    if mode == "reestilizar" and "copa" not in replaced:
         glasses = [i["mask"] for i in tableware.instances(image) if i["kind"] == "copa"]
         ga, _ = matting.alphas(image, glasses)
         out = out * (1 - ga[..., None]) + graded * ga[..., None]
     return Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8))
-
-
-def its_kinds_replaced() -> set[str]:
-    return {"plato", "servilleta", "cubierto", "copa"}  # el pedido de prueba reemplaza toda la vajilla
 
 
 def proteger() -> None:
@@ -278,7 +314,7 @@ def proteger() -> None:
         final = protect(raw, image, scene, mode)
         final.save(OUT / f"{motor}-{mode}.jpg", quality=92)
         res[f"{motor}-{mode}"] = {**meta.get(f.stem, {}), "fondo_crudo": metrics.background(raw, graded, scene["editable"]),
-                                  "medidas": measure(final, scene, its)}
+                                  "medidas": measure(final, scene, its, mode, image)}
         print(f.stem, json.dumps(res[f"{motor}-{mode}"], ensure_ascii=False, default=str))
     _save_results(res)
 
@@ -310,4 +346,4 @@ def _save_results(res: dict) -> None:
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    {"preparar": preparar, "sdxl": sdxl, "proteger": proteger, "tira": tira}[sys.argv[1]]()
+    {"preparar": preparar, "sdxl": sdxl, "proteger": proteger, "medir": medir, "tira": tira}[sys.argv[1]]()
