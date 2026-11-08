@@ -56,7 +56,15 @@ OUT = "/kaggle/working"
 src = os.path.dirname(glob.glob("/kaggle/input/**/instrucciones.json", recursive=True)[0])
 prompts = json.load(open(f"{src}/instrucciones.json", encoding="utf-8"))
 refs = [Image.open(f"{src}/ref-silla.jpg").convert("RGB"), Image.open(f"{src}/ref-hoja.jpg").convert("RGB")]
-photos = {m: Image.open(f"{src}/foto-{m}.png").convert("RGB") for m in prompts}
+LOTE = glob.glob("/kaggle/input/**/lote.json", recursive=True)  # validación a escala (MrM 08/11/2026): solo FLUX, foto por foto
+if LOTE:
+    lsrc = os.path.dirname(LOTE[0])
+    lote = json.load(open(LOTE[0], encoding="utf-8"))
+    photos = {it["id"]: Image.open(f"{lsrc}/fotos/{it['id']}.jpg").convert("RGB") for it in lote}
+    prompt_of = {it["id"]: prompts[it["modo"]] for it in lote}
+else:
+    photos = {m: Image.open(f"{src}/foto-{m}.png").convert("RGB") for m in prompts}
+    prompt_of = dict(prompts)
 times = {"gpu": torch.cuda.get_device_name(0), "gpus": torch.cuda.device_count(), "diffusers": DIFFUSERS}
 
 
@@ -122,20 +130,26 @@ def run_qwen() -> None:
 def run_flux() -> None:
     from diffusers import Flux2KleinPipeline
 
-    pipe = Flux2KleinPipeline.from_pretrained(KLEIN[0], revision=KLEIN[1], torch_dtype=DT)
-    pipe.enable_model_cpu_offload(gpu_id=1 if torch.cuda.device_count() > 1 else 0)
-    for mode, prompt in prompts.items():
+    mode_mem = "offload a CPU"
+    try:  # sin offload: codificador de texto y transformer en T4 distintas (más cerca del tiempo real en una GPU de nube)
+        pipe = Flux2KleinPipeline.from_pretrained(KLEIN[0], revision=KLEIN[1], torch_dtype=DT, device_map="balanced")
+        mode_mem = "2 T4 sin offload (device_map balanced)"
+    except Exception as exc:
+        print("sin device_map balanced:", type(exc).__name__, exc, flush=True)
+        pipe = Flux2KleinPipeline.from_pretrained(KLEIN[0], revision=KLEIN[1], torch_dtype=DT)
+        pipe.enable_model_cpu_offload(gpu_id=1 if torch.cuda.device_count() > 1 else 0)
+    for mode, prompt in prompt_of.items():
         w, h = photos[mode].size
         t = time.time()
         with torch.inference_mode():
             img = pipe(image=[photos[mode]] + refs, prompt=prompt, height=h, width=w, num_inference_steps=4, guidance_scale=1.0,
                        generator=torch.Generator("cpu").manual_seed(SEED)).images[0]
-        save(f"flux-{mode}", img, time.time() - t, pasos=4, cuantizacion="bf16 + offload a CPU")
+        save(f"flux-{mode}", img, time.time() - t, pasos=4, cuantizacion=f"bf16, {mode_mem}")
     del pipe
     free()
 
 
-for name, fn in (("qwen", run_qwen), ("flux", run_flux)):
+for name, fn in ((("flux", run_flux),) if LOTE else (("qwen", run_qwen), ("flux", run_flux))):
     try:
         fn()
     except Exception as exc:  # un motor que falla no tumba al otro; el error queda en tiempos.json
