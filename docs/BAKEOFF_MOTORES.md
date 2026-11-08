@@ -12,7 +12,79 @@
 | d) Nano Banana Pro | ✗ **fuera**: es de pago ($0.15 por imagen) y MrM pidió todo gratis (07/11/2026) |
 | Ruta B · TRELLIS.2 (3D) | ⏸ sin correr (necesita ComfyUI ≥ 0.34 en GPU; queda para otra ronda) |
 
-La ronda 1 (06/11/2026, "Prueba mesas", motores por fal.ai) queda abajo como historia; la ronda 2 la reemplaza.
+La ronda 1 (06/11/2026, "Prueba mesas", motores por fal.ai) queda abajo como historia; la ronda 2 la reemplaza y la ronda 3 la valida a escala.
+
+## Ronda 3 · FLUX.2 [klein] 4B a escala: las 24 fotos del render de calibración (08/11/2026)
+Decisión de MrM tras revisar las tiras de SDXL: **el camino SDXL + IP-Adapter llegó a su límite** y su calibración queda en pausa (`docs/DIAGNOSTICO_PIPELINE.md`). Se valida FLUX en las mismas 24 fotos (12 Vestir, 12 Reestilizar; incluye las 3 fotos de MrM). Skills: eval-harness y benchmark-methodology.
+
+**Método.**
+- Mismo pedido estándar y misma instrucción en inglés por modo que la ronda 2.
+- Entradas: la foto, la silla del catálogo y la hoja de 6 referencias. Una semilla (1234), 4 pasos, bf16.
+- Protecciones: la zona editable del bake-off sobre el alcance de la calibración (mesa del frente y sus sillas; en Reestilizar, más los reflejos del piso). Fuera de ella se restaura la foto con la luz WARM.
+- Dónde: Kaggle, 2 T4 sin offload.
+- Código: `scripts/diag_flux_lote.py` y el notebook `bakeoff_kaggle` en modo lote. Datos y tiras: `datos/reportes/diagnostico/flux/` (fuera de git). Lo mirado, foto por foto: `F_observaciones.md`.
+
+**Resultado (mirado, versión protegida):**
+
+| | Aceptable para el cliente | Casi | Falla |
+|---|---|---|---|
+| Vestir (12) | 5 | 1 | 6 |
+| Reestilizar (12) | 5 | 5 | 2 |
+| **Total (24)** | **10** | **6** | **8** |
+| SDXL, mismas fotos (referencia) | 0 a 2 | — | ~20 |
+
+**Lo que se ve, por elemento:**
+- **Sillas:** Crossback de roble con asiento de mimbre, mirando a la mesa, en el lugar de las viejas. En 3 fotos quedan sillas de la misma mesa sin cambiar (fundas, plegables, Chiavari del borde).
+- **Mantel:** terracota con caída hasta el piso.
+- **Lugares puestos:** completos y a escala (plato con filo, servilleta, cubiertos, copa).
+- **Centro de mesa:** bajo, de rosas pastel.
+- **Fondo:** reflejos del mármol coherentes; personas, globos y lámparas intactos.
+
+**Las 8 fallas son sobre todo del arnés, no de FLUX.**
+- 7 de 8 nacen del **alcance y la protección**: mesa equivocada (3), zona editable demasiado chica (3), y costuras (medio mantel blanco y medio terracota; un rectángulo beige en la pared).
+- En 6 de esas 7, el FLUX **crudo** vistió bien la mesa.
+
+**Fallas propias de FLUX:**
+- (a) **Agrega o inventa objetos:** una mesa redonda convertida en mesa larga con sillas nuevas; una silla Crossback encima de un carrito de servicio.
+- (b) **Re-viste TODO el salón**, no solo la mesa pedida. Fuera de lo editable, el crudo cambia mucho: LPIPS 0.03–0.29, SSIM 0.59–0.92.
+- (c) A veces **deja lo viejo** en vez de reemplazarlo: copas azules, centro viejo con candelabro.
+- (d) En Reestilizar sobre pasto pintó un **reflejo inventado** bajo la mesa (la zona de reflejos se aplicó a un piso mate).
+
+**Cómo controlar (a) y (b), en orden de impacto** (propuestas; no se aplicaron):
+1. **Recortar antes de editar.** FLUX recibe solo un recorte alrededor del alcance (la mesa y sus sillas más ~15 % de margen), no la foto entera, y se pega de vuelta con borde suave.
+   - No puede re-vestir otras mesas ni inventar objetos lejos: ataca (b) y casi todo (a).
+   - Elimina las costuras grandes.
+   - Baja el tiempo, porque son menos tokens de imagen.
+2. **Zona editable estricta.** La mesa (cubierta y caída), las siluetas originales de sus sillas dilatadas unos píxeles, y la altura del centro y las copas solo sobre la proyección de la cubierta (no una franja de lado a lado).
+   - Todo lo de afuera se restaura a la foto original: una silla agregada fuera de las siluetas viejas desaparece sola.
+   - Los reflejos se incluyen solo si el piso es brillante (corrige d).
+3. **Verificar el conteo de sillas.** Comparar las sillas detectadas en el crudo, dentro de la zona, con las originales.
+   - Si hay de más: restaurar esos píxeles, o reintentar con otra semilla (4 pasos: un reintento cuesta poco).
+4. **Instrucción más precisa.** Con el número exacto: *"exactly N chairs, in the same positions; do not add chairs, tables or objects; only the table in the center of this crop"*. Ordenar el reemplazo explícito de lo que debe salir: *"remove the existing glasses / centerpiece and replace them with…"* (corrige c).
+5. **Elegir bien la mesa y sus sillas** (causa de (b) en la versión protegida). La regla "la mesa que llega más abajo" falló en 5 de 24.
+   - Mejor: la mesa más cercana según la profundidad, y las sillas asociadas por contacto con su caída a la misma profundidad.
+   - En el producto, lo más robusto es que el usuario toque la mesa a vestir. Eso **no está en los documentos**: queda como pendiente para preguntarle a MrM.
+
+**Tiempo.**
+
+| | Medido | Notas |
+|---|---|---|
+| Kaggle T4 (2 GPU, sin offload) | Mediana **218 s** por foto (192–282 s) | 1024 px, 4 pasos, 3 imágenes de entrada. La T4 no tiene bf16 nativo ni atención eficiente: el notebook trocea la atención para caber |
+| RTX 4090 / L40S | **No medido** (todo gratis) | Ver la estimación abajo |
+
+- **Estimación para RTX 4090 / L40S:**
+  - BFL publica "menos de 0.5 s en hardware moderno", medido en GB200 y sin decir el modelo ni la resolución.
+  - Fuentes secundarias dan ~1–2 s para el 4B en una 4090 a 1024² con una sola imagen.
+  - Nuestro pedido lleva 3 imágenes de entrada (más tokens), así que estimo **~2–5 s en una 4090 y ~1.5–3 s en una L40S**.
+  - Contra la meta del Operativo §4 (**< 4 s**): probable en L40S y al límite en una 4090.
+  - Recortar al alcance (punto 1) y juntar silla y hoja en una sola referencia bajarían los tokens.
+  - Confirmarlo exige una corrida en GPU de nube de pago (minutos, centavos), que necesita el OK de MrM.
+- **Kaggle usado esta semana:** ≈ 7.4 h de 20, sumando el bake-off (1.5 h), el render SDXL de calibración (≈ 4.3 h) y esta ronda (1.5 h).
+
+**Conclusión de la ronda 3.**
+- FLUX.2 [klein] 4B **sí generaliza**: en 10 de 24 fotos de salones que nunca vio, el resultado protegido ya se puede mostrar, contra prácticamente ninguno de SDXL en las mismas fotos.
+- Casi todo lo que falla se controla **fuera del modelo**: recorte, zona estricta, conteo de sillas e instrucción.
+- Se recomienda como **motor principal**, con SDXL como **respaldo del SRS** (P-36, abajo). Sin integrar.
 
 ## Ronda 2 · Vestir y Reestilizar (07/11/2026)
 
@@ -104,6 +176,35 @@ Sin integrar todavía; es el diseño para que MrM decida.
 - **Las protecciones y métricas no cambian de motor:** borrado previo, fondo original fuera de las siluetas, vajilla por homografía, matting de copas y métricas calibradas corren igual sobre la salida de cualquier motor. Si un motor falla o sus métricas marcan el render, se puede reintentar con SDXL (respaldo automático, como P-22).
 - Forzado por salón (como el proveedor): un cliente premium puede usar un motor más caro.
 - **Llave de caché:** el motor entra en la llave de `AI_RENDER_CACHE` (la misma combinación con otro motor es otro render).
+
+## P-36 · Motor de render elegible (propuesta lista, **sin integrar**; espera el OK de MrM)
+**Qué es.** Una extensión del SRS §2.3 que **no lo reemplaza**: el SRS fija SDXL + ControlNet + IP-Adapter para los pasos 3–4.
+
+**En el panel del super admin (Procesamiento IA):**
+- Un eje nuevo, **"Motor de render"**, independiente del **proveedor** (LOCAL o CLOUD_RUNPOD, P-22).
+- Valores:
+  - `FLUX2_KLEIN_4B`: **principal** (Apache-2.0, revisión fijada `e7b7dc27…`).
+  - `SDXL_SRS`: **respaldo**, siempre disponible, el del SRS.
+
+**Cómo corre FLUX:**
+- Recorte al alcance → FLUX (foto + referencias del catálogo + instrucción generada a partir del pedido) → zona editable estricta → restauración de la foto fuera de ella → verificación de conteo de sillas.
+- Las protecciones y métricas actuales corren igual sobre la salida de cualquier motor.
+
+**Respaldo automático (como P-22):** si FLUX falla, tarda más del límite o la verificación marca el render, se reintenta con otra semilla y, si sigue mal, con SDXL. El motor que lo hizo queda registrado en el render.
+
+**Forzado por salón:** igual que el proveedor, un salón puede quedar fijo en un motor.
+
+**Caché:** el motor entra en la llave de `AI_RENDER_CACHE`.
+
+**GPU:** FLUX no corre en la GTX 1660 local (pide ~13 GB), así que el principal en producción necesita el proveedor de nube (P-22). Elegir la GPU (4090 o L40S) depende de medir la meta de < 4 s, y eso requiere una prueba pagada (el OK de MrM).
+
+**Datos y contratos:** las fotos del salón se procesan en la GPU de nube del proveedor ya previsto en P-22; no se suma ningún servicio nuevo de terceros.
+
+**Antes de integrar** (cada uno, con el OK de MrM):
+1. Implementar los controles 1–5 de la ronda 3 en el arnés y volver a correr las 24 fotos. Meta: ≥ 18 de 24 aceptables.
+2. Medir el tiempo en una GPU de nube.
+3. Pruebas de la interfaz del motor y del respaldo.
+4. Registrar P-36 en `DECISIONES.md` como propuesta aprobada.
 
 ## Qué cambiaría en DECISIONES (si MrM aprueba un motor)
 - Nueva propuesta **P-36 · Motor de render elegible**: extensión del SRS §2.3. El SRS fija SDXL + ControlNet + IP-Adapter; un motor de edición por referencias haría los pasos 3-4 de otra forma. Se registraría como extensión con SDXL como opción del SRS y respaldo, nunca como reemplazo.
