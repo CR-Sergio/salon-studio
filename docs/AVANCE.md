@@ -13,7 +13,8 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 - **Sesión en cookie httpOnly + SameSite=Strict + CSRF** (doble envío firmado). La web llama a `/api/v1` en su mismo origen (proxy de Next con `CORE_API_URL`) y nunca ve el JWT. Bearer solo para clientes nativos (`X-Client-Type: native`). Cerrar sesión revoca los tokens (`session_version`).
 - **TOTP obligatorio para el PLATFORM_OWNER**: activación con QR en `/plataforma`, código en el login y 10 códigos de respaldo de un solo uso. Migración `0020`.
 - **Security-review** (auth, módulos y `/plataforma`) y correcciones: límite de fallos en el login y en el TOTP, `FOR UPDATE` en el segundo paso, sin enumeración por tiempo, bcrypt de 72 bytes, claims obligatorios, pista de RunPod con 4 caracteres, `/api/v1/internal` fuera de la web, encabezados de seguridad y CORS acotado. Quedan para producción: CSP con nonce y límite en Redis (DECISIONES).
-- **Pruebas:** core-api y Playwright en verde (ver el cierre de esta sección en el commit). La prueba de fotos necesita `docker compose up -d storage redis`.
+- **Pruebas (12/11/2026):** core-api 155 + 5 nuevas de límites (todas en verde), ai-pipeline 113 (+1 omitida), broker 3, Playwright 16 (+1 omitida sin ai-pipeline). La prueba de fotos necesita `docker compose up -d storage redis`.
+- **Modelo local medido** (Plan Fase 3 §5.1): qwen3.5:4b 1.7 s en GPU; qwen3.5:2b 4.5 s en CPU; los dos llaman bien la herramienta de precio.
 - **Siguiente:** `docs/PLAN_FASE3.md` y `docs/GUIA_WHATSAPP.md`, en revisión de MrM. **El Sprint 9 no empieza sin su OK.**
 
 ## ⏸ Calidad del render IA en pausa (12/11/2026, MrM)
