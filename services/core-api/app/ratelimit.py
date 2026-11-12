@@ -2,6 +2,7 @@
 
 shortcut: contador en memoria del proceso; con varios workers o réplicas del core-api, pasarlo a Redis (ya está en el stack).
 """
+import ipaddress
 import os
 import threading
 import time
@@ -12,9 +13,11 @@ from fastapi import HTTPException, Request, status
 _hits: dict[str, deque] = defaultdict(deque)
 _lock = threading.Lock()
 
-TRUSTED_PROXIES = {p.strip() for p in os.environ.get("TRUSTED_PROXIES", "127.0.0.1,::1").split(",") if p.strip()}
-# Por correo + IP (no solo por correo): un tercero no puede bloquear la cuenta de alguien fallando su contraseña
-LOGIN_PER_EMAIL = (10, 300)  # 10 fallos cada 5 minutos por correo desde la misma IP
+# Proxies que SOBRESCRIBEN X-Forwarded-For con la IP real (p. ej. nginx con `proxy_set_header X-Forwarded-For
+# $remote_addr`). El proxy de Next NO lo hace (reenvía lo que mande el cliente), así que por defecto no se confía en nadie.
+TRUSTED_PROXIES = {p.strip() for p in os.environ.get("TRUSTED_PROXIES", "").split(",") if p.strip()}
+LOGIN_PER_EMAIL_IP = (10, 300)  # 10 fallos cada 5 min por correo desde la misma IP: un tercero no bloquea al dueño
+LOGIN_PER_EMAIL = (50, 900)  # tope global por cuenta (no depende de la IP: falsificar IPs no reinicia el conteo)
 LOGIN_PER_IP = (50, 300)  # 50 fallos por IP (varios correos desde el mismo origen)
 TOTP_PER_USER = (10, 300)
 
@@ -39,14 +42,25 @@ def fail(*keys: str) -> None:
             _hits[key].append(now)
 
 
+def _normalize(value: str) -> str | None:
+    """IPv4 tal cual; IPv6 por su /64 (un cliente IPv6 controla todo su /64). None si no es una IP."""
+    try:
+        ip = ipaddress.ip_address(value.strip())
+    except ValueError:
+        return None
+    return str(ipaddress.ip_network(f"{ip}/64", strict=False)) if ip.version == 6 else str(ip)
+
+
 def client_ip(request: Request) -> str:
-    """IP del cliente. Detrás del proxy de la web (Next) el socket es el proxy: solo entonces se cree en el último
-    X-Forwarded-For (lo agrega el proxy); de cualquier otro origen el encabezado se ignora (se podría falsificar)."""
+    """IP del cliente. Solo si el socket es un proxy de confianza se usa el último X-Forwarded-For; de cualquier otro
+    origen el encabezado se ignora (se podría falsificar)."""
     peer = request.client.host if request.client else "?"
     forwarded = request.headers.get("x-forwarded-for", "")
     if peer in TRUSTED_PROXIES and forwarded:
-        return forwarded.split(",")[-1].strip() or peer
-    return peer
+        real = _normalize(forwarded.split(",")[-1])
+        if real:
+            return real
+    return _normalize(peer) or peer
 
 
 def reset() -> None:

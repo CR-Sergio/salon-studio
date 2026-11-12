@@ -167,3 +167,24 @@ def test_x_forwarded_for_de_origen_no_confiable_se_ignora():
     from app import ratelimit
     req = SimpleNamespace(client=SimpleNamespace(host="203.0.113.9"), headers={"x-forwarded-for": "1.2.3.4"})
     assert ratelimit.client_ip(req) == "203.0.113.9"
+
+
+def test_tope_global_por_cuenta_aunque_cambie_la_ip(client, make_user, monkeypatch):
+    from app import ratelimit
+    user, _ = make_user(password=PWD)
+    monkeypatch.setattr(ratelimit, "TRUSTED_PROXIES", {"testclient"})
+    for i in range(50):  # IPs falsificadas distintas: el tope por cuenta no se reinicia
+        _login(client, user.email, "mala", headers={"X-Forwarded-For": f"203.0.113.{i}"})
+    assert _login(client, user.email, headers={"X-Forwarded-For": "198.51.100.7"}).status_code == 429
+
+
+def test_ipv6_se_agrupa_por_64_y_basura_se_ignora():
+    from types import SimpleNamespace
+    from app import ratelimit
+    ratelimit.TRUSTED_PROXIES.add("10.0.0.1")
+    try:
+        req = lambda xff: SimpleNamespace(client=SimpleNamespace(host="10.0.0.1"), headers={"x-forwarded-for": xff})  # noqa: E731
+        assert ratelimit.client_ip(req("2001:db8:1:2::5")) == ratelimit.client_ip(req("2001:db8:1:2:ffff::9")) == "2001:db8:1:2::/64"
+        assert ratelimit.client_ip(req("no-es-ip")) == "10.0.0.1"
+    finally:
+        ratelimit.TRUSTED_PROXIES.discard("10.0.0.1")

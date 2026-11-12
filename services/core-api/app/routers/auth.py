@@ -33,9 +33,10 @@ def _locked_user(db: Session, user_id: uuid.UUID) -> User | None:
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
     ip = ratelimit.client_ip(request)
-    keys = (f"login:ip:{ip}", f"login:email:{email}:{ip}")
+    keys = (f"login:ip:{ip}", f"login:email-ip:{email}:{ip}", f"login:email:{email}")
     ratelimit.check(keys[0], ratelimit.LOGIN_PER_IP)
-    ratelimit.check(keys[1], ratelimit.LOGIN_PER_EMAIL)
+    ratelimit.check(keys[1], ratelimit.LOGIN_PER_EMAIL_IP)
+    ratelimit.check(keys[2], ratelimit.LOGIN_PER_EMAIL)
     user = db.scalar(select(User).where(User.email == email))
     if not verify_password(body.password, user.password_hash if user else None):  # mismo tiempo exista o no
         ratelimit.fail(*keys)

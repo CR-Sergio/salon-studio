@@ -107,6 +107,7 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 - ~~**Verificación en dos pasos (TOTP)** para el PLATFORM_OWNER.~~ ✅ 12/11/2026 (Paso 0, ver Decisiones).
 - ~~**Token de sesión en cookie httpOnly** en lugar de `localStorage`.~~ ✅ 12/11/2026 (Paso 0, ver Decisiones).
 - **Content-Security-Policy con nonce** en la web y **límite de intentos en Redis** (hoy en memoria del proceso): antes de producción (security-review 12/11/2026).
+- **Proxy frente a la web que sobrescriba `X-Forwarded-For`** (nginx `$remote_addr`) y su IP en `TRUSTED_PROXIES`: el proxy de Next no lo sobrescribe, así que hoy el límite por IP de la web es uno solo para todos (los límites por correo + IP y por cuenta sí funcionan).
 - **Almacenamiento R2 o S3** (P-24) alcanzable desde internet, con bucket privado.
 - **Cuenta de RunPod y prueba real** del proveedor CLOUD_RUNPOD (`docs/GUIA_GPU_NUBE.md`).
 - **Cancelación de eventos con reembolso** según `cancellation_policy_json` (ver arriba).
