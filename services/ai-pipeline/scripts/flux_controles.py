@@ -168,16 +168,42 @@ def feather(mask: np.ndarray, px: int = FEATHER) -> np.ndarray:
     return np.where(mask, np.maximum(a, ndimage.binary_erosion(mask, iterations=px)), 0.0).astype(np.float32)
 
 
-def paste(photo: np.ndarray, gen_crop: np.ndarray, box: tuple[int, int, int, int], zone_mask: np.ndarray) -> np.ndarray:
-    """La salida de FLUX (del tamaño del recorte) dentro de la zona, igualada en color; afuera, la foto tal cual."""
+def paste(photo: np.ndarray, gen_crop: np.ndarray, box: tuple[int, int, int, int], zone_mask: np.ndarray,
+          match: bool = False) -> np.ndarray:
+    """La salida de FLUX (del tamaño del recorte) dentro de la zona; afuera, la foto tal cual. El igualado de color de
+    todo el recorte (match) queda apagado: jalaba el terracota hacia el tono de la foto (paso 2, MrM 11/11/2026)."""
     x0, y0, x1, y1 = box
     sub = zone_mask[y0:y1, x0:x1]
     ref = photo[y0:y1, x0:x1]
-    gen = color_match(gen_crop, ref, ~ndimage.binary_dilation(sub, iterations=6))
+    gen = color_match(gen_crop, ref, ~ndimage.binary_dilation(sub, iterations=6)) if match else gen_crop
     a = feather(sub)[..., None]
     out = photo.astype(np.float32).copy()
     out[y0:y1, x0:x1] = ref * (1 - a) + gen * a
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
+
+
+CLOTH_CHROMA = 12.0  # pixeles de tela: a menos de 12 unidades a*b* de la mediana de la mesa (sin platos, copas ni flores)
+
+
+def cloth_pixels(img: np.ndarray, table: np.ndarray) -> np.ndarray:
+    """La tela dentro de la máscara de la mesa: el grupo de color dominante (lo de otro color son piezas encima)."""
+    if table.sum() < 200:
+        return table & False
+    lab = color.rgb_to_lab(img)
+    med = np.median(lab[table][:, 1:], axis=0)
+    return table & (np.hypot(lab[..., 1] - med[0], lab[..., 2] - med[1]) <= CLOTH_CHROMA)
+
+
+def recolor(img: np.ndarray, table: np.ndarray, target_lab: np.ndarray) -> np.ndarray:
+    """Paso 2: lleva a*, b* de la tela hacia el color pedido; L (luz y pliegues) intacta. Solo dentro de la tela."""
+    cloth = cloth_pixels(img, table)
+    if cloth.sum() < 100:
+        return img
+    lab = color.rgb_to_lab(img)
+    shift = np.asarray(target_lab[1:], np.float32) - np.median(lab[cloth][:, 1:], axis=0)
+    a = feather(cloth, 2)[..., None]
+    lab[..., 1:] = lab[..., 1:] + a * shift
+    return np.where(cloth[..., None] | (a > 0), color.lab_to_rgb(lab), img)
 
 
 def chairs_in(masks: list[np.ndarray], zone_mask: np.ndarray, frac: float = 0.5) -> int:
@@ -189,17 +215,18 @@ SHEET = ("image 3 (top-left: tablecloth, top-middle: charger plate, top-right: n
          "bottom-middle: wine glass, bottom-right: centerpiece)")
 
 
-def prompt(mode: str, n: int, shape: str) -> str:
+def prompt(mode: str, n: int, shape: str, cloth_hex: str = "") -> str:
     """Control 4: instrucción con cantidades exactas y prohibiciones explícitas."""
     chairs = (f"Replace each of its {n} chairs with the wooden cross-back chair of image 2 (aged oak wood, X-shaped backrest, rattan "
               f"seat): exactly {n} chairs, in the same positions, each facing the table. ") if n else ""
     places = f"exactly {n} place settings, one in front of each chair" if n else "place settings around the table"
+    tone = f" in color {cloth_hex}" if cloth_hex else ""  # hex amarrado al objeto (guía de BFL)
     if mode == "vestir":
-        body = (f"Cover the table with the smooth terracotta velvet tablecloth shown in {SHEET}, draping to the floor. Set {places}, at "
+        body = (f"Cover the table with the smooth terracotta velvet tablecloth{tone} shown in {SHEET}, draping to the floor. Set {places}, at "
                 "realistic scale: the gold-rim charger plate, the folded cloth napkin with a metal ring, gold cutlery on both sides of the "
                 "plate and one gold-rim crystal wine glass. Put one low cylindrical centerpiece with pastel roses in the center of the table. ")
     else:
-        body = (f"Replace its tablecloth with the smooth terracotta velvet tablecloth shown in {SHEET}. Remove all the existing glassware, "
+        body = (f"Replace its tablecloth with the smooth terracotta velvet tablecloth{tone} shown in {SHEET}. Remove all the existing glassware, "
                 f"plates, napkins and cutlery and the existing centerpiece, and set {places}: the gold-rim charger plate, the folded cloth "
                 "napkin with a metal ring, gold cutlery and one gold-rim crystal wine glass. Put one low cylindrical centerpiece with pastel "
                 "roses in the center, replacing the old one. ")

@@ -53,7 +53,7 @@ def test_pegado_igualando_el_color_y_sin_cambios_fuera_del_recorte():
     box = (150, 50, 450, 250)
     gen = np.clip(photo[50:250, 150:450].astype(int) + 40, 0, 255).astype(np.uint8)  # FLUX subió la luz de todo el recorte
     gen[50:150, 50:250] = (200, 80, 40)  # y pintó el mantel nuevo
-    out = fc.paste(photo, gen, box, z)
+    out = fc.paste(photo, gen, box, z, match=True)
     assert (out[:50] == photo[:50]).all() and (out[:, :150] == photo[:, :150]).all()  # fuera del recorte: idéntico
     borde = np.abs(out[100:200, 197].astype(int) - photo[100:200, 197]).mean()
     assert borde < 8  # el escalón de luz (+40) desaparece al igualar el color
@@ -78,3 +78,24 @@ def test_clic_elige_la_mesa_y_junta_sus_fragmentos_sin_falsas():
     k = fc.pick(cands, (350, 200))
     mesa = fc.with_fragments(cands, k, depth)
     assert mesa[200, 350] and mesa[200, 500] and not mesa[80, 100]  # los dos trozos del frente, no la del fondo
+
+
+def test_hex_amarrado_al_mantel_en_la_instruccion():
+    assert "tablecloth in color #C8553D" in fc.prompt("vestir", 4, "round", "#C8553D")
+
+
+def test_recolor_mueve_solo_el_tono_de_la_tela_y_conserva_la_luz():
+    from app.pipeline import color
+
+    img = np.zeros((60, 80, 3), np.uint8)
+    img[:] = (180, 150, 90)  # ocre
+    img[:, :20] = (90, 90, 90)  # fuera de la mesa
+    img[20:30, 40:50] = (240, 240, 240)  # un plato encima
+    mesa = np.zeros((60, 80), bool)
+    mesa[:, 20:] = True
+    target = color.rgb_to_lab(np.array([[[200, 85, 61]]], np.uint8))[0, 0]  # terracota
+    out = fc.recolor(img, mesa, target)
+    lab_in, lab_out = color.rgb_to_lab(img), color.rgb_to_lab(out)
+    assert (out[:, :18] == img[:, :18]).all() and (out[22:28, 42:48] == img[22:28, 42:48]).all()  # fuera y el plato: igual
+    assert abs(lab_out[40, 60, 0] - lab_in[40, 60, 0]) < 1.5  # L intacta
+    assert np.hypot(*(lab_out[40, 60, 1:] - target[1:])) < 3  # a*, b* en el terracota
