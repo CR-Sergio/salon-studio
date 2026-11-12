@@ -83,8 +83,7 @@ def logout(request: Request, creds: HTTPAuthorizationCredentials | None = Depend
     except HTTPException:
         return response  # sin sesión válida (o sin CSRF): solo se borran las cookies
     user.session_version = (user.session_version or 0) + 1  # DEC 12/11/2026: revoca los JWT anteriores
-    db.commit()
-    ratelimit.forget(user.email)
+    db.commit()  # la IP conocida se conserva: cerrar sesión no debe exponer al dueño al tope por cuenta
     return response
 
 

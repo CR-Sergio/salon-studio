@@ -64,7 +64,7 @@ def client_ip(request: Request) -> str:
 
 
 # (correo, IP) que completaron el inicio de sesión (contraseña y, si aplica, TOTP): el tope por cuenta no los bloquea.
-# Vencen a los 30 días y se borran al cerrar sesión o cambiar la verificación. Una IP compartida nunca es "conocida".
+# Vencen a los 30 días y se borran al cambiar la verificación (cerrar sesión no las borra). Una IP compartida nunca es "conocida".
 KNOWN_TTL_S = 30 * 24 * 3600
 _known_good: dict[tuple[str, str], float] = {}
 
