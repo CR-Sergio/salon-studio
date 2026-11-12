@@ -63,25 +63,37 @@ def client_ip(request: Request) -> str:
     return _normalize(peer) or peer
 
 
-_known_good: set[tuple[str, str]] = set()  # (correo, IP) que ya entraron bien: el tope por cuenta no los bloquea
+# (correo, IP) que completaron el inicio de sesión (contraseña y, si aplica, TOTP): el tope por cuenta no los bloquea.
+# Vencen a los 30 días y se borran al cerrar sesión o cambiar la verificación. Una IP compartida nunca es "conocida".
+KNOWN_TTL_S = 30 * 24 * 3600
+_known_good: dict[tuple[str, str], float] = {}
 
 
 def remember_success(email: str, ip: str) -> None:
+    if is_shared(ip):
+        return
     with _lock:
-        _known_good.add((email, ip))
+        _known_good[(email, ip)] = time.monotonic()
 
 
 def is_known(email: str, ip: str) -> bool:
     with _lock:
-        return (email, ip) in _known_good
+        seen = _known_good.get((email, ip))
+    return seen is not None and time.monotonic() - seen < KNOWN_TTL_S and not is_shared(ip)
+
+
+def forget(email: str) -> None:
+    with _lock:
+        for key in [k for k in _known_good if k[0] == email]:
+            del _known_good[key]
 
 
 def is_shared(ip: str) -> bool:
-    """Loopback = el proxy de la web sin IP real (TRUSTED_PROXIES vacío): no sirve para limitar por IP."""
+    """Loopback = el proxy de la web sin IP real (TRUSTED_PROXIES vacío). Lo que no es IP no se trata como compartido."""
     try:
         return ipaddress.ip_network(ip, strict=False).network_address.is_loopback
     except ValueError:
-        return True
+        return False
 
 
 def reset() -> None:

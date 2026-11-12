@@ -20,6 +20,7 @@ NATIVE_HEADER = "X-Client-Type"  # "native": la app móvil (y las pruebas) recib
 def _session(request: Request, response: Response, user: User, mfa: bool = False) -> TokenOut:
     token = create_token(user, mfa=mfa)
     set_session(response, token)  # DEC 12/11/2026: la web solo usa la cookie httpOnly y nunca ve el token
+    ratelimit.remember_success(user.email, ratelimit.client_ip(request))  # solo tras la autenticación completa
     native = request.headers.get(NATIVE_HEADER, "").lower() == "native"
     return TokenOut(access_token=token if native else None)
 
@@ -44,7 +45,6 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if not verify_password(body.password, user.password_hash if user else None):  # mismo tiempo exista o no
         ratelimit.fail(*keys)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Correo o contraseña incorrectos")
-    ratelimit.remember_success(email, ip)
     if user.totp_enabled:  # DEC 12/11/2026: segundo paso, sin sesión todavía
         return TokenOut(mfa_required=True, mfa_token=create_token(user, purpose="mfa"))
     return _session(request, response, user)
@@ -84,6 +84,7 @@ def logout(request: Request, creds: HTTPAuthorizationCredentials | None = Depend
         return response  # sin sesión válida (o sin CSRF): solo se borran las cookies
     user.session_version = (user.session_version or 0) + 1  # DEC 12/11/2026: revoca los JWT anteriores
     db.commit()
+    ratelimit.forget(user.email)
     return response
 
 
@@ -117,6 +118,7 @@ def totp_enable(body: TotpCodeIn, request: Request, response: Response, user: Us
     codes = totp.activate_pending(user)
     user.session_version = (user.session_version or 0) + 1  # las sesiones de antes dejan de valer
     db.commit()
+    ratelimit.forget(user.email)
     token = _session(request, response, user, mfa=True)  # la sesión actual queda verificada
     return TotpEnabledOut(access_token=token.access_token, backup_codes=codes)
 
