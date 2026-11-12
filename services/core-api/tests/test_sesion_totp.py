@@ -149,3 +149,21 @@ def test_cambiar_el_secreto_pide_el_codigo_actual_y_no_apaga_el_activo(client, o
     assert owner.totp_enabled and ai.decrypt(owner.totp_secret_enc)["secret"] == secret  # el activo sigue hasta confirmar
     client.cookies.clear()
     assert _login(client, owner.email).json()["mfa_required"]  # la contraseña sola no basta en ningún momento
+
+
+def test_limite_por_correo_e_ip_detras_del_proxy(client, make_user, monkeypatch):
+    from app import ratelimit
+    user, _ = make_user(password=PWD)
+    monkeypatch.setattr(ratelimit, "TRUSTED_PROXIES", {"testclient"})  # el TestClient hace de proxy de Next
+    atacante, dueno = {"X-Forwarded-For": "203.0.113.9"}, {"X-Forwarded-For": "198.51.100.7"}
+    for _ in range(10):
+        _login(client, user.email, "mala", headers=atacante)
+    assert _login(client, user.email, headers=atacante).status_code == 429
+    assert _login(client, user.email, headers=dueno).status_code == 200  # el dueño de la cuenta sigue entrando
+
+
+def test_x_forwarded_for_de_origen_no_confiable_se_ignora():
+    from types import SimpleNamespace
+    from app import ratelimit
+    req = SimpleNamespace(client=SimpleNamespace(host="203.0.113.9"), headers={"x-forwarded-for": "1.2.3.4"})
+    assert ratelimit.client_ip(req) == "203.0.113.9"

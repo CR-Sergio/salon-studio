@@ -32,7 +32,8 @@ def _locked_user(db: Session, user_id: uuid.UUID) -> User | None:
 @router.post("/login", response_model=TokenOut, summary="Inicia sesión (cookie httpOnly); pide el código TOTP si está activo")
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
-    keys = (f"login:ip:{ratelimit.client_ip(request)}", f"login:email:{email}")
+    ip = ratelimit.client_ip(request)
+    keys = (f"login:ip:{ip}", f"login:email:{email}:{ip}")
     ratelimit.check(keys[0], ratelimit.LOGIN_PER_IP)
     ratelimit.check(keys[1], ratelimit.LOGIN_PER_EMAIL)
     user = db.scalar(select(User).where(User.email == email))
