@@ -1,13 +1,20 @@
 """Core API transaccional (SRS §1.1) · OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0 (SRS §5)."""
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 
+from app import ratelimit
 from app.config import CORS_ORIGINS, JWT_SECRET
 from app.routers import ai_admin, auth, business_rules, catalog, dashboard, future, leads, locations, photos, platform, quotations, renders, users
 
 if len(JWT_SECRET) < 32:
     raise RuntimeError("Falta JWT_SECRET (mínimo 32 caracteres). Ver .env.example")
+
+if not ratelimit.TRUSTED_PROXIES:
+    logging.getLogger("salon.auth").warning(
+        "TRUSTED_PROXIES vacío: el límite de intentos por IP no ve la IP real detrás del proxy (ver .env.example)")
 
 app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 # La web va por el proxy de Next (mismo origen); CORS queda acotado para clientes de desarrollo (security-review 12/11/2026)

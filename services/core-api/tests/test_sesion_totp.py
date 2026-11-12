@@ -188,3 +188,15 @@ def test_ipv6_se_agrupa_por_64_y_basura_se_ignora():
         assert ratelimit.client_ip(req("no-es-ip")) == "10.0.0.1"
     finally:
         ratelimit.TRUSTED_PROXIES.discard("10.0.0.1")
+
+
+def test_tope_por_cuenta_no_bloquea_al_dueno_desde_su_ip_conocida(client, make_user, monkeypatch):
+    from app import ratelimit
+    user, _ = make_user(password=PWD)
+    monkeypatch.setattr(ratelimit, "TRUSTED_PROXIES", {"testclient"})
+    casa = {"X-Forwarded-For": "198.51.100.7"}
+    assert _login(client, user.email, headers=casa).status_code == 200  # ya entró desde aquí
+    for i in range(50):
+        _login(client, user.email, "mala", headers={"X-Forwarded-For": f"203.0.113.{i}"})
+    assert _login(client, user.email, headers={"X-Forwarded-For": "192.0.2.1"}).status_code == 429  # IP nueva: tope
+    assert _login(client, user.email, headers=casa).status_code == 200  # su IP conocida: entra

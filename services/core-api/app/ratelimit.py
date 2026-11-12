@@ -63,6 +63,28 @@ def client_ip(request: Request) -> str:
     return _normalize(peer) or peer
 
 
+_known_good: set[tuple[str, str]] = set()  # (correo, IP) que ya entraron bien: el tope por cuenta no los bloquea
+
+
+def remember_success(email: str, ip: str) -> None:
+    with _lock:
+        _known_good.add((email, ip))
+
+
+def is_known(email: str, ip: str) -> bool:
+    with _lock:
+        return (email, ip) in _known_good
+
+
+def is_shared(ip: str) -> bool:
+    """Loopback = el proxy de la web sin IP real (TRUSTED_PROXIES vacío): no sirve para limitar por IP."""
+    try:
+        return ipaddress.ip_network(ip, strict=False).network_address.is_loopback
+    except ValueError:
+        return True
+
+
 def reset() -> None:
     with _lock:
         _hits.clear()
+        _known_good.clear()

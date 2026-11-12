@@ -33,14 +33,18 @@ def _locked_user(db: Session, user_id: uuid.UUID) -> User | None:
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.lower()
     ip = ratelimit.client_ip(request)
-    keys = (f"login:ip:{ip}", f"login:email-ip:{email}:{ip}", f"login:email:{email}")
-    ratelimit.check(keys[0], ratelimit.LOGIN_PER_IP)
-    ratelimit.check(keys[1], ratelimit.LOGIN_PER_EMAIL_IP)
-    ratelimit.check(keys[2], ratelimit.LOGIN_PER_EMAIL)
+    keys = [f"login:email-ip:{email}:{ip}", f"login:email:{email}"]
+    ratelimit.check(keys[0], ratelimit.LOGIN_PER_EMAIL_IP)
+    if not ratelimit.is_known(email, ip):  # el tope por cuenta no deja fuera al dueño desde donde ya entró
+        ratelimit.check(keys[1], ratelimit.LOGIN_PER_EMAIL)
+    if not ratelimit.is_shared(ip):  # la IP compartida del proxy local no se usa para bloquear a todos
+        keys.append(f"login:ip:{ip}")
+        ratelimit.check(keys[-1], ratelimit.LOGIN_PER_IP)
     user = db.scalar(select(User).where(User.email == email))
     if not verify_password(body.password, user.password_hash if user else None):  # mismo tiempo exista o no
         ratelimit.fail(*keys)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Correo o contraseña incorrectos")
+    ratelimit.remember_success(email, ip)
     if user.totp_enabled:  # DEC 12/11/2026: segundo paso, sin sesión todavía
         return TokenOut(mfa_required=True, mfa_token=create_token(user, purpose="mfa"))
     return _session(request, response, user)
