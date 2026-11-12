@@ -10,6 +10,9 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 04/11/2026 | Jerarquía | SRS v5.0 manda en lo técnico; el Operativo v1.0 en los flujos de negocio que el SRS no cubre; las propuestas extienden | MrM | Hay contradicciones entre los documentos |
 | 04/11/2026 | Rol de los documentos | Esqueleto obligatorio: arquitectura, datos, logística, algoritmos, recursos y roadmap salen de ahí | MrM | |
 | 04/11/2026 | Mockups de Stitch | Son la base del frontend y la identidad visual actual; se recrean como componentes | MrM | `docs/IDENTIDAD_VISUAL.md` |
+| 12/11/2026 | Sesión de la web (Paso 0) | Cookie `salon_session` **httpOnly + SameSite=Strict** (Secure salvo `COOKIE_SECURE=0` en desarrollo) y CSRF por **doble envío firmado**: cookie legible `salon_csrf` = HMAC(JWT_SECRET, token), repetida en `X-CSRF-Token` en todo método que modifica. La web llama a `/api/v1` en su mismo origen y Next lo reenvía al core-api (`CORE_API_URL`, ya no `NEXT_PUBLIC_API_URL`); el navegador nunca ve el JWT. `Authorization: Bearer` sigue para clientes sin navegador (app móvil, pruebas), que piden el token en el cuerpo con `X-Client-Type: native`. Cerrar sesión sube `session_version` y revoca los JWT anteriores | MrM (pedido) | Atajo pendiente desde el Sprint 1 |
+| 12/11/2026 | Verificación en dos pasos del PLATFORM_OWNER (Paso 0) | TOTP RFC 6238 (`pyotp`, MIT; QR con `segno`, BSD-3), obligatorio para usar `/plataforma`: sin activarlo el panel muestra la activación; con él, el login pide el código. Secreto cifrado con Fernet (`AI_CREDENTIALS_KEY`), un código no se acepta dos veces, 10 códigos de respaldo de un solo uso (SHA-256), bloqueo de 15 min tras 5 fallos. Cambiar el secreto pide el código actual y el nuevo queda pendiente hasta confirmarlo | MrM (pedido) | Pendientes antes de producción (06/11/2026) |
+| 12/11/2026 | Correcciones del security-review (Paso 0) | Límite de intentos en login (10/5 min por correo, 50 por IP) y en el código TOTP (10/5 min); fila del usuario con `FOR UPDATE` en el segundo paso; hash de relleno contra enumeración por tiempo; contraseñas de hasta 72 bytes (bcrypt 5); claims `exp` y `sub` obligatorios; la pista de la llave de RunPod muestra solo los últimos 4; `/api/v1/internal` no se publica por la web; encabezados X-Frame-Options, nosniff, Referrer-Policy y Permissions-Policy; CORS acotado. Quedan para producción: CSP con nonce, límite en Redis, bitácora de cambios del dueño en tenants y usuarios, política de contraseñas más fuerte | Claude (review) | `.claude/rules` security |
 
 ## Propuestas aprobadas (extienden los documentos)
 | Fecha | Propuesta | Cómo respeta el documento |
@@ -87,7 +90,8 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 | 06/11/2026 | **Fotos de textura del catálogo para clientes reales:** cada insumo visible necesita su foto de textura. Instrucciones para el salón en `docs/GUIA_FOTOS_CATALOGO.md` (fondo neutro, luz pareja, de frente y a 45°, sin filtros) | Decisión de MrM |
 
 ## Pendientes (preguntar a MrM)
-- **Cancelación de un evento confirmado.** Flujo para cancelar un EVENT con reembolso según `cancellation_policy_json` (Operativo §3.1: >90 días 80%, 30-90 días 50%, <30 días 0%). El motor ya calcula el porcentaje (`pricing.refund_percentage`), pero ningún sprint del SRS §6 incluye el flujo. MrM decide dónde entra.
+- **Fase 3 · P-38 a P-47 (12/11/2026), propuestas en `docs/PLAN_FASE3.md` §12, sin aprobar.** P-38 webhook servido por whatsapp-broker; P-39 proveedor de WhatsApp SIMULADOR / META_CLOUD (credenciales por tenant con Fernet, ventana de 24 h, plantillas, consumo contra `max_whatsapp_month`); P-40 LLM LOCAL (Ollama `qwen3.5:4b`, Apache-2.0) / NUBE (solo interfaz) con embeddings `bge-m3` en pgvector y prioridad del render en la GPU; P-41 pase QR firmado con Ed25519 (`INVITATIONS.qr_code_hash` = SHA-256 del token; el SRS §4 lo pone en INVITATIONS, no en GUESTS); P-42 cancelación de evento con reembolso (resuelve el pendiente de abajo); P-43 usuario HOST al pasar a WON; P-44 datos logísticos del evento, alergias, silla de bebé y mesas mínimas; P-45 retención de datos de invitados; P-46 tablas nuevas del broker y del RAG; P-47 valores de `rsvp_status`. Preguntas abiertas: lectura de "< 3 clics", paquetes comerciales, pago en línea en B04 y destinatarios de la encuesta.
+- **Cancelación de un evento confirmado** (propuesta: P-42 en `docs/PLAN_FASE3.md` §7). Flujo para cancelar un EVENT con reembolso según `cancellation_policy_json` (Operativo §3.1: >90 días 80%, 30-90 días 50%, <30 días 0%). El motor ya calcula el porcentaje (`pricing.refund_percentage`), pero ningún sprint del SRS §6 incluye el flujo. MrM decide dónde entra.
 - ~~**Fase 2 · P-22 a P-32**~~ ✅ resueltos el 06/11/2026 (ver Propuestas aprobadas).
 - ~~**Fase 2 · zona "Jardines y Zonas Exteriores".**~~ ✅ resuelto por P-28: se agrega `JARDIN` a `area_type`.
 - **Meta de render < 4.0 s (SRS §2.4, Op §4):** sin medir con un proveedor capaz. No se marca como cumplida hasta medirla.
@@ -100,8 +104,9 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 - **Validar la detección con fotos reales.** Los tiempos de la GTX 1660 se midieron con una imagen sintética de 12 MP (no hay fotos de salones en el proyecto). Falta subir fotos reales de los salones para revisar qué tan bien reconoce mesas, piso, sillas, pista y arcos.
 
 ### Pendientes antes de producción (MrM, 06/11/2026)
-- **Verificación en dos pasos (TOTP)** para el PLATFORM_OWNER.
-- **Token de sesión en cookie httpOnly** en lugar de `localStorage` (hoy marcado como atajo en `apps/web/lib/api.ts`).
+- ~~**Verificación en dos pasos (TOTP)** para el PLATFORM_OWNER.~~ ✅ 12/11/2026 (Paso 0, ver Decisiones).
+- ~~**Token de sesión en cookie httpOnly** en lugar de `localStorage`.~~ ✅ 12/11/2026 (Paso 0, ver Decisiones).
+- **Content-Security-Policy con nonce** en la web y **límite de intentos en Redis** (hoy en memoria del proceso): antes de producción (security-review 12/11/2026).
 - **Almacenamiento R2 o S3** (P-24) alcanzable desde internet, con bucket privado.
 - **Cuenta de RunPod y prueba real** del proveedor CLOUD_RUNPOD (`docs/GUIA_GPU_NUBE.md`).
 - **Cancelación de eventos con reembolso** según `cancellation_policy_json` (ver arriba).

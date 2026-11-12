@@ -9,6 +9,13 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
+## Paso 0 · Seguridad de la sesión antes de la Fase 3 (12/11/2026) ✅
+- **Sesión en cookie httpOnly + SameSite=Strict + CSRF** (doble envío firmado). La web llama a `/api/v1` en su mismo origen (proxy de Next con `CORE_API_URL`) y nunca ve el JWT. Bearer solo para clientes nativos (`X-Client-Type: native`). Cerrar sesión revoca los tokens (`session_version`).
+- **TOTP obligatorio para el PLATFORM_OWNER**: activación con QR en `/plataforma`, código en el login y 10 códigos de respaldo de un solo uso. Migración `0020`.
+- **Security-review** (auth, módulos y `/plataforma`) y correcciones: límite de fallos en el login y en el TOTP, `FOR UPDATE` en el segundo paso, sin enumeración por tiempo, bcrypt de 72 bytes, claims obligatorios, pista de RunPod con 4 caracteres, `/api/v1/internal` fuera de la web, encabezados de seguridad y CORS acotado. Quedan para producción: CSP con nonce y límite en Redis (DECISIONES).
+- **Pruebas:** core-api y Playwright en verde (ver el cierre de esta sección en el commit). La prueba de fotos necesita `docker compose up -d storage redis`.
+- **Siguiente:** `docs/PLAN_FASE3.md` y `docs/GUIA_WHATSAPP.md`, en revisión de MrM. **El Sprint 9 no empieza sin su OK.**
+
 ## ⏸ Calidad del render IA en pausa (12/11/2026, MrM)
 SDXL sigue como motor del producto; P-36 (FLUX.2 klein) y P-37 (clic en la mesa) aprobadas pero **sin integrar**. Sin Kaggle. Pendiente para retomarlo (detalle en DECISIONES, 12/11/2026): pasos 4-6 del plan de métodos de edición, las 8 máscaras dudosas de `eval_fijo/ref_revisar.json`, ronda 4 de Reestilizar, fallas L1/L2 y la forma de medir el color. Sigue: Paso 0 (seguridad de la sesión) y el plan de la Fase 3 (`docs/PLAN_FASE3.md`).
 
