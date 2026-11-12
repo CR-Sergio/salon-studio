@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
+import { TotpSetup } from "@/components/TotpSetup";
 import { api, session, type User } from "@/lib/api";
 
 // Panel del dueño de la plataforma (DEC 06/11/2026): separado del portal del salón, sin datos de ningún tenant.
@@ -19,7 +20,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
-    if (!session.get()) {
+    if (!session.exists()) {
       router.replace("/login");
       return;
     }
@@ -48,12 +49,15 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
         </nav>
         <div className="ml-auto flex items-center gap-3 text-white/80">
           <span>{user.full_name}</span>
-          <button type="button" onClick={() => { session.clear(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+          <button type="button" onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
             Salir
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-8 pb-10 pt-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-8 pb-10 pt-6">
+        {/* DEC 12/11/2026: el panel exige la verificación en dos pasos */}
+        {user.totp_enabled ? children : <TotpSetup onDone={() => setUser({ ...user, totp_enabled: true })} />}
+      </main>
     </div>
   );
 }

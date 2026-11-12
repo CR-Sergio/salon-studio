@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "@/components/Brand";
-import { api, session, type User } from "@/lib/api";
+import { api, type User } from "@/lib/api";
 
 // Sin mockup de Stitch: se arma con los tokens de docs/IDENTIDAD_VISUAL.md
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null); // DEC 12/11/2026: segundo paso (TOTP)
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -17,11 +18,19 @@ export default function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      const { access_token } = await api<{ access_token: string }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
-      });
-      session.set(access_token);
+      // la sesión llega como cookie httpOnly (DEC 12/11/2026); el token del cuerpo no se guarda
+      type LoginOut = { mfa_required: boolean; mfa_token: string | null };
+      const r = mfaToken
+        ? await api<LoginOut>("/auth/login/totp", { method: "POST", body: JSON.stringify({ mfa_token: mfaToken, code: form.get("code") }) })
+        : await api<LoginOut>("/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
+          });
+      if (r.mfa_required && r.mfa_token) {
+        setMfaToken(r.mfa_token);
+        setBusy(false);
+        return;
+      }
       const me = await api<User>("/auth/me");
       router.replace(me.role === "PLATFORM_OWNER" ? "/plataforma" : "/dashboard"); // DEC: panel propio, separado del salón
     } catch (err) {
@@ -51,17 +60,28 @@ export default function LoginPage() {
             </div>
           </div>
           <div>
-            <h1 className="font-display text-3xl text-on-surface">Iniciar sesión</h1>
-            <p className="mt-1 text-on-surface-variant">Entra con el correo de tu salón.</p>
+            <h1 className="font-display text-3xl text-on-surface">{mfaToken ? "Verificación en dos pasos" : "Iniciar sesión"}</h1>
+            <p className="mt-1 text-on-surface-variant">
+              {mfaToken ? "Escribe el código de tu app de autenticación o uno de tus códigos de respaldo." : "Entra con el correo de tu salón."}
+            </p>
           </div>
-          <label className="block space-y-1.5">
-            <span className="text-label text-on-surface-variant">Correo electrónico</span>
-            <input name="email" type="email" required autoComplete="email" className={input} />
-          </label>
-          <label className="block space-y-1.5">
-            <span className="text-label text-on-surface-variant">Contraseña</span>
-            <input name="password" type="password" required autoComplete="current-password" className={input} />
-          </label>
+          {mfaToken ? (
+            <label className="block space-y-1.5">
+              <span className="text-label text-on-surface-variant">Código de verificación</span>
+              <input name="code" required autoFocus autoComplete="one-time-code" minLength={6} maxLength={16} className={input} />
+            </label>
+          ) : (
+            <>
+              <label className="block space-y-1.5">
+                <span className="text-label text-on-surface-variant">Correo electrónico</span>
+                <input name="email" type="email" required autoComplete="email" className={input} />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-label text-on-surface-variant">Contraseña</span>
+                <input name="password" type="password" required autoComplete="current-password" className={input} />
+              </label>
+            </>
+          )}
           {error && (
             <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">
               {error}
@@ -71,7 +91,7 @@ export default function LoginPage() {
             disabled={busy}
             className="h-touch w-full rounded-control bg-gold font-semibold text-white shadow-card transition hover:bg-gold-ink disabled:opacity-60"
           >
-            {busy ? "Entrando…" : "Entrar"}
+            {busy ? "Entrando…" : mfaToken ? "Verificar" : "Entrar"}
           </button>
         </form>
       </section>

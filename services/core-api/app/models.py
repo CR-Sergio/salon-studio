@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
 from sqlalchemy import cast
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -201,6 +201,17 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(200))
     role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="user_role"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # DEC 12/11/2026 · verificación en dos pasos (TOTP) del PLATFORM_OWNER: secreto cifrado con Fernet, códigos de
+    # respaldo como SHA-256 (de un solo uso), último paso aceptado (sin repetir códigos) y bloqueo tras intentos fallidos
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, server_default="false")
+    totp_backup_hashes: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    totp_failures: Mapped[int] = mapped_column(Integer, server_default="0")
+    totp_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    totp_pending_enc: Mapped[str | None] = mapped_column(Text)  # secreto nuevo hasta confirmarlo (no apaga el activo)
+    # Sube al cerrar sesión o al cambiar la verificación: invalida los JWT emitidos antes (claim "sv")
+    session_version: Mapped[int] = mapped_column(Integer, server_default="0")
 
 
 # ---------- SRS §4 · Esquema v5.0 ----------

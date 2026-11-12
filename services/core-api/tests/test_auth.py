@@ -6,7 +6,7 @@ from app.models import UserRole
 
 def test_login_correcto_devuelve_token_con_tenant(client, make_user):
     user, _ = make_user(password="clave-segura")
-    r = client.post("/api/v1/auth/login", json={"email": user.email, "password": "clave-segura"})
+    r = client.post("/api/v1/auth/login", json={"email": user.email, "password": "clave-segura"}, headers={"X-Client-Type": "native"})
     assert r.status_code == 200
     payload = jwt.decode(r.json()["access_token"], JWT_SECRET, algorithms=["HS256"])
     assert payload["tenant_id"] == str(user.tenant_id)

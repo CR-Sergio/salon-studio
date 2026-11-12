@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 
 # Antes de importar la app: las pruebas usan su propia base (docker/db/init crea salon_test)
+os.environ.setdefault("COOKIE_SECURE", "0")  # el TestClient va por http
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-pruebas-0123456789abcdef")
 os.environ.setdefault("INTERNAL_SECRET", "secreto-interno-solo-para-pruebas-0123456789")
 os.environ.setdefault("AI_CREDENTIALS_KEY", "q8U3t0QpSx7vJkL2m9NcY4rWbZ1aHfE6dGiOuTyRsPw=")  # Fernet, solo pruebas
@@ -14,7 +15,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-from app import ai, storage  # noqa: E402
+from app import ai, ratelimit, storage  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base, Tenant, User, UserRole  # noqa: E402
@@ -37,6 +38,7 @@ def schema():
 
 @pytest.fixture(autouse=True)
 def clean_tables():
+    ratelimit.reset()  # el límite de intentos de login es por proceso; cada prueba empieza en cero
     yield
     names = ", ".join(t.name for t in Base.metadata.sorted_tables)
     with engine.begin() as conn:

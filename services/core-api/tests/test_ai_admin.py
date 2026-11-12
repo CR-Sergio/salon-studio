@@ -17,10 +17,10 @@ P = "/api/v1/platform/ai"
 
 @pytest.fixture
 def owner(db):
-    u = User(tenant_id=None, email="duenio@plataforma.example", full_name="Dueño", role=UserRole.PLATFORM_OWNER, password_hash=hash_password("x" * 10))
+    u = User(tenant_id=None, email="duenio@plataforma.example", full_name="Dueño", role=UserRole.PLATFORM_OWNER, password_hash=hash_password("x" * 10), totp_enabled=True)
     db.add(u)
     db.commit()
-    return {"Authorization": f"Bearer {create_token(u)}"}
+    return {"Authorization": f"Bearer {create_token(u, mfa=True)}"}  # DEC 12/11/2026: panel con TOTP
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +46,7 @@ def set_creds(client, owner):
 
 def test_credenciales_cifradas_y_nunca_completas(client, owner, queue, db):
     r = set_creds(client, owner)
-    assert r.status_code == 200 and API_KEY not in r.text and r.json()["credentials_hint"] == "llave rpa…CDEF · endpoint abc123xyz"
+    assert r.status_code == 200 and API_KEY not in r.text and r.json()["credentials_hint"] == "llave …CDEF · endpoint abc123xyz"
     stored = db.scalar(select(AiProviderConfig.credentials_encrypted).where(AiProviderConfig.provider == AiProvider.CLOUD_RUNPOD))
     assert API_KEY not in stored and ai.decrypt(stored)["api_key"] == API_KEY  # cifrada en reposo
     pass_test(client, owner, queue)

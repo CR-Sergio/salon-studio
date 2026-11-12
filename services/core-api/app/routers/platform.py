@@ -7,7 +7,9 @@ import uuid
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,7 +18,7 @@ from app import modules
 from app.db import get_db
 from app.models import AiProvider, Location, Module, Tenant, UsageKind, User, UserRole
 from app.routers.ai_admin import tenant_override
-from app.security import hash_password, platform_owner
+from app.security import check_password_length, hash_password, platform_owner
 
 router = APIRouter(prefix="/api/v1/platform", tags=["Plataforma (super admin)"])
 SELLABLE = [m for m in Module if m != Module.CORE]  # CORE siempre está activo
@@ -41,7 +43,7 @@ class Limits(BaseModel):
 class UserIn(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=200)
-    password: str = Field(min_length=8, max_length=200)
+    password: Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]  # bcrypt: hasta 72 bytes
     role: UserRole = UserRole.ADMIN
 
     @field_validator("role")

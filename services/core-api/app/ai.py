@@ -78,7 +78,7 @@ def decrypt(token: str | None) -> dict:
 
 
 def mask(secret: str) -> str:
-    return f"{secret[:3]}…{secret[-4:]}" if len(secret) > 10 else "…"
+    return f"…{secret[-4:]}" if len(secret) >= 20 else "…"  # security-review 12/11/2026: solo los últimos 4
 
 
 # ---------- mensajes firmados con ai-pipeline / whatsapp-broker ----------

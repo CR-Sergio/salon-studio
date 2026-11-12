@@ -23,7 +23,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   }, []);
 
   useEffect(() => {
-    if (!session.get()) {
+    if (!session.exists()) {
       router.replace("/login");
       return;
     }

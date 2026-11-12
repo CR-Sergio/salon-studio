@@ -25,6 +25,7 @@ services:
       DATABASE_URL: postgresql+psycopg://salon:salon@db:5432/salon
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env (ver .env.example)}
       CORS_ORIGINS: http://localhost:3000
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
       INTERNAL_SECRET: ${INTERNAL_SECRET:?Falta INTERNAL_SECRET en .env}
       AI_CREDENTIALS_KEY: ${AI_CREDENTIALS_KEY:?Falta AI_CREDENTIALS_KEY en .env}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0

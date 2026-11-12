@@ -69,8 +69,8 @@ export function Topbar() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              session.clear();
+            onClick={async () => {
+              await session.logout();
               router.replace("/login");
             }}
             className="ml-1 rounded-control p-2 text-on-surface-variant hover:bg-surface-low"

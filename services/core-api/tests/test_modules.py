@@ -11,10 +11,10 @@ RENDER = {"location_photo_id": "00000000-0000-0000-0000-000000000000", "selected
 
 @pytest.fixture
 def owner(db):
-    u = User(tenant_id=None, email="duenio@plataforma.example", full_name="Dueño", role=UserRole.PLATFORM_OWNER, password_hash=hash_password("x" * 10))
+    u = User(tenant_id=None, email="duenio@plataforma.example", full_name="Dueño", role=UserRole.PLATFORM_OWNER, password_hash=hash_password("x" * 10), totp_enabled=True)
     db.add(u)
     db.commit()
-    return {"Authorization": f"Bearer {create_token(u)}"}
+    return {"Authorization": f"Bearer {create_token(u, mfa=True)}"}  # DEC 12/11/2026: panel con TOTP
 
 
 def _tenant(db, **kw):
@@ -65,7 +65,7 @@ def test_solo_el_platform_owner_administra_planes(client, make_user, owner, db):
     assert client.patch(f"/api/v1/platform/tenants/{t['id']}", json={"timezone": "Marte/Olympus"}, headers=owner).status_code == 422
 
     # el nuevo gerente entra a su portal; el dueño de la plataforma no entra al CRM de nadie
-    token = client.post("/api/v1/auth/login", json={"email": "gerente@hacienda.example", "password": "segura1234"}).json()["access_token"]
+    token = client.post("/api/v1/auth/login", json={"email": "gerente@hacienda.example", "password": "segura1234"}, headers={"X-Client-Type": "native"}).json()["access_token"]
     me = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"}).json()
     assert me["role"] == "ADMIN" and me["tenant"]["name"] == "Hacienda Nueva"
     assert client.get("/api/v1/me", headers=owner).json()["tenant"] is None
@@ -78,7 +78,7 @@ def test_limites_de_usuarios_y_recintos(client, owner):
     t = client.post("/api/v1/platform/tenants", json=body, headers=owner).json()
     r = client.post(f"/api/v1/platform/tenants/{t['id']}/users", json={"email": "b@chico.example", "full_name": "B", "password": "segura1234"}, headers=owner)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "LIMIT_REACHED"
-    token = client.post("/api/v1/auth/login", json={"email": "a@chico.example", "password": "segura1234"}).json()["access_token"]
+    token = client.post("/api/v1/auth/login", json={"email": "a@chico.example", "password": "segura1234"}, headers={"X-Client-Type": "native"}).json()["access_token"]
     h = {"Authorization": f"Bearer {token}"}
     assert client.post("/api/v1/locations", json={"name": "Salón 1"}, headers=h).status_code == 201
     r = client.post("/api/v1/locations", json={"name": "Salón 2"}, headers=h)

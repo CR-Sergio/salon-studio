@@ -22,7 +22,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/health`,
       reuseExistingServer: false, // siempre base nueva
       timeout: 120_000,
-      env: { E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1" }, // A05: pipeline falso
+      env: { E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0" }, // A05: pipeline falso; cookie por http
     },
     {
       command: `npx next dev -p ${WEB_PORT}`,
@@ -30,7 +30,7 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
       // carpeta de build aparte para no chocar con `npm run dev` (puerto 3000)
-      env: { NEXT_PUBLIC_API_URL: `http://127.0.0.1:${API_PORT}`, NEXT_DIST_DIR: ".next-e2e" },
+      env: { CORE_API_URL: `http://127.0.0.1:${API_PORT}`, NEXT_DIST_DIR: ".next-e2e" }, // proxy /api/v1 (DEC 12/11/2026)
     },
   ],
 });

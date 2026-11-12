@@ -18,12 +18,40 @@ Phone = Annotated[str, Field(min_length=7, max_length=40), AfterValidator(to_e16
 
 class LoginIn(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=1)
+    password: str = Field(min_length=1, max_length=200)
 
 
 class TokenOut(BaseModel):
-    access_token: str
+    """DEC 12/11/2026: la web usa la cookie; el token en el cuerpo es para clientes sin navegador (app móvil).
+    Si el usuario tiene verificación en dos pasos, `mfa_required` y `mfa_token` (5 min) en lugar de la sesión."""
+    access_token: str | None = None
     token_type: str = "bearer"
+    mfa_required: bool = False
+    mfa_token: str | None = None
+
+
+class TotpLoginIn(BaseModel):
+    mfa_token: str = Field(max_length=2000)
+    code: str = Field(min_length=6, max_length=16)
+
+
+class TotpCodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class TotpSetupIn(BaseModel):
+    """Si la verificación ya está activa, cambiarla pide un código vigente (o de respaldo)."""
+    current_code: str | None = Field(default=None, min_length=6, max_length=16)
+
+
+class TotpSetupOut(BaseModel):
+    secret: str
+    otpauth_uri: str
+    qr_svg: str
+
+
+class TotpEnabledOut(TokenOut):
+    backup_codes: list[str]
 
 
 class UserOut(BaseModel):
@@ -47,6 +75,7 @@ class TenantPlanOut(BaseModel):
 
 class MeOut(UserOut):
     tenant: TenantPlanOut | None = None
+    totp_enabled: bool = False  # DEC 12/11/2026: solo cuenta para el PLATFORM_OWNER
 
 
 class AmbiancePreferences(BaseModel):

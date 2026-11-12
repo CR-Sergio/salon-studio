@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 
 // API de pruebas que levanta playwright.config.ts (base salon_e2e)
@@ -6,17 +7,40 @@ export const API = "http://127.0.0.1:8001";
 export const ADMIN = "mariana@salon-studio.example";
 export const SALES = "carlos@salon-studio.example";
 const DEV_PASSWORD = "salon2026";
+// El core-api solo entrega el JWT en el cuerpo a clientes "native" (la web usa la cookie): las pruebas lo piden para la API directa
+const NATIVE = { "X-Client-Type": "native" };
 
 export async function token(request: APIRequestContext, email: string) {
-  const r = await request.post(`${API}/api/v1/auth/login`, { data: { email, password: DEV_PASSWORD } });
+  const r = await request.post(`${API}/api/v1/auth/login`, { data: { email, password: DEV_PASSWORD }, headers: NATIVE });
   return (await r.json()).access_token as string;
 }
 
-/** Inicia sesión dejando el token donde lo guarda la web (lib/api.ts). */
+/** Inicia sesión por el proxy de la web: la cookie httpOnly queda en el contexto del navegador (DEC 12/11/2026).
+ * Devuelve el token Bearer para las llamadas directas a la API de pruebas. */
 export async function loginAs(page: Page, email: string) {
-  const t = await token(page.request, email);
-  await page.addInitScript((value) => localStorage.setItem("salon.token", value), t);
-  return t;
+  const r = await page.request.post("/api/v1/auth/login", { data: { email, password: DEV_PASSWORD }, headers: NATIVE });
+  const body = await r.json();
+  if (!body.mfa_required) return body.access_token as string;
+  // PLATFORM_OWNER con TOTP: un código de respaldo de los que guardó la prueba que lo activó (de un solo uso)
+  const code = platformAuth.backup.shift();
+  if (!code) throw new Error("El dueño de la plataforma tiene TOTP pero esta corrida no lo activó");
+  const r2 = await page.request.post("/api/v1/auth/login/totp", { data: { mfa_token: body.mfa_token, code }, headers: NATIVE });
+  return (await r2.json()).access_token as string;
+}
+
+/** Lo que dejó la activación del TOTP del PLATFORM_OWNER en esta corrida (la base E2E es nueva en cada corrida). */
+export const platformAuth: { secret: string; backup: string[] } = { secret: "", backup: [] };
+
+/** Código TOTP (RFC 6238, SHA-1, 6 dígitos, 30 s) para la clave base32 que muestra la web al activarlo. */
+export function totpCode(secret: string, at = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = secret.replace(/=+$/, "").toUpperCase().split("").map((c) => alphabet.indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = createHmac("sha1", key).update(counter).digest();
+  const o = h[h.length - 1] & 0xf;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
 export const uniq = () => Date.now().toString().slice(-7);

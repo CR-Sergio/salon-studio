@@ -1,12 +1,27 @@
 // Cliente del core-api (SRS §5: rutas bajo /api/v1)
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
-const TOKEN_KEY = "salon.token";
+// DEC 12/11/2026 (Paso 0): sesión en cookie httpOnly + SameSite=Strict que pone el core-api; la web no ve el token.
+// /api/v1 es del mismo origen (proxy de next.config.mjs). Las peticiones que modifican repiten la cookie legible
+// salon_csrf en X-CSRF-Token (doble envío firmado; el core-api la valida).
+const API_BASE = "/api/v1";
+const CSRF_COOKIE = "salon_csrf";
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-// shortcut: token en localStorage (expuesto a XSS); pasar a cookie httpOnly con un BFF antes de producción
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const hit = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
+}
+
+function csrfHeader(method: string | undefined): Record<string, string> {
+  const token = readCookie(CSRF_COOKIE);
+  return token && !SAFE_METHODS.has((method ?? "GET").toUpperCase()) ? { "X-CSRF-Token": token } : {};
+}
+
 export const session = {
-  get: () => (typeof window === "undefined" ? null : localStorage.getItem(TOKEN_KEY)),
-  set: (t: string) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  /** Pista para la interfaz (la cookie legible existe); quien decide es el core-api con /auth/me. */
+  exists: () => readCookie(CSRF_COOKIE) !== null,
+  // con CSRF: así el core-api también invalida el JWT (session_version), no solo borra las cookies
+  logout: () => fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: csrfHeader("POST") }).catch(() => undefined),
 };
 
 export class ApiError extends Error {
@@ -24,19 +39,17 @@ const FIELD_LABEL: Record<string, string> = {
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = session.get();
-  const res = await fetch(`${API_URL}/api/v1${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }), // multipart: el navegador pone el límite
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...csrfHeader(init.method),
       ...init.headers,
     },
   }).catch(() => {
     throw new ApiError(0, "No se pudo conectar con el servidor. Inténtalo de nuevo.");
   });
-  if (res.status === 401 && path !== "/auth/login") {
-    session.clear();
+  if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/totp")) {
     window.location.href = "/login";
   }
   if (!res.ok) {
@@ -91,6 +104,7 @@ export interface User {
   full_name: string;
   role: Role;
   tenant?: TenantPlan | null;
+  totp_enabled?: boolean; // DEC 12/11/2026: verificación en dos pasos del PLATFORM_OWNER
 }
 
 // DEC "Listas cerradas"
@@ -345,8 +359,7 @@ export interface Quotation extends QuotationSummary {
 
 // Descarga de archivos con la sesión (p. ej. la cotización en PDF)
 export async function download(path: string, filename: string) {
-  const token = session.get();
-  const res = await fetch(`${API_URL}/api/v1${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
+  const res = await fetch(`${API_BASE}${path}`).catch(() => {
     throw new ApiError(0, "No se pudo conectar con el servidor. Inténtalo de nuevo.");
   });
   if (!res.ok) {
