@@ -9,6 +9,9 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
+## ⏸ Calidad del render IA en pausa (12/11/2026, MrM)
+SDXL sigue como motor del producto; P-36 (FLUX.2 klein) y P-37 (clic en la mesa) aprobadas pero **sin integrar**. Sin Kaggle. Pendiente para retomarlo (detalle en DECISIONES, 12/11/2026): pasos 4-6 del plan de métodos de edición, las 8 máscaras dudosas de `eval_fijo/ref_revisar.json`, ronda 4 de Reestilizar, fallas L1/L2 y la forma de medir el color. Sigue: Paso 0 (seguridad de la sesión) y el plan de la Fase 3 (`docs/PLAN_FASE3.md`).
+
 ## Fase 2 · Motor de Ingesta Visual & Renderizado IA (`docs/PLAN_FASE2.md`)
 | Sprint | Estado |
 |---|---|
