@@ -1,6 +1,6 @@
 # Plan de la Fase 3 · Motor WhatsApp & Bot IA Conversacional Dual-Role (Sprints 9-11)
 
-> **Estado: propuesta para revisión de MrM (12/11/2026).** No se empieza el Sprint 9 sin su OK.
+> **Estado: APROBADO por MrM el 14/11/2026**, con P-38 a P-47 y las respuestas a las preguntas abiertas (registradas en `docs/DECISIONES.md`). Sprint 9 en curso.
 > Nada aquí reemplaza al SRS v5.0 ni a la Definición Operativa v1.0. Lo que no está en ellos va como **P-38 en adelante**
 > (sección 12) y queda *pendiente* en `docs/DECISIONES.md` hasta que MrM lo apruebe.
 
@@ -85,7 +85,7 @@ Una interfaz `WhatsAppProvider` con `send_text`, `send_buttons` (hasta 3), `send
 
 **Consumo**
 - Cada mensaje **saliente** que acepta el proveedor suma 1 a `UsageKind.WHATSAPP_MESSAGE` del tenant.
-- Al llegar a `max_whatsapp_month` se responde 409 `QUOTA_EXCEEDED`, igual que con los renders, en las tres capas de los módulos: portal, core-api y broker.
+- Al llegar a `max_whatsapp_month` se responde 429 `QUOTA_EXCEEDED` (el código que ya usa `modules.check_quota` para los renders), igual que con los renders, en las tres capas de los módulos: portal, core-api y broker.
 - Los mensajes que entran no cuentan (Meta no los cobra).
 - El SIMULADOR cuenta igual, para poder probar el límite.
 
@@ -102,7 +102,7 @@ Una interfaz `WhatsAppProvider` con `send_text`, `send_buttons` (hasta 3), `send
 | Apartado de 48 h (C01b) | "Te lo aparto 48 h sin costo" crea el DATE_HOLD que ya existe (DEC Sprint 2) | core-api |
 | Mueve el lead en el Kanban | Datos completos → `QUALIFIED`; cita agendada → `APPOINTMENT`; cotización enviada → `PROPOSAL_SENT` (etapas del DEC, con `NEW`, `QUALIFIED` y `WON` del SRS tal cual). Lead scoring (Op §2.1) con la regla que ya existe | core-api |
 | Agenda la cita (Op §2.1) | Ofrece los horarios libres de APPOINTMENTS. Al confirmar, manda el recordatorio con `recordatorio_cita` | core-api |
-| Contesta dudas (RAG) | Sobre el catálogo, las reglas del tenant (anticipo, pagos, tolerancia, cancelación, horas extra) y los recintos (nombre, dirección, aforo). **Los "paquetes" no existen hoy en el sistema**: el bot no los inventa (pregunta abierta 2) | pgvector + core-api |
+| Contesta dudas (RAG) | Sobre el catálogo, las reglas del tenant (anticipo, pagos, tolerancia, cancelación, horas extra) y los recintos (nombre, dirección, aforo). **Sin paquetes comerciales** (MrM 14/11/2026): no existen en los documentos; el bot cotiza con `estimate_quote` y los insumos del catálogo | pgvector + core-api |
 | Cotización y renders | Manda el PDF de la cotización (documento) y los renders adjuntos de A05 (imágenes). Activa **"Enviar por WhatsApp" en A05** (hoy deshabilitado) y en A06 | core-api → `/internal/jobs` |
 | Pasa a un humano | Cuando no sabe, cuando la confianza es baja, cuando el cliente lo pide ("quiero hablar con alguien") o tras 2 malentendidos. Avisa al vendedor asignado y marca la conversación `HUMAN` | broker |
 
@@ -117,15 +117,15 @@ Una interfaz `WhatsAppProvider` con `send_text`, `send_buttons` (hasta 3), `send
 | Momento | Flujo | Toques |
 |---|---|---|
 | Invitación (C02) | Plantilla `invitacion_evento`: anfitriones, tipo de evento, fecha, recinto, fecha límite de confirmación, pases asignados, y botones **[Confirmar asistencia] [No podré asistir]** (Op §3.3 "Entrega Dinámica"). Guarda `INVITATIONS.whatsapp_msg_id` y `sent_at` | **1** |
-| Menú (C02b) | Lista interactiva con los platillos del evento (Op §2.4: Carne, Pescado, Vegano, Infantil; C02b muestra los nombres del chef). Llena `GUESTS.selected_menu` | **2** |
-| Alergias y silla de bebé (C02b, Op §2.4) | Botones **[Sin alergias] [Tengo una alergia] [Silla para bebé]**. Solo "Tengo una alergia" pide texto | **3** |
+| Menú (C02b) | Lista interactiva con los platillos del evento (Op §2.4: Carne, Pescado, Vegano, Infantil; C02b muestra los nombres del chef). Llena `GUESTS.selected_menu` | **2** (al elegir platillo sale el pase) |
+| Alergias y silla de bebé (Op §2.4) | **Sin toque** (MrM 14/11/2026): con el pase va "Si tienes alguna alergia o necesitas silla para bebé, escríbelo aquí". Si responde, se guarda en `GUESTS.allergies` / `needs_high_chair` (P-44) y B01 lo refleja | — |
 | Pase QR (C03) | Imagen del pase con nombre, mesa, platillo y QR, más la ubicación con mapa (Op §3.3 "mapa GPS de llegada"). `rsvp_status = CONFIRMED` e `INVITATIONS.confirmed_at` | — |
 | Declina | `rsvp_status = DECLINED`; se agradece y no se manda nada más | 1 |
 | Contadores (Op §3.3) | B01 actualiza al instante los platillos por tipo y los confirmados, declinados y pendientes | — |
 | Dudas (C04, Op §2.5) | "¿Código de vestimenta?", "¿Dónde me estaciono?", "¿A qué hora es la recepción?", "¿En qué mesa me toca?". El RAG responde **solo** con los datos del evento y su recinto (P-44). La mesa sale de `GUESTS.table_id` | — |
 | Encuesta (C05, Op §2.6) | Al día siguiente del cierre (A10), plantilla `encuesta_evento` al anfitrión y a los invitados confirmados: calificación de 1 a 5 del salón, el banquete y la atención, más un comentario | — |
 
-**Criterio de Op §4 (RSVP en menos de 3 clics).** Confirmar, platillo y "Sin alergias" son 3 toques. Si MrM lo lee como "menos de 3" estricto, la alternativa es una sola lista que combine platillo y "sin alergias" (pregunta abierta 1).
+**Criterio de Op §4 (RSVP en menos de 3 clics) · MrM 14/11/2026: 2 toques como máximo.** Toque 1 [Confirmar asistencia], toque 2 la lista de platillos; al elegir platillo sale el pase QR. Playwright cuenta 2 toques.
 
 **Pase QR (P-41; Op §4: sin internet; mismo formato que el escáner de la Fase 4)**
 - El contenido del QR es un **token firmado con Ed25519**: `v1.<evento>.<invitado>.<firma>`, en base64url y de unos 120 caracteres.
@@ -215,7 +215,7 @@ Elegir proveedor es un eje más en "Procesamiento IA" (P-22): activo, respaldo, 
 | **A10 Cierre de evento** | **3** (Sprint 11) | Detona la encuesta (Op §2.6) y aloja la cancelación (P-42). La conciliación de horas extra y consumos usa las reglas que ya existen |
 | **B01 Panel del anfitrión** | **3** (Sprint 11) | Monitor de RSVP y contadores de platillos (Op §3.3) |
 | **B03 Lista de invitados** | **3** (Sprint 11) | Sin invitados no hay invitaciones. Importa el .xlsx (Op §2.4) con nombre, teléfono, grupo y mesa |
-| **B04 Propuesta y pago** | **3** (Sprint 10) | El cliente recibe el enlace por WhatsApp y acepta en línea (Op §2.3). El pago en línea no tiene pasarela gratis: el anticipo lo sigue registrando el ejecutivo (P-16) (pregunta abierta 3) |
+| **B04 Propuesta y pago** | **3** (Sprint 10) | El cliente recibe el enlace por WhatsApp y acepta en línea (Op §2.3). Aceptación en línea + apartado de 48 h (DATE_HOLD). El anticipo lo registra el ejecutivo (P-16): ahí el lead pasa a WON y se crea el HOST (P-43). Interfaz `PaymentProvider` con MANUAL activo y espacio para una pasarela futura (Mercado Pago / Stripe con la cuenta del salón), sin integrarla (MrM 14/11/2026) |
 | B02 Croquis de mesas | 4 | SRS §6 Fase 4 (Konva.js) |
 | C01-C05 | 3 | Son los flujos de las secciones 3 y 4 |
 | D01-D03 Escáner, resultado y llegadas | 4 | SRS §6 Fase 4 ("escáner QR en app móvil") |
@@ -247,7 +247,7 @@ Elegir proveedor es un eje más en "Procesamiento IA" (P-22): activo, respaldo, 
   - [ ] Un POST sin firma o con firma mala da 401 y no deja rastro en la base. El mismo `message_id` dos veces se procesa una sola vez.
   - [ ] Si el bot falla 5 veces, el mensaje queda en la cola de fallidos, visible en `/plataforma`.
   - [ ] Fuera de la ventana de 24 h, el texto libre se rechaza con `WINDOW_CLOSED` y la plantilla sí sale.
-  - [ ] En el límite mensual: 409 `QUOTA_EXCEEDED` en las 3 capas.
+  - [ ] En el límite mensual: 429 `QUOTA_EXCEEDED` en las 3 capas.
   - [ ] Las credenciales de Meta no aparecen completas en ninguna respuesta ni log (prueba que las busca).
   - [ ] Con un render en curso, el bot contesta en CPU sin frenar el render. Latencias en GPU y en CPU anotadas en AVANCE.
   - [ ] RAG: un tenant nunca recupera fragmentos de otro (prueba con 2 tenants).
@@ -267,13 +267,13 @@ Elegir proveedor es un eje más en "Procesamiento IA" (P-22): activo, respaldo, 
 ### Sprint 11 · Bot de invitados (C02-C05), B03, B01, A10 y cancelación
 - B03: importación .xlsx con validación por fila de teléfono E.164 y duplicados.
 - Invitaciones masivas con plantilla, respetando el límite del plan.
-- RSVP en 3 toques.
+- RSVP en 2 toques (alergias y silla de bebé por texto, sin toque).
 - Pase QR Ed25519 (P-41).
 - B01 con contadores en vivo.
 - Bot de dudas con los datos logísticos (P-44).
 - A10 con cierre, encuesta y cancelación (P-42).
 - **Aceptación**
-  - [ ] RSVP completo en 3 toques en el simulador (Playwright cuenta los clics).
+  - [ ] RSVP completo en 2 toques en el simulador (Playwright cuenta los clics).
   - [ ] El pase se valida con solo la llave pública y sin red (prueba unitaria). Uno alterado o de otro evento se rechaza.
   - [ ] B01 cambia los contadores al confirmar un invitado, sin recargar.
   - [ ] "¿En qué mesa me toca?" responde la mesa de `GUESTS.table_id`; sin mesa, responde "aún no tienes mesa asignada".
@@ -313,8 +313,12 @@ Elegir proveedor es un eje más en "Procesamiento IA" (P-22): activo, respaldo, 
 | **P-46** | Tablas nuevas en el esquema `whatsapp` (`WA_CHANNELS`, `WA_CONTACTS`, `WA_MESSAGES`, `WA_TEMPLATES`, `BOT_TURNS`), más `KNOWLEDGE_CHUNKS` y `SURVEY_RESPONSES` | Son nuevas; no tocan las del SRS §4 |
 | **P-47** | `GUESTS.rsvp_status` = PENDING / CONFIRMED / DECLINED | El modelo dejó los valores "para la Fase 3" |
 
-**Preguntas abiertas para MrM**
-1. ¿Los "3 clics" de Op §4 son "como máximo 3" (Confirmar, platillo, "Sin alergias") o "menos de 3" estricto?
-2. ¿Hay "paquetes" comerciales que el bot deba ofrecer? Hoy no existen en el sistema.
-3. B04: ¿solo aceptar en línea, con el anticipo registrado por el ejecutivo (P-16), o se busca una pasarela? Ninguna es gratis.
-4. La encuesta va al anfitrión y a los invitados (Op §2.6): ¿se confirma?
+**Respuestas de MrM (14/11/2026, en DECISIONES)**
+1. RSVP: 2 toques como máximo (Confirmar y platillo); alergias y silla de bebé por texto, sin toque.
+2. Paquetes: no existen en los documentos; el bot no los ofrece.
+3. B04: aceptación en línea + apartado de 48 h; anticipo registrado por el ejecutivo (P-16) → WON + HOST (P-43); `PaymentProvider` con MANUAL activo. La pasarela queda pendiente antes de producción.
+4. Encuesta: al anfitrión y a los invitados confirmados.
+
+**Ajustes de MrM al Sprint 9 (14/11/2026)**
+- `WHATSAPP_SIMULATOR=1` con entorno de producción impide que el broker arranque (con prueba).
+- Prueba de carga: si la RAM no alcanza para dejar calientes el 4B (GPU) y el 2B (CPU), solo el 2B en CPU mientras hay render; se anota en AVANCE.
