@@ -6,6 +6,7 @@ import { defineConfig } from "@playwright/test";
 // Solo necesita el contenedor de PostgreSQL arriba: docker compose up -d db
 const API_PORT = 8001;
 const WEB_PORT = 3001;
+const BROKER_PORT = 8004; // whatsapp-broker de pruebas (P-38/P-39): mismo webhook firmado, LLM falso
 const coreApi = path.resolve(__dirname, "../../services/core-api");
 const python = path.join(coreApi, ".venv", "Scripts", process.platform === "win32" ? "python.exe" : "python");
 
@@ -22,7 +23,19 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/health`,
       reuseExistingServer: false, // siempre base nueva
       timeout: 120_000,
-      env: { E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0" }, // A05: pipeline falso; cookie por http
+      env: {
+        E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0", // A05: pipeline falso; cookie por http
+        // Fase 3 · Sprint 9: simulador de WhatsApp contra el broker de pruebas; el módulo comercial se prueba encendido
+        WHATSAPP_SIMULATOR: "1", WHATSAPP_BROKER_URL: `http://127.0.0.1:${BROKER_PORT}`, FEATURES_DISABLED: "WHATSAPP_INVITADOS,CROQUIS_2D,CHECKIN_QR",
+      },
+    },
+    {
+      command: `"${python}" scripts/e2e_server.py`,
+      cwd: path.resolve(__dirname, "../../services/whatsapp-broker"),
+      url: `http://127.0.0.1:${BROKER_PORT}/health`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: { E2E_BROKER_PORT: String(BROKER_PORT), E2E_CORE_API_URL: `http://127.0.0.1:${API_PORT}` },
     },
     {
       command: `npx next dev -p ${WEB_PORT}`,

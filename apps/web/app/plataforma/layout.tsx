@@ -12,6 +12,7 @@ import { api, session, type User } from "@/lib/api";
 const NAV = [
   { href: "/plataforma", label: "Salones y planes", icon: "storefront" },
   { href: "/plataforma/ia", label: "Procesamiento IA", icon: "memory" },
+  { href: "/plataforma/whatsapp", label: "WhatsApp", icon: "chat" }, // P-39
 ];
 
 export default function PlatformLayout({ children }: { children: React.ReactNode }) {

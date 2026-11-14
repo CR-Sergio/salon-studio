@@ -17,8 +17,9 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       { label: "Eventos", icon: "celebration", when: "una siguiente iteración; los eventos confirmados están en el Dashboard" },
       { label: "CRM de Leads", icon: "contacts", href: "/crm" },
       { label: "Cotizador", icon: "calculate", href: "/cotizador" },
-      { label: "Calendario", icon: "calendar_today", when: "una fase posterior (P-17)" },
+      { label: "Calendario", icon: "calendar_today", href: "/calendario" },
       { label: "Ambientación IA", icon: "auto_awesome", href: "/ambientacion", module: "AMBIENTACION_IA" },
+      { label: "Simulador WhatsApp", icon: "chat", href: "/simulador-whatsapp", module: "WHATSAPP_COMERCIAL" }, // P-39: solo desarrollo
     ],
   },
   {

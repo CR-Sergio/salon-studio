@@ -6,6 +6,10 @@ APP_ENV = os.environ.get("APP_ENV", "development")
 WHATSAPP_SIMULATOR = os.environ.get("WHATSAPP_SIMULATOR", "0") == "1"
 if WHATSAPP_SIMULATOR and APP_ENV == "production":
     raise RuntimeError("WHATSAPP_SIMULATOR=1 no se permite con APP_ENV=production")
+# Pruebas de interfaz (Playwright): LLM y embeddings deterministas sin Ollama, como E2E_FAKE_RENDER en ai-pipeline
+E2E_FAKE_LLM = os.environ.get("E2E_FAKE_LLM", "0") == "1"
+if E2E_FAKE_LLM and APP_ENV == "production":
+    raise RuntimeError("E2E_FAKE_LLM=1 no se permite con APP_ENV=production")
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql+psycopg://salon:salon@127.0.0.1:5433/salon")
 REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")

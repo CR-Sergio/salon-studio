@@ -3,6 +3,8 @@
 Prioridad de la GPU: si hay un render en curso, el bot contesta con el modelo chico en CPU (`num_gpu: 0`) y nunca
 le quita VRAM al render (PLAN_FASE3 §5). Los embeddings (bge-m3) siempre en CPU por la misma razón.
 """
+import hashlib
+import re
 from typing import NamedTuple, Protocol
 
 import httpx
@@ -46,7 +48,28 @@ class CloudLLM:
         return Reply(r.json()["choices"][0]["message"]["content"].strip(), config.CLOUD_LLM_MODEL, "CLOUD")
 
 
+class FakeLLM:
+    """Solo E2E_FAKE_LLM (Playwright): contesta con la primera línea de los datos que recibió."""
+
+    def chat(self, messages: list[dict], busy: bool) -> Reply:
+        datos = messages[-1]["content"].split("<datos>\n", 1)[-1].split("\n", 1)[0]
+        return Reply(f"Con gusto. {datos}", "falso-e2e", "CPU" if busy else "GPU")
+
+
+def fake_embed(texts: list[str]) -> list[list[float]]:
+    """Bolsa de palabras con hash (determinista): textos con palabras en común quedan cerca."""
+    out = []
+    for t in texts:
+        v = [0.0] * 1024
+        for w in re.findall(r"\w{4,}", t.lower()):
+            v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 1024] += 1.0
+        out.append(v if any(v) else [1.0] + [0.0] * 1023)
+    return out
+
+
 def embed(texts: list[str], client: httpx.Client | None = None) -> list[list[float]]:
+    if config.E2E_FAKE_LLM:
+        return fake_embed(texts)
     c = client or httpx.Client(base_url=config.OLLAMA_URL, timeout=120)
     r = c.post("/api/embed", json={"model": config.EMBED_MODEL, "input": texts, "keep_alive": "10m", "options": {"num_gpu": 0}})
     r.raise_for_status()
@@ -54,4 +77,6 @@ def embed(texts: list[str], client: httpx.Client | None = None) -> list[list[flo
 
 
 def provider() -> LLM:
+    if config.E2E_FAKE_LLM:
+        return FakeLLM()
     return CloudLLM() if config.LLM_PROVIDER == "CLOUD" else OllamaLLM()
