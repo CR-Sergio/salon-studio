@@ -176,6 +176,7 @@ Elegir proveedor es un eje más en "Procesamiento IA" (P-22): activo, respaldo, 
 - Los dos eligieron bien la herramienta y sus argumentos en español: no inventaron precio.
 - Cambiar entre GPU y CPU recarga el modelo, unos 10-20 s: así salen los 21.5 s de la prueba de herramienta, que vino justo después de las corridas en CPU. Por eso la política del Sprint 9 decide **por conversación**, no por mensaje, y deja calientes los dos modelos (4B en VRAM y 2B en RAM) cuando la memoria alcanza.
 - **No se midió todavía con el render corriendo al mismo tiempo**: la CPU también la usa SDXL con offload. Es un criterio del Sprint 9.
+- **Prueba de carga del Sprint 9 (14/11/2026):** con un render real en curso, 1 conversación en CPU (2B) da 6.3 s; 5 simultáneas dan una mediana de 22.6 s (p95 28.8 s), sin errores. La RAM no alcanza para tener calientes el 4B y el 2B durante un render: solo el 2B en CPU (AVANCE).
 - La PC tiene unos 0.5 GB de RAM libres con Docker. Ollama se apagó al terminar la medición (`docker rm -f ollama-medicion`); los modelos quedan en el volumen `ollama-models`.
 
 ---

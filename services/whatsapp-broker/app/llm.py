@@ -29,8 +29,9 @@ class OllamaLLM:
     def chat(self, messages: list[dict], busy: bool) -> Reply:
         model = config.LLM_CPU_MODEL if busy else config.LLM_GPU_MODEL
         options = {"temperature": 0.2, "num_predict": 300} | ({"num_gpu": 0} if busy else {})
+        # GPU: se suelta a los 60 s para devolverle la VRAM al render (PLAN_FASE3 §5); CPU: se queda en RAM 10 min
         r = self.client.post("/api/chat", json={"model": model, "messages": messages, "stream": False, "think": False,
-                                                "keep_alive": "10m", "options": options})
+                                                "keep_alive": "10m" if busy else "60s", "options": options})
         r.raise_for_status()
         return Reply(r.json()["message"]["content"].strip(), model, "CPU" if busy else "GPU")
 

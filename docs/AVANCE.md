@@ -9,6 +9,30 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
+## Fase 3 · Sprint 9 · Broker, simulador, LLM y RAG, A04 (14/11/2026) · terminado, espera la revisión de MrM
+Plan: `docs/PLAN_FASE3.md` (aprobado el 14/11/2026, P-38 a P-47). Decisiones de diseño: DECISIONES, "Diseño del Sprint 9".
+
+**Hecho**
+- **whatsapp-broker** (P-38): `POST/GET /api/v1/webhooks/whatsapp` con firma `X-Hub-Signature-256` sobre el cuerpo crudo, idempotencia por `message_id`, alta de Meta (`hub.challenge`), estados de entrega, cola en Redis con 5 reintentos y cola de fallidos.
+- **Proveedor intercambiable** (P-39): SIMULADOR y META_CLOUD (Graph API; credenciales por salón cifradas en `/plataforma/whatsapp`, "Probar conexión" que sincroniza plantillas), ventana de 24 h, plantillas aprobadas y consumo contra `max_whatsapp_month` (429 `QUOTA_EXCEEDED`).
+- **LLM y RAG** (P-40): Ollama `qwen3.5:4b` en GPU y `qwen3.5:2b` en CPU con render en curso; interfaz NUBE compatible con OpenAI (solo la interfaz); `bge-m3` en pgvector filtrado por salón; guardarrailes: sin datos → asesor, cualquier monto → asesor, el texto del cliente no es instrucción, cada turno queda en `bot_turns`.
+- **A04 Calendario** (mockup Stitch): vista salones y vista mes, apartados de 48 h con anticipo requerido y ejecutivo, "Registrar anticipo y confirmar" y "Liberar fecha".
+- **Simulador** en el portal con las burbujas de C01-C05; pasa por el mismo webhook firmado. `WHATSAPP_SIMULATOR=1` fuera de `development`/`test` impide arrancar al core-api y al broker (prueba).
+- **Security-review del broker** y sus correcciones (ver DECISIONES).
+- Capturas: `docs/capturas/sprint9/A04-calendario.png` y `simulador-whatsapp.png`.
+
+**Prueba de carga (GTX 1660 de 6 GB, 16 GB de RAM con ~0.5 GB libres con Docker)**
+- La RAM **no alcanza** para dejar calientes el 4B en GPU y el 2B en CPU mientras hay render: SDXL con offload ya deja la PC con 0.2-0.7 GB libres. Por lo tanto (MrM 14/11/2026): **mientras hay render, solo el 2B en CPU**; el 4B se suelta de la VRAM a los 60 s de su última respuesta.
+- Con un render real en curso: **1 conversación** en CPU → 6.3 s por respuesta (4.5 s sin render); **5 conversaciones simultáneas** → mediana 22.6 s, p95 28.8 s, 0 errores (15 de 15 respuestas). El render terminó sus pasadas sin fallar, pero en la ventana de la prueba no estaba difundiendo, así que **no hay una medición limpia** del efecto del bot sobre el render; la referencia del render solo es de 30-37 s por paso (con mucha variación por la RAM).
+- Umbral del RAG calibrado con bge-m3 real: 0.44 (preguntas del salón ≥ 0.449, ajenas ≤ 0.431; margen estrecho).
+
+**Pruebas:** core-api 172, broker 24, ai-pipeline 113 (+1 omitida), Playwright 18 (+1 omitida sin ai-pipeline). Playwright levanta un broker de pruebas con `E2E_FAKE_LLM`.
+
+**Pendiente / desviaciones**
+- Elegir el LLM desde "Procesamiento IA" pasa al Sprint 10 (hoy por `LLM_PROVIDER`).
+- Con 5 conversaciones simultáneas durante un render, 23-29 s por respuesta es lento para WhatsApp. Opciones para decidir: NUBE (P-40) en horas pico, o una GPU dedicada en producción.
+- Atajos marcados en el código: límites por contacto y sincronización del RAG en memoria (pasar a Redis con varias réplicas); Fernet sin rotación.
+
 ## Paso 0 · Seguridad de la sesión antes de la Fase 3 (12/11/2026) ✅
 - **Sesión en cookie httpOnly + SameSite=Strict + CSRF** (doble envío firmado). La web llama a `/api/v1` en su mismo origen (proxy de Next con `CORE_API_URL`) y nunca ve el JWT. Bearer solo para clientes nativos (`X-Client-Type: native`). Cerrar sesión revoca los tokens (`session_version`).
 - **TOTP obligatorio para el PLATFORM_OWNER**: activación con QR en `/plataforma`, código en el login y 10 códigos de respaldo de un solo uso. Migración `0020`.

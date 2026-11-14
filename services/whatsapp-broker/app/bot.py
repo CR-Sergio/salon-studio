@@ -10,7 +10,9 @@ from typing import NamedTuple
 
 from app import core_client, llm, rag
 
-MIN_SIMILARITY = 0.45  # medido con bge-m3: por debajo, la pregunta no tiene que ver con los datos del salón
+# Calibrado con bge-m3 (scripts/carga_llm.py umbral, 14/11/2026): preguntas del salón ≥ 0.449, ajenas ≤ 0.431. Margen
+# estrecho: la segunda barrera es que el modelo conteste "No tengo ese dato" (instrucción del sistema).
+MIN_SIMILARITY = 0.44
 HANDOFF = "No tengo ese dato. ¿Quieres que te comunique con una persona del salón? Responde *asesor* y te contactamos."
 SYSTEM = ("Eres el asistente de WhatsApp de un salón de eventos. Responde en español, breve (máximo 3 frases) y cálido. "
           "Usa SOLO la información entre <datos> y </datos>. Si no está ahí, responde exactamente: \"No tengo ese dato.\" "
