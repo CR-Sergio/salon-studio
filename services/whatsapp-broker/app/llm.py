@@ -1,0 +1,57 @@
+"""Modelo de lenguaje intercambiable (P-40): LOCAL = Ollama en la GTX 1660; NUBE = solo la interfaz (compatible OpenAI).
+
+Prioridad de la GPU: si hay un render en curso, el bot contesta con el modelo chico en CPU (`num_gpu: 0`) y nunca
+le quita VRAM al render (PLAN_FASE3 §5). Los embeddings (bge-m3) siempre en CPU por la misma razón.
+"""
+from typing import NamedTuple, Protocol
+
+import httpx
+
+from app import config
+
+
+class Reply(NamedTuple):
+    text: str
+    model: str
+    device: str  # GPU | CPU | CLOUD
+
+
+class LLM(Protocol):
+    def chat(self, messages: list[dict], busy: bool) -> Reply: ...
+
+
+class OllamaLLM:
+    def __init__(self, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(base_url=config.OLLAMA_URL, timeout=120)
+
+    def chat(self, messages: list[dict], busy: bool) -> Reply:
+        model = config.LLM_CPU_MODEL if busy else config.LLM_GPU_MODEL
+        options = {"temperature": 0.2, "num_predict": 300} | ({"num_gpu": 0} if busy else {})
+        r = self.client.post("/api/chat", json={"model": model, "messages": messages, "stream": False, "think": False,
+                                                "keep_alive": "10m", "options": options})
+        r.raise_for_status()
+        return Reply(r.json()["message"]["content"].strip(), model, "CPU" if busy else "GPU")
+
+
+class CloudLLM:
+    """Solo la interfaz (MrM: no se contrata nada). Cualquier servicio compatible con /chat/completions."""
+
+    def __init__(self, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(base_url=config.CLOUD_LLM_URL, timeout=60,
+                                             headers={"Authorization": f"Bearer {config.CLOUD_LLM_KEY}"})
+
+    def chat(self, messages: list[dict], busy: bool) -> Reply:
+        r = self.client.post("/chat/completions", json={"model": config.CLOUD_LLM_MODEL, "messages": messages, "temperature": 0.2})
+        r.raise_for_status()
+        return Reply(r.json()["choices"][0]["message"]["content"].strip(), config.CLOUD_LLM_MODEL, "CLOUD")
+
+
+def embed(texts: list[str], client: httpx.Client | None = None) -> list[list[float]]:
+    c = client or httpx.Client(base_url=config.OLLAMA_URL, timeout=120)
+    r = c.post("/api/embed", json={"model": config.EMBED_MODEL, "input": texts, "keep_alive": "10m", "options": {"num_gpu": 0}})
+    r.raise_for_status()
+    return r.json()["embeddings"]
+
+
+def provider() -> LLM:
+    return CloudLLM() if config.LLM_PROVIDER == "CLOUD" else OllamaLLM()

@@ -1,45 +1,106 @@
-"""Broker de WhatsApp (SRS §1.1) · Meta Cloud API y bot RAG dual-role (SRS §3, §6 Fase 3).
+"""Broker de WhatsApp (SRS §1.1) · Meta Cloud API y bot RAG dual-role (SRS §3, §6 Fase 3; PLAN_FASE3 Sprint 9).
 
-Esqueleto: se construye en la Fase 3 (Sprints 9-11). Ya aplica la capa 3 de módulos (DEC 06/11/2026): un trabajo
-firmado por core-api sin el módulo WHATSAPP_* del tenant se rechaza aunque la firma sea válida.
+- `POST/GET /api/v1/webhooks/whatsapp` (SRS §5, P-38): receptor unificado firmado e idempotente.
+- `/internal/*`: trabajos firmados por el core-api (capa 3 de módulos) y "Probar conexión" de un canal.
+- Worker en segundo plano: cola en Redis con reintentos y cola de fallidos.
 """
-import hashlib
-import hmac
 import json
-import os
+import logging
+import threading
 import time
+import uuid
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
 
-INTERNAL_SECRET = os.environ.get("INTERNAL_SECRET", "")
+from app import config, core_client
+from app.db import channels, engine
+from app.providers import PROVIDERS
+from app.queue import RedisQueue
+from app.webhook import Rejected, receive, verify_subscription
+from app.worker import run_forever
+
+log = logging.getLogger("broker")
 # SRS §3 dual-role: leads (comercial) e invitados (RSVP)
 MODULE_BY_KIND = {"COMMERCIAL": "WHATSAPP_COMERCIAL", "GUESTS": "WHATSAPP_INVITADOS"}
+state: dict = {}
 
-app = FastAPI(title="Salón Studio · WhatsApp Broker", version="0.0.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    state["queue"] = RedisQueue()
+    stop = threading.Event()
+    worker = None
+    if config.WORKER:
+        worker = threading.Thread(target=run_forever, args=(state["queue"], stop), daemon=True, name="wa-worker")
+        worker.start()
+    yield
+    stop.set()
+    if worker:
+        worker.join(timeout=5)
+
+
+app = FastAPI(title="Salón Studio · WhatsApp Broker", version="0.9.0", lifespan=lifespan)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "fase": "Fase 3 (SRS §6)"}
+    return {"status": "ok", "simulator": config.WHATSAPP_SIMULATOR, "llm": config.LLM_PROVIDER}
 
 
-def _verify(body: bytes, signature: str | None) -> bool:
-    if len(INTERNAL_SECRET) < 32 or not signature:
-        return False
-    return hmac.compare_digest(hmac.new(INTERNAL_SECRET.encode(), body, hashlib.sha256).hexdigest(), signature)
+@app.get("/api/v1/webhooks/whatsapp", summary="Alta del webhook en Meta (hub.challenge)")
+def subscribe(mode: str | None = Query(None, alias="hub.mode"), token: str | None = Query(None, alias="hub.verify_token"),
+              challenge: str | None = Query(None, alias="hub.challenge")):
+    answer = verify_subscription(mode, token, challenge)
+    if answer is None:
+        raise HTTPException(403, "Verify token inválido")
+    return Response(answer, media_type="text/plain")
 
 
-@app.post("/internal/jobs", include_in_schema=False)
-async def internal_job(request: Request, x_signature: str | None = Header(default=None)):
+@app.post("/api/v1/webhooks/whatsapp", summary="Receptor unificado WhatsApp (Muestra renders a leads + soporte RSVP invitados)")
+async def webhook(request: Request, x_hub_signature_256: str | None = Header(default=None)):
     raw = await request.body()
-    if not _verify(raw, x_signature):
+    try:
+        new_ids = await run_in_threadpool(receive, raw, x_hub_signature_256)
+    except Rejected as e:
+        raise HTTPException(e.status, e.detail)
+    for message_id in new_ids:
+        state["queue"].push(message_id)
+    return {"ok": True}
+
+
+def _signed(raw: bytes, signature: str | None) -> dict:
+    if not core_client.verify(raw, signature):
         raise HTTPException(401, "Firma inválida")
     job = json.loads(raw)
     if job.get("exp", 0) < time.time():
         raise HTTPException(403, {"code": "EXPIRED", "message": "El trabajo venció"})
+    return job
+
+
+@app.post("/internal/jobs", include_in_schema=False)
+async def internal_job(request: Request, x_signature: str | None = Header(default=None)):
+    job = _signed(await request.body(), x_signature)
     module = MODULE_BY_KIND.get(job.get("kind"))
     if module is None:
         raise HTTPException(422, "Tipo de trabajo desconocido")
     if module not in job.get("modules", []):
         raise HTTPException(403, {"code": "MODULE_NOT_ENABLED", "module": module, "message": f"El tenant no tiene el módulo {module}"})
-    raise HTTPException(501, "Se implementa en la Fase 3 (SRS §6)")
+    raise HTTPException(501, "Los envíos que pide el portal llegan en el Sprint 10 (PLAN_FASE3)")
+
+
+@app.post("/internal/channels/{channel_id}/test", include_in_schema=False)
+async def test_channel(channel_id: uuid.UUID, request: Request, x_signature: str | None = Header(default=None)):
+    """P-39 "Probar conexión": lo pide el core-api desde /plataforma; el broker es el único que habla con Meta."""
+    _signed(await request.body(), x_signature)
+    with engine.connect() as conn:
+        channel = conn.execute(select(channels).where(channels.c.id == channel_id)).first()
+    if channel is None:
+        raise HTTPException(404, "Canal no encontrado")
+    try:
+        return await run_in_threadpool(PROVIDERS[channel.provider].test, channel)
+    except Exception as e:  # noqa: BLE001 · sin detalles de la respuesta de Meta (podrían traer datos de la cuenta)
+        log.warning("prueba de canal fallida: %s", type(e).__name__)
+        return {"ok": False, "detail": f"No se pudo conectar con Meta ({type(e).__name__})"}

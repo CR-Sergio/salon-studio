@@ -1,0 +1,53 @@
+"""Llamadas firmadas al core-api (dueño de los datos de negocio, PLAN_FASE3 §1). Mismo HMAC que ai-pipeline."""
+import hashlib
+import hmac
+import json
+import time
+
+import httpx
+
+from app.config import CORE_API_INTERNAL_URL, INTERNAL_SECRET
+
+
+class SendBlocked(Exception):
+    """El core-api no autorizó el envío: módulo apagado (403) o límite del plan (429). No se reintenta."""
+
+
+def sign(raw: bytes) -> str:
+    if len(INTERNAL_SECRET) < 32:
+        raise RuntimeError("Falta INTERNAL_SECRET (32+ caracteres)")
+    return hmac.new(INTERNAL_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+
+
+def verify(raw: bytes, signature: str | None) -> bool:
+    return bool(signature) and len(INTERNAL_SECRET) >= 32 and hmac.compare_digest(sign(raw), signature)
+
+
+def _post(path: str, payload: dict) -> httpx.Response:
+    raw = json.dumps({**payload, "exp": int(time.time()) + 60}).encode()
+    return httpx.post(f"{CORE_API_INTERNAL_URL}/api/v1/internal/whatsapp/{path}", content=raw, timeout=15,
+                      headers={"X-Signature": sign(raw), "Content-Type": "application/json"})
+
+
+def authorize_send(tenant_id: str, kind: str = "COMMERCIAL") -> None:
+    r = _post("authorize-send", {"tenant_id": tenant_id, "kind": kind})
+    if r.status_code in (403, 429):
+        detail = r.json().get("detail", {})
+        raise SendBlocked(detail.get("code", str(r.status_code)) if isinstance(detail, dict) else str(r.status_code))
+    r.raise_for_status()
+
+
+def knowledge(tenant_id: str) -> list[dict]:
+    r = _post("knowledge", {"tenant_id": tenant_id})
+    r.raise_for_status()
+    return r.json()["docs"]
+
+
+def gpu_busy() -> bool:
+    """Si el core-api no responde se asume ocupada: mejor contestar en CPU que tumbar un render."""
+    try:
+        r = _post("gpu", {})
+        r.raise_for_status()
+        return bool(r.json()["busy"])
+    except httpx.HTTPError:
+        return True

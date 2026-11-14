@@ -26,6 +26,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET en .env (ver .env.example)}
       CORS_ORIGINS: http://localhost:3000
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      APP_ENV: ${APP_ENV:-development}
+      WHATSAPP_BROKER_URL: http://whatsapp-broker:8000
+      WHATSAPP_SIMULATOR: ${WHATSAPP_SIMULATOR:-0}
+      FEATURES_DISABLED: ${FEATURES_DISABLED:-WHATSAPP_INVITADOS,CROQUIS_2D,CHECKIN_QR}
       INTERNAL_SECRET: ${INTERNAL_SECRET:?Falta INTERNAL_SECRET en .env}
       AI_CREDENTIALS_KEY: ${AI_CREDENTIALS_KEY:?Falta AI_CREDENTIALS_KEY en .env}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
@@ -95,8 +99,45 @@ services:
               count: all
               capabilities: [gpu]
 
+  # Fase 3 (P-38, P-39): receptor del webhook de Meta, cola y bot. Puerto 8003 = el que se expone con el túnel.
+  whatsapp-broker:
+    build: ./services/whatsapp-broker
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://salon:salon@db:5432/salon
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/1
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?Falta INTERNAL_SECRET en .env}
+      AI_CREDENTIALS_KEY: ${AI_CREDENTIALS_KEY:?Falta AI_CREDENTIALS_KEY en .env}
+      CORE_API_INTERNAL_URL: http://core-api:8000
+      WHATSAPP_SIMULATOR: ${WHATSAPP_SIMULATOR:-0}
+      LLM_PROVIDER: ${LLM_PROVIDER:-LOCAL}
+      OLLAMA_URL: http://ollama:11434
+    ports:
+      - "127.0.0.1:8003:8000"
+    depends_on:
+      - core-api
+      - redis
+
+  # P-40: LLM local en la GPU (perfil "llm": solo se levanta cuando se prueba el bot, por la RAM de la PC)
+  ollama:
+    image: ollama/ollama:0.40.16
+    profiles: ["llm"]
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
 volumes:
   pgdata:
   redisdata:
   s3data:
   hfmodels:
+  ollama-models:
+    external: true  # creado al medir el LLM (PLAN_FASE3 §5.1): conserva los modelos bajados

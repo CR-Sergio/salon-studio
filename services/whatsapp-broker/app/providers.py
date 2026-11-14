@@ -1,0 +1,95 @@
+"""Proveedor de WhatsApp intercambiable (P-39): SIMULADOR (desarrollo, demos y Playwright) y META_CLOUD.
+
+Toda salida pasa por `send`: ventana de 24 h (fuera de ella solo plantillas aprobadas), autorización del core-api
+(módulo + consumo contra `max_whatsapp_month`) y registro en `wa_messages` como OUT.
+"""
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from sqlalchemy import and_, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app import core_client
+from app.config import META_GRAPH_URL, WINDOW_HOURS
+from app.crypto import decrypt
+from app.db import engine, messages, templates
+
+
+class WindowClosed(Exception):
+    """Pasaron más de 24 h desde el último mensaje del contacto: solo se permiten plantillas aprobadas."""
+
+
+class TemplateNotApproved(Exception):
+    pass
+
+
+class SimulatorProvider:
+    """No sale nada a internet: el mensaje queda en `wa_messages` y el chat del portal lo muestra."""
+
+    def send(self, channel, to: str, payload: dict) -> str:
+        return f"wamid.SIMOUT.{uuid.uuid4().hex}"
+
+    def test(self, channel) -> dict:
+        return {"ok": True, "detail": "Simulador listo"}
+
+
+class MetaCloudProvider:
+    def __init__(self, client: httpx.Client | None = None):
+        self.client = client or httpx.Client(timeout=20)
+
+    def _headers(self, channel) -> dict:
+        return {"Authorization": f"Bearer {decrypt(channel.credentials_encrypted)['access_token']}"}
+
+    def send(self, channel, to: str, payload: dict) -> str:
+        r = self.client.post(f"{META_GRAPH_URL}/{channel.phone_number_id}/messages", headers=self._headers(channel),
+                             json={"messaging_product": "whatsapp", "to": to.lstrip("+"), **payload})
+        r.raise_for_status()  # error de Meta: el worker reintenta y, tras 5, va a la cola de fallidos
+        return r.json()["messages"][0]["id"]
+
+    def test(self, channel) -> dict:
+        """GET del número + sincronización de plantillas (P-39 "Probar conexión")."""
+        h = self._headers(channel)
+        r = self.client.get(f"{META_GRAPH_URL}/{channel.phone_number_id}", headers=h, params={"fields": "display_phone_number,verified_name"})
+        if r.status_code != 200:
+            return {"ok": False, "detail": f"Meta respondió {r.status_code} al consultar el número"}
+        t = self.client.get(f"{META_GRAPH_URL}/{channel.waba_id}/message_templates", headers=h, params={"limit": 100})
+        if t.status_code != 200:
+            return {"ok": False, "detail": f"Meta respondió {t.status_code} al leer las plantillas"}
+        rows = t.json().get("data", [])
+        with engine.begin() as conn:
+            for tpl in rows:
+                stmt = pg_insert(templates).values(
+                    id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, name=tpl["name"], language=tpl.get("language", "es_MX"),
+                    category=tpl.get("category", "UTILITY"), status=tpl.get("status", "PENDING"), components=tpl.get("components", []))
+                conn.execute(stmt.on_conflict_do_update(constraint="uq_wa_templates_channel_name_lang",
+                                                        set_={"status": stmt.excluded.status, "components": stmt.excluded.components}))
+        return {"ok": True, "detail": f"Número {r.json().get('display_phone_number', '')} verificado · {len(rows)} plantillas"}
+
+
+PROVIDERS = {"SIMULATOR": SimulatorProvider(), "META_CLOUD": MetaCloudProvider()}
+
+
+def window_open(contact, now: datetime | None = None) -> bool:
+    last = contact.last_inbound_at
+    return last is not None and (now or datetime.now(timezone.utc)) - last < timedelta(hours=WINDOW_HOURS)
+
+
+def send(channel, contact, payload: dict, kind: str = "text", module: str = "COMMERCIAL") -> uuid.UUID:
+    """Envía y registra. Lanza WindowClosed, TemplateNotApproved o core_client.SendBlocked antes de gastar cupo."""
+    if kind == "template":
+        name, lang = payload["template"]["name"], payload["template"]["language"]["code"]
+        with engine.connect() as conn:
+            ok = conn.execute(select(templates.c.id).where(and_(templates.c.channel_id == channel.id, templates.c.name == name,
+                                                                templates.c.language == lang, templates.c.status == "APPROVED"))).first()
+        if ok is None:
+            raise TemplateNotApproved(name)
+    elif not window_open(contact):
+        raise WindowClosed()
+    core_client.authorize_send(str(channel.tenant_id), module)
+    provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
+    mid = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="OUT",
+                                             provider_message_id=provider_id, kind=kind, body=payload, status="SENT"))
+    return mid
