@@ -61,7 +61,13 @@ def subscribe(mode: str | None = Query(None, alias="hub.mode"), token: str | Non
 
 @app.post("/api/v1/webhooks/whatsapp", summary="Receptor unificado WhatsApp (Muestra renders a leads + soporte RSVP invitados)")
 async def webhook(request: Request, x_hub_signature_256: str | None = Header(default=None)):
-    raw = await request.body()
+    if int(request.headers.get("content-length") or 0) > config.MAX_WEBHOOK_BYTES:
+        raise HTTPException(413, "Mensaje demasiado grande")
+    raw = b""
+    async for chunk in request.stream():  # se corta al pasar el límite, sin leer todo a memoria
+        raw += chunk
+        if len(raw) > config.MAX_WEBHOOK_BYTES:
+            raise HTTPException(413, "Mensaje demasiado grande")
     try:
         new_ids = await run_in_threadpool(receive, raw, x_hub_signature_256)
     except Rejected as e:

@@ -28,11 +28,10 @@ class Answer(NamedTuple):
     latency_ms: int
 
 
-def invented_money(answer: str, context: str) -> bool:
-    """Guardarrail 2: toda cantidad de dinero de la respuesta tiene que estar en los datos que se le dieron."""
-    norm = lambda s: re.sub(r"[\s$,]", "", s.lower())  # noqa: E731
-    ctx = norm(context)
-    return any(norm(m) not in ctx for m in MONEY.findall(answer))
+def invented_money(answer: str) -> bool:
+    """Guardarrail 2: los datos del RAG no traen precios (las cifras solo salen del motor, Sprint 10), así que
+    CUALQUIER monto en la respuesta es inventado y se cambia por un asesor."""
+    return MONEY.search(answer) is not None
 
 
 def answer(tenant_id: str, question: str, model: llm.LLM | None = None, embed=llm.embed, busy: bool | None = None) -> Answer:
@@ -44,8 +43,9 @@ def answer(tenant_id: str, question: str, model: llm.LLM | None = None, embed=ll
         return Answer(HANDOFF, "-", "-", True, retrieved, int((time.perf_counter() - t0) * 1000))
     context = "\n".join(h.text for h in hits if h.similarity >= MIN_SIMILARITY)
     busy = core_client.gpu_busy() if busy is None else busy
+    safe = re.sub(r"[<>]", " ", question[:1000])  # el cliente no puede cerrar <cliente> ni abrir otra etiqueta
     reply = (model or llm.provider()).chat([{"role": "system", "content": SYSTEM},
-                                             {"role": "user", "content": f"<datos>\n{context}\n</datos>\n<cliente>{question[:1000]}</cliente>"}], busy)
+                                             {"role": "user", "content": f"<datos>\n{context}\n</datos>\n<cliente>{safe}</cliente>"}], busy)
     text = reply.text
-    handoff = "no tengo ese dato" in text.lower() or invented_money(text, context)
+    handoff = "no tengo ese dato" in text.lower() or invented_money(text)
     return Answer(HANDOFF if handoff else text, reply.model, reply.device, handoff, retrieved, int((time.perf_counter() - t0) * 1000))
