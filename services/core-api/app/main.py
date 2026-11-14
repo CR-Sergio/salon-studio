@@ -7,7 +7,8 @@ from fastapi.openapi.utils import get_openapi
 
 from app import ratelimit
 from app.config import CORS_ORIGINS, JWT_SECRET
-from app.routers import ai_admin, auth, business_rules, catalog, dashboard, future, leads, locations, photos, platform, quotations, renders, users
+from app.routers import (ai_admin, auth, business_rules, calendar, catalog, dashboard, future, leads, locations, photos, platform,
+                         quotations, renders, users, whatsapp)
 
 if len(JWT_SECRET) < 32:
     raise RuntimeError("Falta JWT_SECRET (mínimo 32 caracteres). Ver .env.example")
@@ -20,7 +21,8 @@ app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 # La web va por el proxy de Next (mismo origen); CORS queda acotado para clientes de desarrollo (security-review 12/11/2026)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Client-Type"])
-for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router):
+for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
+          calendar.router, whatsapp.router, whatsapp.internal, whatsapp.platform):
     app.include_router(r)
 
 

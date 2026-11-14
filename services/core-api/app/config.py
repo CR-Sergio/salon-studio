@@ -6,3 +6,9 @@ JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "720"))
 # Cookie de sesión solo por HTTPS; en desarrollo por http://localhost se apaga con COOKIE_SECURE=0
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1") != "0"
 CORS_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o]
+# Fase 3 (P-38, P-39): broker de WhatsApp y simulador. El simulador nunca en producción (MrM 14/11/2026).
+APP_ENV = os.environ.get("APP_ENV", "development")
+WHATSAPP_BROKER_URL = os.environ.get("WHATSAPP_BROKER_URL", "http://127.0.0.1:8003")
+WHATSAPP_SIMULATOR = os.environ.get("WHATSAPP_SIMULATOR", "0") == "1"
+if WHATSAPP_SIMULATOR and APP_ENV == "production":
+    raise RuntimeError("WHATSAPP_SIMULATOR=1 no se permite con APP_ENV=production")

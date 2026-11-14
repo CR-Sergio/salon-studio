@@ -1,0 +1,295 @@
+"""Fase 3 · Sprint 9 (docs/PLAN_FASE3.md, P-38/P-39/P-40 aprobadas 14/11/2026).
+
+- Rutas internas para whatsapp-broker, firmadas con INTERNAL_SECRET (mismo patrón que ai-pipeline → core-api):
+  autorizar un envío (módulo + consumo contra `max_whatsapp_month`), base de conocimiento del tenant (RAG) y GPU ocupada.
+- Simulador (WHATSAPP_SIMULATOR=1, nunca en producción): el portal "escribe" como un teléfono; el core-api arma el
+  payload de Meta, lo firma con el App Secret del canal simulado y lo manda al MISMO webhook del broker.
+- Panel del dueño: credenciales de Meta por tenant (Fernet), prueba de conexión (la hace el broker) y cola de fallidos.
+"""
+import hashlib
+import hmac
+import json
+import secrets
+import time
+import uuid
+from datetime import timedelta
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import ai, clock, modules
+from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
+from app.db import get_db
+from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Location, Module, Tenant, UsageKind, User,
+                        WaChannel, WaContact, WaMessage, WaTemplate)
+from app.phones import to_e164
+from app.schemas import Phone
+from app.routers.business_rules import get_rules
+from app.security import crm_user, platform_owner
+
+internal = APIRouter(prefix="/api/v1/internal/whatsapp", include_in_schema=False)
+router = APIRouter(prefix="/api/v1/whatsapp", tags=["WhatsApp"])
+platform = APIRouter(prefix="/api/v1/platform", tags=["Plataforma · WhatsApp"])
+
+MODULE_BY_KIND = {"COMMERCIAL": Module.WHATSAPP_COMERCIAL, "GUESTS": Module.WHATSAPP_INVITADOS}
+GPU_BUSY_WINDOW = timedelta(minutes=10)  # un trabajo colgado más viejo no bloquea al bot para siempre
+# Plantillas mínimas del plan (§2); en el simulador nacen aprobadas, en Meta se sincronizan desde la Graph API
+SEED_TEMPLATES = [("hello_world", "UTILITY"), ("invitacion_evento", "UTILITY"), ("recordatorio_cita", "UTILITY"),
+                  ("cotizacion_lista", "UTILITY"), ("pase_listo", "UTILITY"), ("encuesta_evento", "MARKETING"),
+                  ("aviso_cancelacion", "UTILITY")]
+
+
+# ---------- rutas internas (broker → core-api) ----------
+async def signed_body(request: Request) -> dict:
+    raw = await request.body()
+    if not ai.verify(raw, request.headers.get("X-Signature")):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Firma inválida")
+    body = json.loads(raw)
+    if body.get("exp", 0) < time.time():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EXPIRED", "message": "La petición venció"})
+    return body
+
+
+def _tenant(db: Session, tenant_id: str) -> Tenant:
+    tenant = db.get(Tenant, uuid.UUID(tenant_id))
+    if tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Tenant no encontrado")
+    return tenant
+
+
+@internal.post("/authorize-send")
+async def authorize_send(request: Request, db: Session = Depends(get_db)):
+    """Capa 2 de los módulos + consumo (P-39): un mensaje saliente solo sale si el módulo está activo y hay cupo."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    module = MODULE_BY_KIND.get(body.get("kind", ""))
+    if module is None or module.value not in modules.effective(tenant):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "MODULE_NOT_ENABLED", "module": module.value if module else None,
+                                                        "message": "El tenant no tiene el módulo de WhatsApp"})
+    quantity = max(1, int(body.get("quantity", 1)))
+    modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
+    modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
+    db.commit()
+    return {"ok": True}
+
+
+def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
+    """Fuentes del RAG (P-40) en frases. Sin precios: las cifras solo salen del motor (guardarrail 2)."""
+    docs = []
+    for item in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None))):
+        docs.append({"source_type": "CATALOGO", "source_id": str(item.id),
+                     "text": f"Insumo del catálogo: {item.item_name} (categoría {item.category.value.replace('_', ' ').lower()})."})
+    for loc in db.scalars(select(Location).where(Location.tenant_id == tenant_id)):
+        parts = [f"Recinto: {loc.name}."]
+        if loc.address:
+            parts.append(f"Dirección: {loc.address}.")
+        if loc.banquet_capacity:
+            parts.append(f"Aforo para banquete: {loc.banquet_capacity} personas.")
+        if loc.cocktail_capacity:
+            parts.append(f"Aforo para cóctel: {loc.cocktail_capacity} personas.")
+        docs.append({"source_type": "RECINTO", "source_id": str(loc.id), "text": " ".join(parts)})
+    rules = get_rules(db, tenant_id)
+    tiers = sorted(rules.cancellation_policy_json or [], key=lambda t: -t["min_days_before"])
+    cancel = "; ".join(f"con {t['min_days_before']} días o más de anticipación se reembolsa el {t['refund_percentage']} %" for t in tiers)
+    docs += [
+        {"source_type": "REGLAS", "source_id": "pagos", "text": (
+            f"Esquema de pagos: anticipo del {rules.deposit_percentage} % para bloquear la fecha; segundo pago del "
+            f"{rules.second_payment_percentage} % {rules.second_payment_days_before} días antes del evento; liquidación del "
+            f"{rules.final_payment_percentage} % {rules.final_payment_days_before} días antes.")},
+        {"source_type": "REGLAS", "source_id": "apartado", "text": (
+            f"La fecha se puede apartar sin costo por {rules.tentative_hold_hours} horas; sin anticipo, se libera sola. "
+            f"Las cotizaciones tienen vigencia de {rules.quote_validity_days} días.")},
+        {"source_type": "REGLAS", "source_id": "tolerancia", "text": (
+            f"Tolerancia de aforo: {rules.guest_tolerance_percentage} % de invitados extra de cortesía; arriba de eso se cobra por persona.")},
+        {"source_type": "REGLAS", "source_id": "cancelacion", "text": f"Política de cancelación: {cancel}." if cancel else "Sin política de cancelación registrada."},
+    ]
+    return docs
+
+
+@internal.post("/knowledge")
+async def knowledge(request: Request, db: Session = Depends(get_db)):
+    body = await signed_body(request)
+    return {"docs": knowledge_docs(db, _tenant(db, body["tenant_id"]).id)}
+
+
+@internal.post("/gpu")
+async def gpu_busy(request: Request, db: Session = Depends(get_db)):
+    """P-40: con un render LOCAL en cola o corriendo, el bot contesta en CPU con el modelo chico."""
+    await signed_body(request)
+    since = clock.now_utc() - GPU_BUSY_WINDOW
+    busy = db.scalar(select(AiJob.id).where(AiJob.provider == AiProvider.LOCAL, AiJob.created_at >= since,
+                                            AiJob.status.in_([AiJobStatus.QUEUED, AiJobStatus.RUNNING])).limit(1))
+    return {"busy": busy is not None}
+
+
+# ---------- broker (core-api → broker) ----------
+def _signed_post(path: str, payload: dict, timeout: float = 30) -> httpx.Response:
+    raw = json.dumps({**payload, "exp": int(time.time()) + 60}).encode()
+    try:
+        return httpx.post(f"{WHATSAPP_BROKER_URL}{path}", content=raw, timeout=timeout,
+                          headers={"X-Signature": ai.sign(raw), "Content-Type": "application/json"})
+    except httpx.HTTPError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "El broker de WhatsApp no responde")
+
+
+# ---------- simulador (P-39) ----------
+def _require_simulator() -> None:
+    if not WHATSAPP_SIMULATOR:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "El simulador de WhatsApp no está activo en este entorno")
+
+
+def simulator_channel(db: Session, tenant_id: uuid.UUID) -> WaChannel:
+    channel = db.scalar(select(WaChannel).where(WaChannel.tenant_id == tenant_id, WaChannel.provider == "SIMULATOR"))
+    if channel:
+        return channel
+    creds = {"app_secret": secrets.token_urlsafe(32), "verify_token": secrets.token_urlsafe(16), "access_token": "simulador"}
+    channel = WaChannel(tenant_id=tenant_id, provider="SIMULATOR", phone_number_id=f"sim-{tenant_id.hex[:16]}", waba_id="simulador",
+                        credentials_encrypted=ai.encrypt(creds), credentials_hint="simulador", enabled=True)
+    db.add(channel)
+    db.flush()
+    db.add_all(WaTemplate(tenant_id=tenant_id, channel_id=channel.id, name=n, category=c, status="APPROVED") for n, c in SEED_TEMPLATES)
+    db.commit()
+    return channel
+
+
+class SimReply(BaseModel):
+    id: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=100)
+
+
+class SimInbound(BaseModel):
+    phone: Phone  # E.164 validado
+    name: str | None = Field(default=None, max_length=100)
+    text: str | None = Field(default=None, min_length=1, max_length=4096)
+    reply: SimReply | None = None
+
+
+def meta_payload(channel: WaChannel, phone_digits: str, body: SimInbound) -> dict:
+    """Mismo formato que manda la Meta Cloud API (webhook `messages`)."""
+    msg = {"from": phone_digits, "id": f"wamid.SIM.{uuid.uuid4().hex}", "timestamp": str(int(time.time()))}
+    if body.reply:
+        msg |= {"type": "interactive", "interactive": {"type": "button_reply", "button_reply": body.reply.model_dump()}}
+    else:
+        msg |= {"type": "text", "text": {"body": body.text}}
+    value = {"messaging_product": "whatsapp", "metadata": {"display_phone_number": "simulador", "phone_number_id": channel.phone_number_id},
+             "contacts": [{"profile": {"name": body.name or "Contacto simulado"}, "wa_id": phone_digits}], "messages": [msg]}
+    return {"object": "whatsapp_business_account", "entry": [{"id": channel.waba_id, "changes": [{"field": "messages", "value": value}]}]}
+
+
+@router.post("/simulator/messages", summary="Simulador: el teléfono escribe al bot (solo desarrollo, P-39)")
+def simulator_send(body: SimInbound, user: User = Depends(crm_user), db: Session = Depends(get_db),
+                   _: User = Depends(modules.require_module(Module.WHATSAPP_COMERCIAL))):
+    _require_simulator()
+    if not body.text and not body.reply:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escribe un mensaje o elige una opción")
+    channel = simulator_channel(db, user.tenant_id)
+    raw = json.dumps(meta_payload(channel, body.phone.lstrip("+"), body)).encode()
+    secret = ai.decrypt(channel.credentials_encrypted)["app_secret"]
+    signature = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    try:
+        r = httpx.post(f"{WHATSAPP_BROKER_URL}/api/v1/webhooks/whatsapp", content=raw, timeout=10,
+                       headers={"X-Hub-Signature-256": signature, "Content-Type": "application/json"})
+    except httpx.HTTPError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "El broker de WhatsApp no responde")
+    if r.status_code != 200:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "El broker rechazó el mensaje")
+    return {"ok": True}
+
+
+@router.get("/simulator/messages", summary="Simulador: conversación de un teléfono (solo desarrollo)")
+def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: User = Depends(crm_user), db: Session = Depends(get_db),
+                       _: User = Depends(modules.require_module(Module.WHATSAPP_COMERCIAL))):
+    _require_simulator()
+    try:
+        phone = to_e164(phone)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Revisa el campo: teléfono")
+    channel = simulator_channel(db, user.tenant_id)
+    contact = db.scalar(select(WaContact).where(WaContact.channel_id == channel.id, WaContact.phone == phone))
+    if contact is None:
+        return {"mode": "BOT", "messages": []}
+    rows = db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at, WaMessage.id).limit(200))
+    return {"mode": contact.mode, "messages": [{"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": m.body,
+                                                 "status": m.status, "created_at": m.created_at.isoformat()} for m in rows]}
+
+
+@router.get("/simulator/status", summary="¿Está activo el simulador en este entorno?")
+def simulator_status(user: User = Depends(crm_user)):
+    return {"enabled": WHATSAPP_SIMULATOR}
+
+
+# ---------- panel del dueño de la plataforma ----------
+class MetaCredentials(BaseModel):
+    phone_number_id: str = Field(pattern=r"^\d{5,30}$")
+    waba_id: str = Field(pattern=r"^\d{5,30}$")
+    access_token: str = Field(min_length=20, max_length=1000)
+    app_secret: str = Field(min_length=16, max_length=200)
+    verify_token: str = Field(min_length=16, max_length=200)
+
+
+def _channel_out(c: WaChannel) -> dict:
+    return {"id": str(c.id), "provider": c.provider, "phone_number_id": c.phone_number_id, "waba_id": c.waba_id,
+            "credentials_hint": c.credentials_hint, "enabled": c.enabled, "last_test_ok": c.last_test_ok,
+            "last_test_at": c.last_test_at.isoformat() if c.last_test_at else None, "last_test_detail": c.last_test_detail}
+
+
+def _tenant_or_404(db: Session, tenant_id: uuid.UUID) -> Tenant:
+    tenant = db.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Salón no encontrado")
+    return tenant
+
+
+@platform.get("/tenants/{tenant_id}/whatsapp", summary="Canales de WhatsApp del salón (sin secretos)")
+def list_channels(tenant_id: uuid.UUID, _: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    _tenant_or_404(db, tenant_id)
+    return [_channel_out(c) for c in db.scalars(select(WaChannel).where(WaChannel.tenant_id == tenant_id).order_by(WaChannel.created_at))]
+
+
+@platform.put("/tenants/{tenant_id}/whatsapp", summary="Guarda las credenciales de Meta Cloud API del salón (cifradas, P-39)")
+def save_meta_channel(tenant_id: uuid.UUID, body: MetaCredentials, _: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    _tenant_or_404(db, tenant_id)
+    channel = db.scalar(select(WaChannel).where(WaChannel.tenant_id == tenant_id, WaChannel.provider == "META_CLOUD"))
+    other = db.scalar(select(WaChannel).where(WaChannel.phone_number_id == body.phone_number_id))
+    if other and (channel is None or other.id != channel.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ese número ya está registrado en otro salón")
+    if channel is None:
+        channel = WaChannel(tenant_id=tenant_id, provider="META_CLOUD")
+        db.add(channel)
+    creds = body.model_dump(include={"access_token", "app_secret", "verify_token"})
+    channel.phone_number_id, channel.waba_id = body.phone_number_id, body.waba_id
+    channel.credentials_encrypted = ai.encrypt(creds)
+    channel.credentials_hint = f"token {ai.mask(body.access_token)} · número …{body.phone_number_id[-4:]}"
+    channel.enabled, channel.last_test_ok, channel.last_test_detail = False, None, None  # credenciales nuevas: hay que probar
+    db.commit()
+    return _channel_out(channel)
+
+
+@platform.post("/tenants/{tenant_id}/whatsapp/{channel_id}/test", summary="Prueba la conexión con Meta y sincroniza plantillas (lo hace el broker)")
+def test_channel(tenant_id: uuid.UUID, channel_id: uuid.UUID, _: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    channel = db.get(WaChannel, channel_id)
+    if channel is None or channel.tenant_id != tenant_id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Canal no encontrado")
+    r = _signed_post(f"/internal/channels/{channel_id}/test", {})
+    result = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    channel.last_test_at, channel.last_test_ok = clock.now_utc(), r.status_code == 200 and bool(result.get("ok"))
+    channel.last_test_detail = str(result.get("detail", "Sin respuesta del broker"))[:300]
+    channel.enabled = channel.last_test_ok  # no se activa sin una prueba exitosa (como PROVIDER_NOT_TESTED)
+    db.commit()
+    return _channel_out(channel)
+
+
+def mask_phone(phone: str) -> str:
+    return f"{phone[:4]}…{phone[-2:]}" if len(phone) > 6 else "…"
+
+
+@platform.get("/whatsapp/dead-letters", summary="Cola de fallidos: mensajes que el bot no pudo procesar tras 5 intentos")
+def dead_letters(_: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    rows = db.execute(select(WaMessage, Tenant.name, WaContact.phone).join(Tenant, Tenant.id == WaMessage.tenant_id)
+                      .join(WaContact, WaContact.id == WaMessage.contact_id)
+                      .where(WaMessage.status == "DEAD").order_by(WaMessage.created_at.desc()).limit(100)).all()
+    return [{"id": str(m.id), "tenant": name, "phone": mask_phone(phone), "attempts": m.attempts,
+             "last_error": m.last_error, "created_at": m.created_at.isoformat()} for m, name, phone in rows]

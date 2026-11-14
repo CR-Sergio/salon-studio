@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def schema():
     """Base limpia + migración real de Alembic (así también se prueba la migración)."""
     with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+        conn.execute(text("DROP SCHEMA IF EXISTS whatsapp CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
     cfg = Config(str(ROOT / "alembic.ini"))
     cfg.set_main_option("script_location", str(ROOT / "alembic"))
     command.upgrade(cfg, "head")
@@ -40,7 +40,7 @@ def schema():
 def clean_tables():
     ratelimit.reset()  # el límite de intentos de login es por proceso; cada prueba empieza en cero
     yield
-    names = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    names = ", ".join(t.fullname for t in Base.metadata.sorted_tables)
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {names} CASCADE"))
 
