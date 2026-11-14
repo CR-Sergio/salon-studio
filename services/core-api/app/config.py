@@ -10,5 +10,5 @@ CORS_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000
 APP_ENV = os.environ.get("APP_ENV", "development")
 WHATSAPP_BROKER_URL = os.environ.get("WHATSAPP_BROKER_URL", "http://127.0.0.1:8003")
 WHATSAPP_SIMULATOR = os.environ.get("WHATSAPP_SIMULATOR", "0") == "1"
-if WHATSAPP_SIMULATOR and APP_ENV == "production":
-    raise RuntimeError("WHATSAPP_SIMULATOR=1 no se permite con APP_ENV=production")
+if WHATSAPP_SIMULATOR and APP_ENV not in {"development", "test"}:  # lista permitida (security-review Sprint 9)
+    raise RuntimeError(f"WHATSAPP_SIMULATOR=1 no se permite con APP_ENV={APP_ENV} (solo development o test)")

@@ -4,12 +4,13 @@ import os
 APP_ENV = os.environ.get("APP_ENV", "development")
 # MrM 14/11/2026: el simulador nunca en producción; el broker no arranca si alguien lo deja encendido
 WHATSAPP_SIMULATOR = os.environ.get("WHATSAPP_SIMULATOR", "0") == "1"
-if WHATSAPP_SIMULATOR and APP_ENV == "production":
-    raise RuntimeError("WHATSAPP_SIMULATOR=1 no se permite con APP_ENV=production")
+DEV_ENVS = {"development", "test"}  # lista permitida: si APP_ENV falta o es otro, el simulador no arranca
+if WHATSAPP_SIMULATOR and APP_ENV not in DEV_ENVS:
+    raise RuntimeError(f"WHATSAPP_SIMULATOR=1 no se permite con APP_ENV={APP_ENV} (solo development o test)")
 # Pruebas de interfaz (Playwright): LLM y embeddings deterministas sin Ollama, como E2E_FAKE_RENDER en ai-pipeline
 E2E_FAKE_LLM = os.environ.get("E2E_FAKE_LLM", "0") == "1"
-if E2E_FAKE_LLM and APP_ENV == "production":
-    raise RuntimeError("E2E_FAKE_LLM=1 no se permite con APP_ENV=production")
+if E2E_FAKE_LLM and APP_ENV not in DEV_ENVS:
+    raise RuntimeError(f"E2E_FAKE_LLM=1 no se permite con APP_ENV={APP_ENV} (solo development o test)")
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql+psycopg://salon:salon@127.0.0.1:5433/salon")
 REDIS_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
@@ -30,5 +31,7 @@ CLOUD_LLM_MODEL = os.environ.get("CLOUD_LLM_MODEL", "")
 CLOUD_LLM_KEY = os.environ.get("CLOUD_LLM_KEY", "")
 
 MAX_WEBHOOK_BYTES = 256 * 1024
-MAX_ATTEMPTS = 5  # luego, cola de fallidos (Sprint 9: aceptación)
+MAX_ATTEMPTS = 5
+CONTACT_MESSAGES_PER_MINUTE = 10  # security-review Sprint 9: un número no quema la cuota ni la GPU del salón
+KNOWLEDGE_SYNC_SECONDS = 60  # el RAG se sincroniza con el core-api a lo mucho una vez por minuto por salón  # luego, cola de fallidos (Sprint 9: aceptación)
 WINDOW_HOURS = 24  # ventana de servicio de WhatsApp

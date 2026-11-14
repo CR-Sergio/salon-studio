@@ -49,7 +49,8 @@ cloudflared tunnel --url http://localhost:8003
 ```
 
 - `cloudflared` es de Cloudflare y gratis. El *quick tunnel* no pide cuenta y da una URL `https://<algo>.trycloudflare.com`, que cambia en cada arranque.
-- `8003` es el puerto del whatsapp-broker en docker-compose (se fija en el Sprint 9).
+- `8003` es el puerto del whatsapp-broker en docker-compose.
+- **Qué queda expuesto:** el túnel publica todo el puerto, pero el broker solo atiende ahí el webhook. `/internal/*` responde 404 si la petición trae encabezados de proxy o túnel (`X-Forwarded-For`, `Cf-Connecting-IP`), y la documentación (`/docs`) está apagada. En producción, el proxy debe enrutar solo `/api/v1/webhooks/whatsapp` al broker.
 
 En la app de Meta, ve a **WhatsApp → Configuration → Webhook**:
 - **Callback URL:** `https://<algo>.trycloudflare.com/api/v1/webhooks/whatsapp`

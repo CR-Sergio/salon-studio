@@ -42,12 +42,22 @@ async def lifespan(app: FastAPI):
         worker.join(timeout=5)
 
 
-app = FastAPI(title="Salón Studio · WhatsApp Broker", version="0.9.0", lifespan=lifespan)
+# security-review Sprint 9: el puerto del broker se publica con el túnel para el webhook; la documentación no se sirve y
+# /internal/* solo atiende llamadas directas (sin encabezados de proxy o túnel), además de exigir la firma interna.
+app = FastAPI(title="Salón Studio · WhatsApp Broker", version="0.9.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+PROXY_HEADERS = ("x-forwarded-for", "forwarded", "cf-connecting-ip", "x-real-ip")
+
+
+@app.middleware("http")
+async def internal_only_direct(request: Request, call_next):
+    if request.url.path.startswith("/internal") and any(h in request.headers for h in PROXY_HEADERS):
+        return Response(status_code=404)
+    return await call_next(request)
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "simulator": config.WHATSAPP_SIMULATOR, "llm": config.LLM_PROVIDER}
+    return {"status": "ok"}  # sin detalles de configuración: el puerto puede estar publicado
 
 
 @app.get("/api/v1/webhooks/whatsapp", summary="Alta del webhook en Meta (hub.challenge)")

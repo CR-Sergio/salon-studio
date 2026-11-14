@@ -20,7 +20,7 @@ def sign(raw: bytes) -> str:
 
 
 def verify(raw: bytes, signature: str | None) -> bool:
-    return bool(signature) and len(INTERNAL_SECRET) >= 32 and hmac.compare_digest(sign(raw), signature)
+    return bool(signature) and len(INTERNAL_SECRET) >= 32 and hmac.compare_digest(sign(raw).encode(), signature.encode())  # bytes: no ASCII → 401, no 500
 
 
 def _post(path: str, payload: dict) -> httpx.Response:

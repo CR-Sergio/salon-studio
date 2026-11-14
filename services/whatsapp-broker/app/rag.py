@@ -4,12 +4,14 @@ shortcut: se sincroniza con el core-api en cada pregunta (solo se embeben los te
 tráfico, cambiarlo por un aviso del core-api al editar catálogo, reglas o recintos.
 """
 import hashlib
+import time
 import uuid
 from typing import Callable, NamedTuple
 
 from sqlalchemy import delete, insert, select
 
 from app import core_client, llm
+from app.config import KNOWLEDGE_SYNC_SECONDS
 from app.db import chunks, engine
 
 Embedder = Callable[[list[str]], list[list[float]]]
@@ -25,9 +27,17 @@ def _hash(doc: dict) -> str:
     return hashlib.sha256(f"{doc['source_type']}|{doc['source_id']}|{doc['text']}".encode()).hexdigest()
 
 
+_last_sync: dict[str, float] = {}
+
+
 def sync(tenant_id: str, docs: list[dict] | None = None, embed: Embedder = llm.embed) -> int:
-    """Deja en la base exactamente los fragmentos actuales del tenant. Devuelve cuántos embebió."""
-    docs = core_client.knowledge(tenant_id) if docs is None else docs
+    """Deja en la base exactamente los fragmentos actuales del tenant. Devuelve cuántos embebió.
+    Sin `docs`, consulta al core-api a lo mucho cada KNOWLEDGE_SYNC_SECONDS por tenant."""
+    if docs is None:
+        if time.monotonic() - _last_sync.get(tenant_id, -1e9) < KNOWLEDGE_SYNC_SECONDS:
+            return 0
+        docs = core_client.knowledge(tenant_id)
+        _last_sync[tenant_id] = time.monotonic()
     wanted = {_hash(d): d for d in docs}
     with engine.begin() as conn:
         have = set(conn.scalars(select(chunks.c.content_hash).where(chunks.c.tenant_id == uuid.UUID(tenant_id))))

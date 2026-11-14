@@ -9,13 +9,16 @@ import hmac
 import json
 import logging
 import re
+import threading
+import time
 import uuid
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.config import MAX_WEBHOOK_BYTES, WHATSAPP_SIMULATOR
+from app.config import CONTACT_MESSAGES_PER_MINUTE, MAX_WEBHOOK_BYTES, WHATSAPP_SIMULATOR
 from app.crypto import decrypt
 from app.db import channels, contacts, engine, messages
 
@@ -26,6 +29,23 @@ OUT_STATUS = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed"
 class Rejected(Exception):
     def __init__(self, status: int, detail: str):
         self.status, self.detail = status, detail
+
+
+_seen: dict[tuple[str, str], deque] = defaultdict(deque)
+_rate_lock = threading.Lock()
+
+
+def _within_rate(channel_id: str, phone: str) -> bool:
+    """shortcut: contador en memoria del proceso; con varias réplicas del broker, pasarlo a Redis."""
+    now = time.monotonic()
+    with _rate_lock:
+        q = _seen[(channel_id, phone)]
+        while q and q[0] <= now - 60:
+            q.popleft()
+        if len(q) >= CONTACT_MESSAGES_PER_MINUTE:
+            return False
+        q.append(now)
+        return True
 
 
 def e164(wa_id: str) -> str:
@@ -79,12 +99,11 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
         raise Rejected(413, "Mensaje demasiado grande")
     try:
         payload = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise Rejected(400, "JSON inválido")
     channel = _channel_for(payload)
-    if channel is None:
-        log.warning("webhook de un número no registrado: se ignora")
-        return []
+    if channel is None:  # mismo 401 que una firma mala: no revela qué números están registrados
+        raise Rejected(401, "Firma inválida")
     _verify(channel, raw, signature)
     new_ids: list[str] = []
     now = datetime.now(timezone.utc)
@@ -97,6 +116,9 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                 names = {c.get("wa_id"): c.get("profile", {}).get("name") for c in value.get("contacts", [])}
                 for msg in value.get("messages", []):
                     phone = e164(str(msg.get("from", "")))
+                    if not _within_rate(str(channel.id), phone):
+                        log.warning("contacto %s pasó el límite de mensajes por minuto: se ignora", mask(phone))
+                        continue
                     upsert = pg_insert(contacts).values(id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, phone=phone,
                                                         name=(names.get(msg.get("from")) or None), last_inbound_at=now)
                     contact_id = conn.execute(upsert.on_conflict_do_update(
@@ -125,6 +147,10 @@ def verify_subscription(mode: str | None, token: str | None, challenge: str | No
         rows = conn.execute(select(channels.c.credentials_encrypted).where(channels.c.enabled.is_(True),
                                                                            channels.c.provider == "META_CLOUD")).all()
     for (enc,) in rows:
-        if hmac.compare_digest(decrypt(enc).get("verify_token", "").encode(), token.encode()):
+        try:
+            stored = decrypt(enc).get("verify_token", "")
+        except Exception:  # noqa: BLE001 · un canal ilegible (llave rotada) no tumba la verificación de los demás
+            continue
+        if hmac.compare_digest(stored.encode(), token.encode()):
             return challenge
     return None

@@ -58,16 +58,16 @@ def test_el_mismo_message_id_se_procesa_una_sola_vez(client, channel, queue):
     assert c.phone == "+528112345678" and c.name == "Ana"  # 52 1 → 52 (E.164 de México)
 
 
-def test_numero_no_registrado_se_ignora_y_json_roto_da_400(client, channel):
+def test_numero_no_registrado_da_401_y_json_roto_da_400(client, channel):
     raw = payload(dict(channel, phone_number_id="999"))
-    assert post(client, channel, raw).status_code == 200 and count(messages) == 0
+    assert post(client, channel, raw).status_code == 401 and count(messages) == 0  # mismo 401: no se enumeran números
     assert client.post("/api/v1/webhooks/whatsapp", content=b"{no es json", headers={"X-Hub-Signature-256": "x"}).status_code == 400
     assert client.post("/api/v1/webhooks/whatsapp", content=b"x" * (300 * 1024)).status_code == 413
 
 
 def test_canal_simulado_no_se_atiende_con_el_simulador_apagado(client, channel, monkeypatch):
     monkeypatch.setattr(webhook, "WHATSAPP_SIMULATOR", False)
-    assert post(client, channel, payload(channel)).status_code == 200
+    assert post(client, channel, payload(channel)).status_code == 401  # como un número no registrado
     assert count(messages) == 0
 
 
@@ -234,3 +234,23 @@ def test_simulador_en_produccion_impide_arrancar():
     assert r.returncode != 0 and "WHATSAPP_SIMULATOR=1 no se permite" in r.stderr
     ok = subprocess.run([sys.executable, "-c", "import app.config"], env={**env, "WHATSAPP_SIMULATOR": "0"}, capture_output=True, cwd=HERE)
     assert ok.returncode == 0
+
+
+# ---------- security-review del Sprint 9 ----------
+def test_un_contacto_no_pasa_de_10_mensajes_por_minuto(client, channel, queue):
+    for _ in range(12):
+        assert post(client, channel, payload(channel)).status_code == 200
+    assert count(messages) == 10 and len(queue.items) == 10  # no quema la cuota ni la GPU del salón
+
+
+def test_internal_no_atiende_por_el_tunel_y_sin_documentacion(client):
+    r = client.post("/internal/jobs", content=b"{}", headers={"X-Forwarded-For": "203.0.113.9"})
+    assert r.status_code == 404
+    assert client.get("/docs").status_code == 404 and client.get("/openapi.json").status_code == 404
+    assert client.get("/health").json() == {"status": "ok"}  # sin detalles de configuración
+
+
+def test_simulador_solo_con_entorno_permitido():
+    env = {**os.environ, "APP_ENV": "staging", "WHATSAPP_SIMULATOR": "1"}
+    r = subprocess.run([sys.executable, "-c", "import app.config"], env=env, capture_output=True, text=True, cwd=HERE)
+    assert r.returncode != 0 and "solo development o test" in r.stderr
