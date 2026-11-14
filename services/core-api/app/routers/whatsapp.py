@@ -273,7 +273,7 @@ def test_channel(tenant_id: uuid.UUID, channel_id: uuid.UUID, _: User = Depends(
     channel = db.get(WaChannel, channel_id)
     if channel is None or channel.tenant_id != tenant_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Canal no encontrado")
-    r = _signed_post(f"/internal/channels/{channel_id}/test", {})
+    r = _signed_post(f"/internal/channels/{channel_id}/test", {"channel_id": str(channel_id)})  # la firma cubre el canal
     result = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     channel.last_test_at, channel.last_test_ok = clock.now_utc(), r.status_code == 200 and bool(result.get("ok"))
     channel.last_test_detail = str(result.get("detail", "Sin respuesta del broker"))[:300]

@@ -110,7 +110,9 @@ async def internal_job(request: Request, x_signature: str | None = Header(defaul
 @app.post("/internal/channels/{channel_id}/test", include_in_schema=False)
 async def test_channel(channel_id: uuid.UUID, request: Request, x_signature: str | None = Header(default=None)):
     """P-39 "Probar conexión": lo pide el core-api desde /plataforma; el broker es el único que habla con Meta."""
-    _signed(await request.body(), x_signature)
+    job = _signed(await request.body(), x_signature)
+    if job.get("channel_id") != str(channel_id):  # la firma debe cubrir el canal de la ruta (no reusar una firma ajena)
+        raise HTTPException(403, "La firma no corresponde a este canal")
     with engine.connect() as conn:
         channel = conn.execute(select(channels).where(channels.c.id == channel_id)).first()
     if channel is None:

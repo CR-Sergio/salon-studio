@@ -254,3 +254,14 @@ def test_simulador_solo_con_entorno_permitido():
     env = {**os.environ, "APP_ENV": "staging", "WHATSAPP_SIMULATOR": "1"}
     r = subprocess.run([sys.executable, "-c", "import app.config"], env=env, capture_output=True, text=True, cwd=HERE)
     assert r.returncode != 0 and "solo development o test" in r.stderr
+
+
+def test_probar_canal_exige_que_la_firma_cubra_el_canal(client):
+    import json as _json
+    import time as _time
+
+    from app import core_client
+    meta = make_channel("META_CLOUD")
+    raw = _json.dumps({"exp": int(_time.time()) + 60, "channel_id": str(uuid.uuid4())}).encode()
+    r = client.post(f"/internal/channels/{meta['id']}/test", content=raw, headers={"X-Signature": core_client.sign(raw)})
+    assert r.status_code == 403
