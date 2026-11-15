@@ -107,14 +107,15 @@ def test_el_bot_contesta_y_queda_registrado(client, channel, queue, core):
     assert count(messages, messages.c.direction == "OUT") == 1 and count(bot_turns) == 1 and core["authorized"] == 1
 
 
-def test_cinco_fallas_van_a_la_cola_de_fallidos(client, channel, queue, core):
+def test_cinco_fallas_van_a_la_cola_de_fallidos(client, channel, queue, core, monkeypatch):
     mid = _inbound(client, channel, queue)
 
-    def boom(tenant_id, question):
+    def boom(*args, **kwargs):
         raise RuntimeError("Ollama caído")
 
+    monkeypatch.setattr(worker.commercial, "respond", boom)
     for attempt in range(1, 6):
-        worker.process(queue, mid, answer=boom)
+        worker.process(queue, mid)
         if attempt < 5:
             assert mid in queue.items  # reintento con espera creciente
             queue.items[mid] = 0

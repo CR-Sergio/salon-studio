@@ -1,0 +1,39 @@
+"""Herramientas del bot comercial (Sprint 10): cliente firmado de las rutas internas del core-api.
+
+find_or_create_lead, check_availability, hold_date, book_appointment, estimate_quote, send_quotation y handoff.
+"""
+from app import core_client
+
+
+def _call(name: str, tenant_id: str, phone: str | None = None, **args) -> dict:
+    r = core_client._post(f"tools/{name}", {"tenant_id": tenant_id, "phone": phone, "args": args})
+    r.raise_for_status()  # error del core-api: el worker reintenta y, tras 5, va a la cola de fallidos
+    return r.json()
+
+
+def find_or_create_lead(tenant_id: str, phone: str, **args) -> dict:
+    return _call("find-or-create-lead", tenant_id, phone, **args)
+
+
+def check_availability(tenant_id: str, date: str, guest_count: int | None, lead_id: str) -> dict:
+    return _call("check-availability", tenant_id, date=date, guest_count=guest_count, lead_id=lead_id)
+
+
+def hold_date(tenant_id: str, lead_id: str, date: str, location_id: str) -> dict:
+    return _call("hold-date", tenant_id, lead_id=lead_id, date=date, location_id=location_id)
+
+
+def book_appointment(tenant_id: str, lead_id: str, when: str, location_id: str | None = None) -> dict:
+    return _call("book-appointment", tenant_id, lead_id=lead_id, when=when, location_id=location_id)
+
+
+def estimate_quote(tenant_id: str, guest_count: int | None, date: str | None, text: str) -> dict:
+    return _call("estimate-quote", tenant_id, guest_count=guest_count, date=date, text=text)
+
+
+def send_quotation(tenant_id: str, lead_id: str) -> dict:
+    return _call("send-quotation", tenant_id, lead_id=lead_id)
+
+
+def handoff(tenant_id: str, lead_id: str | None, reason: str) -> dict:
+    return _call("handoff", tenant_id, lead_id=lead_id, reason=reason)

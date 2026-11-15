@@ -27,7 +27,9 @@ def test_sin_modulo_se_rechaza():
 
 
 def test_con_modulo_pasa_la_proteccion():
-    assert send(kind="COMMERCIAL", modules=["CORE", "WHATSAPP_COMERCIAL"]).status_code == 501  # Fase 3
+    r = send(kind="COMMERCIAL", modules=["CORE", "WHATSAPP_COMERCIAL"], action="SEND_TEXT", tenant_id=str(__import__("uuid").uuid4()),
+             phone="+528112345678", text="hola")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "NO_CHANNEL"  # pasó la capa 3; el salón no tiene número
 
 
 def test_firma_y_vencimiento():

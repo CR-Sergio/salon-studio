@@ -47,6 +47,13 @@ class MetaCloudProvider:
         r.raise_for_status()  # error de Meta: el worker reintenta y, tras 5, va a la cola de fallidos
         return r.json()["messages"][0]["id"]
 
+    def upload(self, channel, data: bytes, filename: str, mime: str) -> str:
+        """Documentos (A06, PDF): Meta los recibe por id de /media, no por enlace a nuestro almacenamiento."""
+        r = self.client.post(f"{META_GRAPH_URL}/{channel.phone_number_id}/media", headers=self._headers(channel),
+                             data={"messaging_product": "whatsapp", "type": mime}, files={"file": (filename, data, mime)})
+        r.raise_for_status()
+        return r.json()["id"]
+
     def test(self, channel) -> dict:
         """GET del número + sincronización de plantillas (P-39 "Probar conexión")."""
         h = self._headers(channel)

@@ -74,7 +74,45 @@ def core(monkeypatch):
     monkeypatch.setattr(core_client, "authorize_send", authorize)
     monkeypatch.setattr(core_client, "knowledge", lambda tenant_id: calls["docs"].get(tenant_id, []))
     monkeypatch.setattr(core_client, "gpu_busy", lambda: False)
+    monkeypatch.setattr(core_client, "_post", fake_core_tools(calls))  # Sprint 10: herramientas del bot comercial
     return calls
+
+
+def fake_core_tools(calls: dict):
+    """Las rutas internas de herramientas del core-api, en memoria: un lead por teléfono, dos recintos libres."""
+    import httpx
+    leads: dict = {}
+    calls.update(tool_calls=[], holds=[], estimate=None, leads=leads)
+    order = ["event_type", "tentative_date", "guest_count", "budget"]
+    labels = {"event_type": "tipo de evento", "tentative_date": "fecha", "guest_count": "invitados", "budget": "presupuesto"}
+
+    def post(path: str, payload: dict) -> httpx.Response:
+        name, args = path.split("/", 1)[1], payload.get("args", {})
+        calls["tool_calls"].append(name)
+        if name == "find-or-create-lead":
+            lead = leads.setdefault(payload["phone"], {"lead_id": str(uuid.uuid4()), "stage": "NEW", "first_name": args.get("first_name"),
+                                                       "tenant": "Salón Studio · Banquetería & Galas"})
+            lead.update({k: v for k, v in args.items() if k in order and v is not None})
+            lead["missing"] = [labels[k] for k in order if lead.get(k) is None]
+            if not lead["missing"] and lead["stage"] == "NEW":
+                lead["stage"] = "QUALIFIED"
+            body = lead
+        elif name == "check-availability":
+            body = {"date": args["date"], "alternatives": [], "free": [
+                {"location_id": "11111111-1111-1111-1111-111111111111", "name": "Salón Gran Imperial", "banquet_capacity": 500},
+                {"location_id": "22222222-2222-2222-2222-222222222222", "name": "Jardín Principal", "banquet_capacity": 350}]}
+        elif name == "hold-date":
+            calls["holds"].append(args)
+            body = {"location": "Salón Gran Imperial", "date": args["date"], "expires_at": "2026-11-16T12:00:00+00:00", "stage": "QUALIFIED"}
+        elif name == "estimate-quote":
+            body = calls["estimate"] or {"ok": False}
+        elif name == "send-quotation":
+            body = {"ok": False}
+        else:
+            body = {"ok": True}
+        return httpx.Response(200, json=body, request=httpx.Request("POST", "http://core/" + path))
+
+    return post
 
 
 def make_channel(provider="SIMULATOR", tenant_id=None, **creds) -> dict:

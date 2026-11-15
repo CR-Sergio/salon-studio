@@ -23,7 +23,8 @@ channels = Table(
 contacts = Table(
     "wa_contacts", md, Column("id", U, primary_key=True), Column("tenant_id", U, nullable=False), Column("channel_id", U, nullable=False),
     Column("phone", String(40), nullable=False), Column("name", String(200)), Column("last_inbound_at", DateTime(timezone=True)),
-    Column("mode", String(10), server_default="BOT", nullable=False), _created(),
+    Column("mode", String(10), server_default="BOT", nullable=False), Column("lead_id", U), Column("state", JSONB, server_default="{}", nullable=False),
+    _created(),
     UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"))
 messages = Table(
     "wa_messages", md, Column("id", U, primary_key=True), Column("tenant_id", U, nullable=False), Column("channel_id", U, nullable=False),

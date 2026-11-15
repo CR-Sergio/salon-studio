@@ -1,0 +1,76 @@
+"""Sprint 10: envíos que pide el portal (trabajos firmados del core-api en /internal/jobs).
+
+SEND_TEXT (A03 el vendedor escribe; P-43 acceso del anfitrión, con plantilla fuera de la ventana), SEND_IMAGE (A05 render
+con la leyenda de IA) y SEND_DOCUMENT (A06 cotización en PDF). Mismo `providers.send`: ventana de 24 h, plantillas
+aprobadas y consumo contra el límite del plan.
+"""
+import uuid
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app import config, core_client
+from app.db import channels, contacts, engine
+from app.providers import PROVIDERS, TemplateNotApproved, WindowClosed, send, window_open
+
+CHANNEL_ORDER = {"META_CLOUD": 0, "SIMULATOR": 1}
+
+
+def _channel(tenant_id: str):
+    with engine.connect() as conn:
+        rows = conn.execute(select(channels).where(channels.c.tenant_id == uuid.UUID(tenant_id), channels.c.enabled.is_(True))).all()
+    rows = [r for r in rows if r.provider != "SIMULATOR" or config.WHATSAPP_SIMULATOR]
+    if not rows:
+        raise HTTPException(409, {"code": "NO_CHANNEL", "message": "El salón no tiene un número de WhatsApp activo"})
+    return sorted(rows, key=lambda r: CHANNEL_ORDER.get(r.provider, 9))[0]
+
+
+def _contact(channel, phone: str, lead_id: str | None):
+    with engine.begin() as conn:
+        stmt = pg_insert(contacts).values(id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, phone=phone,
+                                          lead_id=uuid.UUID(lead_id) if lead_id else None)
+        cid = conn.execute(stmt.on_conflict_do_update(constraint="uq_wa_contacts_channel_phone",
+                                                      set_={"lead_id": stmt.excluded.lead_id} if lead_id else {"phone": stmt.excluded.phone})
+                           .returning(contacts.c.id)).scalar()
+        return conn.execute(select(contacts).where(contacts.c.id == cid)).one()
+
+
+def _payload(job: dict, channel, contact) -> tuple[dict, str]:
+    action = job.get("action")
+    if action == "SEND_TEXT":
+        text = str(job["text"])[:4096]
+        if not window_open(contact) and job.get("template"):
+            return ({"type": "template", "template": {"name": job["template"], "language": {"code": "es_MX"},
+                                                      "components": [{"type": "body", "parameters": [{"type": "text", "text": text[:1000]}]}]}},
+                    "template")
+        return {"type": "text", "text": {"body": text}}, "text"
+    if action == "SEND_IMAGE":
+        return {"type": "image", "image": {"link": str(job["url"]), "caption": str(job.get("caption", ""))[:1024]}}, "image"
+    if action == "SEND_DOCUMENT":
+        doc = {"filename": str(job["filename"])[:200], "caption": str(job.get("caption", ""))[:1024]}
+        if channel.provider == "META_CLOUD":  # Meta: se sube el PDF a /media y se manda por id
+            pdf = core_client._post("quotation-pdf", {"tenant_id": job["tenant_id"], "quotation_id": job["quotation_id"]})
+            pdf.raise_for_status()
+            doc["id"] = PROVIDERS["META_CLOUD"].upload(channel, pdf.content, doc["filename"], "application/pdf")
+        return {"type": "document", "document": doc}, "document"
+    raise HTTPException(422, "Acción desconocida")
+
+
+def run(job: dict) -> dict:
+    channel = _channel(job["tenant_id"])
+    contact = _contact(channel, str(job["phone"]), job.get("lead_id"))
+    payload, kind = _payload(job, channel, contact)
+    try:
+        mid = send(channel, contact, payload, kind=kind)
+    except WindowClosed:
+        raise HTTPException(409, {"code": "WINDOW_CLOSED", "message": "Pasaron más de 24 h desde el último mensaje del cliente: "
+                                                                      "solo se pueden mandar plantillas aprobadas"})
+    except TemplateNotApproved as e:
+        raise HTTPException(409, {"code": "TEMPLATE_NOT_APPROVED", "message": f"La plantilla «{e}» no está aprobada en Meta"})
+    except core_client.SendBlocked as e:
+        code = str(e)
+        raise HTTPException(429 if code == "QUOTA_EXCEEDED" else 403,
+                            {"code": code, "message": "Llegaste al límite de mensajes de WhatsApp de tu plan" if code == "QUOTA_EXCEEDED"
+                             else "Tu plan no incluye el módulo de WhatsApp"})
+    return {"ok": True, "message_id": str(mid), "provider": channel.provider}

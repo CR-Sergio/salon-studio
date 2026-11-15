@@ -7,10 +7,11 @@ import logging
 import threading
 import time
 import uuid
+from datetime import date
 
 from sqlalchemy import insert, select, update
 
-from app import bot, core_client
+from app import bot, commercial, core_client
 from app.config import MAX_ATTEMPTS
 from app.db import bot_turns, channels, contacts, engine, messages
 from app.providers import TemplateNotApproved, WindowClosed, send
@@ -42,16 +43,26 @@ def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         _set(message_id, status="DONE")
         return
-    text = (row.body or {}).get("text")
+    body = row.body or {}
+    text = body.get("text")
+    t0 = time.perf_counter()
     if not text:
-        reply = bot.Answer(UNSUPPORTED, "-", "-", False, [], 0)
-    else:
-        reply = answer(str(row.tenant_id), text)
+        outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
+    else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
+        reply_id = (body.get("reply") or {}).get("id")
+        outs, state, lead_id, handoff = commercial.respond(str(row.tenant_id), contact.phone, contact.name, text, reply_id,
+                                                           dict(contact.state or {}), date.today(), answer=answer)
     with engine.begin() as conn:
-        conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=message_id, model=reply.model,
-                                              device=reply.device, retrieved=reply.retrieved, answer=reply.text,
-                                              handoff=reply.handoff, latency_ms=reply.latency_ms))
-    send(channel, contact, {"type": "text", "text": {"body": reply.text}})
+        conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=message_id, model="politica-comercial",
+                                              device="-", retrieved=[], answer="\n---\n".join(o.text for o in outs)[:20000],
+                                              handoff=handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
+        conn.execute(update(contacts).where(contacts.c.id == contact.id).values(
+            state=state, lead_id=uuid.UUID(str(lead_id)) if lead_id else None, mode="HUMAN" if handoff else contact.mode))
+    for out in outs:
+        payload = ({"type": "interactive", "interactive": {"type": "button", "body": {"text": out.text[:1024]},
+                                                           "action": {"buttons": [{"type": "reply", "reply": b} for b in out.buttons]}}}
+                   if out.buttons else {"type": "text", "text": {"body": out.text}})
+        send(channel, contact, payload, kind="interactive" if out.buttons else "text")
     _set(message_id, status="DONE")
 
 

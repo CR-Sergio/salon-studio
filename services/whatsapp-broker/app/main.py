@@ -15,7 +15,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
-from app import config, core_client
+from app import config, core_client, outbound
 from app.db import channels, engine
 from app.providers import PROVIDERS
 from app.queue import RedisQueue
@@ -104,7 +104,7 @@ async def internal_job(request: Request, x_signature: str | None = Header(defaul
         raise HTTPException(422, "Tipo de trabajo desconocido")
     if module not in job.get("modules", []):
         raise HTTPException(403, {"code": "MODULE_NOT_ENABLED", "module": module, "message": f"El tenant no tiene el módulo {module}"})
-    raise HTTPException(501, "Los envíos que pide el portal llegan en el Sprint 10 (PLAN_FASE3)")
+    return await run_in_threadpool(outbound.run, job)  # Sprint 10: A05, A06, A03 y acceso del anfitrión
 
 
 @app.post("/internal/channels/{channel_id}/test", include_in_schema=False)

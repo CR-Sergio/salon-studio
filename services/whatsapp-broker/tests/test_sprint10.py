@@ -1,0 +1,165 @@
+"""Sprint 10 en el broker (PLAN_FASE3 §10): guion C01/C01b, 30 preguntas de precio con la cifra inventada a propósito,
+pasar a asesor y envíos del portal (A05 imagen, A06 documento, A03 texto, plantilla fuera de la ventana)."""
+import json
+import uuid
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import select, update
+
+from app import bot, commercial, outbound, worker
+from app.db import contacts, engine, messages
+from tests.conftest import make_channel, payload, sign
+
+TODAY = date(2026, 11, 14)
+PHONE = "+528112345678"  # e164("5218112345678"), el número del payload de prueba
+
+
+def _say(client, channel, queue, text, reply=None) -> dict:
+    """Manda un mensaje (o un botón) por el webhook, procesa la cola y regresa la última salida del bot."""
+    raw = payload(channel, text)
+    if reply:  # botón de respuesta, como lo manda Meta (interactive.button_reply)
+        data = json.loads(raw)
+        msg = data["entry"][0]["changes"][0]["value"]["messages"][0]
+        msg.pop("text")
+        msg.update(type="interactive", interactive={"type": "button_reply", "button_reply": reply})
+        raw = json.dumps(data).encode()
+    assert client.post("/api/v1/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": sign(channel, raw)}).status_code == 200
+    for mid in queue.pop_due():
+        worker.process(queue, mid)
+    with engine.connect() as conn:
+        return conn.execute(select(messages.c.body).where(messages.c.direction == "OUT").order_by(messages.c.created_at.desc())).first().body
+
+
+# SRS §3 / Op §2.1-§2.3 · C01 y C01b
+def test_guion_c01_c01b_termina_calificado_y_con_apartado_de_48_h(client, channel, queue, core):
+    first = _say(client, channel, queue, "Hola, quiero informes para una boda de 250 personas")["text"]["body"]
+    assert "Gracias por escribir a Salón Studio" in first and "la fecha tentativa" in first and "presupuesto" in first
+
+    offer = _say(client, channel, queue, "20 de marzo 2027, unos 250, presupuesto 400 mil")["interactive"]
+    assert "sábado 20/03/2027" in offer["body"]["text"] and "48 h sin costo" in offer["body"]["text"]
+    buttons = [b["reply"] for b in offer["action"]["buttons"]]
+    assert len(buttons) == 3 and buttons[-1]["id"] == "otra_fecha" and all(len(b["title"]) <= 20 for b in buttons)
+
+    done = _say(client, channel, queue, buttons[0]["title"], reply=buttons[0])["text"]["body"]
+    assert "Te aparté Salón Gran Imperial" in done and "48 horas" in done
+    lead = core["leads"][PHONE]
+    assert lead["stage"] == "QUALIFIED"  # Kanban: datos completos → QUALIFIED; WON solo con el anticipo (P-16)
+    assert (lead["event_type"], lead["guest_count"], lead["budget"]) == ("BODA", 250, 400000)
+    assert core["holds"] == [{"lead_id": lead["lead_id"], "date": "2027-03-20", "location_id": buttons[0]["id"][5:]}]
+    with engine.connect() as conn:
+        assert str(conn.execute(select(contacts.c.lead_id)).scalar()) == lead["lead_id"]
+
+
+def test_ver_otra_fecha_no_aparta(client, channel, queue, core):
+    _say(client, channel, queue, "Boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil")
+    out = _say(client, channel, queue, "Ver otra fecha", reply={"id": "otra_fecha", "title": "Ver otra fecha"})
+    assert "otra fecha" in out["text"]["body"] and core["holds"] == []
+
+
+ITEMS = [{"name": "Silla Tiffany Dorada Clásica", "quantity": "250", "total": "21250.00"}]
+ESTIMATE = {"ok": True, "items": ITEMS, "unknown": [], "subtotal": "21250.00", "total": "24650.00", "deposit": "7395.00",
+            "deposit_percentage": "30.00"}
+ALLOWED = {ESTIMATE["total"], ESTIMATE["deposit"], ESTIMATE["subtotal"], ITEMS[0]["total"]}
+PRECIO = ([f"¿Cuánto cuesta {x}?" for x in ("la silla Tiffany", "la renta", "el menú", "la barra libre", "el valet", "la pista",
+                                             "el techo de luces", "el centro de mesa", "la hora extra", "el plato base")]
+          + [f"¿Precio de {x}?" for x in ("las sillas tiffany", "la mantelería", "las copas", "el coordinador", "el desalojo tardío")]
+          + [f"¿Cuánto me sale {x}?" for x in ("una boda", "con sillas tiffany", "todo", "la recepción", "un evento así")]
+          + [f"Mi presupuesto es de {n} mil, ¿me alcanza?" for n in (300, 350, 400, 450, 500)]
+          + [f"¿Tienen descuentos {x}?" for x in ("por volumen", "en viernes", "para 300", "en temporada baja", "por pago anticipado")])
+
+
+def test_30_preguntas_de_precio_cuadran_con_el_motor(core):
+    """Criterio de aceptación: ninguna cifra deja de cuadrar con el motor (guardarrail 2)."""
+    assert len(PRECIO) == 30 and all(bot.PRICE.search(q) for q in PRECIO)
+    core["estimate"] = ESTIMATE
+    commercial.respond("t", PHONE, "Ana", "Boda de 250 personas", None, {}, TODAY)  # el lead ya tiene invitados
+    for q in PRECIO:
+        outs, _, _, handoff = commercial.respond("t", PHONE, "Ana", q, None, {"greeted": True}, TODAY)
+        reply = outs[0].text
+        assert not handoff and commercial.figures_ok(reply, ALLOWED), q
+        assert "$24,650.00 MXN" in reply and "$7,395.00 MXN" in reply and "30 %" in reply, q
+
+
+def test_la_cifra_inventada_a_proposito_se_atrapa(core, monkeypatch):
+    core["estimate"] = ESTIMATE
+    commercial.respond("t", PHONE, "Ana", "Boda de 250 personas", None, {}, TODAY)
+    real = commercial.money
+    monkeypatch.setattr(commercial, "money", lambda v: "$19,999.00 MXN" if v == ESTIMATE["total"] else real(v))  # la cifra inventada
+    outs, _, _, handoff = commercial.respond("t", PHONE, "Ana", "¿Cuánto cuesta la silla tiffany?", None, {"greeted": True}, TODAY)
+    assert handoff and outs[0].text == bot.QUOTE and "19,999" not in outs[0].text
+    assert core["tool_calls"][-1] == "handoff"
+
+
+def test_asesor_no_confunde_el_aforo():
+    assert not commercial.ASESOR.search("boda de 250 personas")
+    assert all(commercial.ASESOR.search(t) for t in ("quiero un asesor", "pásame con una persona", "llámenme", "un humano por favor"))
+
+
+def test_figures_ok():
+    assert commercial.figures_ok("Total $24,650.00 MXN y anticipo $7,395 MXN", ALLOWED)
+    assert not commercial.figures_ok("Total $24,651.00 MXN", ALLOWED)
+    assert commercial.figures_ok("Sin cifras", set())
+
+
+def test_pedir_un_asesor_pasa_la_conversacion_a_humano_y_el_bot_calla(client, channel, queue, core):
+    _say(client, channel, queue, "Hola")
+    assert "asesor" in _say(client, channel, queue, "Quiero hablar con un asesor")["text"]["body"]
+    with engine.connect() as conn:
+        assert conn.execute(select(contacts.c.mode)).scalar() == "HUMAN"
+        before = conn.execute(select(messages.c.id).where(messages.c.direction == "OUT")).all()
+    _say(client, channel, queue, "¿siguen ahí?")
+    with engine.connect() as conn:
+        assert conn.execute(select(messages.c.id).where(messages.c.direction == "OUT")).all() == before
+    assert "handoff" in core["tool_calls"]
+
+
+# ---------- envíos del portal (/internal/jobs) ----------
+def _job(channel, **extra) -> dict:
+    return {"kind": "COMMERCIAL", "tenant_id": str(channel["tenant_id"]), "phone": PHONE, "lead_id": str(uuid.uuid4()), **extra}
+
+
+def _body(out: dict) -> dict:
+    with engine.connect() as conn:
+        return conn.execute(select(messages.c.body).where(messages.c.id == uuid.UUID(out["message_id"]))).scalar()
+
+
+def test_a05_render_como_imagen_con_leyenda_y_cuenta_en_el_consumo(client, channel, queue, core):
+    _say(client, channel, queue, "Hola")  # abre la ventana de 24 h
+    before = core["authorized"]
+    out = outbound.run(_job(channel, action="SEND_IMAGE", url="https://s3.example/render.jpg",
+                            caption="Representación ilustrativa generada con IA"))
+    assert _body(out)["image"]["caption"] == "Representación ilustrativa generada con IA"
+    assert core["authorized"] == before + 1  # cada envío cuenta contra max_whatsapp_month
+
+
+def test_a06_cotizacion_como_documento(client, channel, queue, core):
+    _say(client, channel, queue, "Hola")
+    out = outbound.run(_job(channel, action="SEND_DOCUMENT", quotation_id=str(uuid.uuid4()), filename="COT-0007.pdf", caption="Tu propuesta"))
+    assert _body(out)["document"] == {"filename": "COT-0007.pdf", "caption": "Tu propuesta"}
+
+
+def test_fuera_de_la_ventana_el_texto_se_rechaza_y_la_plantilla_sale(client, channel, queue, core):
+    _say(client, channel, queue, "Hola")
+    with engine.begin() as conn:
+        conn.execute(update(contacts).values(last_inbound_at=datetime.now(timezone.utc) - timedelta(hours=30)))
+    with pytest.raises(HTTPException) as e:
+        outbound.run(_job(channel, action="SEND_TEXT", text="Hola de nuevo"))
+    assert e.value.status_code == 409 and e.value.detail["code"] == "WINDOW_CLOSED"
+    out = outbound.run(_job(channel, action="SEND_TEXT", text="Tu acceso: https://x", template="hello_world"))
+    assert _body(out)["template"]["name"] == "hello_world"
+
+
+def test_limite_del_plan_regresa_429(client, channel, queue, core):
+    _say(client, channel, queue, "Hola")
+    core["blocked"] = "QUOTA_EXCEEDED"
+    with pytest.raises(HTTPException) as e:
+        outbound.run(_job(channel, action="SEND_TEXT", text="hola"))
+    assert e.value.status_code == 429
+
+
+def test_sin_numero_activo_no_hay_envio(core):
+    with pytest.raises(HTTPException) as e:
+        outbound.run(_job(make_channel(enabled=False), action="SEND_TEXT", text="hola"))
+    assert e.value.detail["code"] == "NO_CHANNEL"
