@@ -59,13 +59,15 @@ def test_conocimiento_del_tenant_sin_precios_ni_datos_ajenos(client, make_user, 
     for tid, name in ((user.tenant_id, "Silla Crossback"), (other.tenant_id, "Silla Ajena")):
         db.add(DecorationCatalog(tenant_id=tid, category=CatalogCategory.SILLERIA_MOBILIARIO, item_name=name, unit_price=Decimal("123.45"),
                                  sku=f"S-{name[-4:]}", charge_unit=ChargeUnit.POR_PIEZA))
-    db.add(Location(tenant_id=user.tenant_id, name="Salón Gran Imperial", address="Av. Ricardo Margáin 450", banquet_capacity=300))
+    db.add(Location(tenant_id=user.tenant_id, name="Salón Gran Imperial", address="Av. Ricardo Margáin 450, San Pedro, N.L.", banquet_capacity=300))
     db.commit()
     docs = internal(client, "knowledge", tenant_id=str(user.tenant_id)).json()["docs"]
     text = " ".join(d["text"] for d in docs)
     assert "Silla Crossback" in text and "Silla Ajena" not in text and "Margáin 450" in text and "300 personas" in text
     assert "123.45" not in text  # guardarrail 2: las cifras solo salen del motor
     assert {d["source_type"] for d in docs} == {"CATALOGO", "RECINTO", "REGLAS"}
+    assert "N.L.." not in text and ".." not in text.replace("...", "")  # una sola puntuación final
+    assert "anticipo del 30 %" in text  # sin "30.00 %"
 
 
 def test_gpu_ocupada_con_un_render_local_en_cola(client, make_user, db):

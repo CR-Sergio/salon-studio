@@ -9,7 +9,7 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
-## Fase 3 · Sprint 9 · Broker, simulador, LLM y RAG, A04 (14/11/2026) · terminado, espera la revisión de MrM
+## Fase 3 · Sprint 9 · Broker, simulador, LLM y RAG, A04 (14/11/2026) · ✅ Aprobado por MrM (14/11/2026)
 Plan: `docs/PLAN_FASE3.md` (aprobado el 14/11/2026, P-38 a P-47). Decisiones de diseño: DECISIONES, "Diseño del Sprint 9".
 
 **Hecho**

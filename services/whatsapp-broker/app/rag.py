@@ -8,9 +8,10 @@ import time
 import uuid
 from typing import Callable, NamedTuple
 
+import httpx
 from sqlalchemy import delete, insert, select
 
-from app import core_client, llm
+from app import config, core_client, llm
 from app.config import KNOWLEDGE_SYNC_SECONDS
 from app.db import chunks, engine
 
@@ -21,6 +22,7 @@ class Hit(NamedTuple):
     text: str
     source_type: str
     similarity: float
+    score: float | None = None  # puntaje del reordenador (logit del cross-encoder), si se usó
 
 
 def _hash(doc: dict) -> str:
@@ -60,3 +62,14 @@ def search(tenant_id: str, question: str, k: int = 4, embed: Embedder = llm.embe
         rows = conn.execute(select(chunks.c.text, chunks.c.source_type, (1 - distance).label("sim"))
                             .where(chunks.c.tenant_id == uuid.UUID(tenant_id)).order_by(distance).limit(k)).all()
     return [Hit(r.text, r.source_type, float(r.sim)) for r in rows]
+
+
+def rerank(question: str, hits: list[Hit], client: httpx.Client | None = None) -> list[Hit]:
+    """bge-reranker-v2-m3 en llama.cpp (/v1/rerank): reordena lo que trajo pgvector y le pone su puntaje."""
+    if not hits:
+        return []
+    c = client or httpx.Client(base_url=config.RERANKER_URL, timeout=30)
+    r = c.post("/v1/rerank", json={"query": question, "documents": [h.text for h in hits]})
+    r.raise_for_status()
+    scored = [hits[x["index"]]._replace(score=round(float(x["relevance_score"]), 3)) for x in r.json()["results"]]
+    return sorted(scored, key=lambda h: h.score, reverse=True)

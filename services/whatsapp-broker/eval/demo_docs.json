@@ -1,0 +1,112 @@
+[
+ {
+  "source_type": "CATALOGO",
+  "source_id": "c1d80150-e47c-4162-bae5-0ae40951a279",
+  "text": "Insumo del catálogo: Renta exclusiva Salón Gran Imperial & Jardines (categoría renta recinto)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "8d754549-b100-4e22-8696-ef5bdb3cd2ed",
+  "text": "Insumo del catálogo: Menú Gala 4 tiempos (selección personalizada) (categoría banquete)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "59acab39-f1b8-4983-b188-16cc236d7c16",
+  "text": "Insumo del catálogo: Barra libre internacional premium (8 horas) (categoría bebidas)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "21f1771a-9844-46e5-8b53-cfd5c680dff9",
+  "text": "Insumo del catálogo: Techo de luces LED cielo estrellado (categoría iluminacion)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "e27dd551-474a-4ec4-8a63-e1868b62da14",
+  "text": "Insumo del catálogo: Pista de acrílico iluminado (categoría pista escenario)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "ff7239ca-c935-496f-845e-5e00d69b277e",
+  "text": "Insumo del catálogo: Coordinador ejecutivo de banquete y concierge (categoría logistica personal)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "e79a29a8-3b6e-450f-823b-4a1c1581f79a",
+  "text": "Insumo del catálogo: Valet parking y seguridad privada (categoría logistica personal)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "f52a7f9c-f08f-4bcf-b048-2959bcb1d2dd",
+  "text": "Insumo del catálogo: Silla Tiffany Dorada Clásica (categoría silleria mobiliario)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "62ce2196-0d78-44b6-bc26-d3e7af6e3fa3",
+  "text": "Insumo del catálogo: Silla Crossback roble envejecido (categoría silleria mobiliario)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "8681f718-ff17-4f72-b2f8-ab46aaf2f38f",
+  "text": "Insumo del catálogo: Mantel Velvet Terracota (categoría manteleria textiles)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "5dd6d854-65d7-4495-8456-2982ae5d60ba",
+  "text": "Insumo del catálogo: Plato base cristal con filo dorado (categoría vajilla cristaleria)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "50104993-e50d-4803-834a-cd9c034c2421",
+  "text": "Insumo del catálogo: Mantelería Velvet color champaña (categoría manteleria textiles)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "2614783e-610e-4e55-bc99-25fb04c53464",
+  "text": "Insumo del catálogo: Hora extra de salón (planta de luz y staff) (categoría logistica personal)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "0012a807-2a34-4a70-a001-cdc7f1021ebd",
+  "text": "Insumo del catálogo: Hora extra de barra libre (categoría bebidas)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "515068b4-0480-4f2e-b11c-a8a7effe86ba",
+  "text": "Insumo del catálogo: Desalojo tardío de proveedores (después de las 03:30) (categoría logistica personal)."
+ },
+ {
+  "source_type": "CATALOGO",
+  "source_id": "2177d498-9eff-48c8-bfc3-44ff732b4445",
+  "text": "Insumo del catálogo: Centro de mesa Imperial Alto (categoría diseno floral)."
+ },
+ {
+  "source_type": "RECINTO",
+  "source_id": "f0e70baa-e7da-43f0-9370-42cccb498d34",
+  "text": "Recinto: Salón Gran Imperial. Dirección: Av. Constitución 1000, Monterrey, N.L. Aforo para banquete: 500 personas. Aforo para cóctel: 650 personas."
+ },
+ {
+  "source_type": "RECINTO",
+  "source_id": "9966873b-c8af-463e-b272-40585b8a5846",
+  "text": "Recinto: Jardín Principal. Dirección: Carretera Nacional km 268, Monterrey, N.L. Aforo para banquete: 350 personas. Aforo para cóctel: 480 personas."
+ },
+ {
+  "source_type": "REGLAS",
+  "source_id": "pagos",
+  "text": "Esquema de pagos: anticipo del 30.00 % para bloquear la fecha; segundo pago del 40.00 % 90 días antes del evento; liquidación del 30.00 % 15 días antes."
+ },
+ {
+  "source_type": "REGLAS",
+  "source_id": "apartado",
+  "text": "La fecha se puede apartar sin costo por 48 horas; sin anticipo, se libera sola. Las cotizaciones tienen vigencia de 7 días."
+ },
+ {
+  "source_type": "REGLAS",
+  "source_id": "tolerancia",
+  "text": "Tolerancia de aforo: 5.00 % de invitados extra de cortesía; arriba de eso se cobra por persona."
+ },
+ {
+  "source_type": "REGLAS",
+  "source_id": "cancelacion",
+  "text": "Política de cancelación: con 91 días o más de anticipación se reembolsa el 80 %; con 30 días o más de anticipación se reembolsa el 50 %; con 0 días o más de anticipación se reembolsa el 0 %."
+ }
+]

@@ -30,7 +30,8 @@ test("A04: el apartado de 48 h aparece por recinto, muestra el anticipo y se lib
   const card = detail.getByRole("article", { name: "Salón Gran Imperial" });
   await expect(card).toContainText("Apartado tentativo");
   await expect(card).toContainText(/Faltan 4[78] h para expirar/);
-  await expect(card).toContainText("Anticipo requerido");
+  await expect(card).toContainText("Sin cotización todavía"); // MrM 14/11/2026: sin "$0 MXN"
+  await expect(card).not.toContainText("$0 MXN");
   await chip.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/A04-calendario.png`, fullPage: true });
 
@@ -40,6 +41,22 @@ test("A04: el apartado de 48 h aparece por recinto, muestra el anticipo y se lib
   await expect(chip).toHaveCount(0);
   await page.getByRole("tab", { name: "Vista mes" }).click();
   await expect(page.getByRole("grid", { name: "Mes de febrero" })).toBeVisible();
+});
+
+test("A04: un apartado sin cotización abre A06 con \"Cotizar\" (lead, fecha y recinto del apartado)", async ({ page }) => {
+  const t = await loginAs(page, ADMIN);
+  const headers = { Authorization: `Bearer ${t}` };
+  const id = uniq();
+  const lead = await (await page.request.post(`${API}/api/v1/crm/leads`, { headers, data: { first_name: `Cotizar E2E ${id}`, phone: `81 5${id}` } })).json();
+  const jardin = (await (await page.request.get(`${API}/api/v1/locations`, { headers })).json()).find((l: { name: string }) => l.name === "Jardín Principal");
+  const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
+  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2027-03-13", location_id: jardin.id } });
+  await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers });
+  await page.goto("/calendario");
+  while (!(await page.getByText(/marzo 2027/i).isVisible())) await page.getByRole("button", { name: "Mes siguiente" }).click();
+  await page.getByRole("button", { name: `Cotizar E2E ${id}` }).click();
+  await page.getByRole("complementary", { name: "Detalle del día" }).getByRole("button", { name: "Cotizar" }).click();
+  await expect(page).toHaveURL(new RegExp(`/cotizador/${q.id}$`));
 });
 
 test("simulador: el mensaje pasa por el webhook firmado y el bot contesta solo con datos del salón", async ({ page }) => {

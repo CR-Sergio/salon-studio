@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, EVENT_TYPE_LABEL, type EventType } from "@/lib/api";
 import { localToday, money } from "@/lib/format";
@@ -46,6 +47,7 @@ function Chip({ e, onClick }: { e: Entry; onClick: () => void }) {
 }
 
 export default function CalendarPage() {
+  const router = useRouter();
   const [month, setMonth] = useState(() => localToday().slice(0, 7));
   const [view, setView] = useState<"salones" | "mes">("salones");
   const [data, setData] = useState<Calendar | null>(null);
@@ -64,6 +66,19 @@ export default function CalendarPage() {
     data?.locations.forEach((loc) => loc.entries.forEach((e) => (map[e.date] ??= []).push({ loc, e })));
     return map;
   }, [data]);
+
+  // A04 sin cotización (MrM 14/11/2026): "Cotizar" abre A06 con el lead, la fecha y el recinto del apartado
+  async function quote(hold: Entry, locationId: string) {
+    try {
+      const id = hold.quotation_id ?? (await api<{ id: string }>("/quotations", { method: "POST", body: JSON.stringify({ lead_id: hold.lead_id }) })).id;
+      if (!hold.quotation_id) {
+        await api(`/quotations/${id}`, { method: "PATCH", body: JSON.stringify({ event_date: hold.date, location_id: locationId, guest_count: hold.guests ?? undefined }) });
+      }
+      router.push(`/cotizador/${id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo abrir el cotizador");
+    }
+  }
 
   async function release(hold: Entry) {
     if (!window.confirm(`¿Liberar la fecha de ${hold.lead_name}? El recinto queda disponible para otros clientes.`)) return;
@@ -222,17 +237,26 @@ export default function CalendarPage() {
                             <span className="text-on-surface-variant">Regla comercial: sin anticipo, la fecha se libera sola.</span></p>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
-                          <div className="rounded-control border border-outline p-3">
-                            <p className="text-label text-on-surface-variant">Anticipo requerido ({Number(hold.deposit_percentage)}%)</p>
-                            <p className="text-card text-gold">{hold.deposit_required ? money(hold.deposit_required) : "Sin cotización"}</p>
-                            {hold.total && <p className="text-label text-on-surface-variant">Sobre total de {money(hold.total)}</p>}
-                          </div>
+                          {Number(hold.total ?? 0) > 0 ? (
+                            <div className="rounded-control border border-outline p-3">
+                              <p className="text-label text-on-surface-variant">Anticipo requerido ({Number(hold.deposit_percentage)}%)</p>
+                              <p className="text-card text-gold">{money(hold.deposit_required)}</p>
+                              <p className="text-label text-on-surface-variant">Sobre total de {money(hold.total)}</p>
+                            </div>
+                          ) : (
+                            <div className="space-y-2 rounded-control border border-outline p-3">
+                              <p className="font-semibold text-on-surface">Sin cotización todavía</p>
+                              <button type="button" onClick={() => quote(hold, loc.id)} className="rounded-control bg-gold px-3 py-1.5 font-semibold text-white hover:bg-gold-ink">
+                                Cotizar
+                              </button>
+                            </div>
+                          )}
                           <div className="rounded-control border border-outline p-3">
                             <p className="text-label text-on-surface-variant">Ejecutivo a cargo</p>
                             <p className="font-semibold">{hold.executive ?? "Sin asignar"}</p>
                           </div>
                         </div>
-                        {hold.quotation_id && (
+                        {hold.quotation_id && Number(hold.total ?? 0) > 0 && (
                           <Link href={`/cotizador/${hold.quotation_id}`} className="flex h-touch items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">
                             <span className="material-symbols-outlined" aria-hidden>task_alt</span>Registrar anticipo y confirmar
                           </Link>

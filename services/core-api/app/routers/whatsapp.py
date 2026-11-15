@@ -76,16 +76,27 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+def _s(text: str) -> str:
+    """Una sola puntuación final ("Monterrey, N.L." + "." no da "N.L..", MrM 14/11/2026)."""
+    text = text.strip()
+    return text if text.endswith((".", "!", "?")) else f"{text}."
+
+
+def _p(value) -> str:
+    """30.00 → "30", 12.50 → "12.5": porcentajes como los diría una persona."""
+    return f"{float(value):g}"
+
+
 def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     """Fuentes del RAG (P-40) en frases. Sin precios: las cifras solo salen del motor (guardarrail 2)."""
     docs = []
     for item in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None))):
         docs.append({"source_type": "CATALOGO", "source_id": str(item.id),
-                     "text": f"Insumo del catálogo: {item.item_name} (categoría {item.category.value.replace('_', ' ').lower()})."})
+                     "text": _s(f"Insumo del catálogo: {item.item_name} (categoría {item.category.value.replace('_', ' ').lower()})")})
     for loc in db.scalars(select(Location).where(Location.tenant_id == tenant_id)):
-        parts = [f"Recinto: {loc.name}."]
+        parts = [_s(f"Recinto: {loc.name}")]
         if loc.address:
-            parts.append(f"Dirección: {loc.address}.")
+            parts.append(_s(f"Dirección: {loc.address}"))
         if loc.banquet_capacity:
             parts.append(f"Aforo para banquete: {loc.banquet_capacity} personas.")
         if loc.cocktail_capacity:
@@ -93,17 +104,17 @@ def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
         docs.append({"source_type": "RECINTO", "source_id": str(loc.id), "text": " ".join(parts)})
     rules = get_rules(db, tenant_id)
     tiers = sorted(rules.cancellation_policy_json or [], key=lambda t: -t["min_days_before"])
-    cancel = "; ".join(f"con {t['min_days_before']} días o más de anticipación se reembolsa el {t['refund_percentage']} %" for t in tiers)
+    cancel = "; ".join(f"con {t['min_days_before']} días o más de anticipación se reembolsa el {_p(t['refund_percentage'])} %" for t in tiers)
     docs += [
         {"source_type": "REGLAS", "source_id": "pagos", "text": (
-            f"Esquema de pagos: anticipo del {rules.deposit_percentage} % para bloquear la fecha; segundo pago del "
-            f"{rules.second_payment_percentage} % {rules.second_payment_days_before} días antes del evento; liquidación del "
-            f"{rules.final_payment_percentage} % {rules.final_payment_days_before} días antes.")},
+            f"Esquema de pagos: anticipo del {_p(rules.deposit_percentage)} % para bloquear la fecha; segundo pago del "
+            f"{_p(rules.second_payment_percentage)} % {rules.second_payment_days_before} días antes del evento; liquidación del "
+            f"{_p(rules.final_payment_percentage)} % {rules.final_payment_days_before} días antes.")},
         {"source_type": "REGLAS", "source_id": "apartado", "text": (
             f"La fecha se puede apartar sin costo por {rules.tentative_hold_hours} horas; sin anticipo, se libera sola. "
             f"Las cotizaciones tienen vigencia de {rules.quote_validity_days} días.")},
         {"source_type": "REGLAS", "source_id": "tolerancia", "text": (
-            f"Tolerancia de aforo: {rules.guest_tolerance_percentage} % de invitados extra de cortesía; arriba de eso se cobra por persona.")},
+            f"Tolerancia de aforo: {_p(rules.guest_tolerance_percentage)} % de invitados extra de cortesía; arriba de eso se cobra por persona.")},
         {"source_type": "REGLAS", "source_id": "cancelacion", "text": f"Política de cancelación: {cancel}." if cancel else "Sin política de cancelación registrada."},
     ]
     return docs

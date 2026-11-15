@@ -265,3 +265,30 @@ def test_probar_canal_exige_que_la_firma_cubra_el_canal(client):
     raw = _json.dumps({"exp": int(_time.time()) + 60, "channel_id": str(uuid.uuid4())}).encode()
     r = client.post(f"/internal/channels/{meta['id']}/test", content=raw, headers={"X-Signature": core_client.sign(raw)})
     assert r.status_code == 403
+
+
+def test_reordenador_filtra_y_si_se_cae_vuelve_a_pgvector():
+    hits = [rag.Hit("Recinto: Salón Gran Imperial. Aforo: 500 personas.", "RECINTO", 0.70), rag.Hit("Silla Tiffany.", "CATALOGO", 0.50)]
+
+    def handler(request: httpx.Request):
+        return httpx.Response(200, json={"results": [{"index": 0, "relevance_score": -0.4}, {"index": 1, "relevance_score": -10.9}]})
+
+    rr = lambda q, h: rag.rerank(q, h, client=httpx.Client(base_url="http://rr", transport=httpx.MockTransport(handler)))  # noqa: E731
+    assert [h.source_type for h in bot.relevant("¿Cuántos caben?", hits, rerank=rr)] == ["RECINTO"]
+
+    def caido(q, h):
+        raise httpx.ConnectError("sin reordenador")
+
+    assert len(bot.relevant("¿Cuántos caben?", hits, rerank=caido)) == 2  # ambos ≥ 0.44 de similitud
+
+
+def test_preguntas_de_precio_no_se_contestan_con_el_rag(core):
+    tid = str(uuid.uuid4())
+    for q in ("¿Cuánto cuesta la silla Tiffany?", "Mi presupuesto es de 400 mil", "¿Me cotizan una boda?"):
+        got = bot.answer(tid, q, model=FakeLLM("no debe llamarse"), embed=fake_embed)
+        assert got.handoff and got.text == bot.QUOTE
+    assert not bot.PRICE.search("¿Cuántos días dura vigente la cotización?")
+
+
+def test_puntuacion_limpia():
+    assert bot.tidy("Monterrey, N.L.. Aforo : 500 personas... ok") == "Monterrey, N.L. Aforo: 500 personas... ok"
