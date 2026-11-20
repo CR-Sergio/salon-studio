@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app import ai, modules, proposals
+from app.clock import now_utc
 from app.clock import DEFAULT_TIMEZONE, today_in
 from app.models import DateHold, HoldStatus, HostInvite, Lead, LeadStage, Quotation, Tenant, User, UserRole, WaContact, WaMessage
 from app.routers import whatsapp, whatsapp_portal
@@ -249,8 +250,9 @@ def test_a03_tomar_escribir_y_devolver_al_bot(client, env, db):
     assert job["agent_user_id"] == str(env["user"].id)  # el broker lo guarda como sender=AGENT
     # A03 pinta cliente, bot y vendedor (con su nombre) distinto
     db.add_all([WaMessage(tenant_id=env["tid"], channel_id=contact.channel_id, contact_id=contact.id, direction="OUT", sender=s,
-                          agent_user_id=env["user"].id if s == "AGENT" else None, kind="text", body={"text": t}, status="SENT")
-                for s, t in (("BOT", "Soy el asistente"), ("AGENT", "Hola, soy tu asesora"))])
+                          agent_user_id=env["user"].id if s == "AGENT" else None, kind="text", body={"text": t}, status="SENT",
+                          created_at=now_utc() + timedelta(seconds=n))  # una transacción = mismo now(); el orden lo da la hora
+                for n, (s, t) in enumerate((("BOT", "Soy el asistente"), ("AGENT", "Hola, soy tu asesora")), 1)])
     db.commit()
     msgs = client.get(base, headers=env["h"]).json()["messages"]
     assert [(m["sender"], m["agent_name"]) for m in msgs] == [("CONTACT", None), ("BOT", None), ("AGENT", env["user"].full_name)]
