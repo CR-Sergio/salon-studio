@@ -9,6 +9,21 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
+## Fase 3 · Sprint 10 · Bot comercial, A03 Conversación, envíos y B04 (20/11/2026) · en curso
+
+### Render con y sin 5 conversaciones del bot (GTX 1660, 6 GB, mismo equipo)
+`services/ai-pipeline/scripts/medir_bot_render.py` corre 1 render de calentamiento, 3 sin carga y 3 con 5 conversaciones continuas del bot (`services/whatsapp-broker/scripts/carga_llm.py continua 5`), todos con la misma foto (`mesas/prueba-mesas.jpg`). El reporte queda en `datos/reportes/carga/render_con_bot.json`.
+
+| Render | Total (s) | Difusión (s) |
+|---|---|---|
+| Sin carga 1 / 2 / 3 | 2117 / 2051 / 1990 | 2068 / 2006 / 1952 |
+| Con carga 1 / 2 / 3 | 5464 / 5459 / **1915** | 5318 / 5325 / 1881 |
+
+- El reporte calcula las medianas en 2051 s sin carga y 5459 s con carga, y de ahí un "frenado" de 166%. **Ese número no mide al bot.** Durante los renders 1 y 2 con carga quedaban unos 2 GB de RAM libre de 15.9 GB, y el equipo usaba el disco como memoria: dentro de un mismo render, cada paso pasó de unos 45 s a 180-275 s. Antes del render 3 se cerraron apps ajenas (3.1 GB libres) y ese render, con el bot todavía activo, tardó 1915 s, lo mismo que sin carga.
+- Conclusión (inferida con n=1 en la condición limpia): con RAM suficiente, el bot no frena el render de forma visible en este equipo. El cuello de botella es la RAM del host (WSL usa unos 6.4 GB), no la competencia por la GPU.
+- El bot durante la carga dio 1518 respuestas, con una mediana de 27.8 s y un p95 de 38.3 s. Ese tiempo incluye el render en paralelo y el swap.
+- La meta del render < 4.0 s (Operativo §4) sigue **PENDIENTE**: en la GTX 1660, con la descarga a CPU, un render tarda unos 34 min. Esto describe el equipo local, no un servidor con GPU (DEC 06/11/2026).
+
 ## Fase 3 · Sprint 9 · Broker, simulador, LLM y RAG, A04 (14/11/2026) · ✅ Aprobado por MrM (14/11/2026)
 Plan: `docs/PLAN_FASE3.md` (aprobado el 14/11/2026, P-38 a P-47). Decisiones de diseño: DECISIONES, "Diseño del Sprint 9".
 

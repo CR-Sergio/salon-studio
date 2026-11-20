@@ -80,8 +80,39 @@ def carga(conversaciones: int, rondas: int) -> None:
                       "max_s": round(max(times), 2) if times else None, "total_s": round(time.perf_counter() - t0, 1)}, ensure_ascii=False))
 
 
+def carga_continua(conversaciones: int, stop_file: str) -> None:
+    """Mientras exista el render en curso: N conversaciones en bucle hasta que aparezca `stop_file` (medición del frenado)."""
+    import os
+
+    model = llm.OllamaLLM()
+    model.chat([{"role": "user", "content": "hola"}], busy=True)
+    times, lock = [], threading.Lock()
+
+    def conversa(i: int) -> None:
+        r = 0
+        while not os.path.exists(stop_file):
+            q = DENTRO[(i + r) % len(DENTRO)]
+            t = time.perf_counter()
+            model.chat([{"role": "system", "content": bot.SYSTEM},
+                        {"role": "user", "content": f"<datos>\n{DOCS[i % 2]}\n</datos>\n<cliente>{q}</cliente>"}], busy=True)
+            with lock:
+                times.append(time.perf_counter() - t)
+            r += 1
+
+    threads = [threading.Thread(target=conversa, args=(i,)) for i in range(conversaciones)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    times.sort()
+    print(json.dumps({"respuestas": len(times), "mediana_s": round(statistics.median(times), 2) if times else None,
+                      "p95_s": round(times[max(0, int(len(times) * 0.95) - 1)], 2) if times else None}), flush=True)
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "umbral":
         umbral()
+    elif sys.argv[1] == "continua":
+        carga_continua(int(sys.argv[2]), sys.argv[3])
     else:
         carga(int(sys.argv[2]) if len(sys.argv) > 2 else 5, int(sys.argv[3]) if len(sys.argv) > 3 else 3)
