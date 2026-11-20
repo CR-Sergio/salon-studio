@@ -24,6 +24,19 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 - El bot durante la carga dio 1518 respuestas, con una mediana de 27.8 s y un p95 de 38.3 s. Ese tiempo incluye el render en paralelo y el swap.
 - La meta del render < 4.0 s (Operativo §4) sigue **PENDIENTE**: en la GTX 1660, con la descarga a CPU, un render tarda unos 34 min. Esto describe el equipo local, no un servidor con GPU (DEC 06/11/2026).
 
+### Verificación en la app real (20/11/2026, skill `verify-salon-studio`, web 3011 / API 8011 / broker 8014, datos del seed)
+- **Simulador (C01/C01b):** con un teléfono nuevo, "Hola" recibe el saludo comercial; "¿Cuántas personas caben en el Salón Gran Imperial?" responde "Recinto: Salón Gran Imperial…"; la boda de 250 personas del 20/03/2027 con 400 mil ofrece los dos recintos; el botón "Apartar Salón Gran I" contesta "Te aparté … por 48 horas". En la API el lead quedó en `QUALIFIED`.
+- **A03 Conversación:** Tomar conversación → mensaje de Mariana → Devolver al bot. En `GET …/conversation` aparecen `CONTACT`, `BOT` y `AGENT` ("Mariana Garza"); el modo pasa de `HUMAN` a `BOT`.
+- **A06 Enviar por WhatsApp:** a un lead que no escribió en las últimas 24 h, la app lo rechaza ("solo se pueden mandar plantillas aprobadas"). Después de que Ana Paula escribió desde el simulador, el PDF salió con el enlace a B04.
+- **B04:** cumple con el mockup `B04-propuesta-pago` en estructura (encabezado, datos, desglose, totales, 3 hitos, términos y barra fija). Las diferencias ya estaban decididas: pago `MANUAL` en vez de tarjeta/SPEI/OXXO (DEC 14/11), y la ambientación solo aparece si la cotización tiene renders. Se corrigió "Boda diseñado" (ahora dice "Boda: celebración diseñada…"). Al aceptar, la fecha queda apartada 48 h; con el anticipo registrado en A06 el lead pasó a `WON` y el bot mandó el acceso del anfitrión, enmascarado (`•••`) en el historial.
+- **Reenviar acceso (ADMIN):** responde "Se mandó un acceso nuevo por WhatsApp; el anterior ya no sirve."
+- **Pendiente de revisión:** con el proveedor SIMULADOR nadie puede obtener el enlace del anfitrión. El proveedor no envía nada y el historial, que es lo que muestran A03 y el teléfono simulado, lo guarda enmascarado. Por eso la página `/anfitrion/acceso/<token>` no se pudo abrir de punta a punta en la demo; la cubren las pruebas de pytest.
+- Evidencia: `docs/capturas/sprint10/` (`B04-propuesta-aceptada.png`, `A03-conversacion.png`, `C01-simulador.png`) y los registros en `.verify-run/`.
+
+### Pruebas
+- core-api: **197/197** (se arregló el orden no determinista de `test_a03_tomar_escribir_y_devolver_al_bot`). Broker: **44/44**.
+- Playwright: **19 pasan, 1 omitida** (el pipeline de IA no está arriba). Se corrigieron dos pruebas: el seed ahora pone citas relativas a hoy, porque las de fecha fija ya habían pasado, y el botón "Enviar por WhatsApp" de A06 ya se espera habilitado.
+
 ## Fase 3 · Sprint 9 · Broker, simulador, LLM y RAG, A04 (14/11/2026) · ✅ Aprobado por MrM (14/11/2026)
 Plan: `docs/PLAN_FASE3.md` (aprobado el 14/11/2026, P-38 a P-47). Decisiones de diseño: DECISIONES, "Diseño del Sprint 9".
 
