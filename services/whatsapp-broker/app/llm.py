@@ -66,12 +66,16 @@ class FakeLLM:
         return Reply(f"Con gusto. {datos}", "falso-e2e", "CPU" if busy else "GPU")
 
 
+# Tabla fija del embedding falso: así las preguntas de aforo encuentran el dato aunque no repitan "aforo"
+FAKE_SYNONYMS = {w: "aforo" for w in ("cuántas", "cuantas", "personas", "caben", "capacidad", "invitados", "cupo")}
+
+
 def fake_embed(texts: list[str]) -> list[list[float]]:
     """Bolsa de palabras con hash (determinista): textos con palabras en común quedan cerca."""
     out = []
     for t in texts:
         v = [0.0] * 1024
-        for w in re.findall(r"\w{4,}", t.lower()):
+        for w in (FAKE_SYNONYMS.get(w, w) for w in re.findall(r"\w{4,}", t.lower())):
             v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 1024] += 1.0
         out.append(v if any(v) else [1.0] + [0.0] * 1023)
     return out

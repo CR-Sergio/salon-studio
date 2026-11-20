@@ -92,9 +92,15 @@ def test_la_cifra_inventada_a_proposito_se_atrapa(core, monkeypatch):
     assert core["tool_calls"][-1] == "handoff"
 
 
-def test_asesor_no_confunde_el_aforo():
-    assert not commercial.ASESOR.search("boda de 250 personas")
-    assert all(commercial.ASESOR.search(t) for t in ("quiero un asesor", "pásame con una persona", "llámenme", "un humano por favor"))
+def test_asesor_por_palabras_y_frases_de_la_suite():
+    """MrM 20/11/2026: "somos 250 personas" y "presupuesto 400 mil" no piden asesor; ninguna de las 50 frases del RAG tampoco."""
+    import json
+    from pathlib import Path
+    suite = json.loads((Path(__file__).resolve().parents[1] / "eval" / "rag_suite.json").read_text(encoding="utf-8"))
+    wrong = [f["texto"] for f in suite["asesor"] if bool(commercial.ASESOR.search(f["texto"])) != f["pasa_a_asesor"]]
+    assert wrong == []
+    assert [f["texto"] for f in suite["frases"] if commercial.ASESOR.search(f["texto"])] == []
+    assert {"somos 250 personas", "presupuesto 400 mil"} <= {f["texto"] for f in suite["asesor"] if not f["pasa_a_asesor"]}
 
 
 def test_figures_ok():
@@ -163,3 +169,34 @@ def test_sin_numero_activo_no_hay_envio(core):
     with pytest.raises(HTTPException) as e:
         outbound.run(_job(make_channel(enabled=False), action="SEND_TEXT", text="hola"))
     assert e.value.detail["code"] == "NO_CHANNEL"
+
+
+def test_el_enlace_del_anfitrion_no_queda_guardado_y_el_vendedor_queda_como_agent():
+    from app import providers
+    body = {"type": "text", "text": {"body": "Entra: https://x.example/anfitrion/acceso/AbC_12-x9 y listo"}}
+    assert providers.redact(body)["text"]["body"] == "Entra: https://x.example/anfitrion/acceso/••• y listo"
+    assert body["text"]["body"].endswith("AbC_12-x9 y listo")  # lo que sale a Meta no cambia
+
+
+def test_envio_del_portal_queda_como_agent_y_el_bot_como_bot(client, channel, queue, core):
+    _say(client, channel, queue, "Hola")
+    agent = uuid.uuid4()
+    out = outbound.run(_job(channel, action="SEND_TEXT", text="Soy tu asesora", agent_user_id=str(agent)))
+    with engine.connect() as conn:
+        row = conn.execute(select(messages.c.sender, messages.c.agent_user_id).where(messages.c.id == uuid.UUID(out["message_id"]))).one()
+        senders = set(conn.execute(select(messages.c.direction, messages.c.sender)).all())
+    assert (row.sender, row.agent_user_id) == ("AGENT", agent)
+    assert ("IN", "CONTACT") in senders and ("OUT", "BOT") in senders  # el saludo del bot
+    with pytest.raises(HTTPException):
+        outbound.run(_job(channel, action="SEND_TEXT", text="x", agent_user_id="no-es-uuid"))
+
+
+def test_embedding_falso_acerca_las_preguntas_de_aforo_al_dato():
+    from app.llm import fake_embed
+
+    def cos(a, b):
+        return sum(x * y for x, y in zip(a, b)) / ((sum(x * x for x in a) * sum(y * y for y in b)) ** 0.5)
+
+    aforo, menu, pregunta = fake_embed(["Aforo del Salón Gran Imperial: 300 personas", "Menú de tres tiempos",
+                                        "¿Cuántas personas caben en el salón?"])
+    assert cos(pregunta, aforo) > 0.5 > cos(pregunta, menu)

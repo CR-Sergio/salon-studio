@@ -16,8 +16,11 @@ MONTHS = {m: i for i, m in enumerate(["enero", "febrero", "marzo", "abril", "may
 DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 EVENTS = [(r"\bboda|nupcial|casamos|casar", "BODA"), (r"\bxv\b|quince\s*a|quincea", "XV_ANOS"), (r"corporativ|empresa|congreso", "CORPORATIVO"),
           (r"aniversario", "ANIVERSARIO")]
-# "persona" sola (no "250 personas", que es el aforo de C01)
-ASESOR = re.compile(r"\b(asesor\w*|humano|persona|ejecutiv\w*|alguien|llamar|ll[aá]m(?:enme|ame))\b", re.IGNORECASE)
+# Pedir asesor (MrM 20/11/2026): palabras completas y frases, nunca subcadenas: "250 personas" o "por persona" no cuentan
+ASESOR = re.compile(
+    r"\b(?:asesor(?:a|es|as)?|humano|ejecutiv[oa]s?"
+    r"|(?:con|a)\s+(?:una|un|alguna|algún)\s+(?:persona|humano|ejecutiv[oa])|con\s+alguien|llamar\s+alguien"
+    r"|ll[aá]m(?:enme|ame|eme)|me\s+(?:puede[ns]?\s+)?llamar|que\s+me\s+llamen)\b", re.IGNORECASE)
 LABEL = {"BODA": "boda", "XV_ANOS": "XV años", "CORPORATIVO": "evento corporativo", "ANIVERSARIO": "aniversario", "OTRO": "evento"}
 FIELD_Q = {"tipo de evento": "el tipo de evento", "fecha": "la fecha tentativa", "invitados": "el número de invitados",
            "presupuesto": "tu presupuesto aproximado"}

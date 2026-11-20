@@ -125,7 +125,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                         constraint="uq_wa_contacts_channel_phone", set_={"last_inbound_at": now}).returning(contacts.c.id)).scalar()
                     kind, body = _parse(msg)
                     mid = conn.execute(pg_insert(messages).values(
-                        id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact_id, direction="IN",
+                        id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact_id, direction="IN", sender="CONTACT",
                         provider_message_id=str(msg.get("id", ""))[:200] or None, kind=kind, body=body, status="QUEUED",
                     ).on_conflict_do_nothing(index_elements=["channel_id", "provider_message_id"],
                                              index_where=messages.c.provider_message_id.is_not(None)).returning(messages.c.id)).scalar()

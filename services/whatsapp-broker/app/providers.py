@@ -3,6 +3,8 @@
 Toda salida pasa por `send`: ventana de 24 h (fuera de ella solo plantillas aprobadas), autorización del core-api
 (módulo + consumo contra `max_whatsapp_month`) y registro en `wa_messages` como OUT.
 """
+import json
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -82,7 +84,16 @@ def window_open(contact, now: datetime | None = None) -> bool:
     return last is not None and (now or datetime.now(timezone.utc)) - last < timedelta(hours=WINDOW_HOURS)
 
 
-def send(channel, contact, payload: dict, kind: str = "text", module: str = "COMMERCIAL") -> uuid.UUID:
+ACCESS_LINK = re.compile(r"(/anfitrion/acceso/)[A-Za-z0-9_-]+")
+
+
+def redact(payload: dict) -> dict:
+    """El enlace de acceso del anfitrión (P-43) sale a Meta completo pero en wa_messages (y en A03) queda sin su token."""
+    return json.loads(ACCESS_LINK.sub(r"\1•••", json.dumps(payload, ensure_ascii=False)))
+
+
+def send(channel, contact, payload: dict, kind: str = "text", module: str = "COMMERCIAL",
+         agent_user_id: str | None = None) -> uuid.UUID:
     """Envía y registra. Lanza WindowClosed, TemplateNotApproved o core_client.SendBlocked antes de gastar cupo."""
     if kind == "template":
         name, lang = payload["template"]["name"], payload["template"]["language"]["code"]
@@ -98,5 +109,6 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
     mid = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="OUT",
-                                             provider_message_id=provider_id, kind=kind, body=payload, status="SENT"))
+                                             provider_message_id=provider_id, kind=kind, body=redact(payload), status="SENT",
+                                             sender="AGENT" if agent_user_id else "BOT", agent_user_id=agent_user_id))
     return mid

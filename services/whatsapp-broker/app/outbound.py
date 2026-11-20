@@ -57,12 +57,22 @@ def _payload(job: dict, channel, contact) -> tuple[dict, str]:
     raise HTTPException(422, "Acción desconocida")
 
 
+def _agent(job: dict) -> str | None:
+    """Envíos del portal (A03/A05/A06): el vendedor que lo mandó; sin él, el mensaje es del bot."""
+    if not job.get("agent_user_id"):
+        return None
+    try:
+        return str(uuid.UUID(str(job["agent_user_id"])))
+    except ValueError:
+        raise HTTPException(422, "agent_user_id inválido")
+
+
 def run(job: dict) -> dict:
     channel = _channel(job["tenant_id"])
     contact = _contact(channel, str(job["phone"]), job.get("lead_id"))
     payload, kind = _payload(job, channel, contact)
     try:
-        mid = send(channel, contact, payload, kind=kind)
+        mid = send(channel, contact, payload, kind=kind, agent_user_id=_agent(job))
     except WindowClosed:
         raise HTTPException(409, {"code": "WINDOW_CLOSED", "message": "Pasaron más de 24 h desde el último mensaje del cliente: "
                                                                       "solo se pueden mandar plantillas aprobadas"})

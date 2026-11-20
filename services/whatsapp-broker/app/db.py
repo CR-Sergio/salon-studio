@@ -29,7 +29,8 @@ contacts = Table(
 messages = Table(
     "wa_messages", md, Column("id", U, primary_key=True), Column("tenant_id", U, nullable=False), Column("channel_id", U, nullable=False),
     Column("contact_id", U, nullable=False), Column("direction", String(3), nullable=False), Column("provider_message_id", String(200)),
-    Column("kind", String(20), nullable=False), Column("body", JSONB, nullable=False), Column("status", String(12), nullable=False),
+    Column("kind", String(20), nullable=False), Column("sender", String(7), nullable=False), Column("agent_user_id", U),
+    Column("body", JSONB, nullable=False), Column("status", String(12), nullable=False),
     Column("attempts", Integer, server_default="0", nullable=False), Column("last_error", String(500)), _created(),
     Index("uq_wa_messages_provider_id", "channel_id", "provider_message_id", unique=True,
           postgresql_where=text("provider_message_id IS NOT NULL")))
