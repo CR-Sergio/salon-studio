@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 # Antes de importar la app: las pruebas usan su propia base (docker/db/init crea salon_test)
-os.environ.setdefault("COOKIE_SECURE", "0")  # el TestClient va por http
+os.environ["COOKIE_SECURE"] = "0"  # el TestClient va por http; el contenedor trae COOKIE_SECURE=1
 os.environ.setdefault("JWT_SECRET", "clave-solo-para-pruebas-0123456789abcdef")
 os.environ.setdefault("INTERNAL_SECRET", "secreto-interno-solo-para-pruebas-0123456789")
 os.environ.setdefault("AI_CREDENTIALS_KEY", "q8U3t0QpSx7vJkL2m9NcY4rWbZ1aHfE6dGiOuTyRsPw=")  # Fernet, solo pruebas

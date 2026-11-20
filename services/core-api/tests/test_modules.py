@@ -24,7 +24,8 @@ def _tenant(db, **kw):
     return t
 
 
-def test_me_devuelve_los_modulos_del_plan(client, make_user):
+def test_me_devuelve_los_modulos_del_plan(client, make_user, monkeypatch):
+    monkeypatch.setattr(modules, "FEATURES_DISABLED", {"WHATSAPP_COMERCIAL", "WHATSAPP_INVITADOS", "CROQUIS_2D", "CHECKIN_QR"})
     _, h = make_user(role=UserRole.ADMIN)
     me = client.get("/api/v1/me", headers=h).json()
     assert me["tenant"]["contracted_modules"] == modules.ALL_MODULES
