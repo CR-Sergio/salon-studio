@@ -55,9 +55,10 @@ def new_invite(db: Session, lead: Lead, user_id) -> str:
 
 
 def host_of(db: Session, lead: Lead) -> User | None:
-    """El HOST del lead: por su invitación (aunque ya haya cambiado el correo) o, si es de antes, por el correo."""
+    """El HOST del lead: por su invitación (aunque ya haya cambiado el correo) o por el correo provisional de ESTE lead.
+    Nunca por lead.email: es texto libre y podría apuntar al anfitrión de otro lead (security-review 20/11/2026)."""
     uid = db.scalar(select(HostInvite.user_id).where(HostInvite.lead_id == lead.id).order_by(HostInvite.created_at.desc()).limit(1))
     if uid is None:
-        emails = [placeholder_email(lead)] + ([lead.email.lower()] if lead.email else [])
-        uid = db.scalar(select(User.id).where(User.tenant_id == lead.tenant_id, User.role == UserRole.HOST, User.email.in_(emails)))
+        uid = db.scalar(select(User.id).where(User.tenant_id == lead.tenant_id, User.role == UserRole.HOST,
+                                              User.email == placeholder_email(lead)))
     return db.get(User, uid) if uid else None

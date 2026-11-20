@@ -373,3 +373,13 @@ def test_enlace_del_anfitrion_dos_usos_al_mismo_tiempo_solo_uno_gana(client, env
     with ThreadPoolExecutor(2) as pool:
         codes = sorted(pool.map(use, range(2)))
     assert codes == [200, 404]
+
+
+def test_reenviar_acceso_no_toma_al_anfitrion_de_otro_lead_por_correo(client, env, db, make_user):
+    otro, _ = make_user(role=UserRole.HOST, tenant=db.get(Tenant, env["tid"]))
+    lead, q = _sent_quotation(client, env)
+    client.patch(f"/api/v1/crm/leads/{lead['lead_id']}", json={"email": otro.email}, headers=env["h"])
+    db.query(Lead).filter(Lead.id == uuid.UUID(lead["lead_id"])).update({"email": otro.email, "stage": LeadStage.WON})
+    db.commit()
+    r = client.post(f"/api/v1/leads/{lead['lead_id']}/host-access/resend", headers=env["h"])
+    assert r.status_code == 404 and not any(j.get("template") == "acceso_anfitrion" for j in env["jobs"])
