@@ -68,6 +68,6 @@ test("el ejecutivo arma una combinación, la compara, genera la alta calidad, la
   await expect(page.getByRole("status")).toContainText("Cambios aplicados");
   const after = await (await page.request.get(`${API}/api/v1/quotations/${q.id}`, { headers: h })).json();
   expect(after.items).toHaveLength(3);
-  // WhatsApp llega en la Fase 3
-  await expect(page.getByRole("button", { name: "Enviar por WhatsApp" })).toBeDisabled();
+  // Sprint 10: el envío del render por WhatsApp ya existe
+  await expect(page.getByRole("button", { name: "Enviar por WhatsApp" })).toBeEnabled();
 });
