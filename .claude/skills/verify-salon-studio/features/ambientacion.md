@@ -18,10 +18,17 @@ Preconditions:
 
 - Sesión de Mariana; cotización en borrador de un lead que ya escribió por el simulador (ventana de 24 h abierta).
 
-- **Render.** Elige insumos y genera; aparece la imagen.
+- **Abrir.** `/ambientacion?cotizacion=<id>` → "Cita de venta en vivo", cámara "Cámara E2E · Mesas", pestaña "Mesas / Banquete" seleccionada.
+- **Capas.** En "Capas de la zona" pulsa "Mantel Velvet Terracota", "Silla Crossback", "Centro de mesa Imperial" y "Ámbar Velas" → "Decoración seleccionada: +$…".
+- **Render.** "Vista previa rápida" → "Listo en N s" y el deslizador "Comparar antes y después". "Generar render en alta calidad" → "alta calidad 2K/4K" y "Descargar 4K"; la sesión queda con 2 renders.
+- **Guardar y adjuntar.** "Guardar combinación" → status "Combinación guardada…" (`GET /api/v1/crm/leads/<id>` → `ambiance_preferences.lighting_preset: "AMBER"`). "Adjuntar a cotización" → "Render adjuntado…" (`GET /api/v1/quotations/<id>/renders` → 1 render).
 - **WhatsApp.** "Enviar por WhatsApp": aviso "Render enviado por WhatsApp a <lead>.". En A03 hay una burbuja de imagen con la leyenda y `sender: "AGENT"`.
 
 ## Gotchas
 
 - Sin el contenedor `storage` la foto sembrada queda sin imagen; `verify.sh up` lo levanta.
 - El render real (GPU) no se prueba aquí: `E2E_FAKE_RENDER=1`.
+- ADMIN y SALES pueden usarla; exige el módulo AMBIENTACION_IA.
+- Repetir la misma combinación sale de la caché ("Desde la caché, al instante"); más de 6 renders por minuto da 429.
+- Cambiar de zona o de cámara borra el render actual. Si el render no pasó las verificaciones, "Adjuntar" abre un `window.confirm`.
+- Fuera de la ventana de 24 h el envío por WhatsApp da 409 `WINDOW_CLOSED`.

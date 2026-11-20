@@ -25,8 +25,31 @@ Fuente mantenida para verificar el comportamiento que ve el usuario en el portal
 
 | Archivo | Pantalla | Qué cubre |
 |---|---|---|
-| [ficha-lead.md](ficha-lead.md) | A03 `/crm/<id>` | Expediente, citas, conversación de WhatsApp, reenviar acceso del anfitrión |
+| [acceso.md](acceso.md) | `/login` | Login, cerrar sesión, TOTP y códigos de respaldo |
+| [dashboard.md](dashboard.md) | A01 `/dashboard` | KPI, mes, próximos eventos y pagos |
+| [crm-kanban.md](crm-kanban.md) | A02 `/crm` | Nuevo lead, mover etapas, filtros, recinto activo, próxima cita |
+| [ficha-lead.md](ficha-lead.md) | A03 `/crm/<id>` | Expediente, citas, bitácora, archivar, conversación de WhatsApp, reenviar acceso del anfitrión |
+| [calendario.md](calendario.md) | A04 `/calendario` | Apartados de 48 h, detalle del día, cotizar, liberar fecha |
 | [cotizador.md](cotizador.md) | A06 `/cotizador/<id>` | Conceptos, enviar, aceptación, anticipo → WON, PDF y WhatsApp |
 | [simulador-whatsapp.md](simulador-whatsapp.md) | `/simulador-whatsapp` | Bot comercial C01/C01b, RAG, pedir asesor |
 | [propuesta-b04.md](propuesta-b04.md) | B04 `/propuesta/<token>` y `/anfitrion/acceso/<token>` | Ver y aceptar la propuesta sin sesión; acceso del anfitrión |
 | [ambientacion.md](ambientacion.md) | A05 `/ambientacion` | Render (falso), adjuntar a cotización, enviar por WhatsApp |
+| [reglas.md](reglas.md) | A07 `/reglas` | Pagos, cancelación, cupones, festivos, solo lectura para SALES |
+| [catalogo.md](catalogo.md) | A08 `/catalogo` | Insumos: alta, SKU duplicado, disponible en cotizador, archivar |
+| [recintos.md](recintos.md) | `/recintos` | Recintos con coordenadas y aforos; fotos por zona |
+| [plataforma.md](plataforma.md) | `/plataforma`, `/plataforma/ia`, `/plataforma/whatsapp` | Salones y módulos, Procesamiento IA, WhatsApp por salón (dueño con TOTP) |
+
+## Orden de corrida recomendado
+
+Algunas recetas dependen del estado. Con una sola instancia, córrelas así:
+1. [propuesta-b04.md](propuesta-b04.md) → anfitrión (**antes** de abrir el simulador; ver la receta).
+2. [acceso.md](acceso.md) y [plataforma.md](plataforma.md) (activan el TOTP del dueño).
+3. Las de solo lectura o datos nuevos: dashboard, crm-kanban, reglas, catálogo, recintos.
+4. [simulador-whatsapp.md](simulador-whatsapp.md), luego [ficha-lead.md](ficha-lead.md), [cotizador.md](cotizador.md), B04 y [ambientacion.md](ambientacion.md), que necesitan la ventana de 24 h abierta.
+5. [calendario.md](calendario.md) al final (libera el apartado del guion C01).
+
+## Fuera del alcance de esta instancia
+
+- El ai-pipeline (GPU): fotos que llegan a READY, la prueba de conexión de IA y el render real. Ver los gotchas de recintos y plataforma.
+- Meta Cloud API real (prueba de conexión de WhatsApp).
+- App móvil, invitados, croquis 2D y check-in QR: Fase 4, todavía no existen.
