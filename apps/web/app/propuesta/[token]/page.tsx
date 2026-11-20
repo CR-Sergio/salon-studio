@@ -59,7 +59,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
   const groups = [...new Set(p.items.map((i) => i.category))].map((c) => [c, p.items.filter((i) => i.category === c)] as const);
   const sum = p.items.reduce((s, i) => s + Number(i.total), 0);
   const [brand, tagline] = p.tenant.split("·").map((s) => s.trim());
-  const subtitle = `${p.event_type ? EVENT_TYPE_LABEL[p.event_type] : "Evento"} diseñado a medida con banquetería y ambientación.`;
+  const subtitle = `${p.event_type ? EVENT_TYPE_LABEL[p.event_type] : "Evento"}: celebración diseñada a medida con banquetería y ambientación.`;
   const facts: [string, string, string][] = [
     ["apartment", "Recinto", p.location ?? "Por definir"], ["calendar_month", "Fecha", p.event_date ? shortDate(p.event_date) : "Por definir"],
     ["groups", "Aforo cotizado", p.guests ? `${p.guests} invitados` : "—"], ["person", "Coordinadora", p.executive ?? "Tu asesor"],
