@@ -167,10 +167,12 @@ def seed_sprint2(db) -> None:
     if "Ana Paula Santos" in leads:
         leads["Ana Paula Santos"].preferred_location_id = jardin.id
     mx = timezone(timedelta(hours=-6))  # Monterrey
+    def upcoming(days: int, hour: int, minute: int) -> datetime:  # relativas a hoy: la demo siempre tiene citas próximas
+        return datetime.combine(date.today() + timedelta(days=days), datetime.min.time(), tzinfo=mx).replace(hour=hour, minute=minute)
     for name, title, when, loc in (
-        ("Lucía Canales", "Recorrido con montaje muestra", datetime(2026, 11, 18, 17, 0, tzinfo=mx), salon),
-        ("Cena de Gala Ternium México", "Visita técnica directiva", datetime(2026, 11, 21, 11, 30, tzinfo=mx), salon),
-        ("Camila Herrera", "Recorrido de salón y degustación", datetime(2026, 11, 28, 11, 0, tzinfo=mx), salon),
+        ("Lucía Canales", "Recorrido con montaje muestra", upcoming(2, 17, 0), salon),
+        ("Cena de Gala Ternium México", "Visita técnica directiva", upcoming(5, 11, 30), salon),
+        ("Camila Herrera", "Recorrido de salón y degustación", upcoming(12, 11, 0), salon),
     ):
         if name in leads:
             db.add(Appointment(tenant_id=t, lead_id=leads[name].id, title=title, scheduled_at=when, location_id=loc.id,
