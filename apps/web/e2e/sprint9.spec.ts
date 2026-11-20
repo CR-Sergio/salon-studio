@@ -67,9 +67,14 @@ test("simulador: el mensaje pasa por el webhook firmado y el bot contesta solo c
   const phone = page.getByRole("region", { name: "Teléfono simulado" });
   const mensajes = phone.getByRole("list", { name: "Conversación" });
 
-  await phone.getByRole("textbox", { name: "Mensaje" }).fill("Aforo del Salón Gran Imperial");
+  // Sprint 10: el primer mensaje de un teléfono nuevo recibe el saludo comercial; la pregunta del salón va después
+  await phone.getByRole("textbox", { name: "Mensaje" }).fill("Hola");
   await phone.getByRole("button", { name: "Enviar" }).click();
-  await expect(mensajes).toContainText("Aforo del Salón Gran Imperial");
+  await expect(mensajes).toContainText("Soy el asistente virtual", { timeout: 20_000 });
+
+  await phone.getByRole("textbox", { name: "Mensaje" }).fill("¿Cuántas personas caben en el Salón Gran Imperial?");
+  await phone.getByRole("button", { name: "Enviar" }).click();
+  await expect(mensajes).toContainText("¿Cuántas personas caben en el Salón Gran Imperial?");
   await expect(mensajes).toContainText("Recinto: Salón Gran Imperial", { timeout: 20_000 }); // RAG del tenant
 
   await phone.getByRole("textbox", { name: "Mensaje" }).fill("¿Cuál es la capital de Francia?");

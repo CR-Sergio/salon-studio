@@ -66,3 +66,4 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 - Cada cambio va con pruebas y con su referencia al documento (por ejemplo, `# SRS §4 LEADS`).
 - Cada decisión que no esté en los documentos se registra en `docs/DECISIONES.md`.
 - Commits pequeños y descriptivos en español.
+- **Terminado** incluye la verificación en la app real: antes de detenerse en cada sprint se corre `bash .claude/skills/verify-salon-studio/verify.sh up`, las recetas de `features/` de las pantallas tocadas y `verify.sh down`, y se dice dónde quedó la evidencia (skill `verify-salon-studio`).
