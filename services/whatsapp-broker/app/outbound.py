@@ -7,7 +7,7 @@ aprobadas y consumo contra el límite del plan.
 import uuid
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import config, core_client
@@ -31,7 +31,8 @@ def _contact(channel, phone: str, lead_id: str | None):
         stmt = pg_insert(contacts).values(id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, phone=phone,
                                           lead_id=uuid.UUID(lead_id) if lead_id else None)
         cid = conn.execute(stmt.on_conflict_do_update(constraint="uq_wa_contacts_channel_phone",
-                                                      set_={"lead_id": stmt.excluded.lead_id} if lead_id else {"phone": stmt.excluded.phone})
+                                                      # no pisa el lead_id de un contacto que ya es de otro lead (security-review 20/11/2026)
+                                                      set_={"lead_id": func.coalesce(contacts.c.lead_id, stmt.excluded.lead_id)})
                            .returning(contacts.c.id)).scalar()
         return conn.execute(select(contacts).where(contacts.c.id == cid)).one()
 

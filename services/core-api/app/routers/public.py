@@ -22,11 +22,11 @@ router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
 LINK_FAILS = (20, 300)  # 20 enlaces inválidos cada 5 min por IP
 
 
-def _quotation(db: Session, token: str, request: Request) -> Quotation:
+def _quotation(db: Session, token: str, request: Request, lock: bool = False) -> Quotation:
     ip = ratelimit.client_ip(request)
     ratelimit.check(f"public:{ip}", LINK_FAILS)
     qid = proposals.verify(token)
-    q = db.get(Quotation, qid) if qid else None
+    q = db.get(Quotation, qid, with_for_update=lock) if qid else None  # lock: dos "aceptar" a la vez no apartan dos veces
     if q is None or q.status not in (QuotationStatus.SENT, QuotationStatus.ACCEPTED, QuotationStatus.EXPIRED):
         ratelimit.fail(f"public:{ip}")
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esta propuesta no existe o el enlace ya no es válido")
@@ -68,7 +68,7 @@ class AcceptIn(BaseModel):
 def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = Depends(get_db)):
     if not body.accept_terms:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Acepta los términos y la política de cancelación")
-    q = _quotation(db, token, request)
+    q = _quotation(db, token, request, lock=True)
     lead = db.get(Lead, q.lead_id)
     actor = _actor(db, q.tenant_id, lead)
     if q.status == QuotationStatus.SENT:

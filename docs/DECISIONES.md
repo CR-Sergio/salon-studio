@@ -303,3 +303,9 @@ Los mockups no coinciden y los documentos no lo dicen:
 | PaymentProvider | Solo `MANUAL`: B04 muestra las instrucciones de pago y el ejecutivo registra el anticipo (P-16), que pasa el lead a WON y crea el HOST (P-43) | Decisión de MrM 14/11/2026 |
 | Plantilla `acceso_anfitrion` | El acceso del anfitrión sale como texto dentro de la ventana de 24 h, o con la plantilla `acceso_anfitrion` fuera de ella; hay que darla de alta y aprobarla en Meta antes de producción | Reglas de Meta |
 | Correo provisional del HOST | Si el lead no dio correo, el HOST se crea con `anfitrion-<id>@pendiente.salon-studio.example` y el anfitrión escribe el suyo al abrir el enlace | P-43 |
+
+### Security-review del Sprint 10 (20/11/2026)
+- Corregido: "Reenviar acceso" solo mientras el anfitrión no haya activado su cuenta (si no, quien tenga el teléfono del lead le quitaba la cuenta); A03 solo abre contactos del lead o sin lead (igualar el teléfono no da la conversación de otro); el broker no reasigna un contacto que ya es de otro lead; dos "aceptar" de B04 al mismo tiempo no apartan dos veces; la conversación de A03 exige el módulo WHATSAPP_COMERCIAL.
+- **Riesgo aceptado, para revisión de MrM:** el enlace de B04 queda completo en el historial de WhatsApp y lo ve cualquier usuario del salón en A03 (el bot lo reutiliza). Un vendedor podría aceptar a nombre del cliente durante los 45 días del enlace. Alternativa si MrM la prefiere: enmascararlo como el del anfitrión y que el bot genere uno nuevo.
+- Sin cambio: el aviso fallido al anfitrión hace su propio commit; hoy el llamador ya hizo commit antes.
+

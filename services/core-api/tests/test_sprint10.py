@@ -383,3 +383,23 @@ def test_reenviar_acceso_no_toma_al_anfitrion_de_otro_lead_por_correo(client, en
     db.commit()
     r = client.post(f"/api/v1/leads/{lead['lead_id']}/host-access/resend", headers=env["h"])
     assert r.status_code == 404 and not any(j.get("template") == "acceso_anfitrion" for j in env["jobs"])
+
+
+def test_reenviar_acceso_no_sirve_si_el_anfitrion_ya_activo_su_cuenta(client, env):
+    lead, q = _sent_quotation(client, env)
+    client.post(f"/api/v1/public/proposals/{proposals.sign(uuid.UUID(q['id']))}/accept", json={"accept_terms": True})
+    client.post(f"/api/v1/quotations/{q['id']}/payments", json={"kind": "DEPOSIT", "amount": q["breakdown"]["payments"][0]["amount"]},
+                headers=env["h"])
+    token = env["jobs"][-1]["text"].split("/anfitrion/acceso/")[1]
+    client.post(f"/api/v1/public/host-invites/{token}", json={"email": "ana@correo.example", "password": "contraseña-larga"})
+    assert client.post(f"/api/v1/leads/{lead['lead_id']}/host-access/resend", headers=env["h"]).status_code == 409
+
+
+def test_a03_igualar_el_telefono_no_abre_la_conversacion_de_otro_lead(client, env, db):
+    _conversation(db, env, _c01(client, env)["lead_id"])
+    otro = Lead(tenant_id=env["tid"], first_name="Otro", phone=PHONE)  # un SALES copia el teléfono en otro lead
+    db.add(otro)
+    db.commit()
+    base = f"/api/v1/whatsapp/leads/{otro.id}/conversation"
+    assert client.get(base, headers=env["h"]).json() == {"mode": None, "messages": []}
+    assert client.post(f"{base}/mode", json={"mode": "HUMAN"}, headers=env["h"]).status_code == 404

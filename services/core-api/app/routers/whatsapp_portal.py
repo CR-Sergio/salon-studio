@@ -86,11 +86,13 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
 
 def contacts_of(db: Session, lead: Lead) -> list[WaContact]:
     return list(db.scalars(select(WaContact).where(WaContact.tenant_id == lead.tenant_id,
-                                                   (WaContact.lead_id == lead.id) | (WaContact.phone == lead.phone))))
+                                                   (WaContact.lead_id == lead.id) | ((WaContact.phone == lead.phone) & WaContact.lead_id.is_(None)))))
+    # por teléfono solo contactos sin lead: igualar el teléfono no abre la conversación de otro lead (security-review 20/11/2026)
 
 
 @router.get("/leads/{lead_id}/conversation", summary="A03 · Conversación: mensajes del lead por WhatsApp y quién la atiende")
-def lead_conversation(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+def lead_conversation(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db),
+                      _: User = Depends(whatsapp_module)):
     lead = _lead(db, user, lead_id)
     contacts = contacts_of(db, lead)
     if not contacts:
@@ -109,7 +111,8 @@ class ModeIn(BaseModel):
 
 
 @router.post("/leads/{lead_id}/conversation/mode", summary="A03: \"Tomar conversación\" (HUMAN) o \"Devolver al bot\" (BOT)")
-def set_mode(lead_id: uuid.UUID, body: ModeIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+def set_mode(lead_id: uuid.UUID, body: ModeIn, user: User = Depends(crm_user), db: Session = Depends(get_db),
+             _: User = Depends(whatsapp_module)):
     lead = _lead(db, user, lead_id)
     contacts = contacts_of(db, lead)
     if not contacts:
@@ -177,6 +180,8 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     host = host_of(db, lead)
     if host is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
+    if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
+        raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
     url = new_invite(db, lead, host.id)
     log(db, lead, user, "HOST", "Generó un enlace nuevo de acceso del anfitrión (el anterior ya no sirve)")
     db.commit()
