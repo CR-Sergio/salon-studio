@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { DuplicatesWarning, inputCls, LeadFormFields, leadPayload } from "@/components/LeadForm";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
+import LeadConversation from "@/components/LeadConversation";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, APPOINTMENT_STATUS_LABEL, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
@@ -164,6 +165,7 @@ export default function LeadPage() {
               Archivar
             </button>
           )}
+          {lead.stage === "WON" && isAdmin && <ResendHostAccess leadId={lead.id} onNotice={setNotice} />}
           {lead.stage === "WON" ? (
             <span className="flex h-11 items-center gap-2 rounded-control bg-success-bg px-5 font-semibold text-success">
               <span className="material-symbols-outlined" aria-hidden>verified</span>Evento confirmado
@@ -306,28 +308,8 @@ export default function LeadPage() {
           </section>
         </div>
 
-        {/* Columna B: consola de WhatsApp (Fase 3) */}
-        <section className={`${card} col-span-12 flex min-h-[520px] flex-col xl:col-span-7`} aria-label="Conversación de WhatsApp">
-          <div className="flex items-center gap-3 border-b border-outline/60 px-5 py-4">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>
-              {lead.first_name[0]}
-            </div>
-            <div>
-              <p className="text-card">{leadName(lead)}</p>
-              <p className="flex items-center gap-1 text-label text-on-surface-variant">
-                <span className="material-symbols-outlined text-sm" aria-hidden>chat</span>{lead.phone} · WhatsApp
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 bg-surface-low p-10 text-center">
-            <span className="material-symbols-outlined text-5xl text-on-surface-variant" aria-hidden>forum</span>
-            <p className="font-semibold">La conversación por WhatsApp llega en la Fase 3</p>
-            <p className="max-w-sm text-on-surface-variant">
-              Aquí se verá el chat con el bot comercial y la opción de tomar la conversación (SRS §3, §6 Fase 3).
-              El teléfono ya está en formato E.164 para encontrar al lead.
-            </p>
-          </div>
-        </section>
+        {/* Columna B: conversación de WhatsApp (Sprint 10) */}
+        <LeadConversation leadId={lead.id} leadName={leadName(lead)} phone={lead.phone} readOnly={archived} />
       </div>
 
       {notice && (
@@ -446,5 +428,37 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
         {props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
       </ul>
     </section>
+  );
+}
+
+// P-43 · "Reenviar acceso" (solo ADMIN, lead ganado): enlace nuevo de un solo uso; el anterior deja de servir.
+// Si no sale por WhatsApp, el enlace queda aquí para copiarlo.
+function ResendHostAccess({ leadId, onNotice }: { leadId: string; onNotice: (m: string) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function resend() {
+    setBusy(true);
+    try {
+      const r = await api<{ sent: boolean; url: string | null }>(`/leads/${leadId}/host-access/resend`, { method: "POST" });
+      setUrl(r.url);
+      onNotice(r.sent ? "Se mandó un acceso nuevo por WhatsApp; el anterior ya no sirve." : "No salió por WhatsApp: copia el enlace y compártelo.");
+    } catch (e) {
+      onNotice(e instanceof Error ? e.message : "No se pudo reenviar el acceso");
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="flex items-center gap-2">
+      {url && (
+        <button type="button" onClick={() => navigator.clipboard.writeText(url).then(() => onNotice("Enlace copiado"))}
+          className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low">
+          <span className="material-symbols-outlined" aria-hidden>content_copy</span>Copiar enlace
+        </button>
+      )}
+      <button type="button" disabled={busy} onClick={resend}
+        className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:opacity-50">
+        <span className="material-symbols-outlined" aria-hidden>key</span>Reenviar acceso
+      </button>
+    </div>
   );
 }

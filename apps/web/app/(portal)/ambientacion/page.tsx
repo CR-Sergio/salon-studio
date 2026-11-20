@@ -165,6 +165,15 @@ function Ambiance() {
     setNotice(`Render adjuntado a la cotización ${quotation?.quote_number ?? ""}.`);
   }
 
+  // Sprint 10: el render va como imagen; la leyenda la pone el core-api (cuenta en el consumo de WhatsApp)
+  async function sendWhatsApp() {
+    if (!done || !lead) return;
+    try {
+      await api(`/whatsapp/renders/${done.id}/send`, { method: "POST", body: JSON.stringify({ lead_id: lead.id }) });
+      setNotice(`Render enviado por WhatsApp a ${leadName(lead)}.`);
+    } catch (e) { setNotice((e as Error).message); }
+  }
+
   async function applyToBudget() {
     if (!impact || !quotationId) return;
     try {
@@ -214,8 +223,9 @@ function Ambiance() {
             className="flex h-12 items-center gap-2 rounded-control bg-navy px-4 font-semibold text-white hover:bg-navy/90 disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>attach_file</span>Adjuntar a cotización
           </button>
-          <button type="button" disabled title="Disponible en la Fase 3 (WhatsApp)"
-            className="flex h-12 cursor-not-allowed items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white opacity-50">
+          <button type="button" onClick={sendWhatsApp} disabled={!done || !lead}
+            title={lead ? "Manda el render como imagen con la leyenda «Representación ilustrativa generada con IA»" : "Elige una cotización para saber a qué lead mandarlo"}
+            className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
           </button>
         </div>

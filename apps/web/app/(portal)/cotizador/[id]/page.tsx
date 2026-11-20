@@ -215,6 +215,14 @@ export default function QuotationPage() {
               className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
               <span className="material-symbols-outlined" aria-hidden>download</span>Descargar PDF
             </button>
+            {(q.status === "SENT" || q.status === "ACCEPTED") && (
+              <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea (B04)"
+                onClick={() => api(`/whatsapp/quotations/${id}/send`, { method: "POST" })
+                  .then(() => setNotice("Cotización enviada por WhatsApp.")).catch((e) => setNotice(e.message))}
+                className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white hover:opacity-90">
+                <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
+              </button>
+            )}
             {editable && hasModule("AMBIENTACION_IA") && (
               <Link href={`/ambientacion?cotizacion=${id}`} className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">
                 <span className="material-symbols-outlined" aria-hidden>auto_awesome</span>Ambientación IA
