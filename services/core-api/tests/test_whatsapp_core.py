@@ -113,7 +113,7 @@ def test_simulador_lee_solo_la_conversacion_del_tenant(client, make_user, db, wh
     contact = WaContact(tenant_id=user.tenant_id, channel_id=channel.id, phone="+528112345678")
     db.add(contact)
     db.flush()
-    db.add(WaMessage(tenant_id=user.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="IN", kind="text",
+    db.add(WaMessage(tenant_id=user.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="IN", sender="CONTACT", kind="text",
                      body={"text": "Hola"}, status="DONE"))
     db.commit()
     got = client.get("/api/v1/whatsapp/simulator/messages?phone=8112345678", headers=headers).json()
@@ -164,7 +164,7 @@ def test_cola_de_fallidos_con_telefono_enmascarado(client, make_user, db, owner)
     contact = WaContact(tenant_id=user.tenant_id, channel_id=channel.id, phone="+528112345678")
     db.add(contact)
     db.flush()
-    db.add(WaMessage(tenant_id=user.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="IN", kind="text",
+    db.add(WaMessage(tenant_id=user.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="IN", sender="CONTACT", kind="text",
                      body={"text": "x"}, status="DEAD", attempts=5, last_error="LLM caído"))
     db.commit()
     rows = client.get("/api/v1/platform/whatsapp/dead-letters", headers=owner).json()

@@ -75,8 +75,9 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
         qr.accept_quotation(q.id, actor, db)  # vencida → 409 con su mensaje
         log(db, lead, None, "QUOTATION", "El cliente aceptó la propuesta en línea (B04)")
         db.commit()
-    if q.status == QuotationStatus.ACCEPTED and not qr._event(db, q):
-        qr.hold_date(q.id, actor, db)  # mismo apartado de 48 h de la Fase 1; si ya lo tenía, lo conserva
+        # Solo al aceptar (security-review 20/11/2026): repetir el POST con el enlace no renueva el apartado de 48 h
+        if not qr._event(db, q):
+            qr.hold_date(q.id, actor, db)  # mismo apartado de 48 h de la Fase 1
     db.refresh(q)
     return _proposal_out(db, q)
 

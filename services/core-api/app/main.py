@@ -23,7 +23,7 @@ app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["G
                    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Client-Type"])
 for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
           calendar.router, whatsapp.router, whatsapp.internal, whatsapp.platform, bot_tools.internal, public.router,
-          whatsapp_portal.router, whatsapp_portal.internal):
+          whatsapp_portal.router, whatsapp_portal.internal, whatsapp_portal.host_router):
     app.include_router(r)
 
 

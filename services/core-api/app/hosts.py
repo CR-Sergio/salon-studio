@@ -39,8 +39,25 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
                 password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
     db.add(user)
     db.flush()
-    token = secrets.token_urlsafe(32)
-    db.add(HostInvite(tenant_id=lead.tenant_id, user_id=user.id, token_hash=token_hash(token),
-                      expires_at=clock.now_utc() + timedelta(days=INVITE_DAYS)))
     log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
+    return new_invite(db, lead, user.id)
+
+
+def new_invite(db: Session, lead: Lead, user_id) -> str:
+    """Enlace nuevo de un solo uso (sin commit); los anteriores sin usar dejan de servir. Devuelve la URL."""
+    now = clock.now_utc()
+    for old in db.scalars(select(HostInvite).where(HostInvite.user_id == user_id, HostInvite.used_at.is_(None))):
+        old.used_at = now  # invalidado: el GET/POST público solo acepta invitaciones sin used_at
+    token = secrets.token_urlsafe(32)
+    db.add(HostInvite(tenant_id=lead.tenant_id, user_id=user_id, lead_id=lead.id, token_hash=token_hash(token),
+                      expires_at=now + timedelta(days=INVITE_DAYS)))
     return f"{WEB_PUBLIC_URL}/anfitrion/acceso/{token}"
+
+
+def host_of(db: Session, lead: Lead) -> User | None:
+    """El HOST del lead: por su invitación (aunque ya haya cambiado el correo) o, si es de antes, por el correo."""
+    uid = db.scalar(select(HostInvite.user_id).where(HostInvite.lead_id == lead.id).order_by(HostInvite.created_at.desc()).limit(1))
+    if uid is None:
+        emails = [placeholder_email(lead)] + ([lead.email.lower()] if lead.email else [])
+        uid = db.scalar(select(User.id).where(User.tenant_id == lead.tenant_id, User.role == UserRole.HOST, User.email.in_(emails)))
+    return db.get(User, uid) if uid else None

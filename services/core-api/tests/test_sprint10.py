@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app import ai, modules, proposals
 from app.clock import DEFAULT_TIMEZONE, today_in
-from app.models import DateHold, HoldStatus, HostInvite, Lead, LeadStage, Quotation, User, UserRole, WaContact, WaMessage
+from app.models import DateHold, HoldStatus, HostInvite, Lead, LeadStage, Quotation, Tenant, User, UserRole, WaContact, WaMessage
 from app.routers import whatsapp, whatsapp_portal
 from app.security import verify_password
 
@@ -44,7 +44,7 @@ def env(client, make_user, db, monkeypatch):
         return httpx.Response(200, json={"ok": True, "message_id": str(uuid.uuid4())}, request=httpx.Request("POST", "http://broker" + path))
 
     monkeypatch.setattr(whatsapp_portal, "_signed_post", broker)
-    return {"tid": tid, "h": h, "loc": loc, "jobs": jobs, "items": items}
+    return {"tid": tid, "h": h, "user": admin, "loc": loc, "jobs": jobs, "items": items}
 
 
 def _c01(client, env) -> dict:
@@ -228,7 +228,7 @@ def _conversation(db, env, lead_id) -> WaContact:
     contact = WaContact(tenant_id=env["tid"], channel_id=channel.id, phone=PHONE, lead_id=uuid.UUID(lead_id))
     db.add(contact)
     db.flush()
-    db.add(WaMessage(tenant_id=env["tid"], channel_id=channel.id, contact_id=contact.id, direction="IN", kind="text",
+    db.add(WaMessage(tenant_id=env["tid"], channel_id=channel.id, contact_id=contact.id, direction="IN", sender="CONTACT", kind="text",
                      body={"text": "Hola"}, status="DONE"))
     db.commit()
     return contact
@@ -246,6 +246,14 @@ def test_a03_tomar_escribir_y_devolver_al_bot(client, env, db):
     assert client.post(f"{base}/messages", json={"text": "Hola, soy tu asesora"}, headers=env["h"]).status_code == 200
     job = env["jobs"][-1]
     assert (job["action"], job["text"], job["phone"]) == ("SEND_TEXT", "Hola, soy tu asesora", PHONE)
+    assert job["agent_user_id"] == str(env["user"].id)  # el broker lo guarda como sender=AGENT
+    # A03 pinta cliente, bot y vendedor (con su nombre) distinto
+    db.add_all([WaMessage(tenant_id=env["tid"], channel_id=contact.channel_id, contact_id=contact.id, direction="OUT", sender=s,
+                          agent_user_id=env["user"].id if s == "AGENT" else None, kind="text", body={"text": t}, status="SENT")
+                for s, t in (("BOT", "Soy el asistente"), ("AGENT", "Hola, soy tu asesora"))])
+    db.commit()
+    msgs = client.get(base, headers=env["h"]).json()["messages"]
+    assert [(m["sender"], m["agent_name"]) for m in msgs] == [("CONTACT", None), ("BOT", None), ("AGENT", env["user"].full_name)]
     assert client.post(f"{base}/mode", json={"mode": "ROBOT"}, headers=env["h"]).status_code == 422
     client.post(f"{base}/mode", json={"mode": "BOT"}, headers=env["h"])
     db.expire_all()
@@ -308,3 +316,60 @@ def test_elegir_el_modelo_del_bot_en_procesamiento_ia(client, db, monkeypatch):
     client.put(f"{base}/cloud", json={"url": "https://otra.example/v1", "model": "otro", "api_key": "sk-otra-0123456789abcdef"}, headers=h)
     assert client.get("/api/v1/platform/ai", headers=h).json()["llm"]["provider"] == "LOCAL"
     assert client.put(f"{base}/active", json={"provider": "LOCAL"}).status_code == 401  # solo el dueño de la plataforma
+
+
+def test_reenviar_acceso_del_anfitrion_solo_admin_invalida_el_anterior(client, env, db, make_user, monkeypatch):
+    lead, q = _sent_quotation(client, env)
+    client.post(f"/api/v1/quotations/{q['id']}/accept", headers=env["h"])
+    url = f"/api/v1/leads/{lead['lead_id']}/host-access/resend"
+    _, h_sales = make_user(role=UserRole.SALES, tenant=db.get(Tenant, env["tid"]))
+    assert client.post(url, headers=env["h"]).status_code == 409  # aún no es WON
+    client.post(f"/api/v1/quotations/{q['id']}/payments", json={"kind": "DEPOSIT", "amount": q["breakdown"]["payments"][0]["amount"]},
+                headers=env["h"])
+    first = env["jobs"][-1]["text"].split("/anfitrion/acceso/")[1]
+    assert client.post(url, headers=h_sales).status_code == 403
+    r = client.post(url, headers=env["h"]).json()
+    assert r == {"sent": True, "url": None}
+    second = env["jobs"][-1]["text"].split("/anfitrion/acceso/")[1]
+    assert second != first and client.get(f"/api/v1/public/host-invites/{first}").status_code == 404
+    assert client.get(f"/api/v1/public/host-invites/{second}").status_code == 200
+
+    def down(path, payload, timeout=30):
+        raise HTTPException(503, "El broker de WhatsApp no responde")
+
+    monkeypatch.setattr(whatsapp_portal, "_signed_post", down)
+    r = client.post(url, headers=env["h"]).json()  # si no sale por WhatsApp, el ADMIN lo copia
+    assert r["sent"] is False and "/anfitrion/acceso/" in r["url"]
+    assert client.get(f"/api/v1/public/host-invites/{second}").status_code == 404
+    assert client.get(f"/api/v1/public/host-invites/{r['url'].split('/anfitrion/acceso/')[1]}").status_code == 200
+
+
+def _host_token(client, env) -> str:
+    _, q = _sent_quotation(client, env)
+    client.post(f"/api/v1/public/proposals/{proposals.sign(uuid.UUID(q['id']))}/accept", json={"accept_terms": True})
+    deposit = q["breakdown"]["payments"][0]["amount"]
+    client.post(f"/api/v1/quotations/{q['id']}/payments", json={"kind": "DEPOSIT", "amount": deposit}, headers=env["h"])
+    return env["jobs"][-1]["text"].split("/anfitrion/acceso/")[1]
+
+
+def test_enlace_del_anfitrion_dos_usos_seguidos_el_segundo_falla(client, env):
+    url = f"/api/v1/public/host-invites/{_host_token(client, env)}"
+    body = {"email": "ana@correo.example", "password": "contraseña-larga"}
+    assert client.post(url, json=body).status_code == 200
+    assert client.post(url, json={**body, "password": "otra-contraseña"}).status_code == 404
+
+
+def test_enlace_del_anfitrion_dos_usos_al_mismo_tiempo_solo_uno_gana(client, env):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    url = f"/api/v1/public/host-invites/{_host_token(client, env)}"
+    start = Barrier(2)
+
+    def use(i: int) -> int:
+        start.wait()  # cada petición abre su propia sesión de la base: el FOR UPDATE las serializa
+        return client.post(url, json={"email": f"ana{i}@correo.example", "password": f"contraseña-larga-{i}"}).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        codes = sorted(pool.map(use, range(2)))
+    assert codes == [200, 404]

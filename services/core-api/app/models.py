@@ -638,6 +638,8 @@ class WaMessage(Base):  # entradas (idempotentes por message_id de Meta) y salid
     direction: Mapped[str] = mapped_column(String(3))  # IN | OUT
     provider_message_id: Mapped[str | None] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(20))  # text | interactive | template | image | document
+    sender: Mapped[str] = mapped_column(String(7))  # CONTACT | BOT | AGENT (quién lo escribió; MrM 20/11/2026)
+    agent_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))  # solo si AGENT
     body: Mapped[dict] = mapped_column(JSONB)
     # IN: QUEUED → DONE | DEAD (cola de fallidos) · OUT: SENT → DELIVERED → READ | FAILED
     status: Mapped[str] = mapped_column(String(12))
@@ -697,6 +699,7 @@ class HostInvite(Base):  # P-43: enlace de un solo uso para que el anfitrión de
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     user_id: Mapped[uuid.UUID] = fk("users.id")
+    lead_id: Mapped[uuid.UUID | None] = fk("leads.id", nullable=True)  # "Reenviar acceso" encuentra al HOST por su lead
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)  # SHA-256: el token en claro solo viaja por WhatsApp
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
