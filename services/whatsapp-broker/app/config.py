@@ -21,7 +21,6 @@ META_GRAPH_URL = os.environ.get("META_GRAPH_URL", "https://graph.facebook.com/v2
 WORKER = os.environ.get("WA_WORKER", "1") == "1"  # las pruebas lo apagan y procesan a mano
 
 # P-40: modelo de lenguaje intercambiable
-LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "LOCAL")  # LOCAL (Ollama) | CLOUD (solo la interfaz)
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 LLM_GPU_MODEL = os.environ.get("LLM_GPU_MODEL", "qwen3.5:4b")  # GPU libre: 1.7 s (PLAN_FASE3 §5.1)
 LLM_CPU_MODEL = os.environ.get("LLM_CPU_MODEL", "qwen3.5:2b")  # render en curso: CPU, 4.5 s
@@ -29,9 +28,8 @@ EMBED_MODEL = os.environ.get("EMBED_MODEL", "bge-m3")
 # Reordenador (MrM 14/11/2026): llama.cpp con bge-reranker-v2-m3; vacío = sin reordenador (solo pgvector)
 RERANKER_URL = os.environ.get("RERANKER_URL", "")
 RERANK_MIN = float(os.environ.get("RERANK_MIN", "-6.1"))  # calibrado con eval/rag_suite.json (14/11/2026)
-CLOUD_LLM_URL = os.environ.get("CLOUD_LLM_URL", "")
-CLOUD_LLM_MODEL = os.environ.get("CLOUD_LLM_MODEL", "")
-CLOUD_LLM_KEY = os.environ.get("CLOUD_LLM_KEY", "")
+# Sprint 10: LOCAL/NUBE se elige en "Procesamiento IA" (core-api); el broker lo relee cada 30 s
+LLM_CONFIG_TTL_S = 30
 
 MAX_WEBHOOK_BYTES = 256 * 1024
 MAX_ATTEMPTS = 5

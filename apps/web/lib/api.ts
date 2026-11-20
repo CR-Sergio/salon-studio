@@ -463,9 +463,19 @@ export interface AiJob {
   result: Record<string, unknown> | null;
   error: string | null;
 }
+export interface LlmSettings {
+  provider: "LOCAL" | "CLOUD";
+  cloud_url: string | null;
+  cloud_model: string | null;
+  credentials_hint: string | null;
+  last_test_ok: boolean | null;
+  last_test_detail: string | null;
+}
+
 export interface AiOverview {
   active_provider: AiProvider;
   fallback_enabled: boolean;
+  llm: LlmSettings; // P-40 (Sprint 10): modelo de lenguaje del bot de WhatsApp
   preview_target_ms: number;
   providers: {
     name: AiProvider;

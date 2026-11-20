@@ -74,7 +74,68 @@ def overview(_: User = Depends(platform_owner), db: Session = Depends(get_db)):
         "active_provider": s.active_provider, "fallback_enabled": s.fallback_enabled, "providers": providers,
         "metrics": metrics(db), "preview_target_ms": PREVIEW_TARGET_MS,
         "history": [{"at": h.created_at, "user": users.get(h.user_id), "scope": h.scope, "from": h.from_value, "to": h.to_value} for h in history],
+        "llm": llm_out(s),
     }
+
+
+# ---------- P-40 (Sprint 10): modelo de lenguaje del bot de WhatsApp ----------
+def llm_out(s) -> dict:
+    return {"provider": s.llm_provider, "cloud_url": s.llm_cloud_url, "cloud_model": s.llm_cloud_model,
+            "credentials_hint": s.llm_credentials_hint, "last_test_ok": s.llm_last_test_ok, "last_test_detail": s.llm_last_test_detail}
+
+
+class LlmCloudIn(BaseModel):
+    url: str = Field(max_length=300, pattern=r"^https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$")  # solo https
+    model: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:/@-]+$")
+    api_key: str = Field(min_length=20, max_length=300)
+
+
+@router.put("/llm/cloud", summary="Guarda (cifrada) la conexión a un modelo en la nube compatible con OpenAI; hay que volver a probar")
+def set_llm_cloud(body: LlmCloudIn, user: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    s = ai.get_settings(db)
+    s.llm_cloud_url, s.llm_cloud_model = body.url.rstrip("/"), body.model
+    s.llm_credentials_encrypted = ai.encrypt({"api_key": body.api_key})
+    s.llm_credentials_hint = f"llave {ai.mask(body.api_key)}"
+    s.llm_last_test_ok, s.llm_last_test_detail = None, None
+    if s.llm_provider == "CLOUD":  # conexión nueva sin probar: el bot vuelve al modelo local
+        log_change(db, user, "LLM", "CLOUD", "LOCAL")
+        s.llm_provider = "LOCAL"
+    log_change(db, user, "CREDENTIALS:LLM_CLOUD", None, "actualizadas")
+    db.commit()
+    return llm_out(s)
+
+
+class LlmProviderIn(BaseModel):
+    provider: str = Field(pattern=r"^(LOCAL|CLOUD)$")
+
+
+@router.post("/llm/test", summary="Probar: una respuesta corta del modelo (LOCAL = Ollama; CLOUD = la conexión guardada)")
+def test_llm(body: LlmProviderIn, _: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    from app.routers.whatsapp import _signed_post  # el broker es quien habla con el modelo
+    s = ai.get_settings(db)
+    if body.provider == "CLOUD" and not s.llm_credentials_encrypted:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Primero guarda la conexión de la nube")
+    try:
+        r = _signed_post("/internal/llm/test", {"provider": body.provider}, timeout=150)
+        result = r.json() if r.status_code == 200 else {"ok": False, "detail": f"El broker respondió {r.status_code}"}
+    except HTTPException as e:
+        result = {"ok": False, "detail": str(e.detail)}
+    if body.provider == "CLOUD":
+        s.llm_last_test_ok, s.llm_last_test_detail = bool(result.get("ok")), str(result.get("detail", ""))[:300]
+    db.commit()
+    return {"provider": body.provider, "ok": bool(result.get("ok")), "detail": str(result.get("detail", ""))[:300]}
+
+
+@router.put("/llm/active", summary="Modelo del bot: LOCAL (Ollama en la GPU/CPU del servidor) o CLOUD (exige prueba exitosa)")
+def set_llm_active(body: LlmProviderIn, user: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    s = ai.get_settings(db)
+    if body.provider == "CLOUD" and not s.llm_last_test_ok:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "PROVIDER_NOT_TESTED", "message": "Primero pasa la prueba del modelo en la nube."})
+    if s.llm_provider != body.provider:
+        log_change(db, user, "LLM", s.llm_provider, body.provider)
+        s.llm_provider = body.provider
+    db.commit()
+    return llm_out(s)
 
 
 class ActiveIn(BaseModel):

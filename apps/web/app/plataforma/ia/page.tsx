@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
-import { PROVIDER_LABEL, api, type AiJob, type AiOverview, type AiProvider, type ProviderStatus } from "@/lib/api";
+import { PROVIDER_LABEL, api, type AiJob, type AiOverview, type AiProvider, type LlmSettings, type ProviderStatus } from "@/lib/api";
 
 // Panel "Procesamiento IA" (DEC 06/11/2026, P-22): proveedor global, prueba de conexión obligatoria antes de activar,
 // credenciales de la nube enmascaradas, respaldo automático, estado, métricas, benchmark e historial.
@@ -70,6 +70,7 @@ export default function AiPanelPage() {
         </span>
       </label>
 
+      <LlmCard llm={data.llm} onChanged={load} />
       <Metrics data={data} />
       <Benchmark active={data.active_provider} onDone={load} />
 
@@ -177,6 +178,96 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
         )}
       </div>
     </article>
+  );
+}
+
+// P-40 (Sprint 10): el modelo de lenguaje del bot. LOCAL = Ollama (4B en GPU, 2B en CPU mientras hay render);
+// NUBE = cualquier servicio compatible con OpenAI (solo la interfaz). Activar la nube exige una prueba exitosa.
+function LlmCard({ llm, onChanged }: { llm: LlmSettings; onChanged: () => void }) {
+  const [busy, setBusy] = useState("");
+  const [result, setResult] = useState<{ ok: boolean; detail: string } | null>(null);
+  const [error, setError] = useState("");
+
+  async function run(key: string, fn: () => Promise<unknown>) {
+    setBusy(key);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar");
+    }
+    setBusy("");
+    onChanged();
+  }
+
+  const test = (provider: "LOCAL" | "CLOUD") => run(`test-${provider}`, async () => {
+    setResult(null);
+    setResult(await api<{ ok: boolean; detail: string }>("/platform/ai/llm/test", { method: "POST", body: JSON.stringify({ provider }) }));
+  });
+  const activate = (provider: "LOCAL" | "CLOUD") =>
+    run(`active-${provider}`, () => api("/platform/ai/llm/active", { method: "PUT", body: JSON.stringify({ provider }) }));
+
+  function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    run("save", async () => {
+      await api("/platform/ai/llm/cloud", { method: "PUT", body: JSON.stringify({ url: f.get("url"), model: f.get("model"), api_key: f.get("api_key") }) });
+      form.reset();
+    });
+  }
+
+  const options = [
+    { code: "LOCAL" as const, title: "Local · Ollama", text: "Qwen3.5 4B en la GPU; 2B en CPU mientras hay un render (no le quita VRAM). Gratis." },
+    { code: "CLOUD" as const, title: "Nube · compatible con OpenAI", text: llm.cloud_model ? `${llm.cloud_model} · ${llm.cloud_url} · ${llm.credentials_hint ?? ""}` : "Sin conexión guardada" },
+  ];
+  return (
+    <section className="mt-6 rounded-card border border-outline bg-surface p-5 shadow-card" aria-labelledby="llm-title">
+      <h2 id="llm-title" className="text-card">Modelo de lenguaje del bot de WhatsApp</h2>
+      <p className="text-on-surface-variant">Contesta las dudas con la base de conocimiento de cada salón. Precios, fechas y apartados no los decide el modelo.</p>
+      {error && <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        {options.map((o) => {
+          const active = llm.provider === o.code;
+          const canActivate = o.code === "LOCAL" || !!llm.last_test_ok;
+          return (
+            <article key={o.code} className={`rounded-card border p-4 ${active ? "border-gold ring-1 ring-gold" : "border-outline"}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">{o.title}</h3>
+                  <p className="text-label font-normal text-on-surface-variant">{o.text}</p>
+                  {o.code === "CLOUD" && llm.last_test_ok != null && (
+                    <p className={`text-label font-normal ${llm.last_test_ok ? "text-success" : "text-error"}`}>Última prueba: {llm.last_test_detail}</p>
+                  )}
+                </div>
+                {active ? <span className="rounded-full bg-gold/10 px-2.5 py-1 text-label text-gold">Activo</span> : (
+                  <button type="button" onClick={() => activate(o.code)} disabled={!canActivate || !!busy}
+                    title={canActivate ? undefined : "Primero pasa la prueba"}
+                    className="h-9 rounded-control bg-gold px-3 font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Activar</button>
+                )}
+              </div>
+              <button type="button" onClick={() => test(o.code)} disabled={!!busy || (o.code === "CLOUD" && !llm.cloud_model)}
+                className="mt-3 flex h-9 items-center gap-1.5 rounded-control border border-outline px-3 font-semibold hover:bg-surface-low disabled:opacity-50">
+                <span className={`material-symbols-outlined text-lg ${busy === `test-${o.code}` ? "animate-spin" : ""}`} aria-hidden>
+                  {busy === `test-${o.code}` ? "sync" : "network_check"}</span>
+                {busy === `test-${o.code}` ? "Probando…" : "Probar"}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+      {result && <p role="status" className={`mt-3 ${result.ok ? "text-success" : "text-error"}`}>{result.ok ? "OK · " : "Error · "}{result.detail}</p>}
+      <form onSubmit={save} className="mt-4 grid gap-3 border-t border-outline/60 pt-4 md:grid-cols-3">
+        <label className="space-y-1"><span className="text-label text-on-surface-variant">URL base (https)</span>
+          <input name="url" type="url" required pattern="https://.*" placeholder="https://…/v1" autoComplete="off" className={inputCls} /></label>
+        <label className="space-y-1"><span className="text-label text-on-surface-variant">Modelo</span>
+          <input name="model" required autoComplete="off" className={inputCls} /></label>
+        <label className="space-y-1"><span className="text-label text-on-surface-variant">API key</span>
+          <input name="api_key" type="password" required minLength={20} autoComplete="off" className={inputCls} /></label>
+        <p className="text-label font-normal text-on-surface-variant md:col-span-3">La llave se guarda cifrada y no se vuelve a mostrar. Cambiar la conexión regresa el bot a Local hasta que la pruebes.</p>
+        <button disabled={!!busy} className="h-9 rounded-control border border-outline font-semibold hover:bg-surface-low md:col-span-3">Guardar conexión de la nube</button>
+      </form>
+    </section>
   );
 }
 

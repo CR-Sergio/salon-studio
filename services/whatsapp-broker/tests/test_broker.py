@@ -201,8 +201,28 @@ def test_interfaz_nube_compatible_openai():
         assert request.url.path.endswith("/chat/completions")
         return httpx.Response(200, json={"choices": [{"message": {"content": " Listo "}}]})
 
-    model = llm.CloudLLM(httpx.Client(base_url="http://nube", transport=httpx.MockTransport(handler)))
-    assert model.chat([{"role": "user", "content": "hola"}], busy=True) == llm.Reply("Listo", "", "CLOUD")
+    model = llm.CloudLLM(httpx.Client(base_url="http://nube", transport=httpx.MockTransport(handler)), "modelo-nube")
+    assert model.chat([{"role": "user", "content": "hola"}], busy=True) == llm.Reply("Listo", "modelo-nube", "CLOUD")
+
+
+def test_el_proveedor_sale_de_procesamiento_ia_con_la_llave_cifrada(monkeypatch):
+    """Sprint 10 (P-40): LOCAL/NUBE se elige en /plataforma; la llave viaja cifrada y solo el broker la descifra."""
+    from cryptography.fernet import Fernet
+    enc = Fernet(os.environ["AI_CREDENTIALS_KEY"].encode()).encrypt(json.dumps({"api_key": "sk-prueba-0123456789"}).encode()).decode()
+    cfg = {"provider": "CLOUD", "url": "https://nube.example/v1", "model": "modelo-nube", "credentials_encrypted": enc}
+    monkeypatch.setattr(llm, "_settings", {"at": float("-inf"), "cfg": {}})
+    monkeypatch.setattr(llm.core_client, "llm_config", lambda: cfg)
+    cloud = llm.provider()
+    assert isinstance(cloud, llm.CloudLLM) and cloud.model == "modelo-nube"
+    assert cloud.client.headers["Authorization"] == "Bearer sk-prueba-0123456789"
+    assert isinstance(llm.provider({"provider": "LOCAL"}), llm.OllamaLLM)
+
+    def down():
+        raise httpx.ConnectError("sin core")
+
+    monkeypatch.setattr(llm, "_settings", {"at": float("-inf"), "cfg": cfg})
+    monkeypatch.setattr(llm.core_client, "llm_config", down)
+    assert isinstance(llm.provider(), llm.CloudLLM)  # core-api caído: se queda con la última configuración
 
 
 # ---------- Meta Cloud API ----------

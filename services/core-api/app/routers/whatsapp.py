@@ -39,7 +39,7 @@ GPU_BUSY_WINDOW = timedelta(minutes=10)  # un trabajo colgado más viejo no bloq
 # Plantillas mínimas del plan (§2); en el simulador nacen aprobadas, en Meta se sincronizan desde la Graph API
 SEED_TEMPLATES = [("hello_world", "UTILITY"), ("invitacion_evento", "UTILITY"), ("recordatorio_cita", "UTILITY"),
                   ("cotizacion_lista", "UTILITY"), ("pase_listo", "UTILITY"), ("encuesta_evento", "MARKETING"),
-                  ("aviso_cancelacion", "UTILITY")]
+                  ("aviso_cancelacion", "UTILITY"), ("acceso_anfitrion", "UTILITY")]  # P-43
 
 
 # ---------- rutas internas (broker → core-api) ----------
@@ -134,6 +134,16 @@ async def gpu_busy(request: Request, db: Session = Depends(get_db)):
     busy = db.scalar(select(AiJob.id).where(AiJob.provider == AiProvider.LOCAL, AiJob.created_at >= since,
                                             AiJob.status.in_([AiJobStatus.QUEUED, AiJobStatus.RUNNING])).limit(1))
     return {"busy": busy is not None}
+
+
+@internal.post("/llm")
+async def llm_config(request: Request, db: Session = Depends(get_db)):
+    """P-40 (Sprint 10): el modelo del bot elegido en "Procesamiento IA". La llave sale cifrada (Fernet compartido)."""
+    await signed_body(request)
+    s = ai.get_settings(db)
+    db.commit()
+    return {"provider": s.llm_provider, "url": s.llm_cloud_url, "model": s.llm_cloud_model,
+            "credentials_encrypted": s.llm_credentials_encrypted}
 
 
 # ---------- broker (core-api → broker) ----------

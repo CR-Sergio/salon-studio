@@ -4,12 +4,17 @@ Prioridad de la GPU: si hay un render en curso, el bot contesta con el modelo ch
 le quita VRAM al render (PLAN_FASE3 §5). Los embeddings (bge-m3) siempre en CPU por la misma razón.
 """
 import hashlib
+import logging
 import re
+import time
 from typing import NamedTuple, Protocol
 
 import httpx
 
-from app import config
+from app import config, core_client
+from app.crypto import decrypt
+
+log = logging.getLogger("broker.llm")
 
 
 class Reply(NamedTuple):
@@ -39,14 +44,18 @@ class OllamaLLM:
 class CloudLLM:
     """Solo la interfaz (MrM: no se contrata nada). Cualquier servicio compatible con /chat/completions."""
 
-    def __init__(self, client: httpx.Client | None = None):
-        self.client = client or httpx.Client(base_url=config.CLOUD_LLM_URL, timeout=60,
-                                             headers={"Authorization": f"Bearer {config.CLOUD_LLM_KEY}"})
+    def __init__(self, client: httpx.Client, model: str):
+        self.client, self.model = client, model
+
+    @classmethod
+    def from_settings(cls, cfg: dict) -> "CloudLLM":
+        key = decrypt(cfg.get("credentials_encrypted")).get("api_key", "")
+        return cls(httpx.Client(base_url=cfg["url"], timeout=60, headers={"Authorization": f"Bearer {key}"}), cfg["model"])
 
     def chat(self, messages: list[dict], busy: bool) -> Reply:
-        r = self.client.post("/chat/completions", json={"model": config.CLOUD_LLM_MODEL, "messages": messages, "temperature": 0.2})
+        r = self.client.post("/chat/completions", json={"model": self.model, "messages": messages, "temperature": 0.2})
         r.raise_for_status()
-        return Reply(r.json()["choices"][0]["message"]["content"].strip(), config.CLOUD_LLM_MODEL, "CLOUD")
+        return Reply(r.json()["choices"][0]["message"]["content"].strip(), self.model, "CLOUD")
 
 
 class FakeLLM:
@@ -77,7 +86,22 @@ def embed(texts: list[str], client: httpx.Client | None = None) -> list[list[flo
     return r.json()["embeddings"]
 
 
-def provider() -> LLM:
+_settings: dict = {"at": float("-inf"), "cfg": {}}
+
+
+def settings() -> dict:
+    """La elección de "Procesamiento IA" (core-api), releída cada 30 s. Si el core-api no responde, la última conocida."""
+    if time.monotonic() - _settings["at"] > config.LLM_CONFIG_TTL_S:
+        try:
+            _settings["cfg"] = core_client.llm_config()
+        except httpx.HTTPError as e:
+            log.warning("no se pudo leer la configuración del modelo: %s", type(e).__name__)
+        _settings["at"] = time.monotonic()
+    return _settings["cfg"]
+
+
+def provider(cfg: dict | None = None) -> LLM:
     if config.E2E_FAKE_LLM:
         return FakeLLM()
-    return CloudLLM() if config.LLM_PROVIDER == "CLOUD" else OllamaLLM()
+    cfg = settings() if cfg is None else cfg
+    return CloudLLM.from_settings(cfg) if cfg.get("provider") == "CLOUD" else OllamaLLM()

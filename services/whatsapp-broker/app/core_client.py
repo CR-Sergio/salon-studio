@@ -51,3 +51,10 @@ def gpu_busy() -> bool:
         return bool(r.json()["busy"])
     except httpx.HTTPError:
         return True
+
+
+def llm_config() -> dict:
+    """P-40 (Sprint 10): {provider, url, model, credentials_encrypted}; la llave va cifrada y el broker la descifra."""
+    r = _post("llm", {})
+    r.raise_for_status()
+    return r.json()
