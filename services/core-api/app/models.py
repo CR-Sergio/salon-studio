@@ -532,6 +532,14 @@ class AiSettings(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     active_provider: Mapped[AiProvider] = mapped_column(Enum(AiProvider, name="ai_provider", create_type=False), default=AiProvider.LOCAL)
     fallback_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # P-40 (Sprint 10): modelo de lenguaje del bot, elegido en "Procesamiento IA". NUBE = solo la interfaz (OpenAI compatible)
+    llm_provider: Mapped[str] = mapped_column(String(10), server_default="LOCAL")  # LOCAL | CLOUD
+    llm_cloud_url: Mapped[str | None] = mapped_column(String(300))
+    llm_cloud_model: Mapped[str | None] = mapped_column(String(100))
+    llm_credentials_encrypted: Mapped[str | None] = mapped_column(Text)  # Fernet: {"api_key"}
+    llm_credentials_hint: Mapped[str | None] = mapped_column(String(100))
+    llm_last_test_ok: Mapped[bool | None] = mapped_column(Boolean)
+    llm_last_test_detail: Mapped[str | None] = mapped_column(String(300))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
@@ -611,6 +619,8 @@ class WaContact(Base):  # quien escribe por un canal; ventana de 24 h
     name: Mapped[str | None] = mapped_column(String(200))
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mode: Mapped[str] = mapped_column(String(10), server_default="BOT")  # BOT | HUMAN (guardarrail 5)
+    lead_id: Mapped[uuid.UUID | None] = fk("leads.id", nullable=True)  # Sprint 10: el lead de esta conversación
+    state: Mapped[dict] = mapped_column(JSONB, server_default="{}")  # estado del diálogo comercial (oferta pendiente, etc.)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -679,4 +689,15 @@ class KnowledgeChunk(Base):  # P-40 RAG: fragmentos del tenant con embedding bge
     content_hash: Mapped[str] = mapped_column(String(64))
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(KNOWLEDGE_DIM))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class HostInvite(Base):  # P-43: enlace de un solo uso para que el anfitrión defina su contraseña
+    __tablename__ = "host_invites"
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    user_id: Mapped[uuid.UUID] = fk("users.id")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)  # SHA-256: el token en claro solo viaja por WhatsApp
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

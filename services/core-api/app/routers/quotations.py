@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, modules, storage
 from app.activity import log
+from app.hosts import create_host_access
 from app.agenda import active_hold, ensure_date_free
 from app.db import get_db
 from app.models import (
@@ -357,7 +358,13 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
             own_hold.status = HoldStatus.CONVERTED
         lead.stage = LeadStage.WON
         log(db, lead, user, "EVENT", f"Anticipo cubierto: evento confirmado el {q.event_date:%d/%m/%Y}")
+        host_url = create_host_access(db, lead)  # P-43: acceso del anfitrión al pasar a WON
+    else:
+        host_url = None
     _commit_or_conflict(db)
+    if host_url:
+        from app.routers.whatsapp_portal import notify_host  # diferido: whatsapp_portal importa este módulo
+        notify_host(db, lead, host_url)
     db.refresh(q)
     return _out(db, q, q.breakdown_json)
 

@@ -1,0 +1,300 @@
+"""Sprint 10 · herramientas del bot comercial (PLAN_FASE3 §3 y §10) como rutas internas firmadas para el broker.
+
+find_or_create_lead, check_availability, hold_date, book_appointment, estimate_quote, send_quotation y handoff.
+El core-api sigue siendo el dueño de los datos (§1): reutiliza el motor de reglas (pricing.calculate), los folios y el
+apartado de 48 h de la Fase 1. Lo que hace el bot queda en la bitácora del lead como "Bot de WhatsApp".
+Las cifras solo salen del motor (guardarrail 2): estimate_quote nunca guarda nada y devuelve el desglose.
+"""
+import difflib
+import re
+import unicodedata
+import uuid
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import clock, proposals
+from app.activity import log
+from app.agenda import active_hold, expire_stale_holds
+from app.db import get_db
+from app.models import (Appointment, DecorationCatalog, Event, EventType, Lead, LeadSource, LeadStage, Location, Quotation,
+                        QuotationStatus, User, UserRole)
+from app.phones import to_e164
+from app.pricing import Line, calculate
+from app.routers import quotations as qr
+from app.routers.business_rules import get_rules
+from app.routers.whatsapp import _tenant, signed_body
+from app.schemas import QuotationCreate, QuotationUpdate
+
+internal = APIRouter(prefix="/api/v1/internal/whatsapp/tools", include_in_schema=False)
+BOT = "Bot de WhatsApp"
+ALTERNATIVE_DAYS = 21  # si la fecha está ocupada, se buscan fechas libres cercanas (±3 semanas)
+
+
+def _actor(db: Session, tenant_id: uuid.UUID, lead: Lead | None = None) -> User:
+    """Quien firma las operaciones de cotización del bot: el ejecutivo asignado o el primer ADMIN del salón."""
+    if lead and lead.assigned_user_id:
+        user = db.get(User, lead.assigned_user_id)
+        if user:
+            return user
+    user = db.scalar(select(User).where(User.tenant_id == tenant_id, User.role == UserRole.ADMIN).order_by(User.created_at).limit(1))
+    if user is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El salón no tiene un administrador para atender al bot")
+    return user
+
+
+def _lead(db: Session, tenant_id: uuid.UUID, lead_id: str) -> Lead:
+    lead = db.get(Lead, uuid.UUID(lead_id))
+    if lead is None or lead.tenant_id != tenant_id or lead.archived_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lead no encontrado")
+    return lead
+
+
+def _missing(lead: Lead) -> list[str]:
+    return [k for k, v in (("tipo de evento", lead.event_type), ("fecha", lead.tentative_date), ("invitados", lead.guest_count),
+                           ("presupuesto", lead.budget)) if v is None]
+
+
+def _lead_out(lead: Lead) -> dict:
+    return {"lead_id": str(lead.id), "stage": lead.stage.value, "first_name": lead.first_name, "missing": _missing(lead),
+            "event_type": lead.event_type.value if lead.event_type else None, "guest_count": lead.guest_count,
+            "tentative_date": lead.tentative_date.isoformat() if lead.tentative_date else None,
+            "budget": str(lead.budget) if lead.budget is not None else None}
+
+
+def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
+    """Solo datos válidos; un valor raro se ignora (el bot vuelve a preguntar)."""
+    changes = []
+    if args.get("event_type") in EventType.__members__ and lead.event_type is None:
+        lead.event_type = EventType[args["event_type"]]
+        changes.append("tipo de evento")
+    if isinstance(args.get("guest_count"), int) and 1 <= args["guest_count"] <= 5000:
+        lead.guest_count = args["guest_count"]
+        changes.append("invitados")
+    if args.get("tentative_date"):
+        try:
+            when = date.fromisoformat(str(args["tentative_date"]))
+        except ValueError:
+            when = None
+        if when and when >= clock.tenant_today(db, lead.tenant_id):
+            lead.tentative_date = when
+            changes.append("fecha")
+    if args.get("budget") is not None:
+        try:
+            budget = Decimal(str(args["budget"]))
+        except InvalidOperation:
+            budget = None
+        if budget is not None and 0 < budget < Decimal("100000000"):
+            lead.budget = budget
+            changes.append("presupuesto")
+    return changes
+
+
+@internal.post("/find-or-create-lead")
+async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
+    """Op §2.1: el lead se encuentra por teléfono E.164; si no existe, nace en NEW con origen WHATSAPP. Con los
+    datos clave completos (tipo, fecha, invitados y presupuesto) pasa a QUALIFIED (etapa del SRS §4)."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    try:
+        phone = to_e164(body["phone"])
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Teléfono inválido")
+    args = body.get("args", {})
+    lead = db.scalar(select(Lead).where(Lead.tenant_id == tenant.id, Lead.phone == phone, Lead.archived_at.is_(None))
+                     .order_by(Lead.created_at.desc()).limit(1))
+    if lead is None:
+        lead = Lead(tenant_id=tenant.id, phone=phone, first_name=(args.get("first_name") or "Contacto de WhatsApp")[:200],
+                    stage=LeadStage.NEW, source=LeadSource.WHATSAPP)
+        db.add(lead)
+        db.flush()
+        log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación")
+    changes = _apply(db, lead, args)
+    if changes:
+        log(db, lead, None, "UPDATED", f"{BOT}: actualizó {', '.join(changes)}")
+    if not _missing(lead) and lead.stage in (LeadStage.NEW, LeadStage.CONTACTED):
+        lead.stage = LeadStage.QUALIFIED
+        log(db, lead, None, "STAGE_CHANGED", f"{BOT}: datos completos, pasa a QUALIFIED")
+    db.commit()
+    return {**_lead_out(lead), "tenant": tenant.name}
+
+
+def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None) -> bool:
+    expire_stale_holds(db, location.id, day)
+    if db.scalar(select(Event.id).where(Event.location_id == location.id, Event.event_date == day)):
+        return False
+    hold = active_hold(db, location.id, day)
+    return hold is None or hold.lead_id == lead_id
+
+
+@internal.post("/check-availability")
+async def check_availability(request: Request, db: Session = Depends(get_db)):
+    """Op §2.1: confirma si la fecha está libre; si no, ofrece las fechas libres más cercanas."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body.get("args", {})
+    day = date.fromisoformat(args["date"])
+    guests = args.get("guest_count")
+    lead_id = uuid.UUID(args["lead_id"]) if args.get("lead_id") else None
+    locations = [loc for loc in db.scalars(select(Location).where(Location.tenant_id == tenant.id).order_by(Location.name))
+                 if not guests or not loc.banquet_capacity or loc.banquet_capacity >= guests]
+    free = [{"location_id": str(loc.id), "name": loc.name, "banquet_capacity": loc.banquet_capacity}
+            for loc in locations if _free(db, loc, day, lead_id)]
+    alternatives: list[str] = []
+    if not free:
+        for delta in range(1, ALTERNATIVE_DAYS + 1):
+            for d in (day - timedelta(days=delta), day + timedelta(days=delta)):
+                if d >= clock.tenant_today(db, tenant.id) and any(_free(db, loc, d, lead_id) for loc in locations):
+                    alternatives.append(d.isoformat())
+            if len(alternatives) >= 3:
+                break
+    db.commit()  # apartados vencidos marcados
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3]}
+
+
+def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:
+    """La cotización en borrador del lead para esa fecha y recinto (la crea si no hay)."""
+    q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.DRAFT, QuotationStatus.SENT]))
+                  .order_by(Quotation.created_at.desc()).limit(1))
+    if q is None:
+        q = db.get(Quotation, qr.create_quotation(QuotationCreate(lead_id=lead.id), actor, db).id)
+    if q.status == QuotationStatus.DRAFT and (q.event_date != day or q.location_id != location_id):
+        qr.update_quotation(q.id, QuotationUpdate(event_date=day, location_id=location_id, guest_count=lead.guest_count), actor, db)
+    return q
+
+
+@internal.post("/hold-date")
+async def hold_date(request: Request, db: Session = Depends(get_db)):
+    """C01b: "Te lo aparto 48 h sin costo" → DATE_HOLD de la Fase 1 (sin anticipo, se libera solo)."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body.get("args", {})
+    lead = _lead(db, tenant.id, args["lead_id"])
+    location = db.get(Location, uuid.UUID(args["location_id"]))
+    if location is None or location.tenant_id != tenant.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Recinto no encontrado")
+    actor = _actor(db, tenant.id, lead)
+    day = date.fromisoformat(args["date"])
+    q = _draft_quote(db, lead, actor, day, location.id)
+    qr.hold_date(q.id, actor, db)
+    hold = active_hold(db, location.id, day)
+    lead.preferred_location_id = location.id
+    log(db, lead, None, "HOLD", f"{BOT}: apartó {location.name} el {day:%d/%m/%Y}")
+    db.commit()
+    return {"location": location.name, "date": day.isoformat(), "expires_at": hold.expires_at.isoformat() if hold else None,
+            "quotation_id": str(q.id), "stage": lead.stage.value}
+
+
+@internal.post("/book-appointment")
+async def book_appointment(request: Request, db: Session = Depends(get_db)):
+    """Op §2.1: cita presencial o virtual; el lead pasa a APPOINTMENT (etapa del DEC)."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body.get("args", {})
+    lead = _lead(db, tenant.id, args["lead_id"])
+    when = datetime.fromisoformat(args["when"])
+    if when <= clock.now_utc():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "La cita debe ser en el futuro")
+    location_id = uuid.UUID(args["location_id"]) if args.get("location_id") else lead.preferred_location_id
+    appt = Appointment(tenant_id=tenant.id, lead_id=lead.id, location_id=location_id, title="Visita al salón (agendada por WhatsApp)",
+                       scheduled_at=when)
+    db.add(appt)
+    if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED):
+        lead.stage = LeadStage.APPOINTMENT
+    log(db, lead, None, "APPOINTMENT", f"{BOT}: agendó una visita el {when:%d/%m/%Y %H:%M}")
+    db.commit()
+    return {"appointment_id": str(appt.id), "when": when.isoformat(), "stage": lead.stage.value}
+
+
+def match_items(db: Session, tenant_id: uuid.UUID, names: list[str]) -> tuple[list[DecorationCatalog], list[str]]:
+    """Insumos del catálogo por nombre aproximado (lo que dice el cliente); los que no se reconocen se regresan."""
+    catalog = list(db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None),
+                                                              DecorationCatalog.available_in_quoter.is_(True))))
+    by_name = {c.item_name.lower(): c for c in catalog}
+    found: list[DecorationCatalog] = []
+    unknown: list[str] = []
+    for name in names[:10]:
+        key = name.lower().strip()
+        hit = next((c for n, c in by_name.items() if key and (key in n or n in key)), None)
+        if hit is None:
+            close = difflib.get_close_matches(key, list(by_name), n=1, cutoff=0.6)
+            hit = by_name[close[0]] if close else None
+        if hit is None:
+            unknown.append(name)
+        elif hit not in found:
+            found.append(hit)
+    return found, unknown
+
+
+def _norm(text: str) -> list[str]:
+    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    return re.findall(r"[a-z0-9]{4,}", plain)
+
+
+def items_in_text(db: Session, tenant_id: uuid.UUID, text: str) -> list[DecorationCatalog]:
+    """Insumos que el cliente nombra en su mensaje: por una palabra que solo tiene ese insumo ("tiffany", "crossback")
+    o por dos palabras de su nombre ("barra libre"). Palabras comunes a varios insumos ("silla") no bastan solas."""
+    catalog = list(db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None),
+                                                              DecorationCatalog.available_in_quoter.is_(True))))
+    words = set(_norm(text))
+    names = {c.id: set(_norm(c.item_name)) for c in catalog}
+    counts: dict[str, int] = {}
+    for toks in names.values():
+        for t in toks:
+            counts[t] = counts.get(t, 0) + 1
+    return [c for c in catalog if any(counts[t] == 1 for t in names[c.id] & words) or len(names[c.id] & words) >= 2]
+
+
+@internal.post("/estimate-quote")
+async def estimate_quote(request: Request, db: Session = Depends(get_db)):
+    """Guardarrail 2: TODA cifra del bot sale de aquí, del motor de reglas de la Fase 1 (no guarda nada)."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body.get("args", {})
+    guests = int(args.get("guest_count") or 0) or None
+    day = date.fromisoformat(args["date"]) if args.get("date") else None
+    items, unknown = match_items(db, tenant.id, [str(n) for n in args.get("items", [])])
+    if args.get("text"):
+        items += [i for i in items_in_text(db, tenant.id, str(args["text"])[:1000]) if i not in items]
+    if not items:
+        return {"ok": False, "unknown": unknown, "message": "Sin insumos reconocidos del catálogo"}
+    lines, detail = [], []
+    for it in items:
+        qty = qr.suggested_quantity(it.charge_unit, guests)
+        lines.append(Line(it.category.value, qty, it.unit_price))
+        detail.append({"name": it.item_name, "quantity": str(qty), "total": str(lines[-1].total)})
+    result = calculate(lines, get_rules(db, tenant.id), guests, day, None, today=clock.tenant_today(db, tenant.id))
+    return {"ok": True, "items": detail, "unknown": unknown, "subtotal": str(result["subtotal"]), "total": str(result["total"]),
+            "deposit": str(result["payments"][0]["amount"]), "deposit_percentage": str(result["payments"][0]["percentage"])}
+
+
+@internal.post("/send-quotation")
+async def send_quotation(request: Request, db: Session = Depends(get_db)):
+    """La propuesta del lead (enviada por el ejecutivo) con su enlace firmado de B04. El PDF lo baja el broker aparte."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    lead = _lead(db, tenant.id, body.get("args", {})["lead_id"])
+    q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
+                  .order_by(Quotation.sent_at.desc()).limit(1))
+    if q is None:
+        return {"ok": False, "message": "El ejecutivo todavía no envía una cotización"}
+    log(db, lead, None, "QUOTATION", f"{BOT}: mandó la cotización {q.quote_number} por WhatsApp")
+    db.commit()
+    return {"ok": True, "quotation_id": str(q.id), "folio": q.quote_number, "total": str(q.total),
+            "valid_until": q.valid_until.isoformat() if q.valid_until else None, "proposal_url": proposals.public_url(q.id)}
+
+
+@internal.post("/handoff")
+async def handoff(request: Request, db: Session = Depends(get_db)):
+    """Guardarrail 5: el bot pasa la conversación a una persona; queda en la bitácora para el ejecutivo."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body.get("args", {})
+    if args.get("lead_id"):
+        lead = _lead(db, tenant.id, args["lead_id"])
+        log(db, lead, None, "HANDOFF", f"{BOT}: pidió a una persona ({str(args.get('reason', 'sin motivo'))[:200]})")
+        db.commit()
+    return {"ok": True}

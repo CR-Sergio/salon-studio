@@ -12,3 +12,5 @@ WHATSAPP_BROKER_URL = os.environ.get("WHATSAPP_BROKER_URL", "http://127.0.0.1:80
 WHATSAPP_SIMULATOR = os.environ.get("WHATSAPP_SIMULATOR", "0") == "1"
 if WHATSAPP_SIMULATOR and APP_ENV not in {"development", "test"}:  # lista permitida (security-review Sprint 9)
     raise RuntimeError(f"WHATSAPP_SIMULATOR=1 no se permite con APP_ENV={APP_ENV} (solo development o test)")
+# B04 (Sprint 10): base de los enlaces públicos (propuesta firmada, acceso del anfitrión)
+WEB_PUBLIC_URL = os.environ.get("WEB_PUBLIC_URL", "http://localhost:3000").rstrip("/")

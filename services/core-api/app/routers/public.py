@@ -1,0 +1,121 @@
+"""Rutas públicas con enlace firmado (sin sesión): B04 propuesta en línea y acceso del anfitrión (P-43).
+
+Op §2.3: "El cliente recibe el enlace en su WhatsApp … acepta la propuesta desde el portal". Aceptar = aceptación en
+línea + apartado de 48 h (DATE_HOLD). El anticipo lo registra el ejecutivo (P-16, PaymentProvider MANUAL).
+"""
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import clock, proposals, ratelimit, storage
+from app.activity import log
+from app.db import get_db
+from app.hosts import token_hash
+from app.models import AIRenderCache, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
+from app.routers import quotations as qr
+from app.routers.bot_tools import _actor
+from app.security import check_password_length, hash_password
+
+router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
+LINK_FAILS = (20, 300)  # 20 enlaces inválidos cada 5 min por IP
+
+
+def _quotation(db: Session, token: str, request: Request) -> Quotation:
+    ip = ratelimit.client_ip(request)
+    ratelimit.check(f"public:{ip}", LINK_FAILS)
+    qid = proposals.verify(token)
+    q = db.get(Quotation, qid) if qid else None
+    if q is None or q.status not in (QuotationStatus.SENT, QuotationStatus.ACCEPTED, QuotationStatus.EXPIRED):
+        ratelimit.fail(f"public:{ip}")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Esta propuesta no existe o el enlace ya no es válido")
+    return q
+
+
+def _proposal_out(db: Session, q: Quotation) -> dict:
+    lead, tenant = db.get(Lead, q.lead_id), db.get(Tenant, q.tenant_id)
+    location = db.get(Location, q.location_id) if q.location_id else None
+    out = qr._out(db, q, q.breakdown_json or {})
+    executive = db.get(User, lead.assigned_user_id) if lead.assigned_user_id else None
+    renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id,
+                                                                        AIRenderCache.rendered_image_url.is_not(None)))
+    return {"tenant": tenant.name, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
+            "client": " ".join(filter(None, [lead.first_name, lead.last_name])), "event_type": lead.event_type.value if lead.event_type else None,
+            "event_date": q.event_date, "location": location.name if location else None, "guests": q.guest_count,
+            "executive": executive.full_name if executive else None,
+            "items": [{"name": i.item_name, "category": i.category.value, "quantity": str(i.quantity), "unit_price": str(i.unit_price),
+                       "total": str(i.line_total)} for i in out.items],
+            "breakdown": out.breakdown, "accepted_at": out.accepted_at, "hold_expires_at": out.hold_expires_at,
+            "event_confirmed": out.event_id is not None, "date_held_by_other": out.date_held_by_other,
+            "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
+            "payment": proposals.PAYMENT_PROVIDER.instructions(tenant.name)}
+
+
+@router.get("/proposals/{token}", summary="B04: la propuesta del enlace firmado")
+def get_proposal(token: str, request: Request, db: Session = Depends(get_db)):
+    q = _quotation(db, token, request)
+    if qr._expire_if_due(db, q):
+        db.commit()
+    return _proposal_out(db, q)
+
+
+class AcceptIn(BaseModel):
+    accept_terms: bool
+
+
+@router.post("/proposals/{token}/accept", summary="B04: aceptación en línea + apartado de 48 h (el anticipo lo registra el ejecutivo)")
+def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = Depends(get_db)):
+    if not body.accept_terms:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Acepta los términos y la política de cancelación")
+    q = _quotation(db, token, request)
+    lead = db.get(Lead, q.lead_id)
+    actor = _actor(db, q.tenant_id, lead)
+    if q.status == QuotationStatus.SENT:
+        qr.accept_quotation(q.id, actor, db)  # vencida → 409 con su mensaje
+        log(db, lead, None, "QUOTATION", "El cliente aceptó la propuesta en línea (B04)")
+        db.commit()
+    if q.status == QuotationStatus.ACCEPTED and not qr._event(db, q):
+        qr.hold_date(q.id, actor, db)  # mismo apartado de 48 h de la Fase 1; si ya lo tenía, lo conserva
+    db.refresh(q)
+    return _proposal_out(db, q)
+
+
+def _invite(db: Session, token: str, request: Request) -> tuple[HostInvite, User]:
+    ip = ratelimit.client_ip(request)
+    ratelimit.check(f"public:{ip}", LINK_FAILS)
+    inv = db.scalar(select(HostInvite).where(HostInvite.token_hash == token_hash(token)).with_for_update())
+    if inv is None or inv.used_at is not None or inv.expires_at < clock.now_utc():
+        ratelimit.fail(f"public:{ip}")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "El enlace ya se usó o venció. Pide uno nuevo a tu asesor.")
+    return inv, db.get(User, inv.user_id)
+
+
+@router.get("/host-invites/{token}", summary="P-43: datos del acceso del anfitrión")
+def get_invite(token: str, request: Request, db: Session = Depends(get_db)):
+    inv, user = _invite(db, token, request)
+    return {"tenant": db.get(Tenant, inv.tenant_id).name, "name": user.full_name, "needs_email": user.email.endswith("@pendiente.salon-studio.example")}
+
+
+class InviteIn(BaseModel):
+    email: EmailStr | None = None
+    password: str = Field(min_length=10, max_length=72)
+
+
+@router.post("/host-invites/{token}", summary="P-43: el anfitrión define su contraseña (y su correo) con el enlace de un solo uso")
+def use_invite(token: str, body: InviteIn, request: Request, db: Session = Depends(get_db)):
+    inv, user = _invite(db, token, request)
+    if user.email.endswith("@pendiente.salon-studio.example"):
+        if not body.email:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Escribe tu correo para entrar a tu panel")
+        email = body.email.lower()
+        if db.scalar(select(User.id).where(User.email == email, User.id != user.id)):
+            raise HTTPException(status.HTTP_409_CONFLICT, "Ese correo ya tiene una cuenta; usa otro o pide ayuda a tu asesor")
+        user.email = email
+    user.password_hash = hash_password(check_password_length(body.password))
+    user.session_version = (user.session_version or 0) + 1
+    inv.used_at = clock.now_utc()
+    db.commit()
+    return {"ok": True, "email": user.email}
+
+
