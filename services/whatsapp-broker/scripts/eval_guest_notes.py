@@ -1,8 +1,8 @@
 """Q8 · suite de 20 frases de guest_notes.classify contra el modelo real (SPRINT11_DISENO §8.6).
 
 Pasa si las 20 salen con la clase esperada y con source = LLM. Corre aparte, como la de calidad del bot del Sprint 9:
-    cd services/whatsapp-broker && .venv/Scripts/python -m scripts.eval_guest_notes
-Usa OLLAMA_URL y LLM_GPU_MODEL del entorno (o la NUBE elegida en "Procesamiento IA" si CORE_API_INTERNAL_URL responde).
+    cd services/whatsapp-broker && PYTHONPATH=. python scripts/eval_guest_notes.py   # Ollama en OLLAMA_URL
+Usa OLLAMA_URL y LLM_GPU_MODEL del entorno.
 """
 import json
 import sys
