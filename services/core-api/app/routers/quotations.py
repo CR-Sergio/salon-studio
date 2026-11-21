@@ -25,7 +25,7 @@ from app.models import (
     QuotationStatus, Tenant, User,
 )
 from app.pdf import quotation_html, to_pdf
-from app.pricing import Line, calculate
+from app.pricing import Line, calculate, due_on_acceptance
 from app.routers.business_rules import coupon_uses, get_rules
 from app.schemas import (
     PaymentIn, PaymentOut, QuotationCreate, QuotationItemIn, QuotationItemOut, QuotationItemUpdate, QuotationOut, QuotationSummary,
@@ -301,6 +301,8 @@ def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
     q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
+    accepted_on = clock.tenant_today(db, q.tenant_id)
+    q.breakdown_json = {**q.breakdown_json, "payments": due_on_acceptance(q.breakdown_json["payments"], accepted_on)}
     log(db, _lead(db, q), user, "QUOTATION", f"El cliente aceptó la cotización {q.quote_number}")
     db.commit()
     db.refresh(q)

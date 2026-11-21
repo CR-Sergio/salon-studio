@@ -52,7 +52,7 @@ def quotation_html(q, tenant_name: str, client: str, event_type: str | None, loc
                  f"<td class='n'>+{mxn(b['holiday_surcharge']['amount'])}</td></tr>") if b["holiday_surcharge"]["applies"] else ""
     payments = "".join(
         f"<tr><td>{PAYMENT[p['kind']]} ({Decimal(str(p['percentage'])).normalize():f}%)</td>"
-        f"<td>{'Al aceptar la propuesta' if p['kind'] == 'DEPOSIT' else fmt_date(p['due_date'])}{' (vence hoy)' if p.get('due_adjusted') else ''}</td>"
+        f"<td>{'Al aceptar la propuesta' if p['kind'] == 'DEPOSIT' else fmt_date(p['due_date'])}{(' (' + (p.get('due_label') or 'vence al aceptar la propuesta').lower() + ')') if p.get('due_adjusted') else ''}</td>"
         f"<td class='n'>{mxn(p['amount'])}</td></tr>"
         for p in b["payments"]
     )

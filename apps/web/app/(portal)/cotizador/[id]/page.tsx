@@ -322,7 +322,7 @@ export default function QuotationPage() {
                       : !p.due_date
                         ? "Define la fecha del evento"
                         : p.due_adjusted
-                          ? `Vence hoy (${shortDate(p.due_date)}): el plazo ya había pasado al cotizar`
+                          ? `${p.due_label ?? "Vence al aceptar la propuesta"} (${shortDate(p.due_date)}): el plazo ya había pasado`
                           : `Vence el ${shortDate(p.due_date)}`}
                   </p>
                 </li>

@@ -351,8 +351,8 @@ export interface Quotation extends QuotationSummary {
     holiday_surcharge: Amount & { applies: boolean; name: string | null; base: string };
     tax: Amount & { base: string };
     total: string;
-    // due_adjusted: el plazo ya había pasado al cotizar y vence hoy (DEC 05/11/2026)
-    payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null; due_adjusted: boolean }[];
+    // due_adjusted: el plazo ya había pasado; vence al aceptar y due_label lo dice (Sprint 10b)
+    payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null; due_adjusted: boolean; due_label?: string | null }[];
     tolerance: { percentage: string; guests: number; extra_guest_price: string };
   };
 }

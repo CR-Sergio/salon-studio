@@ -15,7 +15,7 @@ interface Proposal {
   breakdown: {
     subtotal: string; discount_amount: string; discount_source: "VOLUME" | "COUPON" | null; volume_discount: Amount; coupon_discount: Amount;
     holiday_surcharge: Amount & { applies: boolean; name: string | null }; tax: Amount; total: string;
-    payments: { kind: PaymentKind; percentage: string; amount: string; due_date: string | null }[];
+    payments: { kind: PaymentKind; percentage: string; amount: string; due_date: string | null; due_label?: string | null }[];
   };
   accepted_at: string | null; hold_expires_at: string | null; event_confirmed: boolean; date_held_by_other: boolean;
   renders: string[]; payment: { provider: string; title: string; text: string };
@@ -238,7 +238,7 @@ function Payments({ p }: { p: Proposal }) {
           <li key={x.kind} className={`rounded-control border p-3 ${i === 0 ? "border-gold ring-1 ring-gold" : "border-outline"}`}>
             <div className="flex justify-between gap-2 text-label">
               <span className={i === 0 ? "uppercase text-gold-ink" : ""}>Hito {i + 1} · {PAYMENT_KIND_LABEL[x.kind]} ({pct(x.percentage)})</span>
-              <span className="font-normal text-on-surface-variant">{x.due_date ? shortDate(x.due_date) : "Al confirmar"}</span>
+              <span className="font-normal text-on-surface-variant">{x.due_date ? `${shortDate(x.due_date)}${x.due_label ? ` · ${x.due_label.toLowerCase()}` : ""}` : "Al confirmar"}</span>
             </div>
             <p className="mt-1 text-lg font-semibold">{cents(x.amount)}</p>
             {i === 0 && <p className="mt-1 text-label font-normal text-on-surface-variant">Confirma la fecha en exclusiva al registrarse.</p>}

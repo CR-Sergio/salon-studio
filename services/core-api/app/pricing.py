@@ -155,7 +155,7 @@ def calculate(lines: list[Line], rules, guests: int | None, event_date: date | N
     deposit = percent_of(total, rules.deposit_percentage)
     second = percent_of(total, rules.second_payment_percentage)
     def due(days: int) -> tuple[date | None, bool]:
-        """DEC: si el plazo ya pasó al cotizar (evento muy próximo), vence hoy y se marca."""
+        """DEC: si el plazo ya pasó al cotizar (evento muy próximo), vence al aceptar y se marca (ver `due_on_acceptance`)."""
         if event_date is None:
             return None, False
         raw = event_date - timedelta(days=days)
@@ -164,11 +164,11 @@ def calculate(lines: list[Line], rules, guests: int | None, event_date: date | N
     second_due, second_adjusted = due(rules.second_payment_days_before)
     final_due, final_adjusted = due(rules.final_payment_days_before)
     payments = [
-        {"kind": "DEPOSIT", "percentage": Decimal(rules.deposit_percentage), "amount": deposit, "due_date": None, "due_adjusted": False},
+        {"kind": "DEPOSIT", "percentage": Decimal(rules.deposit_percentage), "amount": deposit, "due_date": None, "due_adjusted": False, "due_label": ACCEPT_LABEL},
         {"kind": "SECOND", "percentage": Decimal(rules.second_payment_percentage), "amount": second,
-         "due_date": second_due, "due_adjusted": second_adjusted},
+         "due_date": second_due, "due_adjusted": second_adjusted, "due_label": _label(second_adjusted)},
         {"kind": "FINAL", "percentage": Decimal(rules.final_payment_percentage), "amount": total - deposit - second,
-         "due_date": final_due, "due_adjusted": final_adjusted},
+         "due_date": final_due, "due_adjusted": final_adjusted, "due_label": _label(final_adjusted)},
     ]
 
     # Tolerancia de aforo (Operativo §3.1): invitados de cortesía sin costo
@@ -188,3 +188,21 @@ def calculate(lines: list[Line], rules, guests: int | None, event_date: date | N
         "tolerance": {"percentage": Decimal(rules.guest_tolerance_percentage), "guests": tolerance_guests,
                       "extra_guest_price": money(rules.extra_guest_price)},
     }
+
+
+ACCEPT_LABEL = "Vence al aceptar la propuesta"
+
+
+def _label(adjusted: bool) -> str | None:
+    return ACCEPT_LABEL if adjusted else None
+
+
+def due_on_acceptance(payments: list[dict], accepted_on: date) -> list[dict]:
+    """Sprint 10b: ningún hito vence antes de la aceptación; el que ya pasó vence ese día y lo dice la etiqueta."""
+    out = []
+    for p in payments:
+        d = p.get("due_date")
+        if d is not None and str(d) < accepted_on.isoformat():
+            p = {**p, "due_date": accepted_on.isoformat(), "due_adjusted": True, "due_label": ACCEPT_LABEL}
+        out.append(p)
+    return out

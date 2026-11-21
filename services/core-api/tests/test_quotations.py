@@ -170,3 +170,25 @@ def test_aislamiento_y_lead_archivado(client, setup, make_user):
     assert client.patch(f"{Q}/{qid}", json={"location_id": loc_other["id"]}, headers=h).status_code == 422
     client.delete(f"/api/v1/crm/leads/{lead['id']}", headers=h_admin)
     assert client.post(Q, json={"lead_id": lead["id"]}, headers=h).status_code == 409
+
+
+def test_ningun_hito_vence_antes_de_la_aceptacion(client, setup, monkeypatch):
+    """Sprint 10b: evento a 64 días, se envía hoy y se acepta 3 días después. El 2.º pago (90 días antes) ya pasó:
+    vence el día de la aceptación y la etiqueta lo dice; la liquidación conserva su fecha."""
+    from datetime import datetime, timezone
+    from app import clock
+    h, items = setup["h"], setup["items"]
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=h).json()["id"]
+    _add(client, h, qid, items["REN"], "1")
+    event = hoy() + timedelta(days=64)
+    loc = client.get("/api/v1/locations", headers=h).json()[0]["id"]
+    client.patch(f"{Q}/{qid}", json={"event_date": event.isoformat(), "location_id": loc}, headers=h)
+    assert client.post(f"{Q}/{qid}/send", headers=h).status_code == 200
+    later = datetime.now(timezone.utc) + timedelta(days=3)
+    monkeypatch.setattr(clock, "now_utc", lambda: later)
+    accepted_on = hoy()
+    p = client.post(f"{Q}/{qid}/accept", headers=h).json()["breakdown"]["payments"]
+    assert all(x["due_date"] is None or x["due_date"] >= accepted_on.isoformat() for x in p)
+    assert (p[1]["due_date"], p[1]["due_adjusted"], p[1]["due_label"]) == (accepted_on.isoformat(), True, "Vence al aceptar la propuesta")
+    assert (p[2]["due_date"], p[2]["due_adjusted"]) == ((event - timedelta(days=15)).isoformat(), False)
+    assert client.get(f"{Q}/{qid}", headers=h).json()["breakdown"]["payments"][1]["due_date"] == accepted_on.isoformat()

@@ -309,3 +309,7 @@ Los mockups no coinciden y los documentos no lo dicen:
 - **Riesgo aceptado, para revisión de MrM:** el enlace de B04 queda completo en el historial de WhatsApp y lo ve cualquier usuario del salón en A03 (el bot lo reutiliza). Un vendedor podría aceptar a nombre del cliente durante los 45 días del enlace. Alternativa si MrM la prefiere: enmascararlo como el del anfitrión y que el bot genere uno nuevo.
 - Sin cambio: el aviso fallido al anfitrión hace su propio commit; hoy el llamador ya hizo commit antes.
 
+
+## Correcciones del Sprint 10 (Sprint 10b) · 20/11/2026, pedidas por MrM
+- **Hitos de pago (Operativo §3.1, A07):** ningún hito vence antes de la aceptación. Si el plazo ya pasó, vence el día que se acepta la propuesta y su etiqueta es "Vence al aceptar la propuesta" (`due_label`). Esto reemplaza el "vence hoy" del DEC 05/11/2026. Al aceptar, el desglose congelado se reajusta a la fecha de aceptación (`pricing.due_on_acceptance`).
+- **Botones de WhatsApp (P-40):** el título de un botón de respuesta nunca pasa de 20 caracteres y ya no se corta. Si alguno no cabe ("Apartar Salón Gran Imperial"), se manda como lista interactiva (filas de 24 caracteres como máximo; botón "Ver opciones").
