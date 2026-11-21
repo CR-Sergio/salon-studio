@@ -1,0 +1,31 @@
+---
+title: Sprint 11 · Flujo del invitado (diseño final)
+---
+stateDiagram-v2
+    [*] --> s0
+    s0: Sin invitación
+    s1: Confirmado con pase
+    s2: Evento cancelado o cerrado
+    s3: No asistirá
+    s4: Confirmado, pase en camino
+    s5: Eligiendo platillo
+    s6: Invitación en camino
+    s7: Invitado, sin responder
+    s1 --> s2: El ADMIN cancela / El coordinador cierra
+    s1 --> s3: Toca No podré asistir [si se permite cambiar la respuesta]
+    s4 --> s1: Llega el pase
+    s4 --> s2: El ADMIN cancela / El coordinador cierra
+    s4 --> s3: Toca No podré asistir [si se permite cambiar la respuesta]
+    s5 --> s4: Elige platillo
+    s5 --> s2: El ADMIN cancela / El coordinador cierra
+    s5 --> s3: Toca No podré asistir
+    s6 --> s2: El ADMIN cancela / El coordinador cierra
+    s6 --> s7: Llega la invitación
+    s7 --> s5: Toca Confirmar
+    s7 --> s2: El ADMIN cancela / El coordinador cierra
+    s7 --> s3: Toca No podré asistir
+    s3 --> s1: Elige platillo [si se permite cambiar la respuesta]
+    s3 --> s4: Elige platillo [si se permite cambiar la respuesta]
+    s3 --> s2: El ADMIN cancela / El coordinador cierra
+    s0 --> s2: El ADMIN cancela / El coordinador cierra
+    s0 --> s6: Enviar invitaciones

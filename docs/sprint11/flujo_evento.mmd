@@ -1,0 +1,16 @@
+---
+title: Sprint 11/11b · Flujo del evento (diseño final)
+---
+stateDiagram-v2
+    [*] --> s0
+    s0: Confirmado (anticipo pagado)
+    s1: Cancelado, reembolso por registrar
+    s2: Cancelado, reembolso registrado
+    s3: Cerrado
+    s4: Cerrado, encuesta enviada
+    s5: Cancelado sin reembolso (0 %)
+    s1 --> s2: El ejecutivo registra el reembolso
+    s3 --> s4: Al día siguiente sale la encuesta
+    s0 --> s5: El ADMIN cancela
+    s0 --> s1: El ADMIN cancela
+    s0 --> s3: El coordinador cierra
