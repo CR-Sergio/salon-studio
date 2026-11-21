@@ -17,7 +17,7 @@ INV = str(uuid.uuid4())
 EVENT, OTHER_EVENT, LOCATION = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
 
 
-def guest_core(core, monkeypatch, guest=True):
+def guest_core(core, monkeypatch, guest=True, table=8):
     """El core-api de invitados en memoria: contexto, RSVP de 2 toques, notas y entregas."""
     base = core_client._post
     state = {"rsvp": [], "notes": [], "delivery": [], "authorize": [], "status": "PENDING"}
@@ -27,7 +27,7 @@ def guest_core(core, monkeypatch, guest=True):
         if path == "guests/context":
             data = {"guest": None} if not guest else {
                 "invitation_id": INV,
-                "guest": {"id": "g1", "first_name": "Familia López", "table_number": 8, "rsvp_status": state["status"], "party_size": 4},
+                "guest": {"id": "g1", "first_name": "Familia López", "table_number": table, "rsvp_status": state["status"], "party_size": 4},
                 "event": {"id": EVENT, "title": "Boda Camila & Andrés", "event_date": "2027-03-20", "event_type": "BODA"},
                 "details": {"host_names": "Camila y Andrés", "dress_code": "Etiqueta rigurosa"},
                 "location": {"id": LOCATION, "name": "Salón Gran Imperial", "address": "Av. Roble 300"}}
@@ -68,10 +68,11 @@ class ClassLLM:
     """Modelo de lenguaje falso que contesta con salida estructurada la clase que se le pida."""
 
     def __init__(self, kind="OTHER", detail=None, raw=None, fail=False):
-        self.kind, self.detail, self.raw, self.fail, self.calls = kind, detail, raw, fail, []
+        self.kind, self.detail, self.raw, self.fail, self.calls, self.busy = kind, detail, raw, fail, [], []
 
     def chat(self, msgs, busy, schema=None):
         self.calls.append(schema)
+        self.busy.append(busy)
         if self.fail:
             raise httpx.ConnectError("sin modelo")
         text = self.raw if self.raw is not None else json.dumps({"kind": self.kind, "detail": self.detail})
@@ -169,6 +170,27 @@ def test_sin_mesa_responde_aun_no_tienes_mesa(core, monkeypatch):
     assert guests_bot.table_answer(ctx) == "Aún no tienes mesa asignada."
 
 
+def test_en_que_mesa_me_toca_sin_mesa_responde_aun_no_tienes_mesa_asignada(client, channel, queue, core, monkeypatch):
+    """PLAN §10 Sprint 11 (S11-4b): por el webhook, con un invitado sin GUESTS.table_id."""
+    state = guest_core(core, monkeypatch, table=None)
+    model = ClassLLM("QUESTION")
+    monkeypatch.setattr(guests_bot, "classifier_llm", lambda: model)
+    out = say(client, channel, queue, "¿En qué mesa me toca?")
+    assert out[-1]["text"]["body"] == "Aún no tienes mesa asignada."
+    assert model.calls == [] and state["notes"] == []
+
+
+def test_clasificador_q8_en_cpu_con_render_en_curso(client, channel, queue, core, monkeypatch):
+    """PLAN §5 (S9-6): con la GPU ocupada por un render, también el clasificador de Q8 corre en CPU."""
+    guest_core(core, monkeypatch)
+    model = ClassLLM("OTHER")
+    monkeypatch.setattr(guests_bot, "classifier_llm", lambda: model)
+    for busy in (True, False):
+        monkeypatch.setattr(core_client, "gpu_busy", lambda b=busy: b)
+        say(client, channel, queue, "gracias")
+    assert model.busy == [True, False]
+
+
 def test_una_duda_del_invitado_solo_busca_en_su_evento_y_su_recinto(client, channel, queue, core, monkeypatch):
     guest_core(core, monkeypatch)
     monkeypatch.setattr(guests_bot, "classifier_llm", lambda: ClassLLM("QUESTION"))
@@ -255,7 +277,7 @@ def test_send_guest_invitations_bloqueado_no_reintenta_ni_marca_dead(channel, co
 # ---------- clasificador Q8 ----------
 def test_classify_usa_la_salida_estructurada_del_modelo():
     model = ClassLLM("QUESTION")
-    c = guest_notes.classify("¿tienen opción sin nueces?", model)
+    c = guest_notes.classify("¿tienen opción sin nueces?", model, busy=False)
     assert (c.kind, c.source) == (guest_notes.NoteKind.QUESTION, "LLM")
     assert model.calls[0] == guest_notes.SCHEMA
 
@@ -264,7 +286,7 @@ def test_classify_usa_la_salida_estructurada_del_modelo():
 def test_sin_modelo_o_con_salida_invalida_usa_palabras_clave_y_nunca_lanza(model):
     for text, kind in (("soy alérgico a los mariscos", "ALLERGY"), ("necesitamos una periquera", "HIGH_CHAIR"),
                        ("¿tienen opción sin nueces?", "QUESTION"), ("gracias", "OTHER"), ("a qué hora empieza", "QUESTION")):
-        c = guest_notes.classify(text, model)
+        c = guest_notes.classify(text, model, busy=False)
         assert (c.kind.value, c.source) == (kind, "KEYWORDS")
 
 
@@ -285,7 +307,7 @@ def test_la_suite_de_20_frases_tiene_las_trampas_de_mrm():
 def test_fake_llm_de_e2e_clasifica_la_suite_con_salida_estructurada():
     """E2E corre con FakeLLM (§8.6): contesta con JSON válido para el esquema."""
     for s in json.loads(open(guest_notes.SUITE, encoding="utf-8").read()):
-        c = guest_notes.classify(s["text"], llm.FakeLLM())
+        c = guest_notes.classify(s["text"], llm.FakeLLM(), busy=False)
         assert c.source == "LLM"
 
 

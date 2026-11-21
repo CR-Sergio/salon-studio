@@ -84,7 +84,8 @@ def _parse(raw: str) -> NoteClassification:
     return NoteClassification(kind, detail if kind in (NoteKind.ALLERGY, NoteKind.HIGH_CHAIR) else None, "LLM")
 
 
-def classify(text: str, model, busy: bool = False) -> NoteClassification:
+def classify(text: str, model, busy: bool) -> NoteClassification:
+    """`busy` (PLAN §5): con un render en la GPU el modelo corre en CPU; sin default para que nadie lo olvide."""
     if model is None:
         return keywords(text)
     safe = re.sub(r"[<>]", " ", text[:1000])

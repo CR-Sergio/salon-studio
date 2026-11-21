@@ -86,7 +86,8 @@ def on_text(tenant_id: str, phone: str, text: str, ctx: dict, answer=None) -> li
     inv = ctx["invitation_id"]
     if TABLE.search(text) and "?" in text or re.match(r"^\s*¿?\s*(en )?qu[eé] mesa", text, re.IGNORECASE):
         return [_text(table_answer(ctx), inv)]
-    c = guest_notes.classify(text, classifier_llm())
+    model = classifier_llm()
+    c = guest_notes.classify(text, model, busy=model is not None and core_client.gpu_busy())
     if c.kind == guest_notes.NoteKind.QUESTION:
         scope = rag.Scope(event_id=ctx["event"]["id"], location_id=ctx["location"]["id"])
         a = (answer or bot.answer)(tenant_id, text, scope=scope)

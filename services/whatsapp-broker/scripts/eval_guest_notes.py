@@ -18,7 +18,7 @@ def main() -> int:
     ok = 0
     for case in suite:
         t0 = time.perf_counter()
-        c = guest_notes.classify(case["text"], model)
+        c = guest_notes.classify(case["text"], model, busy=False)  # mide el 4B en la GPU libre
         good = c.kind.value == case["kind"] and c.source == "LLM"
         ok += good
         mark = "OK " if good else "MAL"
