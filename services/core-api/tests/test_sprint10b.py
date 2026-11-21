@@ -88,3 +88,25 @@ def test_aceptacion_en_el_portal_guarda_al_usuario(client, env, db):
     client.post(f"/api/v1/quotations/{q['id']}/accept", headers={**env["h"], "User-Agent": "Portal/1"})
     got = client.get(f"/api/v1/quotations/{q['id']}", headers=env["h"]).json()["acceptance"]
     assert (got["by"], got["user_id"], got["user_agent"]) == ("USER", str(env["user"].id), "Portal/1")
+
+
+# ---------- canal del simulador: dos peticiones a la vez no chocan (visto en verify el 21/11/2026) ----------
+def test_dos_peticiones_que_crean_el_canal_a_la_vez_no_fallan(client, env, db):
+    from sqlalchemy.orm import Session
+    from app.models import WaChannel
+    other = Session(db.get_bind())
+    first = whatsapp.simulator_channel(other, env["tid"])  # otra petición lo creó entre nuestro SELECT y nuestro INSERT
+    other.close()
+    real_scalar, calls = db.scalar, []
+
+    def stale_scalar(stmt, *a, **k):  # nuestro primer SELECT todavía no lo ve
+        calls.append(1)
+        return None if len(calls) == 1 else real_scalar(stmt, *a, **k)
+
+    db.scalar = stale_scalar
+    try:
+        again = whatsapp.simulator_channel(db, env["tid"])
+    finally:
+        db.scalar = real_scalar
+    assert again.id == first.id
+    assert db.query(WaChannel).filter_by(tenant_id=env["tid"], provider="SIMULATOR").count() == 1

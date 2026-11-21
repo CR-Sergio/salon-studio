@@ -17,6 +17,7 @@ from datetime import timedelta
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -166,14 +167,16 @@ def simulator_channel(db: Session, tenant_id: uuid.UUID) -> WaChannel:
     channel = db.scalar(select(WaChannel).where(WaChannel.tenant_id == tenant_id, WaChannel.provider == "SIMULATOR"))
     if channel:
         return channel
+    # La página del simulador abre varias peticiones a la vez: la primera que inserta gana y las demás leen su canal
     creds = {"app_secret": secrets.token_urlsafe(32), "verify_token": secrets.token_urlsafe(16), "access_token": "simulador"}
-    channel = WaChannel(tenant_id=tenant_id, provider="SIMULATOR", phone_number_id=f"sim-{tenant_id.hex[:16]}", waba_id="simulador",
-                        credentials_encrypted=ai.encrypt(creds), credentials_hint="simulador", enabled=True)
-    db.add(channel)
-    db.flush()
-    db.add_all(WaTemplate(tenant_id=tenant_id, channel_id=channel.id, name=n, category=c, status="APPROVED") for n, c in SEED_TEMPLATES)
+    new_id = db.execute(pg_insert(WaChannel).values(
+        id=uuid.uuid4(), tenant_id=tenant_id, provider="SIMULATOR", phone_number_id=f"sim-{tenant_id.hex[:16]}", waba_id="simulador",
+        credentials_encrypted=ai.encrypt(creds), credentials_hint="simulador", enabled=True,
+    ).on_conflict_do_nothing().returning(WaChannel.id)).scalar()
+    if new_id is not None:
+        db.add_all(WaTemplate(tenant_id=tenant_id, channel_id=new_id, name=n, category=c, status="APPROVED") for n, c in SEED_TEMPLATES)
     db.commit()
-    return channel
+    return db.scalar(select(WaChannel).where(WaChannel.tenant_id == tenant_id, WaChannel.provider == "SIMULATOR"))
 
 
 class SimReply(BaseModel):
