@@ -21,7 +21,8 @@ Preconditions:
 - Una cotización SENT (cotizador.md) y su enlace `/propuesta/<token>`.
 
 - **Ver.** `navigate http://localhost:3011/propuesta/<token>` en una pestaña sin sesión: "Propuesta para <cliente>", folio y "Vigente hasta".
-- **Aceptar.** Marca los términos y clic "Aceptar propuesta y apartar la fecha": aviso de aceptada; `GET /api/v1/quotations/<id>` → `ACCEPTED`.
+- **Enlace.** El de la burbuja del documento apunta a `http://localhost:3000/propuesta/<token>`: cambia el host a 3011 (lee la URL del último mensaje en `GET /api/v1/whatsapp/leads/<id>/conversation` y guárdala en un archivo, sin imprimirla).
+- **Aceptar.** Marca los términos con un clic real (`form_input` sobre la casilla no habilita el botón: comprueba que "Aceptar propuesta…" ya no esté `disabled`) y clic "Aceptar propuesta y apartar la fecha": aviso de aceptada; `GET /api/v1/quotations/<id>` → `ACCEPTED`.
 - **Anfitrión (orden obligatorio, justo después de `up`).** El canal SIMULADOR de un salón se crea la primera vez que alguien abre `/simulador-whatsapp`, y verify.sh no lo siembra. Por eso:
   1. **Antes de abrir el simulador**, en A06 toma una cotización SENT del seed, pulsa "Registrar aceptación del cliente" y registra el anticipo (formulario "Registrar pago", botón "Registrar"). El aviso al anfitrión falla sin canal (409 `NO_CHANNEL`) y queda en la bitácora.
   2. En A03 del lead, pulsa "Reenviar acceso" → "No salió por WhatsApp: copia el enlace…" y el botón "Copiar enlace". La URL completa viene en la respuesta de `POST /api/v1/leads/<id>/host-access/resend` (lee `url` con `read_network_requests`). Cada reenvío invalida el enlace anterior. **La `url` apunta a `http://localhost:3000`** (la URL pública de la web no se ajusta en verify): cambia el host a `localhost:3011` y conserva la ruta.

@@ -26,6 +26,9 @@ Preconditions:
 
 ## Gotchas
 
+- La cotización que deja el guion C01 es del Salón Gran Imperial, que no tiene fotos listas ("Este recinto no tiene fotos listas en la zona"). Cambia el select "Recinto" (el combobox que muestra "Salón Gran Imperial") a "Jardín Principal" para ver "Cámara E2E · Mesas".
+- Los nombres accesibles de los botones de la barra son su `title`: "Guarda la combinación en el lead (P-19)", "Adjunta el render a la cotización formal (SRS §2.4)" y "Manda el render como imagen…". Las capas se encuentran por el nombre del insumo ("Centro de mesa Imperial Alto"). Probado el 20/11/2026: "Listo en 1 s", "· alta calidad 2K/4K · LOCAL", `lighting_preset: "AMBER"`, 1 render adjunto y la última burbuja `image` / `AGENT`.
+
 - Sin el contenedor `storage` la foto sembrada queda sin imagen; `verify.sh up` lo levanta.
 - El render real (GPU) no se prueba aquí: `E2E_FAKE_RENDER=1`.
 - ADMIN y SALES pueden usarla; exige el módulo AMBIENTACION_IA.

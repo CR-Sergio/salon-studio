@@ -37,7 +37,7 @@ Precondición: un apartado vigente.
 Pasos:
 - **Ver.** Abre `/calendario`. El heading dice "Disponibilidad de salones". Pulsa "Mes siguiente" hasta el mes del apartado. El chip es un botón con el nombre completo del lead.
 - **Detalle.** Haz clic en el chip. Se abre el complementary "Detalle del día", con un heading con la fecha larga ("Sábado 20 de marzo de 2027") y el article del recinto con "Apartado tentativo" y "Faltan 47/48 h para expirar".
-- **Liberar.** Acepta el diálogo nativo y haz clic en "Liberar fecha". La tarjeta pasa a "Disponible" y el chip desaparece.
+- **Liberar.** Acepta el diálogo nativo y haz clic en "Liberar fecha". Con el navegador integrado, antes del clic ejecuta `window.confirm=()=>true` con `javascript_tool`, porque el pane no acepta el `confirm()` (probado el 20/11/2026: el HOLD salió de marzo y la bitácora dice "Fecha liberada desde el calendario: 20/03/2027"). La tarjeta pasa a "Disponible" y el chip desaparece.
 - **Lado del dato.**
   - `GET /api/v1/calendar?month=2027-03` ya no trae el HOLD.
   - Repetir `POST /api/v1/holds/{id}/release` da 409.
