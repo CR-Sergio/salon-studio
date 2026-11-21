@@ -67,6 +67,10 @@ Lo que imprime control-salon sale sin tokens ni enlaces firmados (`/propuesta/�
 | [catalogo.md](catalogo.md) | A08 `/catalogo` | Insumos: alta, SKU duplicado, disponible en cotizador, archivar |
 | [recintos.md](recintos.md) | `/recintos` | Recintos con coordenadas y aforos; fotos por zona |
 | [plataforma.md](plataforma.md) | `/plataforma`, `/plataforma/ia`, `/plataforma/whatsapp` | Salones y módulos, Procesamiento IA, WhatsApp por salón (dueño con TOTP) |
+| [invitados-b03.md](invitados-b03.md) | B03 `/eventos/<id>/invitados` | Importar el .xlsx todo o nada, errores por fila, enviar invitaciones |
+| [rsvp-whatsapp.md](rsvp-whatsapp.md) | C02, C03 en `/simulador-whatsapp` | Invitación, RSVP en 2 toques, pase QR con ubicación, reparto de platillos, baja |
+| [panel-b01.md](panel-b01.md) | B01 `/eventos/<id>` | Contadores de personas y platillos que cambian sin recargar |
+| [dudas-c04.md](dudas-c04.md) | C04 en `/simulador-whatsapp` | Mesa sin LLM, datos del evento, nota de alergia, aislamiento del bot comercial |
 
 ## Orden de corrida recomendado
 
@@ -75,10 +79,12 @@ Algunas recetas dependen del estado. Con una sola instancia, córrelas así:
 2. [acceso.md](acceso.md) y [plataforma.md](plataforma.md) (activan el TOTP del dueño). **No corras `cs module` antes:** activa el TOTP por API y la alta desde la web ya no se puede hacer.
 3. Las de solo lectura o datos nuevos: dashboard, crm-kanban, reglas, catálogo, recintos.
 4. [simulador-whatsapp.md](simulador-whatsapp.md), luego [ficha-lead.md](ficha-lead.md), [cotizador.md](cotizador.md), B04 y [ambientacion.md](ambientacion.md), que necesitan la ventana de 24 h abierta. **El guion C01 aparta Salón Gran Imperial el 20/03/2027, la misma fecha y recinto que `COT-0001`.** Si C01 corre antes, B04 de `COT-0001` dice "La fecha ya no está disponible…", A03 lo marca en la cotización y su anticipo no pasa ("La fecha está apartada para otro prospecto") hasta liberar el apartado en [calendario.md](calendario.md). Corre el cotizador antes de C01, o libera la fecha primero.
-5. [calendario.md](calendario.md) al final (libera el apartado del guion C01).
+5. Sprint 11, en este orden y con los teléfonos de los fixtures (`815550…`), que no chocan con los demás: [invitados-b03.md](invitados-b03.md) hasta "Enviar", [panel-b01.md](panel-b01.md) pasos 1 y 2 (deja B01 abierto), [rsvp-whatsapp.md](rsvp-whatsapp.md), [panel-b01.md](panel-b01.md) desde el paso 4 y [dudas-c04.md](dudas-c04.md). Usan el evento futuro del seed (Lucía Canales & Andrés Clariond, 12/12/2026).
+6. [calendario.md](calendario.md) al final (libera el apartado del guion C01).
 
 ## Fuera del alcance de esta instancia
 
 - El ai-pipeline (GPU): fotos que llegan a READY, la prueba de conexión de IA y el render real. Ver los gotchas de recintos y plataforma.
 - Meta Cloud API real (prueba de conexión de WhatsApp).
-- App móvil, invitados, croquis 2D y check-in QR: Fase 4, todavía no existen.
+- App móvil, croquis 2D (B02) y check-in QR (D01-D03): Fase 4, todavía no existen.
+- A10 (cierre, encuesta y cancelación): Sprint 11b.
