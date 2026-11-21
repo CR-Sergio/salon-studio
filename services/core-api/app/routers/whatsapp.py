@@ -232,9 +232,24 @@ def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: Us
     contact = db.scalar(select(WaContact).where(WaContact.channel_id == channel.id, WaContact.phone == phone))
     if contact is None:
         return {"mode": "BOT", "messages": []}
-    rows = db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at, WaMessage.id).limit(200))
-    return {"mode": contact.mode, "messages": [{"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": m.body,
+    rows = list(db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at, WaMessage.id).limit(200)))
+    raw = _simulator_raw([m.provider_message_id for m in rows if m.direction == "OUT" and MASKED in json.dumps(m.body, ensure_ascii=False)])
+    return {"mode": contact.mode, "messages": [{"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": raw.get(m.provider_message_id, m.body),
                                                  "sender": m.sender, "status": m.status, "created_at": m.created_at.isoformat()} for m in rows]}
+
+
+MASKED = "/anfitrion/acceso/•••"
+
+
+def _simulator_raw(provider_ids: list[str]) -> dict:
+    """Sprint 10b · demo: el broker regresa el enlace del anfitrión completo (solo simulador, 1 h). Si falla, queda •••."""
+    if not provider_ids:
+        return {}
+    try:
+        r = _signed_post("/internal/simulator/raw", {"provider_message_ids": provider_ids}, timeout=5)
+    except HTTPException:
+        return {}
+    return r.json() if r.status_code == 200 else {}
 
 
 @router.get("/simulator/status", summary="¿Está activo el simulador en este entorno?")

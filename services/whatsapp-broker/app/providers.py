@@ -13,7 +13,7 @@ from sqlalchemy import and_, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import core_client
-from app.config import META_GRAPH_URL, WINDOW_HOURS
+from app.config import META_GRAPH_URL, REDIS_URL, WHATSAPP_SIMULATOR, WINDOW_HOURS
 from app.crypto import decrypt
 from app.db import engine, messages, templates
 
@@ -26,11 +26,40 @@ class TemplateNotApproved(Exception):
     pass
 
 
+RAW_TTL_SECONDS = 3600  # Sprint 10b: el enlace completo solo vive una hora y solo con el simulador
+
+
+class RedisRawStore:
+    def __init__(self, url: str = REDIS_URL):
+        import redis
+        self.r = redis.Redis.from_url(url, socket_connect_timeout=2)
+
+    def setex(self, key: str, ttl: int, value: str) -> None:
+        self.r.setex(key, ttl, value)
+
+    def mget(self, keys: list[str]) -> list[str | None]:
+        return [v.decode() if v else None for v in self.r.mget(keys)] if keys else []
+
+
+class MemoryRawStore:  # pruebas
+    def __init__(self):
+        self.data, self.ttl = {}, {}
+
+    def setex(self, key: str, ttl: int, value: str) -> None:
+        self.data[key], self.ttl[key] = value, ttl
+
+    def mget(self, keys: list[str]) -> list[str | None]:
+        return [self.data.get(k) for k in keys]
+
+
 class SimulatorProvider:
     """No sale nada a internet: el mensaje queda en `wa_messages` y el chat del portal lo muestra."""
 
     def send(self, channel, to: str, payload: dict) -> str:
-        return f"wamid.SIMOUT.{uuid.uuid4().hex}"
+        pid = f"wamid.SIMOUT.{uuid.uuid4().hex}"
+        if WHATSAPP_SIMULATOR and ACCESS_LINK.search(json.dumps(payload)):
+            RAW_STORE.setex(f"wa:sim:raw:{pid}", RAW_TTL_SECONDS, json.dumps(payload))  # demo: el teléfono simulado lo ve completo
+        return pid
 
     def test(self, channel) -> dict:
         return {"ok": True, "detail": "Simulador listo"}
@@ -77,6 +106,13 @@ class MetaCloudProvider:
 
 
 PROVIDERS = {"SIMULATOR": SimulatorProvider(), "META_CLOUD": MetaCloudProvider()}
+RAW_STORE = RedisRawStore()
+
+
+def simulator_raw(provider_ids: list[str]) -> dict:
+    """Payloads completos de mensajes del simulador (enlace del anfitrión), por su id de proveedor."""
+    ids = [i for i in provider_ids if isinstance(i, str) and i.startswith("wamid.SIMOUT.")][:200]
+    return {i: json.loads(v) for i, v in zip(ids, RAW_STORE.mget([f"wa:sim:raw:{i}" for i in ids])) if v}
 
 
 def window_open(contact, now: datetime | None = None) -> bool:

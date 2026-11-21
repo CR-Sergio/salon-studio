@@ -17,6 +17,8 @@ from sqlalchemy import select
 
 from app import config, core_client, llm, outbound
 from app.db import channels, engine
+from app import providers
+from app.config import WHATSAPP_SIMULATOR
 from app.providers import PROVIDERS
 from app.queue import RedisQueue
 from app.webhook import Rejected, receive, verify_subscription
@@ -105,6 +107,16 @@ async def internal_job(request: Request, x_signature: str | None = Header(defaul
     if module not in job.get("modules", []):
         raise HTTPException(403, {"code": "MODULE_NOT_ENABLED", "module": module, "message": f"El tenant no tiene el módulo {module}"})
     return await run_in_threadpool(outbound.run, job)  # Sprint 10: A05, A06, A03 y acceso del anfitrión
+
+
+@app.post("/internal/simulator/raw", include_in_schema=False)
+async def simulator_raw(request: Request, x_signature: str | None = Header(default=None)):
+    """Sprint 10b: solo con WHATSAPP_SIMULATOR=1, el teléfono simulado ve el enlace del anfitrión completo; la base guarda •••."""
+    job = _signed(await request.body(), x_signature)
+    if not WHATSAPP_SIMULATOR:
+        raise HTTPException(404, "El simulador no está activo")
+    ids = job.get("provider_message_ids")
+    return await run_in_threadpool(providers.simulator_raw, ids if isinstance(ids, list) else [])
 
 
 @app.post("/internal/llm/test", include_in_schema=False)

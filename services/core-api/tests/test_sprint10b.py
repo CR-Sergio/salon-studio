@@ -1,4 +1,5 @@
 """Sprint 10b · correcciones del Sprint 10: autor de la bitácora, aceptante de B04 y enlace del anfitrión en la demo."""
+import pytest
 import uuid
 
 from app import proposals
@@ -27,3 +28,47 @@ def test_aceptacion_en_linea_no_lleva_a_un_usuario_como_autor(client, env, db):
     client.post(f"/api/v1/public/proposals/{proposals.sign(uuid.UUID(q['id']))}/accept", json={"accept_terms": True})
     new = [r for r in _rows(db, lead_id) if r.id not in before]
     assert new and all(r.user_id is None for r in new), [(r.user_id, r.description) for r in new]
+
+
+# ---------- enlace del anfitrión en la demo ----------
+import httpx  # noqa: E402
+
+from app.models import WaMessage  # noqa: E402
+from app.routers import whatsapp  # noqa: E402
+from tests.test_sprint10 import PHONE, _conversation  # noqa: E402
+
+FULL = "https://demo.example/anfitrion/acceso/AbC_12-x9"
+
+
+def _masked_message(client, env, db):
+    lead = _c01(client, env)
+    contact = _conversation(db, env, lead["lead_id"])
+    db.add(WaMessage(tenant_id=env["tid"], channel_id=contact.channel_id, contact_id=contact.id, direction="OUT", sender="BOT", kind="text",
+                     provider_message_id="wamid.SIMOUT.abc", body={"type": "text", "text": {"body": "Entra: https://demo.example/anfitrion/acceso/•••"}},
+                     status="SENT"))
+    db.commit()
+    return lead
+
+
+def test_telefono_simulado_ve_el_enlace_completo_y_a03_no(client, env, db, monkeypatch):
+    lead = _masked_message(client, env, db)
+    asked = []
+
+    def broker(path, payload, timeout=30):
+        asked.append((path, payload["provider_message_ids"]))
+        return httpx.Response(200, json={"wamid.SIMOUT.abc": {"type": "text", "text": {"body": f"Entra: {FULL}"}}})
+
+    monkeypatch.setattr(whatsapp, "_signed_post", broker)
+    sim = client.get("/api/v1/whatsapp/simulator/messages", params={"phone": PHONE}, headers=env["h"]).json()
+    assert FULL in str(sim) and asked == [("/internal/simulator/raw", ["wamid.SIMOUT.abc"])]
+    a03 = client.get(f"/api/v1/whatsapp/leads/{lead['lead_id']}/conversation", headers=env["h"]).text
+    assert "AbC_12-x9" not in a03 and "•••" in a03
+
+
+def test_sin_simulador_el_enlace_nunca_aparece_completo(client, env, db, monkeypatch):
+    lead = _masked_message(client, env, db)
+    monkeypatch.setattr(whatsapp, "WHATSAPP_SIMULATOR", False)
+    monkeypatch.setattr(whatsapp, "_signed_post", lambda *a, **k: pytest.fail("no se debe pedir el enlace sin simulador"))
+    assert client.get("/api/v1/whatsapp/simulator/messages", params={"phone": PHONE}, headers=env["h"]).status_code == 404
+    a03 = client.get(f"/api/v1/whatsapp/leads/{lead['lead_id']}/conversation", headers=env["h"]).text
+    assert "AbC_12-x9" not in a03
