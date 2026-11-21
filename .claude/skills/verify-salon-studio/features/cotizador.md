@@ -17,27 +17,41 @@ El vendedor arma la cotización con conceptos del catálogo y reglas, la envía 
 
 - A03 → "+ Nueva cotización", o `/cotizador` → enlace `COT-xxxx`.
 
-## Driving it with the built-in browser
+## Driving it with control-salon
 
 Preconditions:
 
-- Sesión de Mariana; el seed trae `COT-0001`.
+- `cs login mariana`; el seed trae `COT-0001`.
+- `QID=$(cs api-get /quotations --expr "d => (d.items ?? d).find(q => JSON.stringify(q).includes('COT-0001')).id")`, y `LID` de la misma forma con `.lead_id`.
 
-- **Abrir.** `navigate /cotizador`, clic en `COT-0001`. Encabezado "Cotización COT-0001".
-- **Concepto.** "Agregar concepto del catálogo", elegir, "Agregar". El total cambia.
-- **Enviar.** "Enviar propuesta al cliente". Estado "Enviada".
-- **WhatsApp.** "Enviar por WhatsApp": aviso "Cotización enviada por WhatsApp.". En A03 del lead aparece la burbuja del documento con el enlace.
-- **Cupón.** En `COT-0001` (DRAFT, de Camila Herrera, "$478,685.60 MXN"), "Código de cupón" = `boda-otono26` → "Aplicar" → "$447,354.00 MXN"; "Quitar cupón" lo devuelve.
-- **Aceptar y anticipo.** "Registrar aceptación del cliente" → "Aceptada. Registra el anticipo…". En el formulario "Registrar pago" el monto ya trae el anticipo; pulsa "Registrar" → "Evento confirmado: la fecha quedó bloqueada".
-- **Lado del dato.** `GET /api/v1/crm/leads/<lead>` → `stage: "WON"`; `GET /api/v1/quotations/<id>` → `status: "ACCEPTED"`, `event_id` no nulo y `paid_total` igual al anticipo.
+- **Abrir.** `cs goto /cotizador` y `cs click --role link --name COT-0001`. Luego `cs wait-text "Cotización COT-0001"`.
+- **Cupón.** En `COT-0001` (DRAFT, de Camila Herrera, "$478,685.60 MXN"):
+  1. `cs fill --label "Código de cupón" --value boda-otono26` y `cs click --role button --name Aplicar --exact`.
+  2. `cs wait-text '$447,354.00 MXN'`.
+  3. `cs click --role button --name "Quitar cupón"` y `cs wait-text '$478,685.60 MXN'`.
+  4. Inválido: `cs fill --label "Código de cupón" --value NOEXISTE`, luego `Aplicar` y `cs wait-text "Cupón no válido"`.
+- **Concepto.**
+  1. `cs click --within "Desglose de conceptos" --text "Agregar concepto del catálogo"`.
+  2. `cs select --within "Desglose de conceptos" --label "Insumo del catálogo" --value "<texto de la opción>"`. La opción lleva precio y unidad ("Servilleta de tela con aro metálico · $18.00 MXN pzas"): cópiala de `cs snapshot --within "Desglose de conceptos"`. Al elegirlo, la cantidad sugerida se llena sola.
+  3. `cs click --within "Desglose de conceptos" --role button --name Agregar --exact`.
+  4. `cs snapshot --within "Resumen de cotización"` → el total (`data-testid="quotation-total"`) cambió.
+- **Enviar.** `cs click --title "Congela los precios y fija la vigencia (Operativo §2.2)"` y `cs wait-text Enviada`.
+- **WhatsApp.** Abre la ventana de 24 h escribiendo desde el teléfono del lead sin el `+52` (Camila: `cs sim-send 8182490007 "Hola"`). Luego `cs click --title "Manda el PDF como documento con el enlace para aceptarla en línea (B04)"` y `cs wait-text "Cotización enviada por WhatsApp."`. En A03 del lead aparece la burbuja del documento con el enlace: `cs goto /crm/$LID` y `cs snapshot --within "Conversación de WhatsApp"`, donde el enlace sale como `/propuesta/•••`.
+- **Aceptar y anticipo.** Si el guion C01 ya apartó el 20/03/2027 en Salón Gran Imperial, el anticipo de `COT-0001` no pasa ("La fecha está apartada para otro prospecto"): corre esta receta antes de C01 o libera la fecha en [calendario.md](calendario.md). Si B04 ya aceptó la cotización, salta al paso 2.
+  1. `cs click --role button --name "Registrar aceptación del cliente"` y `cs wait-text "Aceptada. Registra el anticipo"`.
+  2. En el formulario "Registrar pago" el monto ya trae el anticipo: `cs click --within "Registrar pago" --role button --name Registrar --exact`.
+  3. `cs wait-text "Evento confirmado: la fecha quedó bloqueada"`.
+- **Lado del dato.**
+  - `cs api-get /crm/leads/$LID --expr "d => d.stage"` → `WON`.
+  - `cs api-get /quotations/$QID --expr "d => ({status: d.status, event_id: d.event_id, paid_total: d.paid_total})"` → `ACCEPTED`, `event_id` no nulo y `paid_total` igual al anticipo.
 
 ## Gotchas
 
-- No existe un botón "Registrar anticipo": es el título del formulario "Registrar pago"; el botón es "Registrar".
-- Si el lead no escribió en las últimas 24 h, "Enviar por WhatsApp" muestra "Pasaron más de 24 h desde el último mensaje del cliente…" (409): escribe antes desde el simulador con su teléfono. En DRAFT dice "Primero envía la propuesta…".
-- El nombre accesible de "Enviar propuesta al cliente" es su `title`: búscalo con `find "Congela los precios"` (probado el 20/11/2026).
+- No existe un botón "Registrar anticipo": es el título del formulario "Registrar pago" (`aria-label="Registrar pago"`); el botón es "Registrar".
+- Si el lead no escribió en las últimas 24 h, "Enviar por WhatsApp" muestra "Pasaron más de 24 h desde el último mensaje del cliente…" (409): escribe antes con `cs sim-send <tel del lead> "Hola"`. El teléfono sale en `cs api-get /crm/leads/$LID`. En DRAFT dice "Primero envía la propuesta…".
+- El nombre accesible de "Enviar propuesta al cliente" es su `title`: usa `--title "Congela los precios…"` (probado el 20/11/2026 con el navegador integrado).
 - El nombre accesible del botón de WhatsApp es su `title` ("Manda el PDF como documento con el enlace para aceptarla en línea (B04)").
 - "Enviar propuesta" falla sin conceptos ("Agrega al menos un concepto…") o sin fecha y recinto ("Define la fecha del evento y el recinto…"). "Descargar PDF" está deshabilitado sin conceptos.
-- Fecha e invitados se guardan al perder el foco. Un pago con fecha futura o mayor al saldo da 422.
+- Fecha e invitados se guardan al perder el foco: después de `cs fill --label "Fecha del evento"` o `--label Invitados`, manda `cs press Tab`. El "Recinto" de la cotización se elige con `cs select --label Recinto --value "<recinto>"`. Un pago con fecha futura o mayor al saldo da 422.
 - La receta modifica las cotizaciones del seed: el siguiente `up` las restaura.
 - El PDF necesita WeasyPrint: fuera de Docker en Windows responde 503 (las pruebas del PDF corren en el contenedor del core-api).

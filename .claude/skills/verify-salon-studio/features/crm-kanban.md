@@ -13,26 +13,32 @@
 
 - Menú lateral → "CRM de Leads". "Nuevo lead" (barra superior) y "Nuevo Lead" (menú lateral) abren el mismo diálogo.
 
-## Driving it with the built-in browser
+## Driving it with control-salon
 
-Preconditions: sesión de Carlos o de Mariana.
+Preconditions: `cs login carlos` o `cs login mariana`, y `cs goto /crm`.
 
-- **Crear.** En el banner, "Nuevo lead". Llena "Nombre o empresa *" con `Prueba <hora>` y "Teléfono (WhatsApp) *" con un número nuevo. "Guardar lead" → la tarjeta aparece en la región "Nuevo".
-- **Buscar.** Escribe el sufijo en "Buscar prospecto" → queda 1 tarjeta.
-- **Mover.** En "Mover Prueba <hora> a otra etapa" elige "Mover a: Contactado" → la tarjeta pasa a la región "Contactado". "Mover a: Ganado" está deshabilitado.
-- **Recinto.** Pon "Recinto activo" en "Jardín Principal" → se ve "Ana Paula Santos" y no "Lucía Canales". Al terminar, vuelve a "Todos los recintos".
-- **Cita.** La tarjeta de Lucía Canales muestra "Recorrido con montaje muestra". El seed pone esa cita a 2 días de hoy.
+- **Crear.**
+  1. `cs click --role button --name "Nuevo lead" --exact`.
+  2. `cs fill --label "Nombre o empresa *" --value "Prueba <hora>"`.
+  3. `cs fill --label "Teléfono (WhatsApp) *" --value <teléfono nuevo de 10 dígitos>`. Con otro largo sale "Revisa el campo: teléfono" y el diálogo sigue abierto.
+  4. `cs click --role button --name "Guardar lead"`.
+  5. `cs snapshot --within Nuevo` → la tarjeta "Prueba <hora>" está en la columna "Nuevo".
+- **Buscar.** `cs fill --label "Buscar prospecto" --value "<hora>"` y `cs snapshot` → queda 1 tarjeta.
+- **Mover.** `cs select --label "Mover Prueba <hora> a otra etapa" --value "Mover a: Contactado"` → `elegido: CONTACTED`. Luego `cs snapshot --within Contactado` → la tarjeta pasó a "Contactado". En el snapshot, la opción "Mover a: Ganado" sale `[disabled]`. El arrastre no tiene comando.
+- **Recinto.** `cs select --label "Recinto activo" --value "Jardín Principal"` y `cs snapshot`: hay tarjeta (heading) de "Ana Paula Santos" y no de "Lucía Canales" (su nombre sigue como `option` de un filtro). Al terminar, `cs select --label "Recinto activo" --value "Todos los recintos"`.
+- **Cita.** `cs fill --label "Buscar prospecto" --value Lucía` y `cs wait-text "Recorrido con montaje muestra"`. El seed pone esa cita a 2 días de hoy.
 - **Lado del dato.**
-  - `GET /api/v1/crm/leads` → el lead nuevo con `stage: "CONTACTED"`.
-  - `GET /api/v1/crm/leads/<id>/activity` → "Movió de Nuevo a Contactado".
-  - `PATCH /api/v1/crm/leads/<id>/stage {"stage":"WON"}` → 409.
+  - `LID=$(cs api-get /crm/leads --expr "d => (d.items ?? d).find(l => JSON.stringify(l).includes('Prueba <hora>')).id")`.
+  - `cs api-get /crm/leads/$LID --expr "d => d.stage"` → `CONTACTED`, después de mover.
+  - `cs api-get /crm/leads/$LID/activity --expr "d => JSON.stringify(d).includes('Movió de Nuevo a Contactado')"` → `true`.
+  - `cs api-post /crm/leads/$LID/stage --method PATCH --json '{"stage":"WON"}'` → `409 …` ("Un lead se gana al registrar el anticipo…").
 
 ## Gotchas
 
-- Hay dos botones: "Nuevo lead" (banner) y "Nuevo Lead" (menú). Acota la búsqueda al banner o usa `exact`.
-- El recinto activo vive en `localStorage["salon.location"]` y pasa de una corrida a otra. Si el tablero sale vacío, vuelve a "Todos los recintos".
+- Hay dos botones: "Nuevo lead" (banner) y "Nuevo Lead" (menú). Usa `--exact`.
+- El recinto activo vive en `localStorage["salon.location"]` del Chromium de control-salon, que dura hasta `verify.sh down`. Si el tablero sale vacío, vuelve a "Todos los recintos".
 - La "Búsqueda global" de la barra superior está deshabilitada ("próximamente"). "Buscar prospecto" busca solo nombre, apellido y teléfono.
-- En el diálogo "Nuevo lead" los campos no tienen nombre accesible (la etiqueta no está asociada): "Nombre o empresa *" es el primer `textbox` del diálogo y el teléfono es el `textbox type=tel` con placeholder "81 1234 5678".
-- `find` muestra el select de mover con el texto de la opción elegida ("Mover a: Nuevo"); su `aria-label` sí es "Mover <nombre> a otra etapa".
-- Cerrar sesión en la web sube `session_version`: un Bearer sacado antes para ese mismo usuario da 401 "No autenticado". Pide otro token después de cada "Cerrar sesión".
-- El select de mover es transparente (opacidad 0) hasta que recibe el foco. `selectOption` funciona igual.
+- En el diálogo "Nuevo lead" los campos se encuentran por su etiqueta ("Nombre o empresa *", "Teléfono (WhatsApp) *"). El aviso "Lead guardado." puede no alcanzar a verse: confirma con la tarjeta.
+- El snapshot muestra el select de mover como `combobox "Mover <nombre> a otra etapa"` con sus opciones.
+- Cerrar sesión en la web sube `session_version`. `cs api-*` pide un token nuevo en cada llamada, así que no le afecta.
+- El select de mover es transparente (opacidad 0) hasta que recibe el foco.

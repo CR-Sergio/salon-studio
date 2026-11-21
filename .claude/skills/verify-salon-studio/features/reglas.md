@@ -16,29 +16,42 @@
 
 - Menú lateral → "Reglas de Negocio".
 
-## Driving it with the built-in browser
+## Driving it with control-salon
 
-Preconditions: base recién sembrada, sesión de Mariana.
+Preconditions: base recién sembrada, `cs login mariana` y `cs goto /reglas`.
 
-- **Validar.** En la región "Esquema de pagos", pon el primer "Porcentaje" en 20 → "Suma total: 90% de la cotización". "Guardar cambios" → alert "deben sumar 100%". "Descartar" quita la barra.
-- **Guardar.** En la región "Vigencia de cotización", pon "Días de validez" en 15 → "Guardar cambios" → status "Reglas guardadas". Recarga: sigue en 15.
-- **Cupón.** Pestaña "Descuentos y cupones", región "Cupones": "Código *" `PRUEBA<hora>`, "Descuento (%) *" 7, "+ Crear cupón" → la lista muestra el código y "7% OFF".
-- **Festivos.** Pestaña "Impuestos y recargos", región "Días festivos":
-  1. "Año siguiente" hasta 2029 → aparece "05/02/2029 Día de la Constitución".
-  2. En "Nueva fecha del salón" pon 2029-02-14, marca "Repetir cada año" y pulsa "Agregar fecha".
-  3. Desmarca "Aplicar Fin de año" y pulsa "Guardar cambios".
-- **SALES.** Como Carlos, "Días de validez" está deshabilitado y no hay formulario de cupones.
+- **Validar.**
+  1. `cs fill --within "Esquema de pagos" --label Porcentaje --value 20`. Es el primer "Porcentaje".
+  2. `cs wait-text "Suma total: 90% de la cotización"`.
+  3. `cs click --role button --name "Guardar cambios"` y `cs wait-text "deben sumar 100%"` (alert).
+  4. `cs click --role button --name Descartar` y `cs snapshot` → ya no está "Tienes cambios sin guardar".
+- **Guardar.**
+  1. `cs fill --within "Vigencia de cotización" --label "Días de validez" --value 15`.
+  2. `cs click --role button --name "Guardar cambios"` y `cs wait-text "Reglas guardadas"`.
+  3. `cs goto /reglas` y `cs snapshot --within "Vigencia de cotización"` → sigue en 15.
+- **Cupón.**
+  1. `cs click --role tab --name "Descuentos y cupones"`.
+  2. `cs fill --within Cupones --label "Código *" --value PRUEBA<hora>`.
+  3. `cs fill --within Cupones --label "Descuento (%) *" --value 7`.
+  4. `cs click --within Cupones --role button --name "+ Crear cupón"` y `cs snapshot --within Cupones` → el código y "7% OFF".
+- **Festivos.**
+  1. `cs click --role tab --name "Impuestos y recargos"`.
+  2. Repite `cs click --within "Días festivos" --role button --name "Año siguiente"` hasta 2029. Luego `cs wait-text "Día de la Constitución"` y comprueba "05/02/2029" en `cs snapshot --within "Días festivos"`.
+  3. `cs fill --within "Días festivos" --label "Nueva fecha del salón" --value 2029-02-14`.
+  4. `cs check --within "Días festivos" --label "Repetir cada año"`.
+  5. `cs click --within "Días festivos" --role button --name "Agregar fecha"`.
+  6. `cs snapshot --within "Días festivos"` → la fila nueva dice "Fecha del salón · cada año", no "· una vez".
+  7. `cs click --within "Días festivos" --label "Aplicar Fin de año"`, que la desmarca, y `cs click --role button --name "Guardar cambios"`.
+- **SALES.** `cs login carlos` y `cs goto /reglas`. `cs snapshot` → `spinbutton "Días de validez días"` sale `[disabled]`, se lee "Solo el administrador las cambia." y en "Descuentos y cupones" no está "+ Crear cupón".
 - **Lado del dato.**
-  - `GET /api/v1/business-rules` → `quote_validity_days: 15`, `custom_holidays: ["02-14"]`, `excluded_legal_holidays: ["FIN_DE_ANIO"]`.
-  - `GET /api/v1/coupons` → el código en MAYÚSCULAS.
-  - `GET /api/v1/business-rules/holidays?year=2031` → incluye el 14/02 con `source: "SALON"`.
-  - `PUT /api/v1/business-rules` con el token de Carlos → 403.
+  - `cs api-get /business-rules --expr "d => ({v: d.quote_validity_days, c: d.custom_holidays, x: d.excluded_legal_holidays})"` → `15`, `["02-14"]` y `["FIN_DE_ANIO"]`.
+  - `cs api-get /coupons --expr "d => (d.items ?? d).map(c => c.code)"` → el código en MAYÚSCULAS.
+  - `cs api-get "/business-rules/holidays?year=2031" --expr "d => (d.items ?? d).filter(h => h.source === 'SALON')"` → incluye el 14/02.
+  - `cs api-post /business-rules --method PUT --as carlos --json '{}'` → `403 …`.
 
 ## Gotchas
 
-- "Repetir cada año" y "Agregar fecha" van en la misma fila. Con el navegador integrado, el clic por `ref` en "Agregar fecha" puede caer en la etiqueta y desmarcar la casilla: la fecha se guarda entonces como única (`"2029-02-14"` en `custom_holidays`, en lugar de `"02-14"`). Antes de "Guardar cambios", comprueba que la fila nueva diga "Fecha del salón · cada año" y no "Fecha del salón · una vez"; si no, haz clic en el botón por coordenada, tomada de una captura. Probado el 20/11/2026: así queda `"04-11"`, y `holidays?year=2031` lo devuelve con `source: "SALON"`.
-- Los campos de cupón ("Código *", "Descuento (%) *") no tienen nombre accesible en el árbol: aparecen como `textbox` sin nombre justo antes de "+ Crear cupón" (haz `scroll_to` a ese botón para que aparezcan).
-
+- "Repetir cada año" y "Agregar fecha" van en la misma fila. Con el navegador integrado, el clic en "Agregar fecha" a veces caía en la etiqueta y desmarcaba la casilla. Entonces la fecha se guardaba como única (`"2029-02-14"` en `custom_holidays`, no `"02-14"`). Por eso el paso 6 revisa la fila antes de "Guardar cambios". Probado el 20/11/2026: con la casilla bien quedó `"04-11"`, y `holidays?year=2031` lo devolvió con `source: "SALON"`.
 - Los errores de cupones (409 por código repetido) salen en el toast `role=status`, no en un alert.
 - Las fechas propias solo existen en pantalla hasta "Guardar cambios". Las de "una vez" solo se ven en su año. El 29/02 se omite en años no bisiestos.
 - "Horas extra" es de solo lectura: viene del catálogo.

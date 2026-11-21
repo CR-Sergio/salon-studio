@@ -4,16 +4,45 @@ Fuente mantenida para verificar el comportamiento que ve el usuario en el portal
 
 ## Condiciones de partida
 
-- Instancia levantada con `bash .claude/skills/verify-salon-studio/verify.sh up` (web 3011, API 8011, broker 8014, base `salon_e2e` recién sembrada).
-- `verify.sh doctor` sale con 0 antes de empezar.
+- Instancia levantada con `bash .claude/skills/verify-salon-studio/verify.sh up` (web 3011, API 8011, broker 8014, base `salon_e2e` recién sembrada). `up` también abre el Chromium de control-salon, que sigue vivo hasta `verify.sh down`.
+- `verify.sh doctor` y `cs doctor` salen con 0 antes de empezar.
 - Nunca manejes una instancia que no levantó esta corrida (la de `npm run dev` en 3000 es de MrM).
+
+## Cómo se maneja: control-salon
+
+Todas las recetas manejan la app con el CLI `control-salon`, desde la raíz del repo en Git Bash. No uses el navegador integrado ni scripts de Playwright sueltos. Cada llamada de Bash es un shell nuevo, así que define el atajo al principio de cada una:
+
+```bash
+cs() { node .claude/skills/verify-salon-studio/control-salon.mjs "$@"; }
+```
+
+- **Sesión y página.** La pestaña, la URL y las cookies sobreviven de un comando al siguiente. `cs login mariana|carlos|admin2|host` llena el formulario de `/login`. `cs logout` borra las cookies, pero no es "Cerrar sesión". `cs goto <ruta>` y `cs url` sirven para navegar.
+- **Selectores.** Se usan con `click`, `fill --value`, `check`, `select --value` y `upload --file`: `--role R --name N`, `--text T`, `--label L`, `--title T` o `--css C`, más `--exact`, `--last` o `--nth N` (base 0).
+  - `--within "<aria-label>"` acota la búsqueda a `[aria-label="…"]` exacto. Una región que toma su nombre de un heading (`aria-labelledby`, como la de fotos de recintos) no se encuentra así: acótala con `--label` o con `--css`.
+- **Selects nativos.** `cs select (selector) --value <texto visible o value>` elige la opción de un `<select>` e imprime el value elegido (`elegido: CONTACTED`).
+- **Diálogos y archivos.** `cs click … --accept-dialog` acepta el `confirm()` nativo que abre ese clic; sin la bandera, el clic lo cancela. `cs upload (--label L | --css C) --file <ruta desde la raíz>` elige el archivo.
+- **Leer la pantalla.** `cs wait-text "<texto>"` espera un texto visible, hasta 30 s (una `<option>` oculta no cuenta: para el valor de un select usa `cs snapshot`). `cs reload` recarga la página sin imprimir su URL. `cs snapshot [--within R] [--path f]` da el árbol ARIA, que muestra `[disabled]`, `[checked]` y los valores. `cs screenshot --path f` guarda una captura.
+- **WhatsApp.**
+  - `cs sim-send <tel> "<texto>"` escribe como el cliente e imprime las respuestas del bot. Cada opción sale como `[id · título]`. `cs sim-send <tel> --reply-id ID --reply-title T` contesta un botón o una fila de lista.
+  - `cs sim-read <tel> [--last N]` imprime el modo y los últimos mensajes.
+  - `cs open-link <tel> propuesta|anfitrion` abre sin sesión el último enlace firmado que recibió ese teléfono, y no lo imprime. Con `--keep` conserva la sesión.
+- **API como un usuario.**
+  - `cs api-get <ruta> --as <usuario>` y `cs api-post <ruta> --as <usuario> [--json '{…}'] [--method PATCH|PUT|DELETE]`. La ruta va sin `/api/v1`. Imprimen el estado y el JSON. Con `--expr "d => …"` imprimen solo ese valor y fallan si la respuesta no es 2xx.
+  - Para buscar en una lista sin adivinar los campos, usa `--expr "d => (d.items ?? d).find(x => JSON.stringify(x).includes('<texto>')).id"`.
+  - Para pasar un id al siguiente comando: `LID=$(cs api-get … --expr "…")`. Las variables no pasan a la siguiente llamada de Bash: repite la consulta o guárdalas en `.verify-run/`.
+  - `--as` admite mariana, carlos, admin2, host y plataforma. `--as plataforma` (y `cs login plataforma`) pasan el TOTP con la clave de `.verify-run/platform.json`, que guarda [acceso.md](acceso.md); si el código de esa ventana de 30 s ya se usó, esperan a la siguiente.
+  - `--open "d => d.url"` abre sin sesión la URL que trae la respuesta, en esta instancia y sin imprimirla (por ejemplo, el enlace del anfitrión que da `POST /leads/<id>/host-access/resend`).
+- **Módulos.** `cs module <MODULO> on|off [--as usuario]` cambia los módulos del salón de ese usuario con el token del dueño (ver el orden de corrida).
+
+Lo que imprime control-salon sale sin tokens ni enlaces firmados (`/propuesta/•••`) y queda en `.verify-run/evidencia/control-salon/transcript.log`. Las capturas también tapan los enlaces firmados. **Ese transcript es la evidencia del punto 4** (comando y salida).
+
 
 ## Convenciones
 
-- Entra por `/login` ("Correo electrónico", "Contraseña", botón "Entrar") con los usuarios del seed (contraseña `salon2026`): Mariana (ADMIN), Carlos (SALES).
-- Roles y nombres accesibles (ARIA) antes que selectores CSS o posiciones.
-- Comprobaciones por API: `POST http://127.0.0.1:8011/api/v1/auth/login` con el encabezado `X-Client-Type: native` devuelve `access_token` para `Authorization: Bearer`.
+- Usuarios del seed (contraseña `salon2026`): Mariana (ADMIN), Carlos (SALES), el ADMIN de Hacienda Demo (`admin2`).
+- Roles y nombres accesibles (ARIA) antes que `--css`. Usa `--css` solo donde la receta dice que el campo no tiene nombre.
 - Lo que crees en la corrida lleva un sufijo único (`Prueba <hora>`); el siguiente `up` recrea la base.
+- Teléfonos del simulador: uno nuevo por corrida (`814` + 7 dígitos), nunca `8112345678`.
 
 ## Pruebas y omisiones
 
@@ -42,10 +71,10 @@ Fuente mantenida para verificar el comportamiento que ve el usuario en el portal
 ## Orden de corrida recomendado
 
 Algunas recetas dependen del estado. Con una sola instancia, córrelas así:
-1. [propuesta-b04.md](propuesta-b04.md) → anfitrión (**antes** de abrir el simulador; ver la receta).
-2. [acceso.md](acceso.md) y [plataforma.md](plataforma.md) (activan el TOTP del dueño).
+1. [propuesta-b04.md](propuesta-b04.md) → anfitrión (**antes** de abrir el simulador o de usar `cs sim-send`; ver la receta).
+2. [acceso.md](acceso.md) y [plataforma.md](plataforma.md) (activan el TOTP del dueño). **No corras `cs module` antes:** activa el TOTP por API y la alta desde la web ya no se puede hacer.
 3. Las de solo lectura o datos nuevos: dashboard, crm-kanban, reglas, catálogo, recintos.
-4. [simulador-whatsapp.md](simulador-whatsapp.md), luego [ficha-lead.md](ficha-lead.md), [cotizador.md](cotizador.md), B04 y [ambientacion.md](ambientacion.md), que necesitan la ventana de 24 h abierta.
+4. [simulador-whatsapp.md](simulador-whatsapp.md), luego [ficha-lead.md](ficha-lead.md), [cotizador.md](cotizador.md), B04 y [ambientacion.md](ambientacion.md), que necesitan la ventana de 24 h abierta. **El guion C01 aparta Salón Gran Imperial el 20/03/2027, la misma fecha y recinto que `COT-0001`.** Si C01 corre antes, B04 acepta `COT-0001` con "la fecha la apartó otra persona" y su anticipo no pasa ("La fecha está apartada para otro prospecto") hasta liberar el apartado en [calendario.md](calendario.md). Corre el cotizador antes de C01, o libera la fecha primero.
 5. [calendario.md](calendario.md) al final (libera el apartado del guion C01).
 
 ## Fuera del alcance de esta instancia

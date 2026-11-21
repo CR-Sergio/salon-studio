@@ -14,29 +14,37 @@
 
 - Menú lateral → "Catálogo de Decoración".
 
-## Driving it with the built-in browser
+## Driving it with control-salon
 
-Preconditions: sesión de Mariana.
+Preconditions: `cs login mariana` y `cs goto /catalogo`.
 
-- **Alta.** "Nuevo insumo": "Nombre *" `Copa Prueba <hora>`, "Categoría *" Vajilla y cristalería, "SKU *" `E2E-<hora>`, "Precio unitario (MXN) *" 38.50, "Unidad de cobro *" Por pieza → "Guardar". El panel muestra el nombre y "$39 MXN".
-- **Duplicado.** Repite el alta con el mismo SKU → alert "Ya existe un insumo con ese SKU" → "Cancelar".
-- **Switch.** "Disponible en cotizador: <nombre>" → `aria-checked=false` y el panel dice "No disponible en cotizador".
-- **Editar.** "Editar insumo", precio 45 → "$45 MXN".
-- **Tabla.** Chip que empieza con "Vajilla y cristalería" y luego "Tabla" → aparece la fila con el SKU.
-- **Archivar.** "Editar insumo" → acepta el diálogo → "Archivar" → el insumo desaparece.
-- **SALES.** Como Carlos se ve "Silla Crossback roble envejecido", no existe "Nuevo insumo" y el switch está deshabilitado.
+- **Alta.**
+  1. `cs click --role button --name "Nuevo insumo"`.
+  2. `cs fill --label "Nombre *" --value "Copa Prueba <hora>"`.
+  3. `cs select --label "Categoría *" --value "Vajilla y cristalería"` → `elegido: VAJILLA_CRISTALERIA`.
+  4. `cs fill --label "SKU *" --value E2E-<hora>` y `cs fill --label "Precio unitario (MXN) *" --value 38.50`.
+  5. `cs select --label "Unidad de cobro *" --value "por pieza"` → `elegido: POR_PIEZA`.
+  6. `cs click --role button --name Guardar --exact` y luego `cs snapshot` → el panel muestra el nombre y "$39 MXN".
+- **Duplicado.** Repite el alta con el mismo SKU → `cs wait-text "Ya existe un insumo con ese SKU"` y `cs click --role button --name Cancelar`.
+- **Switch.** `cs click --role switch --name "Disponible en cotizador: Copa Prueba <hora>"` y `cs snapshot` → el switch sale sin `[checked]` y el panel dice "No disponible en cotizador".
+- **Editar.** `cs click --role button --name "Editar insumo"`, luego `cs fill --label "Precio unitario (MXN) *" --value 45` y `cs click --role button --name Guardar --exact`. Después `cs wait-text '$45 MXN'`.
+- **Tabla.** `cs click --role button --name "Vajilla y cristalería"`. Sin `--exact` busca por prefijo, así no importa el conteo. Luego `cs click --role button --name Tabla --exact` y `cs wait-text E2E-<hora>` → aparece la fila con el SKU.
+- **Archivar.**
+  1. Con el panel del insumo abierto (si no, `cs click --role button --name "Ver detalle de Copa Prueba <hora>"`), `cs click --role button --name "Editar insumo"`.
+  2. `cs click --role button --name Archivar --accept-dialog`.
+  3. `cs fill --label "Buscar insumo" --value E2E-<hora>` y `cs snapshot` → el insumo ya no está.
+- **SALES.** `cs login carlos` y `cs goto /catalogo`. Luego `cs wait-text "Silla Crossback roble envejecido"`. `cs snapshot` → no existe "Nuevo insumo" y el switch sale `[disabled]`.
 - **Lado del dato.**
-  - `GET /api/v1/catalog/items?q=E2E-<hora>` → `unit_price: "45.00"` y `available_in_quoter: false`. Después de archivar → `[]`.
-  - `GET /api/v1/catalog/items/<id>` → 200 con `archived_at`.
-  - `POST /api/v1/catalog/items` con el token de Carlos → 403.
+  - Antes de archivar: `cs api-get "/catalog/items?q=E2E-<hora>" --expr "d => (d.items ?? d).map(i => [i.id, i.unit_price, i.available_in_quoter])"` → `"45.00"` y `false`. Después de archivar, el mismo GET da `[]`.
+  - `cs api-get /catalog/items/<id> --expr "d => d.archived_at"` → una fecha (200).
+  - `cs api-post /catalog/items --as carlos --json '{}'` → `403 …`.
 
 ## Gotchas
 
-- El navegador integrado no acepta el `confirm()` nativo: "Archivar" no hace nada. Simula el "Aceptar" del usuario con `javascript_tool` → `window.confirm=()=>true` y pulsa "Archivar" otra vez (probado el 20/11/2026). En Playwright usa `page.once('dialog', d => d.accept())`.
-- Los campos del diálogo "Nuevo insumo" no tienen nombre accesible: en orden son `textbox` (Nombre), combobox "Elige una categoría", `textbox` (SKU), `textbox type=number` (precio), combobox "Elige una unidad". Las opciones de unidad van en minúsculas ("por pieza").
-
+- "Archivar" usa el `confirm()` nativo: sin `--accept-dialog` el clic lo cancela y no archiva.
+- Los campos del diálogo "Nuevo insumo" se encuentran por su etiqueta: "Nombre *", "Categoría *", "SKU *", "Precio unitario (MXN) *" y "Unidad de cobro *". Las opciones de unidad van en minúsculas ("por pieza").
 - La pantalla redondea el precio (38.50 → "$39 MXN"): el valor exacto se lee por API.
-- El chip lleva el conteo en el nombre: búscalo por prefijo o regex.
+- El chip lleva el conteo en el nombre: búscalo por prefijo (sin `--exact`).
 - Si el switch falla, la vista vuelve sola al estado anterior y solo avisa con un toast `role=status`.
 - Alta y cambio de textura encolan un embedding para la IA. Sin pipeline, el insumo se guarda igual.
 - No reutilices el SKU del seed `INS-SIL-042`.

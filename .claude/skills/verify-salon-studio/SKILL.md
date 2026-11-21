@@ -20,7 +20,8 @@ bash .claude/skills/verify-salon-studio/verify.sh up
   - core-api on **8011** (recreates the `salon_e2e` database with migrations and the seed),
   - broker on **8014** (WhatsApp simulator, fake LLM),
   - web on **3011** (proxies `/api/v1` to 8011, build folder `.next-verify`).
-- Ready = it prints `LISTO: web http://localhost:3011 …`, which means `/login` already answers. Allow about 3–4 min the first time, while Next compiles.
+- Last, it opens the control-salon Chromium (`control-salon.mjs start`, CDP on 9333). That browser stays alive between commands until `down`.
+- Ready = it prints `LISTO: web http://localhost:3011 …`, which means `/login` already answers and the browser is up. Allow about 3–4 min the first time, while Next compiles.
 - Each `up` starts from a fresh database. Everything an earlier run made is gone.
 
 **Isolation:** the ports do not collide with `npm run dev` (3000) or Playwright (8001/8004/3001). But Playwright and this instance **share the `salon_e2e` database**. Never run `npx playwright test` while this instance is up: Playwright recreates the database. `up` refuses to start if any of its ports is taken.
@@ -29,35 +30,36 @@ bash .claude/skills/verify-salon-studio/verify.sh up
 
 ```bash
 bash .claude/skills/verify-salon-studio/verify.sh doctor
+node .claude/skills/verify-salon-studio/control-salon.mjs doctor
 ```
 
-It checks three things: each port is still owned by the PID that `up` recorded, `/health` answers on the API and the broker, and `/login` answers on the web. It also logs in as Mariana through the web proxy and expects 200. Exit code 0 means the instance is worth driving. Logs are in `.verify-run/{api,broker,web}.log`.
+`verify.sh doctor` checks three things: each port is still owned by the PID that `up` recorded, `/health` answers on the API and the broker, and `/login` answers on the web. It also logs in as Mariana through the web proxy and expects 200. `control-salon doctor` checks that the live browser answers too. Exit code 0 means the instance is worth driving. Logs are in `.verify-run/{api,broker,web}.log`.
 
 ## Drive
 
-Seed users (password `salon2026`, from `services/core-api/app/seed.py`):
-- **Mariana** (ADMIN, tenant 1): `mariana@salon-studio.example`
-- **Carlos** (SALES, tenant 1): `carlos@salon-studio.example`
-- Tenant 2 admin: `admin@hacienda-demo.example`
-- The platform owner (`plataforma@salon-studio.example`) must enroll TOTP first; avoid this account unless the change is in /plataforma.
+**Everything goes through the `control-salon` CLI** (`control-salon.mjs`). Do not use the built-in browser (`mcp__Claude_Browser__*`) or ad-hoc Playwright scripts. Each Bash call is a fresh shell, so start each one with the alias:
 
-There are two ways to drive the app.
+```bash
+cs() { node .claude/skills/verify-salon-studio/control-salon.mjs "$@"; }
+cs login mariana
+cs goto /crm
+cs click --role button --name "Nuevo lead" --exact
+cs snapshot --within "Nuevo"
+```
 
-**1. Built-in browser** (`mcp__Claude_Browser__*`)
-- Open `http://localhost:3011/login` with `preview_start {url}` or `navigate`.
-- Log in through the form.
-- Read the page with `read_page` / `find`.
-- Click by `ref`, never by coordinates.
+The header of `control-salon.mjs` lists every command. [features/README.md](features/README.md) explains them: selectors, `select` for a native `<select>`, `--accept-dialog`, `upload`, `reload`, the simulator, `open-link`, and `api-get`/`api-post` with `--as`, `--expr` and `--open`.
 
-**2. Playwright script**, for repeatable journeys
-- Copy the patterns in `apps/web/e2e/*.spec.ts` and the helpers in `apps/web/e2e/helpers.ts` (`loginAs`, `token`, `uniq`).
-- Run it with `baseURL` `http://localhost:3011`, and send API calls to `http://127.0.0.1:8011`. The specs hard-code 3001 and 8001; change them for this instance.
+Seed users (password `salon2026`, from `services/core-api/app/seed.py`). Each has its `cs login` name:
+- **Mariana** (ADMIN, tenant 1), `mariana`: `mariana@salon-studio.example`
+- **Carlos** (SALES, tenant 1), `carlos`: `carlos@salon-studio.example`
+- Tenant 2 admin, `admin2`: `admin@hacienda-demo.example`
+- The platform owner (`plataforma@salon-studio.example`) must enroll TOTP first; avoid this account unless the change is in /plataforma. [acceso.md](features/acceso.md) enrolls it from the web and saves the secret in `.verify-run/platform.json`; after that, `cs login plataforma` and `--as plataforma` pass the TOTP on their own. `cs module` enrolls it by API, so run [acceso.md](features/acceso.md) before any `cs module`.
 
 Use stable handles, the ones the existing specs already rely on: ARIA region names, button text and route paths. Each feature file in `features/` lists its own.
 
-Some pages need an API call to get to them:
-- **B04:** send a quotation. The B04 link appears in the WhatsApp document caption the app sends, and in the A03 conversation.
-- **Host access:** register the deposit. The link only travels in the WhatsApp message, and it is masked (`•••`) in the stored history. To get a usable link, ADMIN uses "Reenviar acceso" in A03. When WhatsApp is off, the page shows the link to copy.
+Some pages need an earlier step to get to them:
+- **B04:** send a quotation by WhatsApp to a simulator phone. Then `cs open-link <tel> propuesta` opens the link without a session and never prints it.
+- **Host access:** register the deposit. The link travels in the WhatsApp message; the lead's history in A03 stores it masked (`•••`), but the simulator inbox keeps it, so `cs open-link <tel> anfitrion` opens it. Without a channel, ADMIN's "Reenviar acceso" in A03 shows "Copiar enlace", and `cs api-post /leads/<id>/host-access/resend --open "d => d.url"` opens a fresh link without printing it. See [propuesta-b04.md](features/propuesta-b04.md).
 
 ## Evidence
 
@@ -65,9 +67,9 @@ Save proof under `docs/capturas/<sprint>/` when MrM asked for screenshots. Other
 
 A proof must show four things:
 1. **The action through the real user path**: clicks in the portal, the simulator for WhatsApp. Never internal setters, never test-only endpoints.
-2. **The resulting state on screen**: a `read_page` excerpt or a screenshot.
-3. **The side effect**, checked with an API GET as the same user. For example, the lead stage from `GET /api/v1/crm/leads/{id}`, or the stored messages from `GET /api/v1/whatsapp/leads/{id}/conversation`.
-4. **The command and the output** you got.
+2. **The resulting state on screen**: a `cs snapshot` excerpt or a `cs screenshot`.
+3. **The side effect**, checked with `cs api-get … --as <same user>`. For example, the lead stage from `GET /api/v1/crm/leads/{id}`, or the stored messages from `GET /api/v1/whatsapp/leads/{id}/conversation`.
+4. **The command and the output** you got. control-salon appends both, masked, to `.verify-run/evidencia/control-salon/transcript.log`.
 
 Use demo seed data for screenshots MrM will review, never data generated by Playwright runs.
 
@@ -77,7 +79,7 @@ Use demo seed data for screenshots MrM will review, never data generated by Play
 bash .claude/skills/verify-salon-studio/verify.sh down
 ```
 
-It kills only the process trees whose PIDs `up` recorded, never processes by name. It leaves the containers up, because other work uses them. The logs and `.verify-run/evidencia/` stay. Run `down` after every failed attempt too.
+It first closes the control-salon browser (`control-salon.mjs stop`). Then it kills only the process trees whose PIDs `up` recorded, never processes by name. It leaves the containers up, because other work uses them. The logs and `.verify-run/evidencia/` stay. Run `down` after every failed attempt too.
 
 ## Features
 

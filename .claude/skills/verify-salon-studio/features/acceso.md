@@ -13,27 +13,40 @@
 
 - `/login` directo, o cualquier ruta del portal sin sesión.
 
-## Driving it with the built-in browser
+## Driving it with control-salon
 
-Preconditions: `verify.sh up` recién hecho; el dueño `plataforma@salon-studio.example` arranca sin TOTP.
+Preconditions: `verify.sh up` recién hecho; el dueño `plataforma@salon-studio.example` arranca sin TOTP. No corras `cs module` antes de esta receta.
 
-- **Carlos.** Entra → URL `/dashboard`. "Cerrar sesión" → `/login`. Abre `/dashboard` → vuelve a `/login`.
-- **Dueño.** Entra → `/plataforma` muestra "Verificación en dos pasos".
-  1. Pulsa "Generar código QR" y lee la clave en `data-testid="totp-secret"`.
-  2. Calcula el código: `services/core-api/.venv/Scripts/python -c "import pyotp;print(pyotp.TOTP('<clave>').now())"`. También sirve `totpCode()` de `apps/web/e2e/helpers.ts`.
-  3. Escríbelo en "Código de 6 dígitos" y pulsa "Activar".
-  4. Guarda los 10 códigos y pulsa "Ya los guardé, continuar" → nav "Plataforma".
-- **Segundo paso.** "Salir", entra de nuevo, escribe un código de respaldo y pulsa "Verificar" → `/plataforma`.
+- **Carlos.**
+  1. `cs login carlos` → `sesión de carlos · /dashboard`.
+  2. `cs click --role button --name "Cerrar sesión"` y luego `cs wait-settle` → `quieto en /login`.
+  3. `cs goto /dashboard` → `en /login · …`.
+- **Error.** En `/login`, `cs fill --css 'input[name="email"]' --value carlos@salon-studio.example`, `cs fill --css 'input[name="password"]' --value mala-123` y `cs click --role button --name Entrar`. Luego `cs wait-text "Correo o contraseña incorrectos"` → `visible: …`.
+- **Dueño.** `cs login plataforma` → `sesión de plataforma · /plataforma` (sin TOTP todavía no hay segundo paso). Después `cs wait-text "Verificación en dos pasos"`.
+  1. `cs click --role button --name "Generar código QR"` y luego `cs snapshot --path .verify-run/totp-alta.txt`. La clave está en el `code` que sigue a "Escribe esta clave en la app:" (`data-testid="totp-secret"`). No la copies en el chat ni en la evidencia.
+  2. Guarda la clave sin imprimirla, para que `cs login plataforma`, `--as plataforma` y `cs module` entren como el dueño: `K=$(sed -n 's/.*- code: //p' .verify-run/totp-alta.txt | tr -d '" '); printf '{"secret":"%s"}' "$K" > .verify-run/platform.json`.
+  3. Calcula el código: `C=$(services/core-api/.venv/Scripts/python -c "import json,pyotp;print(pyotp.TOTP(json.load(open('.verify-run/platform.json'))['secret']).now())")`.
+  4. `cs fill --label "Código de 6 dígitos" --value $C` y `cs click --role button --name Activar`. Después `cs wait-text "Códigos de respaldo"`.
+  5. `cs snapshot --path .verify-run/totp-respaldo.txt`: ahí están los 10 códigos (`listitem: XXXXX-XXXXX`). Toma uno sin imprimirlo: `R=$(sed -n 's/.*listitem: //p' .verify-run/totp-respaldo.txt | head -1)`. Luego `cs click --role button --name "Ya los guardé, continuar"` y `cs snapshot` → nav "Plataforma".
+- **Segundo paso con un código de respaldo.** `cs login plataforma` pasa el segundo paso con el TOTP; el respaldo se prueba a mano:
+  1. `cs click --role button --name Salir` y luego `cs goto /login`.
+  2. `cs fill --css 'input[name="email"]' --value plataforma@salon-studio.example`, `cs fill --css 'input[name="password"]' --value salon2026` y `cs click --role button --name Entrar`.
+  3. `cs wait-text "Verificación en dos pasos"`, `cs fill --label "Código de verificación" --value "$R"` y `cs click --role button --name Verificar`. El transcript tapa el código.
+  4. `cs wait-settle` → `quieto en /plataforma`.
 - **Lado del dato.**
-  - `POST /api/v1/auth/login` con `X-Client-Type: native` devuelve `{mfa_required: true, mfa_token}`.
-  - El mismo respaldo en `/api/v1/auth/login/totp` da 401.
-  - `GET /api/v1/auth/me` devuelve `totp_enabled: true`.
-  - Tras "Cerrar sesión", el Bearer anterior da 401 (sube `session_version`).
+  - `cs api-post /auth/login --json '{"email":"plataforma@salon-studio.example","password":"salon2026"}' --expr "d => d.mfa_required"` → `true`.
+  - El mismo respaldo da 401:
+    1. `MFA=$(cs api-post /auth/login --json '{"email":"plataforma@salon-studio.example","password":"salon2026"}' --expr "d => d.mfa_token")`.
+    2. `cs api-post /auth/login/totp --json "{\"mfa_token\":\"$MFA\",\"code\":\"$R\"}"` → `401 … TOTP_INVALID`. El transcript tapa el `mfa_token` y el código.
+  - `cs api-get /auth/me --as plataforma --expr "d => d.totp_enabled"` → `true`.
+  - **No traducible con control-salon:** "Tras Cerrar sesión, el Bearer anterior da 401" (sube `session_version`): `api-get` pide un token nuevo en cada llamada, así que no puede guardar uno viejo.
 
 ## Gotchas
 
 - Desde la web no se puede cambiar el TOTP una vez activo, porque cambiarlo pide `current_code`. El siguiente `up` recrea la base.
+- Si `cs module` corrió antes que esta receta, el dueño ya tiene TOTP (con la clave en `.verify-run/platform.json`) y `acc-totp-alta` ya no se puede ver: haz `verify.sh down` y `up`.
+- `api-post` manda el Bearer de Mariana aunque la ruta no lo pida. `/auth/login` lo ignora.
 - Un código TOTP no sirve dos veces en la misma ventana de 30 s: para el segundo login espera al código nuevo o usa un respaldo. El `mfa_token` dura 5 min.
 - 5 códigos malos bloquean la cuenta 15 min (`TOTP_LOCKED`). 10 contraseñas malas en 5 min por correo+IP también la bloquean; ese límite vive en memoria y lo borra el siguiente `up`.
-- Con cookie, las peticiones que escriben exigen `X-CSRF-Token` (sin él, 403 `CSRF_FAILED`). Por eso las lecturas por API de este mapa usan Bearer.
-- `/login` no redirige a quien ya tiene sesión.
+- Con cookie, las peticiones que escriben exigen `X-CSRF-Token` (sin él, 403 `CSRF_FAILED`). Por eso `cs api-*` usa Bearer.
+- `/login` no redirige a quien ya tiene sesión. `cs login` borra las cookies antes de entrar.
