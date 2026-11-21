@@ -64,7 +64,8 @@ def _jpeg(tint: tuple[int, int, int] | None = None) -> bytes:
 
 
 def seed_a05() -> None:
-    """Plan Fase 2 Sprint 7 · E2E de A05: una foto de MESAS ya pre-procesada (READY) en el primer recinto de Mariana."""
+    """Plan Fase 2 Sprint 7 · E2E de A05: una foto de MESAS ya pre-procesada (READY) en cada recinto de Mariana, para que
+    cualquier cotización (la de C01 es del Salón Gran Imperial) se ambiente sin cambiar de recinto."""
     import uuid
 
     from sqlalchemy import select
@@ -75,18 +76,18 @@ def seed_a05() -> None:
 
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == "mariana@salon-studio.example"))
-        loc = db.scalar(select(Location).where(Location.tenant_id == user.tenant_id).order_by(Location.name).limit(1))
-        photo = LocationPhoto(id=uuid.uuid4(), tenant_id=user.tenant_id, location_id=loc.id, area_type=AreaType.MESAS,
-                              label="Cámara E2E · Mesas", raw_photo_url="", status=PhotoStatus.READY, masks_version=1)
-        base = f"tenants/{user.tenant_id}/locations/{loc.id}/photos/{photo.id}"
-        photo.raw_photo_url, photo.depth_map_url, photo.segmentation_url = (storage.uri(f"{base}/{n}") for n in ("raw.jpg", "depth.png", "segmentation.png"))
-        try:
-            storage.put(f"{base}/raw.jpg", _jpeg(), "image/jpeg")
-        except Exception:
-            print("E2E: almacenamiento no disponible; A05 se prueba sin imágenes")
-        db.add(photo)
-        db.add(AiJob(tenant_id=user.tenant_id, kind=AiJobKind.PREPROCESS, provider=AiProvider.LOCAL, ref_id=photo.id, status=AiJobStatus.DONE,
-                     result={"classes": A05_CLASSES, "searched": list(A05_CLASSES)}))
+        for loc in db.scalars(select(Location).where(Location.tenant_id == user.tenant_id).order_by(Location.name)):
+            photo = LocationPhoto(id=uuid.uuid4(), tenant_id=user.tenant_id, location_id=loc.id, area_type=AreaType.MESAS,
+                                  label="Cámara E2E · Mesas", raw_photo_url="", status=PhotoStatus.READY, masks_version=1)
+            base = f"tenants/{user.tenant_id}/locations/{loc.id}/photos/{photo.id}"
+            photo.raw_photo_url, photo.depth_map_url, photo.segmentation_url = (storage.uri(f"{base}/{n}") for n in ("raw.jpg", "depth.png", "segmentation.png"))
+            try:
+                storage.put(f"{base}/raw.jpg", _jpeg(), "image/jpeg")
+            except Exception:
+                print("E2E: almacenamiento no disponible; A05 se prueba sin imágenes")
+            db.add(photo)
+            db.add(AiJob(tenant_id=user.tenant_id, kind=AiJobKind.PREPROCESS, provider=AiProvider.LOCAL, ref_id=photo.id, status=AiJobStatus.DONE,
+                         result={"classes": A05_CLASSES, "searched": list(A05_CLASSES)}))
         db.commit()
 
 
