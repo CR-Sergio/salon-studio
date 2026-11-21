@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Instancia de verificación de Salón Studio: core-api (8011) + whatsapp-broker (8014) + web (3011) sobre la base salon_e2e
 # (recreada con migraciones y seed en cada `up`). Uso, desde la raíz del repo, en Git Bash:
-#   bash .claude/skills/verify-salon-studio/verify.sh up       # arranca y espera a que la web sirva /login
+#   bash .claude/skills/verify-salon-studio/verify.sh up       # arranca, espera a que la web sirva /login y abre el Chromium de control-salon
+# No pases la salida de `up` por una tubería (| tail): los servidores heredan la tubería y el comando nunca termina.
 #   bash .claude/skills/verify-salon-studio/verify.sh doctor   # ¿vale la pena manejar esta instancia?
 #   bash .claude/skills/verify-salon-studio/verify.sh down     # mata SOLO lo que arrancó `up` (por PID)
 # Nunca imprime llaves: los e2e_server.py leen el .env por su cuenta.
@@ -33,7 +34,7 @@ up() {
   for p in $API $BROKER $WEB; do [ -n "$(port_pid $p)" ] && { echo "El puerto $p está ocupado por otro proceso; no lo toco"; exit 1; }; done
   mkdir -p "$RUN"
   (cd "$ROOT" && docker compose up -d db redis storage >/dev/null 2>&1) || { echo "docker compose falló: ¿Docker Desktop arriba?"; exit 1; }
-  (cd "$CORE" && E2E_API_PORT=$API CORS_ORIGINS="http://localhost:$WEB" E2E_FAKE_RENDER=1 COOKIE_SECURE=0 \
+  (cd "$CORE" && E2E_API_PORT=$API CORS_ORIGINS="http://localhost:$WEB" WEB_PUBLIC_URL="http://localhost:$WEB" E2E_FAKE_RENDER=1 COOKIE_SECURE=0 \
      WHATSAPP_SIMULATOR=1 WHATSAPP_BROKER_URL="http://127.0.0.1:$BROKER" FEATURES_DISABLED=WHATSAPP_INVITADOS,CROQUIS_2D,CHECKIN_QR \
      "$PY_CORE" scripts/e2e_server.py >"$RUN/api.log" 2>&1 &)
   wait_url "http://127.0.0.1:$API/health" 120 || exit 1   # la base ya está migrada y sembrada
@@ -45,6 +46,7 @@ up() {
   (cd "$WEBDIR" && CORE_API_URL="http://127.0.0.1:$API" NEXT_DIST_DIR=.next-verify npx next dev -p $WEB >"$RUN/web.log" 2>&1 &)
   wait_url "http://localhost:$WEB/login" 240 || exit 1
   echo "web $(port_pid $WEB)" >>"$RUN/pids"
+  node "$ROOT/.claude/skills/verify-salon-studio/control-salon.mjs" start   # Chromium vivo entre comandos de control-salon
   echo "LISTO: web http://localhost:$WEB · API http://127.0.0.1:$API · broker http://127.0.0.1:$BROKER"
 }
 
@@ -65,6 +67,7 @@ doctor() {
 }
 
 down() {
+  node "$ROOT/.claude/skills/verify-salon-studio/control-salon.mjs" stop 2>/dev/null
   [ -f "$RUN/pids" ] || { echo "nada que apagar"; return 0; }
   while read -r name pid; do  # el árbol de ese PID (npx → next) y nada más
     [ -n "$pid" ] && taskkill //PID "$pid" //T //F >/dev/null 2>&1; echo "apagado $name ($pid)"
