@@ -100,7 +100,10 @@ def admits(entry: dict, entered: int) -> bool:
 
 def ensure_tenant_keys(db: Session, tenant_id: uuid.UUID) -> Ed25519PrivateKey:
     """La llave del tenant; se crea la primera vez, con FOR UPDATE sobre el tenant (dos confirmaciones no crean dos)."""
-    tenant = db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+    enc = db.scalar(select(Tenant.pass_private_key_enc).where(Tenant.id == tenant_id))
+    if enc:  # lo normal: ya existe y no hace falta el candado
+        return Ed25519PrivateKey.from_private_bytes(_unb64(ai.decrypt(enc)["ed25519"]))
+    tenant = db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update().execution_options(populate_existing=True))
     if tenant.pass_private_key_enc:
         return Ed25519PrivateKey.from_private_bytes(_unb64(ai.decrypt(tenant.pass_private_key_enc)["ed25519"]))
     private = Ed25519PrivateKey.generate()
