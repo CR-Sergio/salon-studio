@@ -27,9 +27,33 @@ export const shortName = (full: string) => {
   return last ? `${first} ${last[0]}.` : first;
 };
 
-const dt = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-// "18/11/2026, 17:00" en la zona horaria del navegador
-export const dateTime = (iso: string) => dt.format(new Date(iso));
+// Zona del salón (GET /me → tenant.timezone; B04 la trae en la propuesta). Toda fecha u hora que ve el usuario sale en esta
+// zona, nunca en la del navegador ni en UTC (ESLint prohíbe formatear fechas fuera de este archivo).
+let zone = "America/Mexico_City"; // DEFAULT_TIMEZONE del core-api
+export const setSalonTimeZone = (tz?: string | null) => {
+  if (tz) zone = tz;
+};
+const fmt = (o: Intl.DateTimeFormatOptions, locale = "es-MX") => new Intl.DateTimeFormat(locale, { ...o, timeZone: zone });
 
-// Hoy en la zona del navegador (AAAA-MM-DD). toISOString() daría la fecha UTC: después de las 18:00 en México ya es "mañana"
-export const localToday = () => new Date().toLocaleDateString("en-CA");
+// "18/11/2026, 17:00"
+export const dateTime = (iso: string) =>
+  fmt({ day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+// "17:00"
+export const time = (iso: string) => fmt({ hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
+// "21 de noviembre de 2026"
+export const longDate = (d = new Date()) => fmt({ day: "numeric", month: "long", year: "numeric" }).format(d);
+
+// Hoy en el salón (AAAA-MM-DD). toISOString() daría la fecha UTC: después de las 18:00 en México ya es "mañana"
+export const localToday = () => fmt({ year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA").format(new Date());
+
+// <input type="datetime-local"> ("2027-01-15T18:00") es hora del salón → ISO en UTC para la API
+const wall = (ms: number) => {
+  const p = Object.fromEntries(fmt({ year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    hourCycle: "h23" }, "en-US").formatToParts(ms).map((x) => [x.type, Number(x.value)]));
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+};
+export const salonLocalToIso = (local: string) => {
+  const guess = Date.parse(`${local}Z`);
+  const first = guess - (wall(guess) - guess);
+  return new Date(guess - (wall(first) - first)).toISOString(); // segunda vuelta por el cambio de horario
+};

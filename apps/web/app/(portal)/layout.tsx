@@ -7,6 +7,7 @@ import { PortalContext } from "@/components/PortalContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { api, session, type Location, type Module, type User } from "@/lib/api";
+import { setSalonTimeZone } from "@/lib/format";
 
 const LOCATION_KEY = "salon.location";
 
@@ -28,7 +29,11 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       return;
     }
     api<User>("/auth/me")
-      .then((me) => (me.role === "PLATFORM_OWNER" ? router.replace("/plataforma") : setUser(me)))
+      .then((me) => {
+        if (me.role === "PLATFORM_OWNER") return router.replace("/plataforma");
+        setSalonTimeZone(me.tenant?.timezone); // antes de pintar: las pantallas formatean en la zona del salón
+        setUser(me);
+      })
       .catch(() => router.replace("/login"));
     reloadLocations();
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");

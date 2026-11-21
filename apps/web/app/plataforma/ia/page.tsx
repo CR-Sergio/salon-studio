@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { PROVIDER_LABEL, api, type AiJob, type AiOverview, type AiProvider, type LlmSettings, type ProviderStatus } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 
 // Panel "Procesamiento IA" (DEC 06/11/2026, P-22): proveedor global, prueba de conexión obligatoria antes de activar,
 // credenciales de la nube enmascaradas, respaldo automático, estado, métricas, benchmark e historial.
@@ -10,7 +11,7 @@ const KIND_LABEL: Record<string, string> = {
   PREPROCESS: "Pre-proceso de fotos", RENDER_PREVIEW: "Render vista previa", RENDER_HIGH: "Render alta calidad", TEST: "Prueba de conexión",
 };
 const sec = (ms?: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(2)} s`);
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" }) : "—");
+const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");
 
 async function waitJob(id: string): Promise<AiJob> {
   for (;;) {

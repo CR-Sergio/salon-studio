@@ -8,7 +8,7 @@ import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { dateTime, money, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
 const TABS = [
@@ -74,7 +74,7 @@ export default function RulesPage() {
           <h1 className="font-display text-[32px] leading-10 text-on-surface">Reglas de negocio</h1>
           <p className="mt-1 text-on-surface-variant">Se aplican automáticamente en el cotizador. {!isAdmin && "Solo el administrador las cambia."}</p>
         </div>
-        {saved.updated_at && <p className="text-label text-on-surface-variant">Última modificación: {new Date(saved.updated_at).toLocaleString("es-MX")}</p>}
+        {saved.updated_at && <p className="text-label text-on-surface-variant">Última modificación: {dateTime(saved.updated_at)}</p>}
       </div>
 
       <div role="tablist" aria-label="Secciones de reglas" className="mt-4 flex gap-1 overflow-x-auto border-b border-outline/60">

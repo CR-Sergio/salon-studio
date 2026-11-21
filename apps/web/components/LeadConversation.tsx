@@ -5,6 +5,7 @@
 // caja para escribir cuando la conversación está tomada (la ventana de 24 h la valida el broker).
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { time } from "@/lib/format";
 
 type Sender = "CONTACT" | "BOT" | "AGENT";
 interface WaMsg { id: string; direction: "IN" | "OUT"; sender: Sender; agent_name: string | null; kind: string; body: Record<string, any>; status: string; created_at: string }
@@ -23,7 +24,6 @@ function messageText(m: WaMsg): string {
   return "Mensaje no compatible";
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
 
 function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
   const icon = m.kind === "image" ? "image" : m.kind === "document" ? "description" : null;

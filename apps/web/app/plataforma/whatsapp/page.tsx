@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { api, type TenantAdmin } from "@/lib/api";
+import { dateTime } from "@/lib/format";
 
 // P-39 · WhatsApp por salón (Meta Cloud API): credenciales cifradas, "Probar conexión" obligatoria antes de activar
 // (como P-22) y cola de fallidos del bot. Sin mockup de Stitch: tokens de IDENTIDAD_VISUAL, como el resto del panel.
@@ -11,7 +12,7 @@ type Channel = {
   last_test_ok: boolean | null; last_test_at: string | null; last_test_detail: string | null;
 };
 type Dead = { id: string; tenant: string; phone: string; attempts: number; last_error: string | null; created_at: string };
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" }) : "—");
+const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");
 const FIELDS = [
   ["phone_number_id", "Phone number ID"], ["waba_id", "WhatsApp Business Account ID"], ["access_token", "Token de acceso"],
   ["app_secret", "App Secret"], ["verify_token", "Verify token"],

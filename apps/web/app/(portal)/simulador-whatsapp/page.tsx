@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePortal } from "@/components/PortalContext";
 import { inputCls } from "@/components/LeadForm";
 import { api, ApiError } from "@/lib/api";
+import { longDate, time } from "@/lib/format";
 
 // P-39 · Simulador de WhatsApp (solo desarrollo, demos y Playwright; nunca en producción).
 // El teléfono reproduce las burbujas de los mockups C01-C05 (los colores del teléfono son los de WhatsApp, como en
@@ -13,8 +14,6 @@ type Conversation = { mode: string; messages: Msg[] };
 type Button = { reply: { id: string; title: string } };
 
 const POLL_MS = 1500;
-const time = (iso: string) => new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
-const today = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
 
 type Interactive = { action?: { buttons?: Button[]; sections?: { rows: { id: string; title: string; description?: string }[] }[] } };
 
@@ -130,7 +129,7 @@ export default function SimulatorPage() {
           <span className="rounded-full bg-gold-soft px-2 py-0.5 text-gold-ink">Respuesta inmediata</span>
         </div>
         <ol className="flex-1 space-y-3 overflow-y-auto px-3 py-4" aria-label="Conversación" aria-live="polite">
-          <li className="mx-auto w-fit rounded-control bg-surface px-3 py-1 text-label text-on-surface-variant">HOY · {today}</li>
+          <li className="mx-auto w-fit rounded-control bg-surface px-3 py-1 text-label text-on-surface-variant">HOY · {longDate().toUpperCase()}</li>
           <li className="rounded-card border border-gold-soft bg-[#FFF8E6] p-3 text-center text-label text-on-surface-variant">
             <span className="material-symbols-outlined text-base text-gold" aria-hidden>lock</span> Cuenta comercial de <strong className="text-gold-ink">{salon}</strong>, sincronizada con Salón Studio.
           </li>
