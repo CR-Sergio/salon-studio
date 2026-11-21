@@ -32,7 +32,7 @@ export default function LoginPage() {
         return;
       }
       const me = await api<User>("/auth/me");
-      router.replace(me.role === "PLATFORM_OWNER" ? "/plataforma" : "/dashboard"); // DEC: panel propio, separado del salón
+      router.replace(me.role === "PLATFORM_OWNER" ? "/plataforma" : me.role === "HOST" ? "/eventos" : "/dashboard"); // DEC: panel propio, separado del salón
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar sesión");
       setBusy(false);

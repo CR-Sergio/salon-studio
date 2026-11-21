@@ -1,0 +1,150 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, RSVP_LABEL, type GuestRow, type MenuOption } from "@/lib/api";
+import { useConfirm } from "./ConfirmDialog";
+import { inputCls } from "./LeadForm";
+
+// B03 · corregir una fila (SPRINT11_DISENO §6.1): grupo, mesa, alergias, silla, pases y reparto. Con CONFIRMED, cambiar los
+// pases prellena el reparto (quita de los otros platillos y ajusta el del grupo) para que sume (R6). La respuesta del invitado
+// no se edita aquí: la acción "Confirmar / Declinar" del salón (Q25) pasa por la misma regla del RSVP, sin fecha límite.
+type Props = { eventId: string; guest: GuestRow | null; menu: MenuOption[]; onClose: () => void; onSaved: (g: GuestRow) => void };
+
+function refill(counts: Record<string, number>, group: string | null, size: number): Record<string, number> {
+  const next = { ...counts };
+  const key = group ?? Object.keys(next)[0];
+  let diff = size - Object.values(next).reduce((a, n) => a + n, 0);
+  for (const code of Object.keys(next)) { // quita primero de los platillos que no son el del grupo
+    if (diff >= 0 || code === key) continue;
+    const take = Math.min(next[code], -diff);
+    next[code] -= take;
+    diff += take;
+  }
+  if (key) next[key] = Math.max(0, (next[key] ?? 0) + diff);
+  return Object.fromEntries(Object.entries(next).filter(([, n]) => n > 0));
+}
+
+export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [form, setForm] = useState<GuestRow | null>(guest);
+  const [dish, setDish] = useState(menu[0]?.code ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+
+  useEffect(() => {
+    setForm(guest);
+    setError("");
+    setDish(guest?.selected_menu ?? menu[0]?.code ?? "");
+    const d = ref.current;
+    if (guest && d && !d.open) d.showModal();
+    if (!guest && d?.open) d.close();
+  }, [guest, menu]);
+
+  if (!form) return <dialog ref={ref} aria-label="Editar invitado" />;
+  const confirmed = form.rsvp_status === "CONFIRMED";
+  const sum = Object.values(form.menu_counts).reduce((a, n) => a + n, 0);
+
+  async function run(fn: () => Promise<GuestRow>) {
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await fn());
+      onClose();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "No se pudo guardar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const body: Record<string, unknown> = { group_name: form.group_name, table_number: form.table_number, allergies: form.allergies,
+      needs_high_chair: form.needs_high_chair, party_size: form.party_size };
+    if (confirmed) body.menu_counts = form.menu_counts;
+    run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}`, { method: "PATCH", body: JSON.stringify(body) }));
+  };
+  const rsvp = (action: "CONFIRM" | "DECLINE") =>
+    run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}/rsvp`, { method: "POST", body: JSON.stringify({ action, dish }) }));
+
+  return (
+    <dialog ref={ref} onClose={onClose} aria-labelledby="guest-edit-title"
+      className="w-full max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+      <form onSubmit={save} className="space-y-4 p-6">
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 id="guest-edit-title" className="font-display text-2xl text-on-surface">{form.first_name}</h2>
+            <p className="text-on-surface-variant">{form.phone} · {RSVP_LABEL[form.rsvp_status]}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-control p-2 hover:bg-surface-low">
+            <span className="material-symbols-outlined" aria-hidden>close</span>
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1">
+            <span className="text-label text-on-surface-variant">Grupo</span>
+            <input maxLength={120} value={form.group_name ?? ""} onChange={(e) => setForm({ ...form, group_name: e.target.value })} className={inputCls} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-label text-on-surface-variant">Mesa</span>
+            <input type="number" min={1} value={form.table_number ?? ""} className={inputCls}
+              onChange={(e) => setForm({ ...form, table_number: e.target.value ? Number(e.target.value) : null })} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-label text-on-surface-variant">Pases</span>
+            <input type="number" min={1} max={20} value={form.party_size} className={inputCls}
+              onChange={(e) => {
+                const size = Math.max(1, Math.min(20, Number(e.target.value) || 1));
+                setForm({ ...form, party_size: size, menu_counts: confirmed ? refill(form.menu_counts, form.selected_menu, size) : form.menu_counts });
+              }} />
+          </label>
+          <label className="flex items-center gap-2 pt-6">
+            <input type="checkbox" checked={form.needs_high_chair} onChange={(e) => setForm({ ...form, needs_high_chair: e.target.checked })} />
+            <span>Silla para bebé</span>
+          </label>
+          <label className="col-span-2 block space-y-1">
+            <span className="text-label text-on-surface-variant">Alergias y restricciones</span>
+            <input maxLength={1000} value={form.allergies ?? ""} onChange={(e) => setForm({ ...form, allergies: e.target.value })} className={inputCls} />
+          </label>
+        </div>
+        {confirmed && (
+          <fieldset className="space-y-2 rounded-card bg-surface-low p-3">
+            <legend className="text-label text-on-surface-variant">Reparto de platillos ({sum} de {form.party_size})</legend>
+            {menu.map((m) => (
+              <label key={m.code} className="flex items-center justify-between gap-3">
+                <span>{m.name}</span>
+                <input type="number" min={0} max={20} value={form.menu_counts[m.code] ?? 0} className={`${inputCls} w-20`}
+                  onChange={(e) => setForm({ ...form, menu_counts: { ...form.menu_counts, [m.code]: Math.max(0, Number(e.target.value) || 0) } })} />
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+        <button type="submit" disabled={busy} className="rounded-control bg-navy px-4 py-2 font-semibold text-white disabled:opacity-60">Guardar cambios</button>
+
+        <fieldset className="space-y-2 border-t border-outline pt-4">
+          <legend className="text-label text-on-surface-variant">Respuesta registrada por el salón</legend>
+          <p className="text-on-surface-variant">Para cuando el invitado no puede responder por WhatsApp (por ejemplo, después de la fecha límite).</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex items-center gap-2">
+              <span className="text-label text-on-surface-variant">Platillo de la fila</span>
+              <select value={dish} onChange={(e) => setDish(e.target.value)} className={`${inputCls} w-56`}>
+                {menu.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
+              </select>
+            </label>
+            <button type="button" disabled={busy || !dish} onClick={() => rsvp("CONFIRM")}
+              className="rounded-control bg-success px-3 py-2 font-semibold text-white disabled:opacity-60">Confirmar asistencia</button>
+            <button type="button" disabled={busy || form.rsvp_status === "DECLINED"}
+              onClick={async () => {
+                if (await confirm({ title: "Declinar la fila", message: `${form.first_name} quedará como "No asiste" y su pase dejará de servir.`, confirmLabel: "Declinar" }))
+                  rsvp("DECLINE");
+              }}
+              className="rounded-control border border-error px-3 py-2 font-semibold text-error disabled:opacity-60">No asistirá</button>
+          </div>
+        </fieldset>
+      </form>
+      {confirmDialog}
+    </dialog>
+  );
+}

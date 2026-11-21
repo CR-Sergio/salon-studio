@@ -17,20 +17,43 @@ const POLL_MS = 1500;
 
 type Interactive = { action?: { buttons?: Button[]; sections?: { rows: { id: string; title: string; description?: string }[] }[] } };
 
+type TemplateComponent = { type: string; parameters?: { type: string; text?: string; payload?: string }[] };
+type Template = { name?: string; components?: TemplateComponent[] };
+// Sprint 11 · C02: los títulos de los botones de la plantilla invitacion_evento viven en Meta; el simulador los pinta igual
+const TEMPLATE_BUTTONS: Record<string, string[]> = { invitacion_evento: ["Confirmar asistencia", "No podré asistir"] };
+
 // Botones de respuesta o filas de una lista (Sprint 10b: si un título no cabe en 20 caracteres, el bot manda lista)
 function options(m: Msg): { id: string; title: string; label: string }[] {
+  const tpl = (m.body as { template?: Template }).template;
+  if (tpl?.name && TEMPLATE_BUTTONS[tpl.name])
+    return (tpl.components ?? []).filter((c) => c.type === "button").map((c, i) => {
+      const title = TEMPLATE_BUTTONS[tpl.name!][i] ?? "Responder";
+      return { id: c.parameters?.[0]?.payload ?? "", title, label: title };
+    });
   const a = (m.body as { interactive?: Interactive }).interactive?.action;
   if (a?.buttons) return a.buttons.map((b) => ({ ...b.reply, label: b.reply.title }));
   return (a?.sections ?? []).flatMap((s) => s.rows).map((r) => ({ id: r.id, title: r.title, label: r.description ? `${r.description} ${r.title}` : r.title }));
 }
 
+// C02: la plantilla invitacion_evento con sus 6 variables (anfitriones, tipo, fecha, recinto, fecha límite, pases)
+function invitationText(t: Template): string {
+  const [hosts, kind, day, place, deadline, passes] = (t.components?.[0]?.parameters ?? []).map((p) => p.text ?? "");
+  return `💌 ${hosts} te invitan a su ${kind.toLowerCase()} el ${day} en ${place}.
+Pases asignados: ${passes}.
+Confirma antes de: ${deadline}.`;
+}
+
 function botText(m: Msg): string {
-  const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: { name?: string };
+  const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: Template;
+    location?: { name?: string; address?: string };
     document?: { filename?: string; caption?: string }; image?: { caption?: string } };
   if (b.document) return `📄 ${b.document.filename ?? "Documento"}${b.document.caption ? `
 ${b.document.caption}` : ""}`;
   if (b.image) return `🖼️ Imagen${b.image.caption ? `
 ${b.image.caption}` : ""}`;
+  if (b.location) return `📍 ${b.location.name ?? "Ubicación"}${b.location.address ? `
+${b.location.address}` : ""}`;
+  if (b.template?.name === "invitacion_evento") return invitationText(b.template);
   return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? `Plantilla «${b.template.name}»` : "");
 }
 
@@ -145,6 +168,10 @@ export default function SimulatorPage() {
                   <p className="mb-1 flex items-center gap-1 font-semibold text-gold-ink">
                     <span className="material-symbols-outlined text-base" aria-hidden>favorite</span>Asistente {salon}
                   </p>
+                )}
+                {(m.body as { image?: { link?: string } }).image?.link?.startsWith("http") && (
+                  // imagen del pase (C03) o del render, por enlace firmado
+                  <img src={(m.body as { image: { link: string } }).image.link} alt="Imagen enviada" className="mb-2 w-full rounded-control" />
                 )}
                 <p className="whitespace-pre-wrap break-words text-on-surface">{botText(m)}</p>
                 {options(m).map((o) => (

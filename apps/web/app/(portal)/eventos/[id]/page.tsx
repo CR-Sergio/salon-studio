@@ -1,0 +1,161 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { api, ApiError, LATE_TAP_LABEL, type RsvpSummary } from "@/lib/api";
+import { dateTime, shortDate } from "@/lib/format";
+
+// B01 · Panel del anfitrión (Op §3.3; SPRINT11_DISENO §6.5). Cuenta PERSONAS (suma de pases, Q5). "Sin recargar" con una
+// consulta cada 5 s (atajo del diseño; con muchos anfitriones a la vez, pasar a SSE).
+const POLL_MS = 5000;
+const BAR = ["bg-navy", "bg-gold", "bg-success", "bg-gold-soft", "bg-on-surface-variant"];
+
+const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
+
+export default function EventPanelPage() {
+  const { id } = useParams<{ id: string }>();
+  const [s, setS] = useState<RsvpSummary | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(() => {
+    api<RsvpSummary>(`/events/${id}/rsvp-summary`, { cache: "no-store" })
+      .then((x) => (setS(x), setError("")))
+      .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el panel"));
+  }, [id]);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, POLL_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  if (!s) return <main className="flex-1 px-8 pt-6 text-on-surface-variant">{error || "Cargando…"}</main>;
+  const { people, event } = s;
+  const chosen = s.dishes.reduce((a, d) => a + d.count, 0);
+
+  return (
+    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      <div className="mx-auto max-w-2xl space-y-5">
+        <section className="overflow-hidden rounded-card bg-navy text-white shadow-card">
+          <div className="px-6 pb-5 pt-6">
+            <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
+              <span className="material-symbols-outlined text-sm" aria-hidden>favorite</span>En planeación activa
+            </span>
+            <p className="mt-4 flex items-center gap-1 text-white/80">
+              <span className="material-symbols-outlined text-base" aria-hidden>apartment</span>
+              {event.location} · {shortDate(event.event_date)}
+            </p>
+            <h1 className="font-display text-3xl">{event.title}</h1>
+          </div>
+          <div className="flex items-center justify-between bg-surface px-6 py-4 text-on-surface">
+            <div className="flex items-center gap-3">
+              <span className="grid h-11 w-11 place-items-center rounded-full bg-navy text-white">
+                <span className="material-symbols-outlined" aria-hidden>hourglass_top</span>
+              </span>
+              <div>
+                <p className="text-on-surface-variant">Faltan para el gran día</p>
+                <p className="font-display text-2xl">{event.days_left} días</p>
+              </div>
+            </div>
+            <span className="rounded-full border border-outline px-3 py-1 text-label text-gold-ink">{shortDate(event.event_date)}</span>
+          </div>
+        </section>
+
+        <section aria-labelledby="rsvp-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
+          <div className="flex items-center justify-between">
+            <h2 id="rsvp-title" className="flex items-center gap-2 text-card text-on-surface">
+              <span className="material-symbols-outlined text-gold" aria-hidden>group</span>Confirmaciones (RSVP)
+            </h2>
+            {event.max_capacity && <span className="rounded-full bg-surface-low px-3 py-1 text-label text-on-surface-variant">Aforo: {event.max_capacity} pax</span>}
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-3 text-center" aria-live="polite">
+            <div className="rounded-card border border-success/30 bg-success-bg p-3 text-success">
+              <p className="text-label">Confirmados</p>
+              <p className="font-display text-3xl" data-testid="b01-confirmados">{people.confirmed}</p>
+              <p className="text-label font-normal">de {event.max_capacity ?? people.total}</p>
+            </div>
+            <div className="rounded-card border border-error/30 bg-error-bg p-3 text-error">
+              <p className="text-label">No asistirán</p>
+              <p className="font-display text-3xl" data-testid="b01-declinados">{people.declined}</p>
+              <p className="text-label font-normal">Bajas</p>
+            </div>
+            <div className="rounded-card border border-gold-soft bg-[#FFF8E6] p-3 text-gold-ink">
+              <p className="text-label">Pendientes</p>
+              <p className="font-display text-3xl" data-testid="b01-pendientes">{people.pending}</p>
+              <p className="text-label font-normal">Sin respuesta</p>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-card bg-surface-low p-4">
+            <p className="flex justify-between text-label uppercase text-on-surface">
+              <span>Elección de menú banquete</span>
+              <span className="normal-case text-on-surface-variant">{chosen} elecciones</span>
+            </p>
+            <ul className="mt-3 space-y-3">
+              {s.dishes.map((d, i) => (
+                <li key={d.code}>
+                  <p className="flex justify-between text-on-surface">
+                    <span>{d.name}</span>
+                    <span>
+                      <strong data-testid={`b01-platillo-${d.code}`}>{d.count}</strong>{" "}
+                      <span className="text-on-surface-variant">({pct(d.count, people.confirmed)}%)</span>
+                    </span>
+                  </p>
+                  <div className="mt-1 h-2 rounded-full bg-surface-high">
+                    <div className={`h-2 rounded-full ${BAR[i % BAR.length]}`} style={{ width: `${pct(d.count, people.confirmed)}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-on-surface">
+            <div className="rounded-control border border-outline p-3">
+              <dt className="text-label text-on-surface-variant">Invitaciones enviadas</dt>
+              <dd className="font-semibold">{s.invitations.sent} de {s.invitations.rows} filas</dd>
+            </div>
+            <div className="rounded-control border border-outline p-3">
+              <dt className="text-label text-on-surface-variant">Personas sin mesa</dt>
+              <dd className="font-semibold">{people.without_table}</dd>
+            </div>
+            <div className="rounded-control border border-outline p-3">
+              <dt className="text-label text-on-surface-variant">Filas con alergias</dt>
+              <dd className="font-semibold">{s.rows_with_allergies}</dd>
+            </div>
+            <div className="rounded-control border border-outline p-3">
+              <dt className="text-label text-on-surface-variant">Filas con silla para bebé</dt>
+              <dd className="font-semibold">{s.rows_with_high_chair}</dd>
+            </div>
+          </dl>
+        </section>
+
+        {s.late_attempts.length > 0 && (
+          <section aria-labelledby="late-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">
+            <h2 id="late-title" className="text-card text-gold-ink">Intentos después de la fecha límite</h2>
+            <p className="text-on-surface-variant">Estas filas quisieron responder tarde; su respuesta no cambió. El salón puede confirmarlas o declinarlas desde Invitados.</p>
+            <ul className="mt-3 divide-y divide-outline/60">
+              {s.late_attempts.map((a) => (
+                <li key={a.guest_id} className="flex justify-between py-2 text-on-surface">
+                  <span className="font-semibold">{a.first_name}</span>
+                  <span className="text-on-surface-variant">{LATE_TAP_LABEL[a.tap]} · {dateTime(a.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section aria-labelledby="gestion-title">
+          <h2 id="gestion-title" className="mb-2 text-label uppercase text-on-surface-variant">Gestión del evento</h2>
+          <Link href={`/eventos/${id}/invitados`} className="flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
+            <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>badge</span>
+            <span>
+              <span className="block font-semibold text-on-surface">Invitados</span>
+              <span className="text-on-surface-variant">Lista y código QR</span>
+            </span>
+          </Link>
+        </section>
+      </div>
+    </main>
+  );
+}

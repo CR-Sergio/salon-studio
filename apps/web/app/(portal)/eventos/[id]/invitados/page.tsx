@@ -1,0 +1,255 @@
+"use client";
+
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { EventDetailsForm } from "@/components/EventDetailsForm";
+import { GuestEditDialog } from "@/components/GuestEditDialog";
+import { usePortal } from "@/components/PortalContext";
+import { api, ApiError, RSVP_LABEL, type EventDetails, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
+import { shortDate } from "@/lib/format";
+
+// B03 · Lista de invitados y RSVP (Op §2.4; SPRINT11_DISENO §6.1). Importa el .xlsx (nombre, teléfono, grupo, mesa y pases;
+// todo o nada, Q6) y manda las invitaciones por WhatsApp (un lote que no cabe en el cupo se rechaza completo, Q7).
+// Q6: sin plantilla para descargar, sin alta manual y sin borrado de invitados (no están en los documentos).
+const ERROR_LABEL: Record<string, string> = {
+  REQUIRED: "falta el dato", BAD_PHONE: "teléfono no válido", DUPLICATE_IN_FILE: "teléfono repetido en el archivo",
+  DUPLICATE_IN_EVENT: "teléfono que ya está en el evento", BAD_TABLE: "mesa no válida", BAD_PARTY_SIZE: "pases de 1 a 20",
+  TOO_LONG: "texto demasiado largo", BAD_FILE: "no es un archivo .xlsx válido", EMPTY: "el archivo no trae invitados",
+  FILE_TOO_LARGE: "el archivo es demasiado grande",
+};
+const STATUS_CLS: Record<RsvpStatus, string> = {
+  CONFIRMED: "bg-success-bg text-success", PENDING: "bg-gold-soft text-gold-ink", DECLINED: "bg-surface-high text-on-surface-variant",
+};
+type Flag = "" | "allergies" | "chair" | "no_table";
+
+export default function GuestsPage() {
+  const { id } = useParams<{ id: string }>();
+  const { hasModule } = usePortal();
+  const [guests, setGuests] = useState<GuestRow[]>([]);
+  const [details, setDetails] = useState<EventDetails | null>(null);
+  const [importErrors, setImportErrors] = useState<ImportErrorRow[]>([]);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<GuestRow | null>(null);
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<RsvpStatus | "">("");
+  const [group, setGroup] = useState("");
+  const [flag, setFlag] = useState<Flag>("");
+
+  const load = useCallback(() => {
+    api<GuestRow[]>(`/events/${id}/guests`, { cache: "no-store" }).then(setGuests).catch(() => setGuests([]));
+  }, [id]);
+
+  useEffect(() => {
+    load();
+    api<EventDetails>(`/events/${id}/details`).then(setDetails).catch((e) => setError(e instanceof ApiError ? e.message : "Evento no encontrado"));
+  }, [id, load]);
+
+  const people = (s?: RsvpStatus) => guests.filter((g) => !s || g.rsvp_status === s).reduce((a, g) => a + g.party_size, 0);
+  const groups = useMemo(() => [...new Set(guests.map((g) => g.group_name).filter(Boolean))] as string[], [guests]);
+  const menu = details?.menu_options ?? [];
+  const dishTotals = menu.map((m) => ({ ...m, count: guests.filter((g) => g.rsvp_status === "CONFIRMED").reduce((a, g) => a + (g.menu_counts[m.code] ?? 0), 0) }));
+  const shown = guests.filter((g) =>
+    (!status || g.rsvp_status === status) && (!group || g.group_name === group) &&
+    (flag !== "allergies" || !!g.allergies) && (flag !== "chair" || g.needs_high_chair) && (flag !== "no_table" || g.table_number === null) &&
+    (!q || `${g.first_name} ${g.phone} ${g.group_name ?? ""} ${g.table_number ?? ""}`.toLowerCase().includes(q.toLowerCase())));
+
+  async function importFile(file: File) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setImportErrors([]);
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      const r = await api<{ imported: number }>(`/events/${id}/guests/import`, { method: "POST", body });
+      setNotice(`Se importaron ${r.imported} filas.`);
+      load();
+    } catch (e) {
+      const errors = (e instanceof ApiError && (e.detail as { errors?: ImportErrorRow[] })?.errors) || [];
+      setImportErrors(errors);
+      setError(e instanceof ApiError ? e.message : "No se pudo importar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendInvitations() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const r = await api<{ queued: number }>(`/events/${id}/invitations/send`, { method: "POST" });
+      setNotice(r.queued ? `Se están enviando ${r.queued} invitaciones por WhatsApp.` : "Todas las filas ya recibieron su invitación.");
+      setTimeout(load, 2000);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "No se pudieron enviar las invitaciones");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const chip = (active: boolean) =>
+    `rounded-full border px-3 py-1 text-label ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
+
+  return (
+    <main className="flex-1 space-y-6 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-4xl text-on-surface">Lista de Invitados &amp; RSVP</h1>
+          <p className="max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
+        </div>
+        <div className="flex gap-3">
+          <label className={`flex cursor-pointer items-center gap-2 rounded-control border border-outline bg-surface px-4 py-2 font-semibold text-on-surface shadow-card hover:bg-surface-low ${busy ? "pointer-events-none opacity-60" : ""}`}>
+            <span className="material-symbols-outlined" aria-hidden>upload_file</span>
+            Importar Excel (.xlsx)
+            <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFile(f); }} />
+          </label>
+          {hasModule("WHATSAPP_INVITADOS") && (
+            <button type="button" disabled={busy || guests.length === 0} onClick={sendInvitations}
+              className="flex items-center gap-2 rounded-control bg-gold px-4 py-2 font-semibold text-white shadow-card hover:bg-gold-ink disabled:opacity-60">
+              <span className="material-symbols-outlined" aria-hidden>chat</span>
+              Enviar invitaciones por WhatsApp
+            </button>
+          )}
+        </div>
+      </div>
+
+      {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
+      {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {importErrors.length > 0 && (
+        <section aria-label="Errores del archivo" className="rounded-card border border-error/40 bg-surface p-4">
+          <p className="font-semibold text-error">No se guardó nada. Corrige estas filas y vuelve a subir el archivo:</p>
+          <ul className="mt-2 list-disc pl-6 text-on-surface">
+            {importErrors.map((x, i) => (
+              <li key={i}>{x.row > 0 ? `Fila ${x.row}` : "Archivo"} · {x.field}: {ERROR_LABEL[x.code] ?? x.code}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {details && (
+        <details open={!details.configured} className="rounded-card border border-outline bg-surface p-5 shadow-card">
+          <summary className="cursor-pointer text-card text-on-surface">
+            Datos del evento {details.configured ? `· ${details.host_names}${details.rsvp_deadline ? ` · confirmar antes del ${shortDate(details.rsvp_deadline)}` : ""}` : "(complétalos antes de enviar invitaciones)"}
+          </summary>
+          <div className="mt-4">
+            <EventDetailsForm key={String(details.configured)} eventId={id} details={details} onSaved={setDetails} />
+          </div>
+        </details>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <section aria-labelledby="estatus-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
+          <h2 id="estatus-title" className="text-card text-on-surface">Estatus general de confirmación</h2>
+          <div className="mt-4 grid grid-cols-4 gap-3">
+            {([["Total invitados", people(), "bg-surface-low text-on-surface"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
+              ["Pendientes", people("PENDING"), "bg-[#FFF8E6] text-gold-ink"], ["No asistirán", people("DECLINED"), "bg-surface-low text-on-surface-variant"]] as const)
+              .map(([label, n, cls]) => (
+                <div key={label} className={`rounded-card p-3 ${cls}`}>
+                  <p className="text-label">{label}</p>
+                  <p className="font-display text-3xl">{n}</p>
+                  <p className="text-label font-normal">personas</p>
+                </div>
+              ))}
+          </div>
+        </section>
+        <section aria-labelledby="menu-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
+          <h2 id="menu-title" className="text-card text-on-surface">Selección de menú para banquete</h2>
+          <ul className="mt-3 space-y-2">
+            {dishTotals.map((m) => (
+              <li key={m.code} className="flex justify-between rounded-control bg-surface-low px-3 py-2">
+                <span>{m.name}</span>
+                <span><strong>{m.count}</strong> platos</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <section aria-label="Invitados" className="rounded-card border border-outline bg-surface shadow-card">
+        <div className="space-y-3 border-b border-outline p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="relative min-w-72 flex-1">
+              <span className="sr-only">Buscar invitado</span>
+              <span className="material-symbols-outlined absolute left-3 top-2 text-on-surface-variant" aria-hidden>search</span>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre, familia, teléfono o mesa…"
+                className="h-10 w-full rounded-control border border-outline bg-background pl-10 pr-3" />
+            </label>
+            <div role="group" aria-label="Estado RSVP" className="flex gap-1">
+              {(["", "CONFIRMED", "PENDING", "DECLINED"] as const).map((s) => (
+                <button key={s || "todos"} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={chip(status === s)}>
+                  {s ? RSVP_LABEL[s] : "Todos"} ({guests.filter((g) => !s || g.rsvp_status === s).length})
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-label text-on-surface-variant">GRUPO:</span>
+            <button type="button" aria-pressed={!group} onClick={() => setGroup("")} className={chip(!group)}>Todos los grupos</button>
+            {groups.map((g) => (
+              <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={chip(group === g)}>
+                {g} ({guests.filter((x) => x.group_name === g).length})
+              </button>
+            ))}
+            <span className="mx-2 h-5 w-px bg-outline" />
+            {([["allergies", "Con alergias", (g: GuestRow) => !!g.allergies], ["chair", "Silla para bebé", (g: GuestRow) => g.needs_high_chair],
+              ["no_table", "Sin mesa asignada", (g: GuestRow) => g.table_number === null]] as const).map(([f, label, test]) => (
+              <button key={f} type="button" aria-pressed={flag === f} onClick={() => setFlag(flag === f ? "" : f)} className={chip(flag === f)}>
+                {label} ({guests.filter(test).length})
+              </button>
+            ))}
+          </div>
+        </div>
+        <table className="w-full text-left">
+          <thead className="bg-surface-low text-label uppercase text-on-surface-variant">
+            <tr>
+              <th className="px-4 py-3">Invitado / teléfono</th><th className="px-4 py-3">Grupo</th><th className="px-4 py-3">Pases</th>
+              <th className="px-4 py-3">Estado RSVP</th><th className="px-4 py-3">Platillo</th><th className="px-4 py-3">Mesa</th>
+              <th className="px-4 py-3">Alergias</th><th className="px-4 py-3">Silla bebé</th><th className="px-4 py-3">WhatsApp</th>
+              <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline/60">
+            {shown.map((g) => (
+              <tr key={g.id} data-testid="guest-row">
+                <td className="px-4 py-3">
+                  <p className={`font-semibold ${g.rsvp_status === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
+                  <p className="text-label font-normal text-on-surface-variant">{g.phone}</p>
+                </td>
+                <td className="px-4 py-3">{g.group_name && <span className="rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
+                <td className="px-4 py-3">{g.party_size}</td>
+                <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-label ${STATUS_CLS[g.rsvp_status]}`}>{RSVP_LABEL[g.rsvp_status]}</span></td>
+                <td className="px-4 py-3">
+                  {Object.keys(g.menu_counts).length ? (
+                    menu.filter((m) => g.menu_counts[m.code]).map((m) => <p key={m.code}>{m.name} ×{g.menu_counts[m.code]}</p>)
+                  ) : (
+                    <span className="italic text-on-surface-variant">Sin elección</span>
+                  )}
+                </td>
+                <td className="px-4 py-3">{g.table_number ? `Mesa ${g.table_number}` : <span className="rounded-control bg-surface-low px-2 py-1 text-label">Sin asignar</span>}</td>
+                <td className="px-4 py-3">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
+                <td className="px-4 py-3">{g.needs_high_chair ? "Sí" : "—"}</td>
+                <td className="px-4 py-3 text-label">
+                  {g.invitation?.confirmed_at ? "Respondida" : g.invitation?.sent_at ? (g.invitation.delivered ? "Enviada" : "Enviando") : "Sin enviar"}
+                  {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
+                </td>
+                <td className="px-4 py-3">
+                  <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
+                    <span className="material-symbols-outlined" aria-hidden>edit</span>
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="p-4 text-on-surface-variant">Mostrando {shown.length} de {guests.length} filas ({people()} personas)</p>
+      </section>
+
+      <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)}
+        onSaved={(g) => setGuests((all) => all.map((x) => (x.id === g.id ? g : x)))} />
+    </main>
+  );
+}

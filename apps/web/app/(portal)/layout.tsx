@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { NewLeadDialog } from "@/components/NewLeadDialog";
 import { PortalContext } from "@/components/PortalContext";
@@ -14,6 +14,7 @@ const LOCATION_KEY = "salon.location";
 // Layout del portal (IDENTIDAD_VISUAL.md): menú lateral + barra superior; exige sesión
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [locations, setLocations] = useState<Location[]>([]);
   const [activeLocationId, setActive] = useState("");
@@ -44,7 +45,12 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     localStorage.setItem(LOCATION_KEY, id);
   };
 
-  if (!user) return <p className="p-8 text-on-surface-variant">Cargando…</p>;
+  const isHost = user?.role === "HOST";
+  useEffect(() => {
+    if (isHost && !pathname.startsWith("/eventos")) router.replace("/eventos"); // el anfitrión solo entra a sus eventos
+  }, [isHost, pathname, router]);
+
+  if (!user || (isHost && !pathname.startsWith("/eventos"))) return <p className="p-8 text-on-surface-variant">Cargando…</p>;
 
   const portal = {
     user,
@@ -60,7 +66,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   return (
     <PortalContext.Provider value={portal}>
-      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} />
+      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} isHost={isHost} />
       <div className="ml-sidebar flex h-screen flex-col overflow-hidden">
         <Topbar />
         {children}

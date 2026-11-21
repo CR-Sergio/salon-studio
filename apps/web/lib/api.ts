@@ -26,7 +26,8 @@ export const session = {
 
 export class ApiError extends Error {
   // code: MODULE_NOT_ENABLED, QUOTA_EXCEEDED, LIMIT_REACHED, PROVIDER_NOT_TESTED… (DEC módulos contratables)
-  constructor(public status: number, message: string, public code?: string) {
+  // detail: el cuerpo completo del error (B03: errors[] por fila al importar)
+  constructor(public status: number, message: string, public code?: string, public detail?: unknown) {
     super(message);
   }
 }
@@ -67,7 +68,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
           : typeof body.detail?.message === "string"
             ? body.detail.message // {code, message}: módulos, límites del plan, proveedor sin probar
             : "Revisa los datos e inténtalo de nuevo.";
-    throw new ApiError(res.status, detail, body.detail?.code);
+    throw new ApiError(res.status, detail, body.detail?.code, body.detail);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
@@ -535,4 +536,57 @@ export interface RenderImpact {
   added: { catalog_item_id: string; item_name: string; quantity: string; unit_price: string; charge_unit: ChargeUnit }[];
   already_in_quotation: string[];
   not_in_quoter: string[];
+}
+
+// Sprint 11 · eventos e invitados (SPRINT11_DISENO §6.1, P-44, P-47, Q3, Q5)
+export type RsvpStatus = "PENDING" | "CONFIRMED" | "DECLINED";
+export const RSVP_LABEL: Record<RsvpStatus, string> = { PENDING: "Pendiente", CONFIRMED: "Confirmado", DECLINED: "No asiste" };
+export type LateTap = "CONFIRM" | "DECLINE" | "DISH" | "MOVE";
+export const LATE_TAP_LABEL: Record<LateTap, string> = {
+  CONFIRM: "Confirmar asistencia", DECLINE: "No podré asistir", DISH: "Elegir platillo", MOVE: "Cambiar el platillo de una persona",
+};
+export interface EventSummary {
+  id: string;
+  title: string;
+  event_type: EventType | null;
+  event_date: string;
+  max_capacity: number | null;
+  location: string | null;
+  status: "CONFIRMED";
+}
+export interface MenuOption { code: string; name: string; button: string; description?: string | null }
+export interface EventDetails {
+  configured: boolean;
+  host_names: string;
+  reception_time: string | null;
+  dress_code: string | null;
+  parking: string | null;
+  menu_options: MenuOption[];
+  rsvp_deadline: string | null;
+}
+export interface GuestRow {
+  id: string;
+  first_name: string;
+  phone: string | null;
+  group_name: string | null;
+  table_number: number | null;
+  party_size: number;
+  rsvp_status: RsvpStatus;
+  selected_menu: string | null;
+  menu_counts: Record<string, number>;
+  allergies: string | null;
+  needs_high_chair: boolean;
+  late_rsvp_at: string | null;
+  late_rsvp_tap: LateTap | null;
+  invitation: { sent_at: string | null; delivered: boolean; confirmed_at: string | null } | null;
+}
+export interface ImportErrorRow { row: number; field: string; code: string }
+export interface RsvpSummary {
+  event: EventSummary & { days_left: number };
+  people: { confirmed: number; declined: number; pending: number; total: number; without_table: number };
+  dishes: { code: string; name: string; count: number }[];
+  invitations: { rows: number; sent: number; not_sent: number };
+  rows_with_allergies: number;
+  rows_with_high_chair: number;
+  late_attempts: { guest_id: string; first_name: string; tap: LateTap; at: string }[];
 }

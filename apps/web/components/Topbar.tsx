@@ -12,7 +12,7 @@ export function Topbar() {
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-outline/60 bg-surface px-8 shadow-card">
-      <div className="flex items-center gap-6">
+      <div className={`flex items-center gap-6 ${user.role === "HOST" ? "invisible" : ""}`}>
         {/* Recinto activo (DEC Sprint 2): filtra el Kanban por recinto preferido del lead */}
         <label className="relative flex items-center gap-2 rounded-control border border-outline bg-surface-low py-1.5 pl-3 pr-8 hover:border-on-surface-variant">
           <span className="material-symbols-outlined icon-fill text-gold" aria-hidden>location_city</span>
@@ -44,14 +44,14 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-4">
-        <button
+        {user.role !== "HOST" && <button
           type="button"
           onClick={onNewLead}
           className="flex h-9 items-center gap-1.5 rounded-control bg-gold px-4 font-semibold text-white shadow-card transition hover:bg-gold-ink"
         >
           <span className="material-symbols-outlined text-base" aria-hidden>add</span>
           Nuevo lead
-        </button>
+        </button>}
         <div className="mx-1 h-5 w-px bg-outline" />
         <button type="button" disabled title="Notificaciones (próximamente)" aria-label="Notificaciones" className="rounded-control p-2 text-on-surface-variant">
           <span className="material-symbols-outlined text-xl" aria-hidden>notifications</span>

@@ -14,7 +14,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     title: "Operaciones",
     items: [
       { label: "Dashboard", icon: "dashboard", href: "/dashboard" },
-      { label: "Eventos", icon: "celebration", when: "una siguiente iteración; los eventos confirmados están en el Dashboard" },
+      { label: "Eventos", icon: "celebration", href: "/eventos" }, // Sprint 11: B01 y B03
       { label: "CRM de Leads", icon: "contacts", href: "/crm" },
       { label: "Cotizador", icon: "calculate", href: "/cotizador" },
       { label: "Calendario", icon: "calendar_today", href: "/calendario" },
@@ -32,23 +32,27 @@ const SECTIONS: { title: string; items: Item[] }[] = [
   },
 ];
 
-export function Sidebar({ onNewLead, hasModule }: { onNewLead: () => void; hasModule: (m: Module) => boolean }) {
+// El anfitrión (HOST) solo ve sus eventos: B01 y B03 (Operativo §1.1; el CRM es de ADMIN y SALES)
+const HOST_SECTIONS = [{ title: "Mi evento", items: [{ label: "Mis eventos", icon: "celebration", href: "/eventos" } as Item] }];
+
+export function Sidebar({ onNewLead, hasModule, isHost }: { onNewLead: () => void; hasModule: (m: Module) => boolean; isHost: boolean }) {
   const pathname = usePathname();
+  const sections = isHost ? HOST_SECTIONS : SECTIONS;
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-sidebar flex-col bg-navy">
       <div className="flex flex-col gap-4 px-4 py-5">
         <div className="border-b border-white/10 px-2 pb-4">
           <Brand />
         </div>
-        <button
+        {!isHost && <button
           type="button"
           onClick={onNewLead}
           className="flex h-touch w-full items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white shadow-card transition hover:bg-gold-ink"
         >
           <span className="material-symbols-outlined text-lg" aria-hidden>add_circle</span>
           Nuevo Lead
-        </button>
-        {SECTIONS.map((section) => (
+        </button>}
+        {sections.map((section) => (
           <nav key={section.title} aria-label={section.title}>
             <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/50">{section.title}</p>
             <ul className="flex flex-col gap-0.5">
