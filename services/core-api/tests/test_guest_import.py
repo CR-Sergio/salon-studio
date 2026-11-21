@@ -46,6 +46,15 @@ def test_todos_los_errores_por_fila_y_campo():
         (6, "teléfono", "DUPLICATE_IN_EVENT"), (6, "pases", "BAD_PARTY_SIZE")]
 
 
+def test_digitos_raros_y_mesa_enorme_son_errores_de_la_fila_no_un_500():
+    """interrogate Sprint 11: "²" pasa `isdigit` y `int` lo rechaza; una mesa de 11 dígitos no cabe en la columna INTEGER."""
+    with pytest.raises(gi.ImportFailed) as e:
+        gi.parse(xlsx([["Ana", "8112345678", None, "²", "²"],
+                       ["Eva", "8119998877", None, 99999999999, None]]), existing_phones=set())
+    assert [(x.row, x.field, x.code) for x in e.value.errors] == [
+        (2, "mesa", "BAD_TABLE"), (2, "pases", "BAD_PARTY_SIZE"), (3, "mesa", "BAD_TABLE")]
+
+
 def test_falta_una_columna_obligatoria_o_no_es_excel():
     with pytest.raises(gi.ImportFailed) as e:
         gi.parse(xlsx([["Ana", 2]], header=("Nombre", "Pases")), existing_phones=set())

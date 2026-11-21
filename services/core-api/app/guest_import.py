@@ -15,6 +15,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from app.phones import to_e164
 
 MAX_PARTY = 20  # Q18 (propuesta mientras tanto)
+MAX_TABLE = 9999  # el mismo tope que el PATCH de B03 (GuestPatch.table_number)
 MAX_ROWS = 5000  # shortcut: tope de filas por archivo; si un salón lo pide, se sube
 MAX_COLS = 20  # solo se leen las primeras 20 columnas (las 5 de la lista caben de sobra)
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # security-review: tope de la subida
@@ -64,7 +65,7 @@ def _text(value) -> str:
 
 def _int(value) -> int | None:
     text = _text(value)
-    return int(text) if text.isdigit() else None
+    return int(text) if text.isascii() and text.isdigit() else None  # "²" pasa isdigit e int() lo rechaza
 
 
 def _check_zip(data: bytes) -> None:
@@ -148,7 +149,7 @@ def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
         if group and len(group) > 120:
             bad.append(ImportError_(n, "grupo", "TOO_LONG"))
         table = _int(cell(row, "table_number"))
-        if _text(cell(row, "table_number")) and not (table and table >= 1):
+        if _text(cell(row, "table_number")) and not (table and 1 <= table <= MAX_TABLE):
             bad.append(ImportError_(n, "mesa", "BAD_TABLE"))
         party = _int(cell(row, "party_size")) if _text(cell(row, "party_size")) else 1
         if party is None or not 1 <= party <= MAX_PARTY:
