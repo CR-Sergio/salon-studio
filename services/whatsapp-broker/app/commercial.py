@@ -120,9 +120,10 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
     if reply_id == "otra_fecha":
         state.pop("offer", None)
         return done([Out("Claro. ¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
-    if ASESOR.search(text):
+    if ASESOR.search(text):  # también en el primer mensaje: sin el saludo comercial, que pide datos que ya no toca pedir
         tools.handoff(tenant_id, lead_id, "el cliente pidió a una persona")
-        return done([Out("Te comunico con un asesor del salón; te escribe en breve por aquí.")], handoff=True)
+        hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
+        return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
 
     # "presupuesto 400 mil" (C01) es un dato, no una pregunta de precio; "mi presupuesto es 300 mil, ¿me alcanza?" sí lo es
     if bot.PRICE.search(text) and not (args.get("budget") and "?" not in text):

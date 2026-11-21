@@ -122,6 +122,15 @@ def test_pedir_un_asesor_pasa_la_conversacion_a_humano_y_el_bot_calla(client, ch
     assert "handoff" in core["tool_calls"]
 
 
+def test_pedir_asesor_en_el_primer_mensaje_avisa_que_atiende_una_persona(client, channel, queue, core):
+    """Si el primer mensaje de un teléfono nuevo pide asesor, no sale el saludo comercial: sale el aviso y el modo es HUMAN."""
+    out = _say(client, channel, queue, "Quiero hablar con un asesor")["text"]["body"]
+    assert "te atiende una persona de Salón Studio" in out
+    assert "asistente virtual" not in out and "presupuesto" not in out
+    with engine.connect() as conn:
+        assert conn.execute(select(contacts.c.mode)).scalar() == "HUMAN"
+
+
 # ---------- envíos del portal (/internal/jobs) ----------
 def _job(channel, **extra) -> dict:
     return {"kind": "COMMERCIAL", "tenant_id": str(channel["tenant_id"]), "phone": PHONE, "lead_id": str(uuid.uuid4()), **extra}
