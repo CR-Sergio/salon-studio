@@ -13,22 +13,34 @@ export const state = (v) => {
 
 const LABELS = {
   SendInvitations: "Enviar invitaciones",
+  AuthorizeInvitation: "Sale la invitación",
   InvitationArrives: "Llega la invitación",
+  DeadlinePasses: "Pasa la fecha límite",
   TapConfirm: "Toca Confirmar",
   OpenList: "Abre la lista de platillos",
   PickDish: "Elige platillo",
   TapDecline: "Toca No podré asistir",
+  MoveOnePerson: "Cambia el platillo de una persona",
+  AuthorizePass: "Sale el pase",
   PassArrives: "Llega el pase",
+  Scan1: "El escáner 1 deja pasar a una persona",
+  Scan2: "El escáner 2 deja pasar a una persona",
+  HostChangesPasses: "El anfitrión cambia los pases",
   Cancel: "El ADMIN cancela / El coordinador cierra",
   Close: "El ADMIN cancela / El coordinador cierra",
 };
 
+const TAPS = new Set(["TapConfirm", "PickDish", "TapDecline", "MoveOnePerson"]);
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const answer = (v) => [v.rsvp, v.cur, v.g, v.a, v.b, v.dishes, v.pmsg];
+
 export const step = (action, from, to) => {
   const base = LABELS[action] ?? action;
-  if (action === "PickDish" && from.rsvp === "DECLINED") return `${base} [si se permite cambiar la respuesta]`;
-  if (action === "TapDecline" && from.rsvp === "CONFIRMED") return `${base} [si se permite cambiar la respuesta]`;
+  if (TAPS.has(action) && from.late && same(answer(from), answer(to))) return `${base} [no se acepta: pasó la fecha límite]`;
+  if (action === "PickDish" && from.rsvp === "DECLINED") return `${base} [cambia su respuesta]`;
+  if (action === "TapDecline" && from.rsvp === "CONFIRMED") return `${base} [cambia su respuesta]`;
   return base;
 };
 
 export const group = (v) => (v.ev !== "CONFIRMED" ? "fin" : v.rsvp === "CONFIRMED" ? "confirmado" : "rsvp");
-export const colors = { rsvp: "fill:#F4F4F1", confirmado: "fill:#FDCD7C", fin: "fill:#E2E3E0" };
+export const colors = { rsvp: "blue", confirmado: "orange", fin: "tan" };

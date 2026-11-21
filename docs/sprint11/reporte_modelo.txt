@@ -1,13 +1,15 @@
 
-=== v0 · diseño ingenuo (sin guardas, hoy en UTC): 167578 estados
+=== v1_final · diseño final: 15690 estados
+  cumple (14): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
+
+=== v0_sin_guardas · diseño ingenuo (sin guardas, hoy en UTC): 469592 estados
   ROMPE SinPaseSinConfirmar:
      1. Enviar invitaciones
      2. Sale la invitación
      3. Llega la invitación
      4. Toca Confirmar
      5. Elige platillo
-     6. Toca No podré asistir [si se permite cambiar la respuesta]
-  cumple UnSoloPaseValido
+     6. Toca No podré asistir [cambia su respuesta]
   ROMPE CanceladoNoEnvia:
      1. Enviar invitaciones
      2. El ADMIN cancela el evento [a 100 días]
@@ -19,62 +21,127 @@
      4. Llega la invitación
   ROMPE Reembolso80_50_0:
      1. El ADMIN cancela el evento [a 91 días, después de las 18:00]
-  cumple CanceladoSinEncuesta
-  cumple RsvpEnDosToques
   ROMPE UnPlatilloPorPersona:
      1. Enviar invitaciones
      2. Sale la invitación
      3. Llega la invitación
      4. Toca Confirmar
      5. Elige platillo
-     6. Toca No podré asistir [si se permite cambiar la respuesta]
-  cumple EntradasMaxN
+     6. Toca No podré asistir [cambia su respuesta]
+  ROMPE SinCambiosTrasFechaLimite:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Pasa la fecha límite
+     5. Toca No podré asistir
+  ROMPE IntentoTardioRegistrado:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Pasa la fecha límite
+     5. Toca Confirmar
+  ROMPE CongeladaTrasEntrar:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Sale el pase
+     7. Llega el pase
+     8. El escáner 1 deja pasar a una persona
+     9. Elige platillo
+  ROMPE PaseSirveAlResto:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Sale el pase
+     7. Llega el pase
+     8. El escáner 1 deja pasar a una persona
+     9. Toca No podré asistir [cambia su respuesta]
+  cumple (5): UnSoloPaseValido, CanceladoSinEncuesta, RsvpEnDosToques, EntradasMaxN, MismoPaseAlReconfirmar
 
-=== v1 · diseño final, cambiar respuesta=True, token=DETERMINISTA: 13130 estados
-  cumple SinPaseSinConfirmar
-  cumple UnSoloPaseValido
-  cumple CanceladoNoEnvia
-  cumple AvisoATodoInvitado
-  cumple Reembolso80_50_0
-  cumple CanceladoSinEncuesta
-  cumple RsvpEnDosToques
-  cumple UnPlatilloPorPersona
-  cumple EntradasMaxN
+=== v1_token_aleatorio · el pase lleva un número aleatorio: 37362 estados
+  ROMPE MismoPaseAlReconfirmar:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Sale el pase
+     7. Llega el pase
+     8. Elige platillo
+  cumple (13): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 · diseño final, cambiar respuesta=True, token=ALEATORIO: 38863 estados
-  cumple SinPaseSinConfirmar
-  cumple UnSoloPaseValido
-  cumple CanceladoNoEnvia
-  cumple AvisoATodoInvitado
-  cumple Reembolso80_50_0
-  cumple CanceladoSinEncuesta
-  cumple RsvpEnDosToques
-  cumple UnPlatilloPorPersona
-  cumple EntradasMaxN
+=== v1_sin_FECHA_LIMITE: 20146 estados
+  ROMPE SinCambiosTrasFechaLimite:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Pasa la fecha límite
+     5. Toca No podré asistir
+  ROMPE IntentoTardioRegistrado:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Pasa la fecha límite
+     5. Toca Confirmar
+  cumple (12): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 · diseño final, cambiar respuesta=False, token=DETERMINISTA: 11222 estados
-  cumple SinPaseSinConfirmar
-  cumple UnSoloPaseValido
-  cumple CanceladoNoEnvia
-  cumple AvisoATodoInvitado
-  cumple Reembolso80_50_0
-  cumple CanceladoSinEncuesta
-  cumple RsvpEnDosToques
-  cumple UnPlatilloPorPersona
-  cumple EntradasMaxN
+=== v1_sin_REGISTRA_INTENTO_TARDIO: 15690 estados
+  ROMPE IntentoTardioRegistrado:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Pasa la fecha límite
+     5. Toca Confirmar [no se acepta]
+  cumple (13): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 · diseño final, cambiar respuesta=False, token=ALEATORIO: 32866 estados
-  cumple SinPaseSinConfirmar
-  cumple UnSoloPaseValido
-  cumple CanceladoNoEnvia
-  cumple AvisoATodoInvitado
-  cumple Reembolso80_50_0
-  cumple CanceladoSinEncuesta
-  cumple RsvpEnDosToques
-  cumple UnPlatilloPorPersona
-  cumple EntradasMaxN
+=== v1_sin_CONGELA_AL_ENTRAR: 26220 estados
+  ROMPE CongeladaTrasEntrar:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Sale el pase
+     7. Llega el pase
+     8. El escáner 1 deja pasar a una persona
+     9. Elige platillo
+  ROMPE PaseSirveAlResto:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Sale el pase
+     7. Llega el pase
+     8. El escáner 1 deja pasar a una persona
+     9. Toca No podré asistir [cambia su respuesta]
+  cumple (12): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado
 
-=== v1 · escáner que solo revisa la firma: 13130 estados
+=== v1_sin_CAMBIO_MUEVE_UNO: 18954 estados
+  ROMPE UnPlatilloPorPersona:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Cambia el platillo de una persona
+  cumple (13): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
+
+=== v1_sin_REPARTE_AL_CAMBIAR_PASES: 27798 estados
+  ROMPE UnPlatilloPorPersona:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. El anfitrión cambia los pases
+  cumple (13): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
+
+=== v1_escaner_firma · el escáner solo revisa la firma: 17328 estados
   ROMPE SinPaseSinConfirmar:
      1. Enviar invitaciones
      2. Sale la invitación
@@ -82,11 +149,20 @@
      4. Toca Confirmar
      5. Elige platillo
      6. Sale el pase
-     7. Toca No podré asistir [si se permite cambiar la respuesta]
+     7. Toca No podré asistir [cambia su respuesta]
      8. Llega el pase
-  cumple UnSoloPaseValido
+  cumple (13): UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 · escáner solo firma + token aleatorio: 38863 estados
+=== v1_firma_aleatorio · escáner solo firma + token aleatorio: 51759 estados
+  ROMPE SinPaseSinConfirmar:
+     1. Enviar invitaciones
+     2. Sale la invitación
+     3. Llega la invitación
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Sale el pase
+     7. Toca No podré asistir [cambia su respuesta]
+     8. Llega el pase
   ROMPE UnSoloPaseValido:
      1. Enviar invitaciones
      2. Sale la invitación
@@ -98,26 +174,18 @@
      8. Elige platillo
      9. Sale el pase
      10. Llega el pase
-
-=== v1 sin CAMBIO_MUEVE_UNO: 15562 estados
-  ROMPE UnPlatilloPorPersona:
+  ROMPE MismoPaseAlReconfirmar:
      1. Enviar invitaciones
      2. Sale la invitación
      3. Llega la invitación
      4. Toca Confirmar
      5. Elige platillo
-     6. Cambia el platillo de una persona
+     6. Sale el pase
+     7. Llega el pase
+     8. Elige platillo
+  cumple (11): CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 sin REPARTE_AL_CAMBIAR_PASES: 22158 estados
-  ROMPE UnPlatilloPorPersona:
-     1. Enviar invitaciones
-     2. Sale la invitación
-     3. Llega la invitación
-     4. Toca Confirmar
-     5. Elige platillo
-     6. El anfitrión cambia los pases
-
-=== v1 · puerta con 2 escáneres sin red: 26702 estados
+=== v1_dos_escaneres · puerta con 2 escáneres sin red: 32538 estados
   ROMPE EntradasMaxN:
      1. Enviar invitaciones
      2. Sale la invitación
@@ -129,11 +197,12 @@
      8. Llega el pase
      9. El escáner 1 deja pasar a una persona
      10. El escáner 2 deja pasar a una persona
+  cumple (13): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 · invitado directo, platillos en BOTONES: 1606 estados
-  cumple RsvpEnDosToques
+=== v1_directo_botones · invitado directo, platillos en BOTONES: 1550 estados
+  cumple (14): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto
 
-=== v1 · invitado directo, platillos en LISTA: 1608 estados
+=== v1_directo_lista · invitado directo, platillos en LISTA: 1528 estados
   ROMPE RsvpEnDosToques:
      1. Enviar invitaciones
      2. Sale la invitación
@@ -143,3 +212,4 @@
      6. Elige platillo
      7. Sale el pase
      8. Llega el pase
+  cumple (13): SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto

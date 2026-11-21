@@ -12,10 +12,10 @@ stateDiagram-v2
     s6: Invitación en camino
     s7: Invitado, sin responder
     s1 --> s2: El ADMIN cancela / El coordinador cierra
-    s1 --> s3: Toca No podré asistir [si se permite cambiar la respuesta]
+    s1 --> s3: Toca No podré asistir [cambia su respuesta]
     s4 --> s1: Llega el pase
     s4 --> s2: El ADMIN cancela / El coordinador cierra
-    s4 --> s3: Toca No podré asistir [si se permite cambiar la respuesta]
+    s4 --> s3: Toca No podré asistir [cambia su respuesta]
     s5 --> s4: Elige platillo
     s5 --> s2: El ADMIN cancela / El coordinador cierra
     s5 --> s3: Toca No podré asistir
@@ -24,8 +24,8 @@ stateDiagram-v2
     s7 --> s5: Toca Confirmar
     s7 --> s2: El ADMIN cancela / El coordinador cierra
     s7 --> s3: Toca No podré asistir
-    s3 --> s1: Elige platillo [si se permite cambiar la respuesta]
-    s3 --> s4: Elige platillo [si se permite cambiar la respuesta]
+    s3 --> s1: Elige platillo [cambia su respuesta]
+    s3 --> s4: Elige platillo [cambia su respuesta]
     s3 --> s2: El ADMIN cancela / El coordinador cierra
     s0 --> s2: El ADMIN cancela / El coordinador cierra
     s0 --> s6: Enviar invitaciones

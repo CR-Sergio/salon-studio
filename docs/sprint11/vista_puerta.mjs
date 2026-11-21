@@ -21,7 +21,7 @@ export const step = (action, from) => {
   if (action === "HostChangesPasses") return null; // solo antes de que entre alguien; no cambia la puerta
   const base = LABELS[action] ?? action;
   if ((action === "PickDish" && from.rsvp === "DECLINED") || (action === "TapDecline" && from.rsvp === "CONFIRMED")) {
-    return `${base} [si se permite cambiar la respuesta]`;
+    return `${base} [cambia su respuesta]`;
   }
   return base;
 };

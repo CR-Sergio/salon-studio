@@ -1,0 +1,337 @@
+=== v1_final · sin: - · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 15,690 states, more than the chart budget of 500, so the command wrote no chart.mmd.
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v0_sin_guardas · sin: * · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached more states than the chart budget of 500, so the chart draws only the bug paths: 8 states and 15 arrows.
+
+## Reembolso80_50_0 breaks
+The shortest path has 1 step:
+0. Sin invitación
+1. El ADMIN cancela / El coordinador cierra: Evento cancelado o cerrado
+
+## CanceladoNoEnvia breaks
+The shortest path has 3 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. El ADMIN cancela / El coordinador cierra: Evento cancelado o cerrado
+3. Sale la invitación: Evento cancelado o cerrado
+
+## AvisoATodoInvitado breaks
+The shortest path has 4 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. El ADMIN cancela / El coordinador cierra: Evento cancelado o cerrado
+4. Llega la invitación: Evento cancelado o cerrado
+
+## SinCambiosTrasFechaLimite breaks
+The shortest path has 5 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Pasa la fecha límite: Invitado, sin responder
+5. Toca No podré asistir: No asistirá
+
+## IntentoTardioRegistrado breaks
+The shortest path has 5 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Pasa la fecha límite: Invitado, sin responder
+5. Toca Confirmar: Eligiendo platillo
+
+## SinPaseSinConfirmar breaks
+The shortest path has 6 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Toca No podré asistir [cambia su respuesta]: No asistirá
+
+## UnPlatilloPorPersona breaks
+The shortest path has 6 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Toca No podré asistir [cambia su respuesta]: No asistirá
+
+## CongeladaTrasEntrar breaks
+The shortest path has 9 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. El escáner 1 deja pasar a una persona: Confirmado con pase
+9. Elige platillo: Confirmado con pase
+
+## PaseSirveAlResto breaks
+The shortest path has 9 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. El escáner 1 deja pasar a una persona: Confirmado con pase
+9. Toca No podré asistir [cambia su respuesta]: No asistirá
+
+## Rules not checked
+UnSoloPaseValido, CanceladoSinEncuesta, RsvpEnDosToques, EntradasMaxN, MismoPaseAlReconfirmar, NoDeadlock
+After the first break, each TLC run stops at 100,000 distinct states. A run reached that bound before it checked these rules in every state.
+
+=== v1_token_aleatorio · sin: - · Scanner=FIRMA_Y_LISTA Token=ALEATORIO DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 37,362 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 8 arrows.
+
+## MismoPaseAlReconfirmar breaks
+The shortest path has 8 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. Elige platillo: Confirmado, pase en camino
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_sin_FECHA_LIMITE · sin: FECHA_LIMITE · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 20,146 states, more than the chart budget of 500, so the chart draws only the bug paths: 5 states and 6 arrows.
+
+## SinCambiosTrasFechaLimite breaks
+The shortest path has 5 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Pasa la fecha límite: Invitado, sin responder
+5. Toca No podré asistir: No asistirá
+
+## IntentoTardioRegistrado breaks
+The shortest path has 5 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Pasa la fecha límite: Invitado, sin responder
+5. Toca Confirmar: Eligiendo platillo
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_sin_REGISTRA · sin: REGISTRA_INTENTO_TARDIO · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 15,690 states, more than the chart budget of 500, so the chart draws only the bug paths: 3 states and 4 arrows.
+
+## IntentoTardioRegistrado breaks
+The shortest path has 5 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Pasa la fecha límite: Invitado, sin responder
+5. Toca Confirmar [no se acepta: pasó la fecha límite]: Invitado, sin responder
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_sin_CONGELA · sin: CONGELA_AL_ENTRAR · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 26,220 states, more than the chart budget of 500, so the chart draws only the bug paths: 7 states and 9 arrows.
+
+## CongeladaTrasEntrar breaks
+The shortest path has 9 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. El escáner 1 deja pasar a una persona: Confirmado con pase
+9. Elige platillo: Confirmado con pase
+
+## PaseSirveAlResto breaks
+The shortest path has 9 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. El escáner 1 deja pasar a una persona: Confirmado con pase
+9. Toca No podré asistir [cambia su respuesta]: No asistirá
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, NoDeadlock
+
+=== v1_sin_MUEVE_UNO · sin: CAMBIO_MUEVE_UNO · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 18,954 states, more than the chart budget of 500, so the chart draws only the bug paths: 5 states and 6 arrows.
+
+## UnPlatilloPorPersona breaks
+The shortest path has 6 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Cambia el platillo de una persona: Confirmado, pase en camino
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_sin_REPARTE · sin: REPARTE_AL_CAMBIAR_PASES · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 27,798 states, more than the chart budget of 500, so the chart draws only the bug paths: 5 states and 6 arrows.
+
+## UnPlatilloPorPersona breaks
+The shortest path has 6 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. El anfitrión cambia los pases: Confirmado, pase en camino
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_escaner_firma · sin: - · Scanner=FIRMA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 17,328 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 8 arrows.
+
+## SinPaseSinConfirmar breaks
+The shortest path has 8 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Toca No podré asistir [cambia su respuesta]: No asistirá
+8. Llega el pase: No asistirá
+
+## Rules that hold
+UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_firma_aleatorio · sin: - · Scanner=FIRMA Token=ALEATORIO DishUI=BOTONES Guest=LIBRE Scanners=1
+
+TLC reached 51,759 states, more than the chart budget of 500, so the chart draws only the bug paths: 7 states and 10 arrows.
+
+## SinPaseSinConfirmar breaks
+The shortest path has 8 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Toca No podré asistir [cambia su respuesta]: No asistirá
+8. Llega el pase: No asistirá
+
+## MismoPaseAlReconfirmar breaks
+The shortest path has 8 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. Elige platillo: Confirmado, pase en camino
+
+## UnSoloPaseValido breaks
+The shortest path has 10 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. Elige platillo: Confirmado, pase en camino
+9. Sale el pase: Confirmado, pase en camino
+10. Llega el pase: Confirmado con pase
+
+## Rules that hold
+CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_dos_escaneres · sin: - · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=LIBRE Scanners=2
+
+TLC reached 32,538 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 8 arrows.
+
+## EntradasMaxN breaks
+The shortest path has 10 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Eligiendo platillo
+5. Elige platillo: Confirmado, pase en camino
+6. Sale el pase: Confirmado, pase en camino
+7. Llega el pase: Confirmado con pase
+8. El anfitrión cambia los pases: Confirmado con pase
+9. El escáner 1 deja pasar a una persona: Confirmado con pase
+10. El escáner 2 deja pasar a una persona: Confirmado con pase
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_directo_botones · sin: - · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=BOTONES Guest=DIRECTO Scanners=1
+
+TLC reached 1,550 states, more than the chart budget of 500, so the command wrote no chart.mmd.
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, RsvpEnDosToques, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
+=== v1_directo_lista · sin: - · Scanner=FIRMA_Y_LISTA Token=DETERMINISTA DishUI=LISTA Guest=DIRECTO Scanners=1
+
+TLC reached 1,528 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 8 arrows.
+
+## RsvpEnDosToques breaks
+The shortest path has 8 steps:
+0. Sin invitación
+1. Enviar invitaciones: Invitación en camino
+2. Sale la invitación: Invitación en camino
+3. Llega la invitación: Invitado, sin responder
+4. Toca Confirmar: Invitado, sin responder
+5. Abre la lista de platillos: Eligiendo platillo
+6. Elige platillo: Confirmado, pase en camino
+7. Sale el pase: Confirmado, pase en camino
+8. Llega el pase: Confirmado con pase
+
+## Rules that hold
+SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
+
