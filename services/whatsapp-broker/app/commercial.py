@@ -159,7 +159,7 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
             verb = "está disponible" if len(free) == 1 else "están disponibles"
             text_out = (f"¡Buenas noticias! El {long_date(avail['date'])} {places} {verb} para tu recepción de "
                         f"{lead.get('guest_count') or 'tus'} invitados. Te lo aparto 48 h sin costo mientras preparamos tu propuesta.")
-            buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"[:20]} for f in free) + \
+            buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"} for f in free) + \
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])
         alts = ", ".join(long_date(a) for a in avail["alternatives"]) or "ninguna cercana"

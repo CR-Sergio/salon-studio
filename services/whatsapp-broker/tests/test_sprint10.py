@@ -39,8 +39,9 @@ def test_guion_c01_c01b_termina_calificado_y_con_apartado_de_48_h(client, channe
 
     offer = _say(client, channel, queue, "20 de marzo 2027, unos 250, presupuesto 400 mil")["interactive"]
     assert "sábado 20/03/2027" in offer["body"]["text"] and "48 h sin costo" in offer["body"]["text"]
-    buttons = [b["reply"] for b in offer["action"]["buttons"]]
-    assert len(buttons) == 3 and buttons[-1]["id"] == "otra_fecha" and all(len(b["title"]) <= 20 for b in buttons)
+    assert offer["type"] == "list"  # "Apartar Salón Gran Imperial" no cabe en un botón de 20 → lista (Sprint 10b)
+    buttons = [{"id": r["id"], "title": r["title"]} for s in offer["action"]["sections"] for r in s["rows"]]
+    assert len(buttons) == 3 and buttons[-1]["id"] == "otra_fecha" and all(len(b["title"]) <= 24 for b in buttons)
 
     done = _say(client, channel, queue, buttons[0]["title"], reply=buttons[0])["text"]["body"]
     assert "Te aparté Salón Gran Imperial" in done and "48 horas" in done

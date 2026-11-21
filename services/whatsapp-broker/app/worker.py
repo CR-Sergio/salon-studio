@@ -59,10 +59,8 @@ def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
         conn.execute(update(contacts).where(contacts.c.id == contact.id).values(
             state=state, lead_id=uuid.UUID(str(lead_id)) if lead_id else None, mode="HUMAN" if handoff else contact.mode))
     for out in outs:
-        payload = ({"type": "interactive", "interactive": {"type": "button", "body": {"text": out.text[:1024]},
-                                                           "action": {"buttons": [{"type": "reply", "reply": b} for b in out.buttons]}}}
-                   if out.buttons else {"type": "text", "text": {"body": out.text}})
-        send(channel, contact, payload, kind="interactive" if out.buttons else "text")
+        payload = outbound_payload(out)
+        send(channel, contact, payload, kind=payload["type"])
     _set(message_id, status="DONE")
 
 
@@ -97,3 +95,27 @@ def run_forever(queue, stop: threading.Event) -> None:
         for message_id in due:
             process(queue, message_id)
         stop.wait(0.5 if not due else 0)
+
+
+BUTTON_MAX, ROW_MAX = 20, 24  # límites de Meta: título de botón de respuesta y de fila de lista
+
+
+def outbound_payload(out) -> dict:
+    """Texto, botones (si todos caben en 20 caracteres) o lista (si alguno no cabe); nunca se corta un título."""
+    if not out.buttons:
+        return {"type": "text", "text": {"body": out.text}}
+    body = {"text": out.text[:1024]}
+    if all(len(b["title"]) <= BUTTON_MAX for b in out.buttons):
+        return {"type": "interactive", "interactive": {"type": "button", "body": body,
+                                                       "action": {"buttons": [{"type": "reply", "reply": b} for b in out.buttons]}}}
+    rows = []
+    for b in out.buttons:
+        title = b["title"]
+        if len(title) > ROW_MAX:  # "Apartar Salón Gran Imperial" → fila "Salón Gran Imperial" con la acción en la descripción
+            verb, _, rest = title.partition(" ")
+            title, extra = (rest, verb) if 0 < len(rest) <= ROW_MAX else (title[:ROW_MAX], title)
+            rows.append({"id": b["id"], "title": title, "description": extra[:72]})
+        else:
+            rows.append({"id": b["id"], "title": title})
+    return {"type": "interactive", "interactive": {"type": "list", "body": body,
+                                                   "action": {"button": "Ver opciones", "sections": [{"title": "Opciones", "rows": rows}]}}}
