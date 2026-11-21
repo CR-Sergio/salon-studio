@@ -95,10 +95,13 @@ function TenantChannels({ tenant }: { tenant: TenantAdmin }) {
 
 export default function WhatsAppPanelPage() {
   const [tenants, setTenants] = useState<TenantAdmin[]>([]);
-  const [dead, setDead] = useState<Dead[]>([]);
+  const [tenantsError, setTenantsError] = useState("");
+  // null = cargando; un error se dice como error, nunca como "Sin mensajes fallidos" (PLAN_FASE3 §10 Sprint 9)
+  const [dead, setDead] = useState<Dead[] | null>(null);
+  const [deadError, setDeadError] = useState("");
   useEffect(() => {
-    api<TenantAdmin[]>("/platform/tenants").then(setTenants).catch(() => setTenants([]));
-    api<Dead[]>("/platform/whatsapp/dead-letters").then(setDead).catch(() => setDead([]));
+    api<TenantAdmin[]>("/platform/tenants").then(setTenants).catch((e) => setTenantsError(`No se pudieron cargar los salones: ${e.message}`));
+    api<Dead[]>("/platform/whatsapp/dead-letters").then(setDead).catch((e) => setDeadError(`No se pudo cargar la cola de fallidos: ${e.message}`));
   }, []);
 
   return (
@@ -107,10 +110,13 @@ export default function WhatsAppPanelPage() {
       <p className="max-w-3xl text-on-surface-variant">
         Cada salón usa su propio número de la Meta Cloud API. La guía para probar sin pagar está en <code>docs/GUIA_WHATSAPP.md</code>.
       </p>
+      {tenantsError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{tenantsError}</p>}
       {tenants.map((t) => <TenantChannels key={t.id} tenant={t} />)}
       <section aria-labelledby="dead-title" className="space-y-3">
         <h2 id="dead-title" className="text-card text-on-surface">Cola de fallidos</h2>
-        {dead.length === 0 ? <p className="text-on-surface-variant">Sin mensajes fallidos.</p> : (
+        {deadError ? <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{deadError}</p>
+          : dead === null ? <p className="text-on-surface-variant">Cargando…</p>
+          : dead.length === 0 ? <p className="text-on-surface-variant">Sin mensajes fallidos.</p> : (
           <table className="w-full rounded-card border border-outline bg-surface text-left shadow-card">
             <thead className="bg-surface-low text-label uppercase">
               <tr><th className="p-3">Fecha</th><th className="p-3">Salón</th><th className="p-3">Teléfono</th><th className="p-3">Intentos</th><th className="p-3">Último error</th></tr>
