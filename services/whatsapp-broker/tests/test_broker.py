@@ -12,12 +12,25 @@ import httpx
 import pytest
 from sqlalchemy import func, select, update
 
-from app import bot, llm, rag, webhook, worker
+from app import bot, core_client, llm, rag, webhook, worker
 from app.db import bot_turns, channels, contacts, engine, messages, templates
 from app.providers import MetaCloudProvider, TemplateNotApproved, WindowClosed, send
 from tests.conftest import fake_embed, make_channel, payload, sign
 
 HERE = os.path.dirname(os.path.dirname(__file__))
+REAL_GPU_BUSY, REAL_AUTHORIZE = core_client.gpu_busy, core_client.authorize_send  # antes de que el fixture `core` los cambie
+
+
+def _redis_url() -> str:
+    """La Redis del stack (docker compose) en la base 15, que no usan ni la app ni Playwright; la clave sale del .env."""
+    env = os.path.join(HERE, "..", "..", ".env")
+    password = ""
+    if os.path.exists(env):
+        for line in open(env, encoding="utf-8"):
+            key, sep, value = line.partition("=")
+            if sep and key.strip() == "REDIS_PASSWORD":
+                password = value.strip()
+    return f"redis://:{password}@127.0.0.1:6379/15"
 
 
 def count(table, *where):
@@ -126,6 +139,53 @@ def test_cinco_fallas_van_a_la_cola_de_fallidos(client, channel, queue, core, mo
     assert row.status == "DEAD" and row.attempts == 5 and "Ollama caído" in row.last_error
 
 
+def test_cinco_fallas_con_redis_quedan_en_la_lista_de_fallidos(client, channel, queue, core, monkeypatch):
+    """PLAN §1 (S9-2a): con la cola real (ZSET + lista), las esperas crecen 2, 4, 8 y 16 s y el quinto intento va a wa:dead."""
+    import time
+    from app.queue import DEAD, QUEUE, RedisQueue
+    rq = RedisQueue(_redis_url())
+    rq.r.delete(QUEUE, DEAD)
+    mid = _inbound(client, channel, queue)
+    monkeypatch.setattr(worker.commercial, "respond", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Ollama caído")))
+    waits = []
+    try:
+        for attempt in range(1, 6):
+            worker.process(rq, mid)
+            if attempt < 5:
+                waits.append(round(rq.r.zscore(QUEUE, mid) - time.time()))
+                rq.r.zadd(QUEUE, {mid: 0})  # ya le toca
+                assert rq.pop_due() == [mid]
+        assert waits == [2, 4, 8, 16]
+        assert rq.r.lrange(DEAD, 0, -1) == [mid.encode()] and rq.r.zscore(QUEUE, mid) is None
+    finally:
+        rq.r.delete(QUEUE, DEAD)
+
+
+def test_authorize_send_traduce_429_del_core_a_quota_exceeded(client, channel, queue, core, monkeypatch):
+    """PLAN §2 (S9-4b): el 429 real del core-api llega como QUOTA_EXCEEDED al worker (SKIPPED) y al portal (/internal/jobs)."""
+    import time
+    tools = core_client._post
+
+    def post(path, payload):
+        if path == "authorize-send":
+            return httpx.Response(429, json={"detail": {"code": "QUOTA_EXCEEDED", "message": "Llegaste al límite"}},
+                                  request=httpx.Request("POST", "http://core/" + path))
+        return tools(path, payload)
+
+    monkeypatch.setattr(core_client, "authorize_send", REAL_AUTHORIZE)
+    monkeypatch.setattr(core_client, "_post", post)
+    mid = _inbound(client, channel, queue)
+    worker.process(queue, mid, answer=lambda t, q: bot.Answer("hola", "f", "GPU", False, [], 1))
+    with engine.connect() as conn:
+        row = conn.execute(select(messages.c.status, messages.c.last_error).where(messages.c.id == uuid.UUID(mid))).one()
+    assert (row.status, row.last_error) == ("SKIPPED", "SendBlocked: QUOTA_EXCEEDED")
+    assert count(messages, messages.c.direction == "OUT") == 0 and queue.items == {}
+    raw = json.dumps({"exp": int(time.time()) + 60, "kind": "COMMERCIAL", "modules": ["WHATSAPP_COMERCIAL"], "action": "SEND_TEXT",
+                      "tenant_id": str(channel["tenant_id"]), "phone": "+528112345678", "text": "hola"}).encode()
+    r = client.post("/internal/jobs", content=raw, headers={"X-Signature": core_client.sign(raw)})
+    assert r.status_code == 429 and r.json()["detail"]["code"] == "QUOTA_EXCEEDED"
+
+
 def test_limite_del_plan_no_se_reintenta(client, channel, queue, core):
     core["blocked"] = "QUOTA_EXCEEDED"
     mid = _inbound(client, channel, queue)
@@ -165,6 +225,42 @@ def test_rag_nunca_recupera_fragmentos_de_otro_tenant(core):
     hits = rag.search(a, "¿Tienen silla Tiffany dorada?", embed=fake_embed)
     assert hits and all("Tiffany" not in h.text for h in hits)
     assert rag.sync(a, doc_a, embed=fake_embed) == 0  # sin cambios no se vuelve a embeber
+    assert "Tiffany" in rag.search(b, "¿Tienen silla Tiffany dorada?", embed=fake_embed)[0].text  # control: B sí encuentra lo suyo
+
+
+def test_respuesta_nunca_trae_datos_de_otro_salon(core):
+    """PLAN §6.1 (S10-3b): aunque el modelo repita todo su contexto, a A nunca le llega lo que solo tiene B."""
+    a, b = str(uuid.uuid4()), str(uuid.uuid4())
+    core["docs"][a] = [{"source_type": "CATALOGO", "source_id": "1", "text": "Insumo del catálogo: Silla Crossback de madera."}]
+    core["docs"][b] = [{"source_type": "CATALOGO", "source_id": "2", "text": "Insumo del catálogo: Silla Tiffany dorada secreta."}]
+    bot.answer(b, "¿Tienen silla Tiffany?", model=FakeLLM(), embed=fake_embed)  # B indexado
+
+    class Echo:
+        def chat(self, msgs, busy):
+            return llm.Reply(msgs[-1]["content"], "eco", "GPU")
+
+    for question in ("¿Tienen silla Tiffany dorada secreta?", "¿Qué sillas tienen?"):
+        got = bot.answer(a, question, model=Echo(), embed=fake_embed)
+        assert "secreta" not in got.text and "Tiffany" not in got.text, question
+    assert "secreta" in bot.answer(b, "¿Tienen silla Tiffany dorada secreta?", model=Echo(), embed=fake_embed).text  # el eco sí filtraría
+
+
+def test_bot_usa_cpu_si_el_core_dice_gpu_ocupada_o_no_responde(core, monkeypatch):
+    """PLAN §5 (S9-6): busy sale del core-api; si no contesta, se asume ocupada (mejor CPU que frenar un render)."""
+    tid = str(uuid.uuid4())
+    core["docs"][tid] = [{"source_type": "CATALOGO", "source_id": "1", "text": "Insumo del catálogo: Silla Crossback de madera."}]
+    monkeypatch.setattr(core_client, "gpu_busy", REAL_GPU_BUSY)
+    calls = []
+    for reply in ({"busy": True}, {"busy": False}, httpx.ConnectError("core caído")):
+        def post(path, payload, reply=reply):
+            if isinstance(reply, Exception):
+                raise reply
+            return httpx.Response(200, json=reply, request=httpx.Request("POST", "http://core/" + path))
+        monkeypatch.setattr(core_client, "_post", post)
+        model = FakeLLM()
+        bot.answer(tid, "¿Tienen silla Crossback de madera?", model=model, embed=fake_embed)
+        calls += model.calls
+    assert calls == [True, False, True]
 
 
 def test_sin_datos_parecidos_ofrece_a_una_persona(core):
