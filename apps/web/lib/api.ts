@@ -305,6 +305,7 @@ export interface QuotationSummary {
   updated_at: string;
   // Sprint 10b: quién aceptó (ONLINE = el cliente en B04, sin sesión), IP y navegador
   acceptance?: { by: "ONLINE" | "USER"; user_id: string | null; ip: string | null; user_agent: string | null } | null;
+  date_held_by_other?: boolean; // la fecha y el recinto ya los tiene otro lead (apartado o evento)
 }
 
 export interface QuotationItem {
@@ -342,7 +343,6 @@ export interface Quotation extends QuotationSummary {
   paid_total: string;
   event_id: string | null;
   hold_expires_at: string | null;
-  date_held_by_other: boolean;
   // salida de app/pricing.py (core-api)
   breakdown: {
     subtotal: string;

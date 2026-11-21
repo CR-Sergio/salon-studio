@@ -173,3 +173,24 @@ def test_pagos_simultaneos_no_pasan_del_total(client, env):
         codes = sorted(pool.map(pay, range(2)))
     assert codes == [201, 422]
     assert client.get(f"{Q}/{q['id']}", headers=h).json()["paid_total"] == "81200.00"
+
+
+@pytest.mark.parametrize("taken_by", ["HOLD", "EVENT"])
+def test_b04_con_la_fecha_tomada_por_otro_responde_lo_mismo_que_ve_a03(client, env, taken_by):
+    """B04 no se queda en "Por aceptar": la aceptación se guarda, sin apartado, y API, B04 y A03 dicen que la fecha ya no está."""
+    from app import proposals
+    h = env["h"]
+    _, qa = env["quotation"]("Ana")
+    client.post(f"{Q}/{qa['id']}/hold", headers=h)
+    if taken_by == "EVENT":
+        client.post(f"{Q}/{qa['id']}/accept", headers=h)
+        assert client.post(f"{Q}/{qa['id']}/payments", json={"kind": "DEPOSIT", "amount": "34800"}, headers=h).json()["event_id"]
+    lead_b, qb = env["quotation"]("Beto")
+    token = proposals.sign(uuid.UUID(qb["id"]))
+
+    r = client.post(f"/api/v1/public/proposals/{token}/accept", json={"accept_terms": True})
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["date_held_by_other"], r.json()["hold_expires_at"]) == ("ACCEPTED", True, None)
+    assert client.get(f"/api/v1/public/proposals/{token}").json()["date_held_by_other"] is True
+    a03 = client.get(f"{Q}?lead_id={lead_b['id']}", headers=h).json()
+    assert [(q["status"], q["date_held_by_other"]) for q in a03] == [("ACCEPTED", True)]

@@ -398,6 +398,7 @@ class QuotationSummary(BaseModel):
     valid_until: date | None
     updated_at: datetime
     acceptance: "Acceptance | None" = None  # Sprint 10b: quién aceptó, IP y navegador (A03)
+    date_held_by_other: bool = False  # la fecha y el recinto ya los tiene otro lead (apartado o evento): A03 lo avisa
 
 
 class PaymentIn(BaseModel):
@@ -431,4 +432,3 @@ class QuotationOut(QuotationSummary):
     paid_total: Decimal = Decimal("0.00")
     event_id: uuid.UUID | None = None
     hold_expires_at: datetime | None = None  # apartado vigente de este lead
-    date_held_by_other: bool = False

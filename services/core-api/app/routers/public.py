@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals, ratelimit, storage
 from app.activity import log
+from app.agenda import taken_by_other
 from app.db import get_db
 from app.hosts import token_hash
 from app.models import AIRenderCache, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
@@ -40,7 +41,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
     executive = db.get(User, lead.assigned_user_id) if lead.assigned_user_id else None
     renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id,
                                                                         AIRenderCache.rendered_image_url.is_not(None)))
-    return {"tenant": tenant.name, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
+    return {"tenant": tenant.name, "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
             "client": " ".join(filter(None, [lead.first_name, lead.last_name])), "event_type": lead.event_type.value if lead.event_type else None,
             "event_date": q.event_date, "location": location.name if location else None, "guests": q.guest_count,
             "executive": executive.full_name if executive else None,
@@ -75,7 +76,10 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
         qr.accept_quotation(q.id, request, actor, db)  # vencida → 409 con su mensaje
         db.commit()
         # Solo al aceptar (security-review 20/11/2026): repetir el POST con el enlace no renueva el apartado de 48 h
-        if not qr._event(db, q):
+        if taken_by_other(db, q):  # la aceptación queda; B04 y A03 avisan que la fecha ya no está y el asesor contacta
+            log(db, lead, actor, "HOLD", f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
+            db.commit()
+        elif not qr._event(db, q):
             qr.hold_date(q.id, actor, db)  # mismo apartado de 48 h de la Fase 1
     db.refresh(q)
     return _proposal_out(db, q)

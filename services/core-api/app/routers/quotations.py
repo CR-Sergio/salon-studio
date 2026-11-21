@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app import clock, modules, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
-from app.agenda import active_hold, ensure_date_free
+from app.agenda import active_hold, ensure_date_free, taken_by_other
 from app.db import get_db
 from app.models import (
     AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Module, Payment, Quotation, QuotationItem,
@@ -78,7 +78,7 @@ def _event(db: Session, q: Quotation) -> Event | None:
 def _out(db: Session, q: Quotation, breakdown: dict) -> QuotationOut:
     coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
     items = [QuotationItemOut.model_validate(i) for i in _items(db, q)]
-    summary = QuotationSummary.model_validate(q).model_dump()
+    summary = QuotationSummary.model_validate(q).model_dump(exclude={"date_held_by_other"})
     payments = _payments(db, q)
     event = _event(db, q)
     hold = active_hold(db, q.location_id, q.event_date) if q.location_id and q.event_date and not event else None
@@ -88,7 +88,7 @@ def _out(db: Session, q: Quotation, breakdown: dict) -> QuotationOut:
         payments=[PaymentOut.model_validate(p) for p in payments], paid_total=sum((p.amount for p in payments), Decimal("0.00")),
         event_id=event.id if event else None,
         hold_expires_at=hold.expires_at if hold and hold.lead_id == q.lead_id else None,
-        date_held_by_other=bool(hold and hold.lead_id != q.lead_id),
+        date_held_by_other=not event and taken_by_other(db, q),
     )
 
 
@@ -134,7 +134,10 @@ def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_u
     query = select(Quotation).where(Quotation.tenant_id == user.tenant_id)
     if lead_id:
         query = query.where(Quotation.lead_id == lead_id)
-    return db.scalars(query.order_by(Quotation.created_at.desc())).all()
+    rows = db.scalars(query.order_by(Quotation.created_at.desc())).all()
+    # A03 avisa en la cotización si su fecha ya es de otro (gap B04 "fecha tomada"); solo las que esperan anticipo
+    return [QuotationSummary.model_validate(q).model_copy(update={"date_held_by_other": q.status in (
+        QuotationStatus.SENT, QuotationStatus.ACCEPTED) and not _event(db, q) and taken_by_other(db, q)}) for q in rows]
 
 
 @router.get("/{quotation_id}", response_model=QuotationOut, summary="Cotización con desglose y reglas aplicadas (A06)")

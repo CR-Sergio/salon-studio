@@ -5,11 +5,11 @@
 // el ejecutivo en A06; por eso no hay métodos de pago aquí (la pasarela queda pendiente antes de producción).
 import { use, useEffect, useState } from "react";
 import { CATEGORY_LABEL, EVENT_TYPE_LABEL, PAYMENT_KIND_LABEL, api, type CatalogCategory, type EventType, type PaymentKind } from "@/lib/api";
-import { cents, dateTime, shortDate } from "@/lib/format";
+import { cents, dateTime, setSalonTimeZone, shortDate } from "@/lib/format";
 
 type Amount = { percentage: string; amount: string };
 interface Proposal {
-  tenant: string; folio: string; status: "SENT" | "ACCEPTED" | "EXPIRED"; valid_until: string | null; client: string;
+  tenant: string; timezone: string; folio: string; status: "SENT" | "ACCEPTED" | "EXPIRED"; valid_until: string | null; client: string;
   event_type: EventType | null; event_date: string | null; location: string | null; guests: number | null; executive: string | null;
   items: { name: string; category: CatalogCategory; quantity: string; unit_price: string; total: string }[];
   breakdown: {
@@ -32,15 +32,19 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
   const [sending, setSending] = useState(false);
   const path = `/public/proposals/${encodeURIComponent(token)}`;
 
+  const show = (x: Proposal) => {
+    setSalonTimeZone(x.timezone); // las horas de B04 van en la zona del salón
+    setP(x);
+  };
   useEffect(() => {
-    api<Proposal>(path).then(setP).catch((e) => setError(e.message));
+    api<Proposal>(path).then(show).catch((e) => setError(e.message));
   }, [path]);
 
   async function accept() {
     setSending(true);
     setError("");
     try {
-      setP(await api<Proposal>(`${path}/accept`, { method: "POST", body: JSON.stringify({ accept_terms: true }) }));
+      show(await api<Proposal>(`${path}/accept`, { method: "POST", body: JSON.stringify({ accept_terms: true }) }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo aceptar la propuesta");
     }
@@ -153,7 +157,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 
         <Payments p={p} />
 
-        {p.status === "SENT" && (
+        {p.status === "SENT" && !p.date_held_by_other && (
           <>
             <label className="flex items-start gap-3 rounded-card border border-outline bg-surface p-4 shadow-card">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1 h-5 w-5 accent-gold" />
@@ -176,7 +180,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         </section>
       </div>
 
-      {deposit && !p.event_confirmed && p.status !== "EXPIRED" && (
+      {deposit && !p.event_confirmed && p.status !== "EXPIRED" && !p.date_held_by_other && (
         <footer className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-md items-center justify-between border-t border-outline bg-surface px-4 py-3">
           <div>
             <p className="text-label font-normal text-on-surface-variant">Anticipo para confirmar</p>
@@ -192,8 +196,8 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 function StatusBanner({ p }: { p: Proposal }) {
   if (p.event_confirmed) return <Banner tone="ok" icon="celebration" text="¡Fecha confirmada! Te enviamos por WhatsApp el acceso a tu panel de anfitrión." />;
   if (p.status === "EXPIRED") return <Banner tone="bad" icon="event_busy" text="Esta propuesta venció. Escríbele a tu asesor para renovarla." />;
+  if (p.date_held_by_other) return <Banner tone="bad" icon="event_busy" text="La fecha ya no está disponible: otra persona la apartó antes. Tu asesor te contactará para ofrecerte opciones." />;
   if (p.status !== "ACCEPTED") return null;
-  if (p.date_held_by_other) return <Banner tone="bad" icon="warning" text="Aceptaste la propuesta, pero la fecha la apartó otra persona. Tu asesor te ofrecerá opciones." />;
   const until = p.hold_expires_at ? ` hasta el ${dateTime(p.hold_expires_at)}` : "";
   return <Banner tone="ok" icon="task_alt" text={`Aceptaste la propuesta. Tu fecha quedó apartada${until} y se confirma con tu anticipo.`} />;
 }

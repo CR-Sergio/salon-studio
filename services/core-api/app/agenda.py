@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.models import DateHold, Event, HoldStatus
+from app.models import DateHold, Event, HoldStatus, Quotation
 
 
 def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
@@ -40,3 +40,13 @@ def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uu
         raise HTTPException(status.HTTP_409_CONFLICT,
                             f"La fecha está apartada para otro prospecto hasta el {hold.expires_at.astimezone(clock.tenant_zone(db, hold.tenant_id)).strftime('%d/%m/%Y %H:%M')}")
     return hold
+
+
+def taken_by_other(db: Session, q: Quotation) -> bool:
+    """La fecha y el recinto de la cotización ya son de otro: un apartado vigente de otro lead o el evento de otra cotización.
+    Lo leen igual A06, A03 (`date_held_by_other`) y B04, que con esto no aparta y avisa que la fecha ya no está disponible."""
+    if not q.location_id or not q.event_date:
+        return False
+    hold = active_hold(db, q.location_id, q.event_date)
+    return bool(hold and hold.lead_id != q.lead_id) or db.scalar(select(Event.id).where(
+        Event.location_id == q.location_id, Event.event_date == q.event_date, Event.quotation_id != q.id)) is not None

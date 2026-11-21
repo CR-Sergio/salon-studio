@@ -14,7 +14,7 @@ import {
   type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type Lead, type LeadRef, type LeadWrite,
   type QuotationSummary, type Stage, type User,
 } from "@/lib/api";
-import { cents, dateTime, money, shortDate } from "@/lib/format";
+import { cents, dateTime, money, salonLocalToIso, shortDate } from "@/lib/format";
 
 // Cotizaciones del lead (A03 "Cotizaciones vinculadas") · Sprint 3
 function LinkedQuotations({ leadId, readOnly, onError, userName }: {
@@ -54,6 +54,12 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
                   {q.acceptance.by === "ONLINE" ? "Aceptó el cliente en línea (B04, sin sesión)" : `Aceptó ${userName(q.acceptance.user_id) ?? "un usuario del salón"} en el portal`}
                   {q.acceptance.ip ? ` · IP ${q.acceptance.ip}` : ""}
                   {q.acceptance.user_agent ? <span className="block truncate" title={q.acceptance.user_agent}>Navegador: {q.acceptance.user_agent}</span> : null}
+                </p>
+              )}
+              {q.date_held_by_other && (
+                <p role="alert" className="mt-1 flex items-center gap-1 rounded-control bg-error-bg px-2 py-1 text-label text-error">
+                  <span className="material-symbols-outlined text-base" aria-hidden>event_busy</span>
+                  La fecha ya no está disponible: la tiene otro prospecto. Contacta al cliente para ofrecerle opciones.
                 </p>
               )}
             </div>
@@ -340,7 +346,6 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
   const [adding, setAdding] = useState(false);
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const base = `/crm/leads/${props.leadId}/appointments`;
-  const toIso = (local: string) => new Date(local).toISOString();
 
   async function send(path: string, method: string, body: object) {
     try {
@@ -358,7 +363,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
     const f = new FormData(e.currentTarget);
     const ok = await send(base, "POST", {
       title: String(f.get("title")).trim(),
-      scheduled_at: toIso(String(f.get("scheduled_at"))),
+      scheduled_at: salonLocalToIso(String(f.get("scheduled_at"))),
       location_id: String(f.get("location_id")) || null,
     });
     if (ok) setAdding(false);
@@ -427,7 +432,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const v = String(new FormData(e.currentTarget).get("when"));
-                  if (await send(`${base}/${a.id}`, "PATCH", { scheduled_at: toIso(v) })) setRescheduling(null);
+                  if (await send(`${base}/${a.id}`, "PATCH", { scheduled_at: salonLocalToIso(v) })) setRescheduling(null);
                 }}
               >
                 <input name="when" type="datetime-local" required aria-label="Nueva fecha y hora" className={inputCls} />
