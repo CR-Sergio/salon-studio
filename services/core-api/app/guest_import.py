@@ -16,11 +16,15 @@ from app.phones import to_e164
 
 MAX_PARTY = 20  # Q18 (propuesta mientras tanto)
 MAX_ROWS = 5000  # shortcut: tope de filas por archivo; si un salón lo pide, se sube
+MAX_COLS = 20  # solo se leen las primeras 20 columnas (las 5 de la lista caben de sobra)
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # security-review: tope de la subida
+MAX_UNZIPPED_BYTES = 50 * 1024 * 1024  # security-review: tope de lo descomprimido (bomba zip)
+MAX_RATIO = 100  # una hoja normal se comprime ~10-30 veces; más que esto es una bomba
 COLUMNS = {"nombre": "first_name", "telefono": "phone", "grupo": "group_name", "mesa": "table_number", "pases": "party_size"}
 REQUIRED_COLUMNS = ("nombre", "telefono")
 LABELS = {"nombre": "nombre", "telefono": "teléfono", "grupo": "grupo", "mesa": "mesa", "pases": "pases"}
 Code = Literal["REQUIRED", "BAD_PHONE", "DUPLICATE_IN_FILE", "DUPLICATE_IN_EVENT", "BAD_TABLE", "BAD_PARTY_SIZE",
-               "TOO_LONG", "BAD_FILE", "EMPTY"]
+               "TOO_LONG", "BAD_FILE", "EMPTY", "FILE_TOO_LARGE"]
 
 
 @dataclass(frozen=True)
@@ -61,15 +65,35 @@ def _int(value) -> int | None:
     return int(text) if text.isdigit() else None
 
 
-def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
+def _check_zip(data: bytes) -> None:
+    """Antes de openpyxl: el tamaño descomprimido y la razón de compresión de cada miembro (bomba zip)."""
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ImportFailed([ImportError_(0, "archivo", "FILE_TOO_LARGE")])
+    try:
+        infos = zipfile.ZipFile(io.BytesIO(data)).infolist()
+    except zipfile.BadZipFile:
+        raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
+    too_big = sum(i.file_size for i in infos) > MAX_UNZIPPED_BYTES
+    if too_big or any(i.file_size > MAX_RATIO * max(i.compress_size, 1) and i.file_size > 1024 * 1024 for i in infos):
+        raise ImportFailed([ImportError_(0, "archivo", "FILE_TOO_LARGE")])
+
+
+def _rows(data: bytes):
+    """Fila por fila, con columnas y filas acotadas (nunca toda la hoja en memoria)."""
     try:
         sheet = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
-        rows = list(sheet.iter_rows(values_only=True, max_row=MAX_ROWS + 1))
+        yield from sheet.iter_rows(values_only=True, max_row=MAX_ROWS + 1, max_col=MAX_COLS)
     except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
-    if not rows:
+
+
+def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
+    _check_zip(data)
+    rows = _rows(data)
+    header = next(rows, None)
+    if header is None:
         raise ImportFailed([ImportError_(1, "archivo", "EMPTY")])
-    index = {COLUMNS[_key(h)]: i for i, h in enumerate(rows[0]) if _key(h) in COLUMNS}
+    index = {COLUMNS[_key(h)]: i for i, h in enumerate(header) if _key(h) in COLUMNS}
     missing = [ImportError_(1, LABELS[c], "REQUIRED") for c in REQUIRED_COLUMNS if COLUMNS[c] not in index]
     if missing:
         raise ImportFailed(missing)
@@ -81,7 +105,7 @@ def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
     errors: list[ImportError_] = []
     out: list[GuestImportRow] = []
     seen: set[str] = set()
-    for n, row in enumerate(rows[1:], start=2):
+    for n, row in enumerate(rows, start=2):
         if all(_text(v) == "" for v in row):
             continue
         bad: list[ImportError_] = []

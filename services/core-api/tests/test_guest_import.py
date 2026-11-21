@@ -56,3 +56,29 @@ def test_falta_una_columna_obligatoria_o_no_es_excel():
     with pytest.raises(gi.ImportFailed) as e:
         gi.parse(xlsx([]), existing_phones=set())
     assert e.value.errors[0].code == "EMPTY"
+
+
+def test_archivo_que_pasa_el_limite_de_bytes_se_rechaza_sin_abrirlo():
+    """Security-review (agotamiento de recursos): la subida tiene tope de bytes."""
+    with pytest.raises(gi.ImportFailed) as e:
+        gi.parse(b"0" * (gi.MAX_UPLOAD_BYTES + 1), existing_phones=set())
+    assert e.value.errors[0].code == "FILE_TOO_LARGE"
+
+
+def test_bomba_zip_se_rechaza_antes_de_openpyxl():
+    """Un .xlsx válido con un miembro que se infla ~1000 veces: sin el tope, openpyxl lo abre y lo procesa."""
+    import zipfile
+    buf = io.BytesIO(xlsx([["Ana", "8112345678", None, None, 1]]))
+    with zipfile.ZipFile(buf, "a", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/media/relleno.bin", b"\0" * (10 * 1024 * 1024))
+    data = buf.getvalue()
+    assert len(data) < gi.MAX_UPLOAD_BYTES  # pequeña al subirla
+    with pytest.raises(gi.ImportFailed) as e:
+        gi.parse(data, existing_phones=set())
+    assert e.value.errors[0].code == "FILE_TOO_LARGE"
+
+
+def test_columnas_de_mas_no_se_leen():
+    wide = ["Ana", "8112345678"] + ["x"] * 500
+    rows = gi.parse(xlsx([wide], header=["Nombre", "Teléfono"] + [f"c{i}" for i in range(500)]), existing_phones=set())
+    assert rows[0].first_name == "Ana"
