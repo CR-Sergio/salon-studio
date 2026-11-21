@@ -35,7 +35,7 @@ up() {
   mkdir -p "$RUN"
   (cd "$ROOT" && docker compose up -d db redis storage >/dev/null 2>&1) || { echo "docker compose falló: ¿Docker Desktop arriba?"; exit 1; }
   (cd "$CORE" && E2E_API_PORT=$API CORS_ORIGINS="http://localhost:$WEB" WEB_PUBLIC_URL="http://localhost:$WEB" E2E_FAKE_RENDER=1 COOKIE_SECURE=0 \
-     WHATSAPP_SIMULATOR=1 WHATSAPP_BROKER_URL="http://127.0.0.1:$BROKER" FEATURES_DISABLED=WHATSAPP_INVITADOS,CROQUIS_2D,CHECKIN_QR \
+     WHATSAPP_SIMULATOR=1 WHATSAPP_BROKER_URL="http://127.0.0.1:$BROKER" FEATURES_DISABLED=CROQUIS_2D,CHECKIN_QR \
      "$PY_CORE" scripts/e2e_server.py >"$RUN/api.log" 2>&1 &)
   wait_url "http://127.0.0.1:$API/health" 120 || exit 1   # la base ya está migrada y sembrada
   echo "api $(port_pid $API)" >>"$RUN/pids"

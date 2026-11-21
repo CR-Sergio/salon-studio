@@ -209,9 +209,13 @@ async function printApi(r) {
 function printMessages(msgs) {
   for (const m of msgs) {
     const b = m.body ?? {};
-    const text = b.text?.body ?? b.text ?? b.interactive?.body?.text ?? b.document?.caption ?? b.image?.caption ?? b.template?.name ?? "";
+    // Sprint 11: la plantilla invitacion_evento con sus variables y sus botones (payload rsvp:si/no), y la ubicación del pase
+    const tpl = b.template ? `${b.template.name}: ${(b.template.components?.[0]?.parameters ?? []).map((p) => p.text).join(" | ")}` : "";
+    const text = b.text?.body ?? b.text ?? b.interactive?.body?.text ?? b.document?.caption ?? b.image?.caption ?? (tpl || b.location?.name) ?? "";
     const a = b.interactive?.action ?? {};
-    const opts = [...(a.buttons ?? []).map((x) => x.reply), ...(a.sections ?? []).flatMap((s) => s.rows)].map((o) => `[${o.id} · ${o.title}]`);
+    const tplButtons = (b.template?.components ?? []).filter((c) => c.type === "button")
+      .map((c, i) => ({ id: c.parameters?.[0]?.payload, title: ["Confirmar asistencia", "No podré asistir"][i] ?? "Responder" }));
+    const opts = [...(a.buttons ?? []).map((x) => x.reply), ...(a.sections ?? []).flatMap((s) => s.rows), ...tplButtons].map((o) => `[${o.id} · ${o.title}]`);
     out(`${m.direction === "IN" ? "→" : "←"} ${m.sender ?? ""} ${String(text).replace(/\n+/g, " ⏎ ")} ${opts.join(" ")}`.trim());
   }
 }
