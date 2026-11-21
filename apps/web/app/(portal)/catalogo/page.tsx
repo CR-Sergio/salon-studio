@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import { api, CATEGORY_LABEL, CHARGE_UNIT_LABEL, type CatalogCategory, type CatalogItem } from "@/lib/api";
 import { money } from "@/lib/format";
@@ -251,7 +252,6 @@ export default function CatalogPage() {
 
 function Thumb({ item, className }: { item: CatalogItem; className: string }) {
   return item.texture_sample_url ? (
-    // eslint-disable-next-line @next/next/no-img-element
     <img src={item.texture_sample_url} alt={item.item_name} className={`w-full object-cover ${className}`} />
   ) : (
     <div className={`flex w-full items-center justify-center bg-surface-high ${className}`} aria-hidden>
@@ -282,6 +282,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
   const ref = useRef<HTMLDialogElement>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [ask, confirmDialog] = useConfirm();
   const existing = item && item !== "new" ? item : null;
 
   useEffect(() => {
@@ -323,7 +324,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
 
   async function onDelete() {
     // DEC: borrar = archivar; las cotizaciones que ya lo usan lo conservan
-    if (!existing || !window.confirm(`¿Archivar «${existing.item_name}»? Sale del catálogo, pero las cotizaciones que ya lo usan lo conservan.`)) return;
+    if (!existing || !(await ask({ title: "Archivar insumo", message: `¿Archivar «${existing.item_name}»? Sale del catálogo, pero las cotizaciones que ya lo usan lo conservan.`, confirmLabel: "Archivar" }))) return;
     try {
       await api(`/catalog/items/${existing.id}`, { method: "DELETE" });
       onSaved(existing.id, true);
@@ -341,6 +342,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="item-title" className="w-full max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+      {confirmDialog}
       {item && (
         <form key={existing?.id ?? "new"} onSubmit={onSubmit} className="space-y-5 p-6">
           <div className="flex items-start justify-between">

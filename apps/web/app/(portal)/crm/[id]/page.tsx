@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { DuplicatesWarning, inputCls, LeadFormFields, leadPayload } from "@/components/LeadForm";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
 import LeadConversation from "@/components/LeadConversation";
 import { usePortal } from "@/components/PortalContext";
@@ -79,6 +80,7 @@ export default function LeadPage() {
   const [editing, setEditing] = useState(false);
   const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
   const [notice, setNotice] = useState("");
+  const [ask, confirmDialog] = useConfirm();
   const [accepted, setAccepted] = useState<QuotationSummary | null>(null);
 
   const load = useCallback(() => {
@@ -130,7 +132,7 @@ export default function LeadPage() {
   }
 
   async function archive() {
-    if (!window.confirm(`¿Archivar a ${leadName(lead!)}? Saldrá del Kanban, pero su historial se conserva.`)) return;
+    if (!(await ask({ title: "Archivar lead", message: `¿Archivar a ${leadName(lead!)}? Saldrá del Kanban, pero su historial se conserva.`, confirmLabel: "Archivar" }))) return;
     try {
       await api(`/crm/leads/${id}`, { method: "DELETE" });
       window.dispatchEvent(new Event(LEADS_CHANGED));
@@ -151,6 +153,7 @@ export default function LeadPage() {
 
   return (
     <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      {confirmDialog}
       <nav aria-label="Ruta" className="flex items-center gap-2 text-on-surface-variant">
         <Link href="/crm" className="hover:text-gold hover:underline">CRM de Leads</Link>
         <span aria-hidden>/</span>

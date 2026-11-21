@@ -35,8 +35,8 @@ test("A04: el apartado de 48 h aparece por recinto, muestra el anticipo y se lib
   await chip.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/A04-calendario.png`, fullPage: true });
 
-  page.once("dialog", (d) => d.accept());
   await card.getByRole("button", { name: "Liberar fecha" }).click();
+  await page.getByRole("alertdialog", { name: "Liberar fecha" }).getByRole("button", { name: "Liberar fecha" }).click();
   await expect(card).toContainText("Disponible");
   await expect(chip).toHaveCount(0);
   await page.getByRole("tab", { name: "Vista mes" }).click();

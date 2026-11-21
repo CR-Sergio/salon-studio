@@ -51,9 +51,9 @@ test("el administrador da de alta, edita, desactiva y archiva un insumo", async 
   await expect(page.getByRole("row", { name: new RegExp(sku) })).toBeVisible();
 
   // archivar (DEC: borrar = archivar)
-  page.once("dialog", (d) => d.accept());
   await detail.getByRole("button", { name: "Editar insumo" }).click();
   await dialog.getByRole("button", { name: "Archivar" }).click();
+  await page.getByRole("alertdialog", { name: "Archivar insumo" }).getByRole("button", { name: "Archivar" }).click();
   await expect(page.getByText(name)).toHaveCount(0);
 });
 

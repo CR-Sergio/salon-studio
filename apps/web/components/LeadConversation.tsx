@@ -7,7 +7,6 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 type Sender = "CONTACT" | "BOT" | "AGENT";
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 interface WaMsg { id: string; direction: "IN" | "OUT"; sender: Sender; agent_name: string | null; kind: string; body: Record<string, any>; status: string; created_at: string }
 interface Conversation { mode: "BOT" | "HUMAN" | null; contact_name: string | null; messages: WaMsg[] }
 

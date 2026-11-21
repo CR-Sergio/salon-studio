@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, ApiError, AREA_LABEL, CHARGE_UNIT_LABEL, LIGHTING, leadName,
@@ -57,6 +58,7 @@ function Ambiance() {
   const [session, setSession] = useState<{ render: Render; name: string; at: string }[]>([]);
   const [impact, setImpact] = useState<RenderImpact | null>(null);
   const [notice, setNotice] = useState("");
+  const [ask, confirmDialog] = useConfirm();
   const preloaded = useRef(false);
 
   useEffect(() => {
@@ -156,7 +158,7 @@ function Ambiance() {
       await api(url, { method: "POST" });
     } catch (e) {
       // DEC vajilla por instancia: un render que no pasó las verificaciones solo se adjunta a propósito
-      if (!(e instanceof ApiError) || e.code !== "QUALITY_CHECK_FAILED" || !window.confirm(`${e.message}\n\n¿Adjuntarlo de todos modos?`)) {
+      if (!(e instanceof ApiError) || e.code !== "QUALITY_CHECK_FAILED" || !(await ask({ title: "Render con advertencias", message: `${e.message}\n\n¿Adjuntarlo de todos modos?`, confirmLabel: "Adjuntar de todos modos" }))) {
         setNotice((e as Error).message);
         return;
       }
@@ -190,6 +192,7 @@ function Ambiance() {
 
   return (
     <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      {confirmDialog}
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div className="space-y-2">
           <h1 className="font-display text-[40px] leading-[48px] text-on-surface">Ambientación IA</h1>
@@ -331,7 +334,6 @@ function Ambiance() {
                   <li key={s.render.id}>
                     <button type="button" onClick={() => setRender(s.render)}
                       className={`w-full overflow-hidden rounded-card border bg-surface text-left shadow-card ${render?.id === s.render.id ? "border-gold" : "border-outline/60"}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={s.render.image_url!} alt="" className="aspect-[4/3] w-full object-cover" />
                       <p className="truncate px-3 pt-2 font-semibold">{s.name || "Combinación"}</p>
                       <p className="px-3 pb-2 text-label text-on-surface-variant">{dateTime(s.at)} · {LIGHTING.find((l) => l.id === s.render.lighting_preset)?.label}</p>
@@ -423,10 +425,8 @@ function Compare({ before, after }: { before: string; after: string | null }) {
   const box = useRef<HTMLDivElement>(null);
   return (
     <div ref={box} className="relative overflow-hidden rounded-card bg-navy shadow-card">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={before} alt="Foto real vacía (espacio base)" className="block w-full" />
       {after && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={after} alt="Render IA decorado" className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 0 0 ${pos}%)` }} />
       )}
       <div className="absolute left-4 top-4 flex flex-wrap gap-2">

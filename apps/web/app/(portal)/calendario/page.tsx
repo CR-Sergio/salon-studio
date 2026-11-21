@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, EVENT_TYPE_LABEL, type EventType } from "@/lib/api";
 import { localToday, money } from "@/lib/format";
@@ -53,6 +54,7 @@ export default function CalendarPage() {
   const [data, setData] = useState<Calendar | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [ask, confirmDialog] = useConfirm();
 
   const load = useCallback(() => {
     api<Calendar>(`/calendar?month=${month}`).then(setData).catch((e) => setError(e.message));
@@ -81,7 +83,7 @@ export default function CalendarPage() {
   }
 
   async function release(hold: Entry) {
-    if (!window.confirm(`¿Liberar la fecha de ${hold.lead_name}? El recinto queda disponible para otros clientes.`)) return;
+    if (!(await ask({ title: "Liberar fecha", message: `¿Liberar la fecha de ${hold.lead_name}? El recinto queda disponible para otros clientes.`, confirmLabel: "Liberar fecha" }))) return;
     try {
       await api(`/holds/${hold.id}/release`, { method: "POST" });
       load();
@@ -102,6 +104,7 @@ export default function CalendarPage() {
 
   return (
     <main className="flex flex-1 gap-6 overflow-y-auto bg-background px-8 pb-10 pt-6">
+      {confirmDialog}
       <section className="min-w-0 flex-1 space-y-5">
         <header className="flex flex-wrap items-center gap-4 border-b border-outline pb-4">
           <h1 className="font-display text-3xl text-on-surface">Disponibilidad de salones</h1>

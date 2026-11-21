@@ -8,7 +8,7 @@
 //   snapshot --aria [--path f] | screenshot --path f | sim-send <tel> "<texto>" [--reply-id ID --reply-title T]
 //   sim-read <tel> | open-link <tel> <propuesta|anfitrion|rsvp|pase> [--keep] | upload (…selector…) --file f
 //   api-get <ruta> --as <usuario> [--expr "d => …"] | api-post <ruta> --as <usuario> [--json '{…}'] [--method PATCH] [--expr …]
-//   module <MODULO> on|off | url | reload | select (…selector…) --value <texto o value> · click acepta --accept-dialog (confirm())
+//   module <MODULO> on|off | url | reload | select (…selector…) --value <texto o value> · los diálogos de la app son role=alertdialog: clic en su botón
 //   api-get/api-post --open "d => d.url" abre esa URL sin imprimirla · --as plataforma pasa el TOTP con .verify-run/platform.json
 // Todo lo que imprime pasa por `mask` (sin tokens ni enlaces firmados) y queda en .verify-run/evidencia/control-salon/transcript.log.
 import { spawn } from "node:child_process";
@@ -138,10 +138,7 @@ async function start() {
 async function daemon() {
   const browser = await chromium.launch({ args: [`--remote-debugging-port=${CDP_PORT}`] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  // Sin un listener, Playwright descarta solo cada confirm() en esta conexión y le gana a `click --accept-dialog`.
-  // El listener vacío deja el diálogo abierto para que lo conteste el comando que lo provocó.
-  ctx.on("page", (pg) => pg.on("dialog", () => {}));
-  (await ctx.newPage()).on("dialog", () => {});
+  await ctx.newPage();
   browser.on("disconnected", () => process.exit(0));
   await new Promise(() => {}); // vive hasta que `stop` lo mate
 }
@@ -270,10 +267,8 @@ const COMMANDS = {
   },
   async click() {
     const { p } = await page();
-    // confirm() nativo: con --accept-dialog lo acepta como el usuario; sin él lo cancela, para que no quede abierto
-    p.once("dialog", (d) => (flags["accept-dialog"] ? d.accept() : d.dismiss()).catch(() => {}));
+    if (flags["accept-dialog"]) fail("la app ya no usa confirm(): haz clic en el botón del diálogo (--within \"<título>\")");
     await locate(p).click({ timeout: Number(flags.timeout ?? 15) * 1000 });
-    if (flags["accept-dialog"]) await p.waitForLoadState("networkidle").catch(() => {});
     out("clic");
   },
   async upload() {

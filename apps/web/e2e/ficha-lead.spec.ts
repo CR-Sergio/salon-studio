@@ -48,8 +48,8 @@ test("ficha: agendar cita, cambiar etapa, editar con aviso de duplicado y archiv
   await expect(page.getByText(other.phone, { exact: true })).toBeVisible();
 
   // archivar (solo ADMIN): sale del Kanban
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Archivar" }).click();
+  await page.getByRole("alertdialog", { name: "Archivar lead" }).getByRole("button", { name: "Archivar" }).click();
   await expect(page).toHaveURL(/\/crm$/);
   await expect(page.getByRole("heading", { name: "CRM de Leads" })).toBeVisible();
   await expect(page.getByText(`Prueba E2E ${id}`)).toHaveCount(0);

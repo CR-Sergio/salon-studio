@@ -111,7 +111,6 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_camera</span>Ambientación del Salón</h2>
             <div className="mt-3 flex snap-x gap-3 overflow-x-auto">
               {p.renders.map((src, i) => (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img key={src} src={src} alt={`Ambientación propuesta ${i + 1}`} className="aspect-[4/3] w-full shrink-0 snap-center rounded-control object-cover" />
               ))}
             </div>

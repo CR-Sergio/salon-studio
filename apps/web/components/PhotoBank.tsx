@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import { AREA_LABEL, CLASS_LABEL, api, type AreaType, type LocationPhoto, type MaskClass } from "@/lib/api";
 
@@ -98,6 +99,8 @@ function StatusPill({ status }: { status: LocationPhoto["status"] }) {
 function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; locationId: string; onChange: () => void }) {
   const { isAdmin } = usePortal();
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("photo");
+  const [ask, confirmDialog] = useConfirm();
+  const [error, setError] = useState("");
   const [shown, setShown] = useState<string[] | null>(null); // null = todas las clases encendidas
   const [fixing, setFixing] = useState(false);
   const classes = Object.entries(photo.classes ?? {}).sort((a, b) => b[1].area_pct - a[1].area_pct);
@@ -105,13 +108,15 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
   const src = view === "depth" ? photo.depth_preview_url : photo.photo_url;
 
   async function remove() {
-    if (!confirm("¿Quitar esta foto? Si ya se usó en un render, se archiva.")) return;
-    await api(`/locations/${locationId}/photos/${photo.id}`, { method: "DELETE" }).catch((e) => alert(e.message));
-    onChange();
+    if (!(await ask({ title: "Quitar foto", message: "¿Quitar esta foto? Si ya se usó en un render, se archiva.", confirmLabel: "Quitar" }))) return;
+    setError("");
+    await api(`/locations/${locationId}/photos/${photo.id}`, { method: "DELETE" }).then(onChange, (e) => setError(e.message));
   }
 
   return (
     <article className={`flex flex-col justify-between rounded-card border p-3.5 ${photo.status === "FAILED" ? "border-error/40 bg-error-bg/30" : "border-outline bg-surface"}`}>
+      {confirmDialog}
+      {error && <p role="alert" className="mb-2 rounded-control bg-error-bg px-2 py-1 text-label text-error">{error}</p>}
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="font-semibold">{AREA_LABEL[photo.area_type]}</span>
