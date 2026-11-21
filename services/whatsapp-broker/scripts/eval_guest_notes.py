@@ -14,6 +14,7 @@ from app import guest_notes, llm
 def main() -> int:
     suite = json.loads(guest_notes.SUITE.read_text(encoding="utf-8"))
     model = llm.OllamaLLM()
+    model.chat([{"role": "user", "content": "Responde solo: listo"}], False)  # carga el modelo; la primera vez pasa de 5 s
     ok = 0
     for case in suite:
         t0 = time.perf_counter()
