@@ -117,7 +117,10 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                     continue  # un solo canal por firma
                 names = {c.get("wa_id"): c.get("profile", {}).get("name") for c in value.get("contacts", [])}
                 for msg in value.get("messages", []):
-                    phone = e164(str(msg.get("from", "")))
+                    phone, pmid = e164(str(msg.get("from", ""))), str(msg.get("id", ""))[:200] or None
+                    if pmid and conn.scalar(select(messages.c.id).where(messages.c.channel_id == channel.id,
+                                                                        messages.c.provider_message_id == pmid)):
+                        continue  # reintento de Meta: ya se guardó y no cuenta para el límite del contacto
                     if not _within_rate(str(channel.id), phone):
                         log.warning("contacto %s pasó el límite de mensajes por minuto: se ignora", mask(phone))
                         continue
@@ -128,7 +131,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                     kind, body = _parse(msg)
                     mid = conn.execute(pg_insert(messages).values(
                         id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact_id, direction="IN", sender="CONTACT",
-                        provider_message_id=str(msg.get("id", ""))[:200] or None, kind=kind, body=body, status="QUEUED",
+                        provider_message_id=pmid, kind=kind, body=body, status="QUEUED",
                     ).on_conflict_do_nothing(index_elements=["channel_id", "provider_message_id"],
                                              index_where=messages.c.provider_message_id.is_not(None)).returning(messages.c.id)).scalar()
                     if mid:

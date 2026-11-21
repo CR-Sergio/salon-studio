@@ -264,6 +264,15 @@ def test_un_contacto_no_pasa_de_10_mensajes_por_minuto(client, channel, queue):
     assert count(messages) == 10 and len(queue.items) == 10  # no quema la cuota ni la GPU del salón
 
 
+def test_los_reintentos_de_meta_no_cuentan_para_el_limite_del_contacto(client, channel, queue):
+    """interrogate Sprint 11: con el broker lento Meta reintenta todo; esos repetidos no son mensajes nuevos del contacto
+    y no deben hacer que se pierda el siguiente toque o pregunta (el 200 hace que Meta ya no lo reenvíe)."""
+    for _ in range(10):
+        assert post(client, channel, payload(channel, msg_id="wamid.reintento")).status_code == 200
+    assert post(client, channel, payload(channel, msg_id="wamid.nuevo")).status_code == 200
+    assert count(messages) == 2 and len(queue.items) == 2
+
+
 def test_internal_no_atiende_por_el_tunel_y_sin_documentacion(client):
     r = client.post("/internal/jobs", content=b"{}", headers={"X-Forwarded-For": "203.0.113.9"})
     assert r.status_code == 404
