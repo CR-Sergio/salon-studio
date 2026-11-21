@@ -22,7 +22,12 @@ def today_in(tz: str) -> date:
     return now_utc().astimezone(ZoneInfo(tz)).date()
 
 
-def tenant_today(db: Session, tenant_id: uuid.UUID) -> date:
+def tenant_zone(db: Session, tenant_id: uuid.UUID) -> ZoneInfo:
+    """Zona del salón: toda fecha y hora que ve el usuario (bitácora, bot, errores) se convierte con esta, nunca UTC."""
     from app.models import Tenant
 
-    return today_in(db.scalar(select(Tenant.timezone).where(Tenant.id == tenant_id)) or DEFAULT_TIMEZONE)
+    return ZoneInfo(db.scalar(select(Tenant.timezone).where(Tenant.id == tenant_id)) or DEFAULT_TIMEZONE)
+
+
+def tenant_today(db: Session, tenant_id: uuid.UUID) -> date:
+    return now_utc().astimezone(tenant_zone(db, tenant_id)).date()

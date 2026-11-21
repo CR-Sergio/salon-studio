@@ -6,7 +6,6 @@ Los mismos datos que consultará el bot comercial: eventos confirmados, apartado
 import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -15,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.db import get_db
 from app.models import (Appointment, AppointmentStatus, DateHold, Event, HoldStatus, Lead, LeadActivity, Location, Payment,
-                        Quotation, Tenant, User)
+                        Quotation, User)
 from app.routers.business_rules import get_rules
 from app.routers.dashboard import _month_range
 from app.security import crm_user
@@ -36,7 +35,7 @@ def _users(db: Session, ids: set) -> dict:
 def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = Depends(crm_user), db: Session = Depends(get_db)):
     first, last = _month_range(month)
     tid = user.tenant_id
-    tz = ZoneInfo(db.get(Tenant, tid).timezone or clock.DEFAULT_TIMEZONE)
+    tz = clock.tenant_zone(db, tid)
     rules = get_rules(db, tid)
     locations = list(db.scalars(select(Location).where(Location.tenant_id == tid).order_by(Location.name)))
     entries: dict[uuid.UUID, list] = {loc.id: [] for loc in locations}

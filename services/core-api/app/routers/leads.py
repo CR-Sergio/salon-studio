@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.activity import log
 from app.db import get_db
 from app.models import Appointment, AppointmentStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, User
@@ -194,8 +195,8 @@ def archive_lead(lead_id: uuid.UUID, user: User = Depends(admin_user), db: Sessi
 
 
 # ---------- Citas (APPOINTMENTS) · Operativo §2.1 "Agendamiento de cita" · A03 ----------
-def _when(appt: Appointment) -> str:
-    return appt.scheduled_at.strftime("%d/%m/%Y %H:%M UTC")
+def _when(db: Session, appt: Appointment) -> str:
+    return appt.scheduled_at.astimezone(clock.tenant_zone(db, appt.tenant_id)).strftime("%d/%m/%Y %H:%M")
 
 
 @router.get("/{lead_id}/appointments", response_model=list[AppointmentOut], summary="Citas y degustaciones del lead")
@@ -212,7 +213,7 @@ def create_appointment(lead_id: uuid.UUID, body: AppointmentIn, user: User = Dep
     appt = Appointment(**data, lead_id=lead.id, tenant_id=user.tenant_id, created_by=user.id)
     db.add(appt)
     db.flush()
-    log(db, lead, user, "APPOINTMENT", f"Agendó «{appt.title}» para el {_when(appt)}")
+    log(db, lead, user, "APPOINTMENT", f"Agendó «{appt.title}» para el {_when(db, appt)}")
     db.commit()
     db.refresh(appt)
     return appt
@@ -236,7 +237,7 @@ def update_appointment(
         setattr(appt, key, value)
     db.flush()
     db.refresh(appt)
-    log(db, lead, user, "APPOINTMENT", f"Actualizó la cita «{appt.title}» ({appt.status.value}, {_when(appt)})")
+    log(db, lead, user, "APPOINTMENT", f"Actualizó la cita «{appt.title}» ({appt.status.value}, {_when(db, appt)})")
     db.commit()
     return appt
 

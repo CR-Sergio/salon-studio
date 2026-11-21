@@ -196,7 +196,7 @@ async def book_appointment(request: Request, db: Session = Depends(get_db)):
     db.add(appt)
     if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED):
         lead.stage = LeadStage.APPOINTMENT
-    log(db, lead, None, "APPOINTMENT", f"{BOT}: agendó una visita el {when:%d/%m/%Y %H:%M}")
+    log(db, lead, None, "APPOINTMENT", f"{BOT}: agendó una visita el {when.astimezone(clock.tenant_zone(db, tenant.id)):%d/%m/%Y %H:%M}")
     db.commit()
     return {"appointment_id": str(appt.id), "when": when.isoformat(), "stage": lead.stage.value}
 

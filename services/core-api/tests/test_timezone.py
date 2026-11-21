@@ -61,3 +61,38 @@ def test_dashboard_usa_el_mes_del_tenant(monkeypatch, client, env):  # noqa: F81
     # 30/11/2026 23:30 en México = 01/12/2026 05:30 UTC: el mes por defecto sigue siendo noviembre
     monkeypatch.setattr(clock, "now_utc", lambda: datetime(2026, 12, 1, 5, 30, tzinfo=timezone.utc))
     assert client.get("/api/v1/dashboard/summary", headers=env["h"]).json()["month"] == "2026-11"
+
+
+def test_la_bitacora_dice_la_hora_del_salon_no_utc(client, make_user):
+    """La hora que ve el usuario (A03) es la del salón: 18:00 en México son las 00:00 UTC del día siguiente."""
+    from tests.test_leads import NEW_LEAD
+    _, h = make_user()
+    lead = client.post("/api/v1/crm/leads", json=NEW_LEAD, headers=h).json()
+    when = datetime(2027, 1, 16, 0, 0, tzinfo=timezone.utc)  # 15/01/2027 18:00 en America/Mexico_City
+    client.post(f"/api/v1/crm/leads/{lead['id']}/appointments", json={"title": "Recorrido", "scheduled_at": when.isoformat()}, headers=h)
+    text = next(a["description"] for a in client.get(f"/api/v1/crm/leads/{lead['id']}/activity", headers=h).json()
+                if a["kind"] == "APPOINTMENT")
+    assert "15/01/2027 18:00" in text and "UTC" not in text
+
+
+def _code_nodes():
+    import ast
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    for path in [*(root / "app").rglob("*.py"), *(root.parent / "whatsapp-broker" / "app").rglob("*.py")]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef))
+                and n.body and isinstance(n.body[0], ast.Expr)}
+        for node in ast.walk(tree):
+            yield path.relative_to(root.parent), node, id(node) in docs
+
+
+def test_ningun_texto_para_el_usuario_dice_utc_ni_usa_la_zona_del_servidor():
+    """Lo que ve el usuario (bitácora, mensajes del bot, errores) va en la zona del salón: clock.tenant_zone."""
+    import ast
+    import re
+    found = [f"{p}:{n.lineno}: {n.value!r}" for p, n, doc in _code_nodes()
+             if isinstance(n, ast.Constant) and isinstance(n.value, str) and not doc and re.search(r"\bUTC\b", n.value)]
+    found += [f"{p}:{n.lineno}: .astimezone() sin zona (es la del servidor)" for p, n, _ in _code_nodes()
+              if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "astimezone" and not n.args]
+    assert found == [], "Convierte con clock.tenant_zone(db, tenant_id):\n" + "\n".join(found)

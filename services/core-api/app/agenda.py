@@ -38,5 +38,5 @@ def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uu
     hold = active_hold(db, location_id, day)
     if hold and hold.lead_id != lead_id:
         raise HTTPException(status.HTTP_409_CONFLICT,
-                            f"La fecha está apartada para otro prospecto hasta el {hold.expires_at.astimezone().strftime('%d/%m/%Y %H:%M')}")
+                            f"La fecha está apartada para otro prospecto hasta el {hold.expires_at.astimezone(clock.tenant_zone(db, hold.tenant_id)).strftime('%d/%m/%Y %H:%M')}")
     return hold
