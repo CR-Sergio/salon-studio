@@ -1,6 +1,6 @@
 // A03 · Ficha del lead · citas (Operativo §2.1), bitácora, E.164 + duplicados y archivado (DEC)
 import { expect, test } from "@playwright/test";
-import { ADMIN, API, loginAs, uniq } from "./helpers";
+import { ADMIN, API, leadByPhone, loginAs, openSimulator, uniq } from "./helpers";
 
 test("ficha: agendar cita, cambiar etapa, editar con aviso de duplicado y archivar", async ({ page }) => {
   const t = await loginAs(page, ADMIN);
@@ -73,4 +73,39 @@ test("kanban: próxima cita en la tarjeta, filtro por recinto activo y enlace a 
 
   await page.getByRole("link", { name: "Lucía Canales & Andrés Clariond" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Lucía Canales & Andrés Clariond" })).toBeVisible();
+});
+
+test("A03: tomar conversación, escribir y el mensaje llega al simulador", async ({ page, context }) => {
+  // PLAN_FASE3 §6.5 y §10 Sprint 10: en HUMAN el bot calla y el vendedor escribe desde A03
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const id = uniq();
+  const phone = `81 2${id}`;
+  const { say, conversation } = await openSimulator(page, phone, `Ana A03 ${id}`);
+  await say("Hola");
+  await expect(conversation).toContainText("Soy el asistente virtual", { timeout: 20_000 });
+  const lead = await leadByPhone(page, headers, phone);
+
+  await page.goto(`/crm/${lead.id}`);
+  const conv = page.getByRole("region", { name: "Conversación de WhatsApp" });
+  await conv.getByRole("button", { name: "Tomar conversación" }).click();
+  await expect(conv).toContainText("Atiende: humano");
+  const text = `Hola, soy Mariana de Salón Studio ${id}`;
+  await conv.getByLabel("Mensaje para el cliente").fill(text);
+  await conv.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(conv.locator('[data-sender="AGENT"]').filter({ hasText: text })).toBeVisible({ timeout: 15_000 });
+
+  const phonePage = await context.newPage();
+  const sim = await openSimulator(phonePage, phone);
+  await expect(sim.conversation).toContainText(text, { timeout: 20_000 }); // llegó al teléfono
+  await sim.say("Gracias");
+  type SimMsg = { direction: string; status: string; body: { text?: string } };
+  const read = async (): Promise<SimMsg[]> =>
+    (await (await page.request.get(`${API}/api/v1/whatsapp/simulator/messages?phone=${encodeURIComponent(phone)}`, { headers })).json()).messages;
+  await expect.poll(async () => (await read()).find((m) => m.direction === "IN" && m.body.text === "Gracias")?.status, { timeout: 20_000 }).toBe("DONE");
+  expect((await read()).at(-1)).toMatchObject({ direction: "IN", body: { text: "Gracias" } }); // el bot no contestó
+
+  await conv.getByRole("button", { name: "Devolver al bot" }).click();
+  await expect(conv).toContainText("Atiende: bot");
+  const mode = (await (await page.request.get(`${API}/api/v1/whatsapp/leads/${lead.id}/conversation`, { headers })).json()).mode;
+  expect(mode).toBe("BOT");
 });
