@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import clock, proposals
-from app.activity import log
+from app.activity import SystemActor, log
 from app.agenda import active_hold, expire_stale_holds
 from app.db import get_db
 from app.models import (Appointment, DecorationCatalog, Event, EventType, Lead, LeadSource, LeadStage, Location, Quotation,
@@ -34,16 +34,9 @@ BOT = "Bot de WhatsApp"
 ALTERNATIVE_DAYS = 21  # si la fecha está ocupada, se buscan fechas libres cercanas (±3 semanas)
 
 
-def _actor(db: Session, tenant_id: uuid.UUID, lead: Lead | None = None) -> User:
-    """Quien firma las operaciones de cotización del bot: el ejecutivo asignado o el primer ADMIN del salón."""
-    if lead and lead.assigned_user_id:
-        user = db.get(User, lead.assigned_user_id)
-        if user:
-            return user
-    user = db.scalar(select(User).where(User.tenant_id == tenant_id, User.role == UserRole.ADMIN).order_by(User.created_at).limit(1))
-    if user is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "El salón no tiene un administrador para atender al bot")
-    return user
+def _actor(db: Session, tenant_id: uuid.UUID, lead: Lead | None = None, label: str = BOT) -> SystemActor:
+    """Quien firma las operaciones que el bot (o el cliente en B04) hace con las rutas de cotización: nunca un usuario."""
+    return SystemActor(tenant_id=tenant_id, label=label)
 
 
 def _lead(db: Session, tenant_id: uuid.UUID, lead_id: str) -> Lead:
@@ -182,7 +175,6 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     qr.hold_date(q.id, actor, db)
     hold = active_hold(db, location.id, day)
     lead.preferred_location_id = location.id
-    log(db, lead, None, "HOLD", f"{BOT}: apartó {location.name} el {day:%d/%m/%Y}")
     db.commit()
     return {"location": location.name, "date": day.isoformat(), "expires_at": hold.expires_at.isoformat() if hold else None,
             "quotation_id": str(q.id), "stage": lead.stage.value}

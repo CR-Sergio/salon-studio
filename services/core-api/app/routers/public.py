@@ -70,10 +70,9 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Acepta los términos y la política de cancelación")
     q = _quotation(db, token, request, lock=True)
     lead = db.get(Lead, q.lead_id)
-    actor = _actor(db, q.tenant_id, lead)
+    actor = _actor(db, q.tenant_id, lead, label="Cliente en línea (B04)")
     if q.status == QuotationStatus.SENT:
         qr.accept_quotation(q.id, actor, db)  # vencida → 409 con su mensaje
-        log(db, lead, None, "QUOTATION", "El cliente aceptó la propuesta en línea (B04)")
         db.commit()
         # Solo al aceptar (security-review 20/11/2026): repetir el POST con el enlace no renueva el apartado de 48 h
         if not qr._event(db, q):

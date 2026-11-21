@@ -72,7 +72,7 @@ def test_c01_lead_calificado_disponibilidad_y_apartado_de_48_h(client, env, db):
     assert hold.status == HoldStatus.ACTIVE and timedelta(hours=47) < hold.expires_at - hold.created_at <= timedelta(hours=48, minutes=1)
     q = db.get(Quotation, uuid.UUID(held["quotation_id"]))
     assert (q.event_date.isoformat(), str(q.location_id), q.guest_count) == (DAY, env["loc"]["id"], 250)
-    assert any(a.startswith("Bot de WhatsApp: apartó Salón Gran Imperial") for a in _activity(client, env, lead["lead_id"]))
+    assert any(a.startswith("Bot de WhatsApp: Apartó el ") for a in _activity(client, env, lead["lead_id"]))
     # otro lead ya no ve libre esa fecha y recibe fechas cercanas
     other = tool(client, "find-or-create-lead", env["tid"], "+528119998877", first_name="Luis").json()
     busy = tool(client, "check-availability", env["tid"], date=DAY, guest_count=250, lead_id=other["lead_id"]).json()
