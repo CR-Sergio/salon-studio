@@ -43,3 +43,4 @@ datos/dataset-salones/*
 # instancia de verificación (skill verify-salon-studio)
 .verify-run/
 apps/web/.next-verify/
+.audit/

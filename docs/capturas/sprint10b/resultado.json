@@ -1,0 +1,47 @@
+{
+  "phone": "8141228095",
+  "offered": "Apartar Jardín Principal",
+  "lead_id": "7befae9d-91cd-42a2-a8a2-0d3fdf7ea908",
+  "host_login": "OK",
+  "host_landing": "/dashboard",
+  "quotation": "COT-0005",
+  "quotation_status": "ACCEPTED",
+  "lead_stage": "WON",
+  "acceptance": {
+    "by": "ONLINE",
+    "user_id": null,
+    "ip": "127.0.0.1",
+    "user_agent": "Mozilla/5.0 (iPhone) Recorrido-10b"
+  },
+  "renders": 1,
+  "bot_rows": [
+    [
+      null,
+      "Bot de WhatsApp: Apartó el 20/03/2027 por 48 h sin anticipo"
+    ],
+    [
+      null,
+      "Bot de WhatsApp: Creó la cotización COT-0005"
+    ],
+    [
+      null,
+      "Bot de WhatsApp: datos completos, pasa a QUALIFIED"
+    ],
+    [
+      null,
+      "Bot de WhatsApp: actualizó tipo de evento, invitados, fecha, presupuesto"
+    ],
+    [
+      null,
+      "Bot de WhatsApp: registró el lead desde una conversación"
+    ]
+  ],
+  "b04_rows": [
+    [
+      null,
+      "Cliente en línea (B04): El cliente aceptó la cotización COT-0005"
+    ]
+  ],
+  "user_rows_by_bot": 0,
+  "PASS": true
+}
