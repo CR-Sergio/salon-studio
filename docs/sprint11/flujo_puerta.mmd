@@ -1,0 +1,18 @@
+---
+title: Fase 4 · Puerta con un pase de N personas (1 escáner, diseño final)
+---
+stateDiagram-v2
+    [*] --> s0
+    s0: Sin pase válido
+    s1: Entraron algunos de la fila
+    s2: Entraron todos los de la fila
+    s3: Pase válido, nadie ha entrado
+    s1 --> s2: El escáner 1 deja pasar a una persona
+    s1 --> s0: El ADMIN cancela / Toca No podré asistir [si se permite cambiar la respuesta]
+    s2 --> s0: El ADMIN cancela / Toca No podré asistir [si se permite cambiar la respuesta]
+    s3 --> s1: El escáner 1 deja pasar a una persona
+    s3 --> s2: El escáner 1 deja pasar a una persona
+    s3 --> s0: El ADMIN cancela / Toca No podré asistir [si se permite cambiar la respuesta]
+    s0 --> s1: Elige platillo [si se permite cambiar la respuesta]
+    s0 --> s2: Elige platillo [si se permite cambiar la respuesta]
+    s0 --> s3: Elige platillo [si se permite cambiar la respuesta] / Llega el pase

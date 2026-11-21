@@ -3,7 +3,9 @@
 Espejo de docs/sprint11/Sprint11.tla. Se usa porque TLC no está instalado en esta PC.
 Uso (desde docs/sprint11): python -I modelo_s11.py . > reporte_modelo.txt
 Imprime, por configuración, cada regla rota con su camino más corto (BFS) y escribe
-flujo_invitado.mmd y flujo_evento.mmd de la configuración final.
+flujo_invitado.mmd, flujo_evento.mmd y flujo_puerta.mmd de la configuración final.
+Q5 (MrM 21/11/2026): una fila de GUESTS cubre N personas (aquí N = 1 o 2), con un solo pase
+y un platillo por persona (dos platillos, A y B).
 """
 from collections import deque
 from dataclasses import dataclass, replace
@@ -27,12 +29,13 @@ def policy_pct(d: int) -> int:  # pricing.refund_percentage con la política por
 
 @dataclass(frozen=True)
 class Cfg:
-    fixes: frozenset  # GUARDA_EVENTO, GUARDA_RSVP, SENT_AT_AL_AUTORIZAR, DIA_DEL_SALON
+    fixes: frozenset  # GUARDA_EVENTO, GUARDA_RSVP, SENT_AT_AL_AUTORIZAR, DIA_DEL_SALON + las 3 de platillos (Q5)
     allow_change: bool  # ¿el invitado puede cambiar su respuesta? (pendiente de MrM)
     scanner: str  # FIRMA | FIRMA_Y_LISTA
     token: str  # DETERMINISTA (P-41: v1.<evento>.<invitado>.<firma>) | ALEATORIO
     dish_ui: str  # BOTONES | LISTA
     guest: str  # LIBRE (toca lo que quiera) | DIRECTO (solo el siguiente toque útil)
+    scanners: int = 1  # escáneres de la puerta trabajando sin red al mismo tiempo (Fase 4)
 
 
 @dataclass(frozen=True)
@@ -59,6 +62,13 @@ class S:
     expected: int = -1
     refund: str = "NONE"  # NONE | OWED (por registrar) | REGISTERED (PAYMENTS.kind = REFUND)
     survey: bool = False  # salió la encuesta (Op §2.6)
+    n: int = 2  # GUESTS.party_size: personas que cubre la fila (Q5)
+    g: str = ""  # platillo del grupo (el del toque 2): "" | "A" | "B"
+    a: int = 0  # menu_counts["A"]
+    b: int = 0  # menu_counts["B"]
+    l1: int = 0  # entradas que el escáner 1 marcó sin red y no ha sincronizado
+    l2: int = 0  # ídem escáner 2
+    synced: int = 0  # entradas ya sincronizadas con el core-api
 
 
 def valid_tokens(c: Cfg, s: S) -> set:
@@ -77,7 +87,32 @@ INVARIANTS = {
     # Solo con el invitado DIRECTO: si el invitado toca de más por gusto, no es culpa del diseño
     "CanceladoSinEncuesta": lambda c, s: not (s.survey and s.ev != "CLOSED"),
     "RsvpEnDosToques": lambda c, s: c.guest != "DIRECTO" or s.first_pass_taps <= 2,
+    # Q5: cada persona de la fila tiene exactamente un platillo; quien no está confirmado no cuenta en B01
+    "UnPlatilloPorPersona": lambda c, s: (s.a + s.b == s.n) if s.rsvp == "CONFIRMED" else (s.a + s.b == 0),
+    # Q5: un pase de N personas deja entrar a N como máximo
+    "EntradasMaxN": lambda c, s: s.synced + s.l1 + s.l2 <= s.n,
 }
+
+
+def entered(s: S) -> int:
+    return s.synced + s.l1 + s.l2
+
+
+def counts_for(s: S, n: int) -> tuple:
+    """Reparto de platillos al cambiar los pases de una fila confirmada: quita primero del otro platillo, agrega al del grupo."""
+    a, b = s.a, s.b
+    while a + b > n:
+        if s.g == "A" and b:
+            b -= 1
+        elif s.g == "B" and a:
+            a -= 1
+        elif a:
+            a -= 1
+        else:
+            b -= 1
+    while a + b < n:
+        a, b = (a + 1, b) if s.g == "A" else (a, b + 1)
+    return a, b
 
 
 def tap(s: S) -> int:
@@ -127,7 +162,9 @@ def steps(c: Cfg, s: S):
                     tok = min(s.issued + 1, 2)
                     issued = tok
                 lab = "Elige platillo" + (" [si se permite cambiar la respuesta]" if s.rsvp == "DECLINED" else "")
-                yield lab, replace(t, rsvp="CONFIRMED", cur=tok, issued=issued, pmsg="QUEUED", ptok=tok)
+                for dish in ("A", "B"):  # el toque 2 elige el platillo de todos (Q5)
+                    a, b = (s.n, 0) if dish == "A" else (0, s.n)
+                    yield lab, replace(t, rsvp="CONFIRMED", cur=tok, issued=issued, pmsg="QUEUED", ptok=tok, g=dish, a=a, b=b)
             else:
                 yield "Elige platillo [no se acepta]", t
         if not direct:
@@ -136,7 +173,35 @@ def steps(c: Cfg, s: S):
             if allowed and s.rsvp != "DECLINED":
                 cur = 0 if "GUARDA_RSVP" in f else s.cur  # sin la guarda, el hash se queda
                 lab = "Toca No podré asistir" + (" [si se permite cambiar la respuesta]" if s.rsvp == "CONFIRMED" else "")
-                yield lab, replace(s, rsvp="DECLINED", cur=cur)
+                clear = "BORRA_PLATILLOS_AL_DECLINAR" in f  # sin la guarda, B01 sigue contando sus platillos
+                yield lab, replace(s, rsvp="DECLINED", cur=cur, g="" if clear else s.g, a=0 if clear else s.a, b=0 if clear else s.b)
+    # --- opcional, después del pase: "Si alguien quiere otro platillo, toca uno por persona" (Q5)
+    if s.inv == "DELIVERED" and s.rsvp == "CONFIRMED" and s.ev == "CONFIRMED" and c.guest == "LIBRE":
+        other = "B" if s.g == "A" else "A"
+        if "CAMBIO_MUEVE_UNO" in f:  # pasa a UNA persona del platillo del grupo al otro
+            if (s.a if s.g == "A" else s.b) > 0:
+                a, b = (s.a - 1, s.b + 1) if s.g == "A" else (s.a + 1, s.b - 1)
+                yield "Cambia el platillo de una persona", replace(s, a=a, b=b)
+        else:  # lectura ingenua de "+1 Vegano": suma sin quitar
+            if s.a + s.b <= s.n:
+                yield "Cambia el platillo de una persona", replace(s, a=s.a + (other == "A"), b=s.b + (other == "B"))
+    # --- el anfitrión cambia los pases de la fila en B03 (antes de que entre alguien)
+    if ok_ev and entered(s) == 0:
+        for n in (1, 2):
+            if n != s.n:
+                if s.rsvp == "CONFIRMED" and "REPARTE_AL_CAMBIAR_PASES" in f:
+                    a, b = counts_for(s, n)
+                    yield "El anfitrión cambia los pases", replace(s, n=n, a=a, b=b)
+                else:
+                    yield "El anfitrión cambia los pases", replace(s, n=n)
+    # --- la puerta (Fase 4): cada escaneo deja pasar a una persona; sin red cada escáner solo ve lo suyo
+    if ok_ev and valid_tokens(c, s):
+        if s.synced + s.l1 < s.n:
+            yield "El escáner 1 deja pasar a una persona", replace(s, l1=s.l1 + 1)
+        if c.scanners == 2 and s.synced + s.l2 < s.n:
+            yield "El escáner 2 deja pasar a una persona", replace(s, l2=s.l2 + 1)
+    if s.l1 + s.l2:
+        yield "Los escáneres sincronizan", replace(s, synced=min(entered(s), 3), l1=0, l2=0)
     # --- el pase
     if s.pmsg == "QUEUED":
         ok = ("GUARDA_EVENTO" not in f or ok_ev) and ("GUARDA_RSVP" not in f or (s.rsvp == "CONFIRMED" and s.ptok == s.cur))
@@ -204,7 +269,8 @@ def run(name: str, c: Cfg, only=None):
     return parent, broken
 
 
-ALL = frozenset({"GUARDA_EVENTO", "GUARDA_RSVP", "SENT_AT_AL_AUTORIZAR", "DIA_DEL_SALON"})
+ALL = frozenset({"GUARDA_EVENTO", "GUARDA_RSVP", "SENT_AT_AL_AUTORIZAR", "DIA_DEL_SALON",
+                 "BORRA_PLATILLOS_AL_DECLINAR", "CAMBIO_MUEVE_UNO", "REPARTE_AL_CAMBIAR_PASES"})
 
 # ---------- vistas para el diagrama (palabras del lector) ----------
 
@@ -223,6 +289,15 @@ def guest_label(s: S) -> str:
     if s.dishes:
         return "Eligiendo platillo"
     return "Invitado, sin responder"
+
+
+def door_label(s: S) -> str:
+    if s.rsvp != "CONFIRMED" or not s.phone or s.ev == "CANCELLED":
+        return "Sin pase válido"
+    e = entered(s)
+    if e == 0:
+        return "Pase válido, nadie ha entrado"
+    return "Entraron todos los de la fila" if e >= s.n else "Entraron algunos de la fila"
 
 
 SHORT = {"El ADMIN cancela el evento": "El ADMIN cancela", "El coordinador cierra el evento": "El coordinador cierra"}
@@ -259,6 +334,7 @@ def event_label(s: S) -> str:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # -I ignora PYTHONIOENCODING; el reporte va en UTF-8
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     base = dict(allow_change=True, scanner="FIRMA_Y_LISTA", token="DETERMINISTA", dish_ui="BOTONES", guest="LIBRE")
     run("v0 · diseño ingenuo (sin guardas, hoy en UTC)", Cfg(fixes=frozenset(), **base))
@@ -270,6 +346,9 @@ if __name__ == "__main__":
         only={"SinPaseSinConfirmar", "UnSoloPaseValido"})
     run("v1 · escáner solo firma + token aleatorio", Cfg(fixes=ALL, **{**base, "scanner": "FIRMA", "token": "ALEATORIO"}),
         only={"UnSoloPaseValido"})
+    for missing in ("CAMBIO_MUEVE_UNO", "REPARTE_AL_CAMBIAR_PASES"):
+        run(f"v1 sin {missing}", Cfg(fixes=ALL - {missing}, **base), only={"UnPlatilloPorPersona"})
+    run("v1 · puerta con 2 escáneres sin red", Cfg(fixes=ALL, **{**base, "scanners": 2}), only={"EntradasMaxN"})
     run("v1 · invitado directo, platillos en BOTONES", Cfg(fixes=ALL, **{**base, "guest": "DIRECTO"}), only={"RsvpEnDosToques"})
     run("v1 · invitado directo, platillos en LISTA", Cfg(fixes=ALL, **{**base, "guest": "DIRECTO", "dish_ui": "LISTA"}),
         only={"RsvpEnDosToques"})
@@ -277,5 +356,8 @@ if __name__ == "__main__":
     final, _ = explore(fc)
     with open(f"{out}/flujo_invitado.mmd", "w", encoding="utf-8") as fh:
         fh.write(chart(fc, final, guest_label, "Sprint 11 · Flujo del invitado (diseño final)"))
+    with open(f"{out}/flujo_puerta.mmd", "w", encoding="utf-8") as fh:
+        fh.write(chart(fc, final, door_label, "Fase 4 · Puerta con un pase de N personas (1 escáner, diseño final)",
+                       hidden=("El anfitrión cambia los pases",)))
     with open(f"{out}/flujo_evento.mmd", "w", encoding="utf-8") as fh:
         fh.write(chart(fc, final, event_label, "Sprint 11/11b · Flujo del evento (diseño final)"))

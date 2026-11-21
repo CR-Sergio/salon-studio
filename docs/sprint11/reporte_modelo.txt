@@ -1,28 +1,36 @@
 
-=== v0 · diseño ingenuo (sin guardas, hoy en UTC): 3987 estados
+=== v0 Â· diseÃ±o ingenuo (sin guardas, hoy en UTC): 167578 estados
   ROMPE SinPaseSinConfirmar:
      1. Enviar invitaciones
-     2. Sale la invitación
-     3. Llega la invitación
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
      4. Toca Confirmar
      5. Elige platillo
-     6. Toca No podré asistir [si se permite cambiar la respuesta]
+     6. Toca No podrÃ© asistir [si se permite cambiar la respuesta]
   cumple UnSoloPaseValido
   ROMPE CanceladoNoEnvia:
      1. Enviar invitaciones
-     2. El ADMIN cancela el evento [a 100 días]
-     3. Sale la invitación
+     2. El ADMIN cancela el evento [a 100 dÃ­as]
+     3. Sale la invitaciÃ³n
   ROMPE AvisoATodoInvitado:
      1. Enviar invitaciones
-     2. Sale la invitación
-     3. El ADMIN cancela el evento [a 100 días]
-     4. Llega la invitación
+     2. Sale la invitaciÃ³n
+     3. El ADMIN cancela el evento [a 100 dÃ­as]
+     4. Llega la invitaciÃ³n
   ROMPE Reembolso80_50_0:
-     1. El ADMIN cancela el evento [a 91 días, después de las 18:00]
+     1. El ADMIN cancela el evento [a 91 dÃ­as, despuÃ©s de las 18:00]
   cumple CanceladoSinEncuesta
   cumple RsvpEnDosToques
+  ROMPE UnPlatilloPorPersona:
+     1. Enviar invitaciones
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Toca No podrÃ© asistir [si se permite cambiar la respuesta]
+  cumple EntradasMaxN
 
-=== v1 · diseño final, cambiar respuesta=True, token=DETERMINISTA: 1266 estados
+=== v1 Â· diseÃ±o final, cambiar respuesta=True, token=DETERMINISTA: 13130 estados
   cumple SinPaseSinConfirmar
   cumple UnSoloPaseValido
   cumple CanceladoNoEnvia
@@ -30,8 +38,10 @@
   cumple Reembolso80_50_0
   cumple CanceladoSinEncuesta
   cumple RsvpEnDosToques
+  cumple UnPlatilloPorPersona
+  cumple EntradasMaxN
 
-=== v1 · diseño final, cambiar respuesta=True, token=ALEATORIO: 2307 estados
+=== v1 Â· diseÃ±o final, cambiar respuesta=True, token=ALEATORIO: 38863 estados
   cumple SinPaseSinConfirmar
   cumple UnSoloPaseValido
   cumple CanceladoNoEnvia
@@ -39,8 +49,10 @@
   cumple Reembolso80_50_0
   cumple CanceladoSinEncuesta
   cumple RsvpEnDosToques
+  cumple UnPlatilloPorPersona
+  cumple EntradasMaxN
 
-=== v1 · diseño final, cambiar respuesta=False, token=DETERMINISTA: 921 estados
+=== v1 Â· diseÃ±o final, cambiar respuesta=False, token=DETERMINISTA: 11222 estados
   cumple SinPaseSinConfirmar
   cumple UnSoloPaseValido
   cumple CanceladoNoEnvia
@@ -48,8 +60,10 @@
   cumple Reembolso80_50_0
   cumple CanceladoSinEncuesta
   cumple RsvpEnDosToques
+  cumple UnPlatilloPorPersona
+  cumple EntradasMaxN
 
-=== v1 · diseño final, cambiar respuesta=False, token=ALEATORIO: 1440 estados
+=== v1 Â· diseÃ±o final, cambiar respuesta=False, token=ALEATORIO: 32866 estados
   cumple SinPaseSinConfirmar
   cumple UnSoloPaseValido
   cumple CanceladoNoEnvia
@@ -57,24 +71,26 @@
   cumple Reembolso80_50_0
   cumple CanceladoSinEncuesta
   cumple RsvpEnDosToques
+  cumple UnPlatilloPorPersona
+  cumple EntradasMaxN
 
-=== v1 · escáner que solo revisa la firma: 1266 estados
+=== v1 Â· escÃ¡ner que solo revisa la firma: 13130 estados
   ROMPE SinPaseSinConfirmar:
      1. Enviar invitaciones
-     2. Sale la invitación
-     3. Llega la invitación
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
      4. Toca Confirmar
      5. Elige platillo
      6. Sale el pase
-     7. Toca No podré asistir [si se permite cambiar la respuesta]
+     7. Toca No podrÃ© asistir [si se permite cambiar la respuesta]
      8. Llega el pase
   cumple UnSoloPaseValido
 
-=== v1 · escáner solo firma + token aleatorio: 2307 estados
+=== v1 Â· escÃ¡ner solo firma + token aleatorio: 38863 estados
   ROMPE UnSoloPaseValido:
      1. Enviar invitaciones
-     2. Sale la invitación
-     3. Llega la invitación
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
      4. Toca Confirmar
      5. Elige platillo
      6. Sale el pase
@@ -83,14 +99,45 @@
      9. Sale el pase
      10. Llega el pase
 
-=== v1 · invitado directo, platillos en BOTONES: 485 estados
+=== v1 sin CAMBIO_MUEVE_UNO: 15562 estados
+  ROMPE UnPlatilloPorPersona:
+     1. Enviar invitaciones
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
+     4. Toca Confirmar
+     5. Elige platillo
+     6. Cambia el platillo de una persona
+
+=== v1 sin REPARTE_AL_CAMBIAR_PASES: 22158 estados
+  ROMPE UnPlatilloPorPersona:
+     1. Enviar invitaciones
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
+     4. Toca Confirmar
+     5. Elige platillo
+     6. El anfitriÃ³n cambia los pases
+
+=== v1 Â· puerta con 2 escÃ¡neres sin red: 26702 estados
+  ROMPE EntradasMaxN:
+     1. Enviar invitaciones
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
+     4. Toca Confirmar
+     5. Elige platillo
+     6. El anfitriÃ³n cambia los pases
+     7. Sale el pase
+     8. Llega el pase
+     9. El escÃ¡ner 1 deja pasar a una persona
+     10. El escÃ¡ner 2 deja pasar a una persona
+
+=== v1 Â· invitado directo, platillos en BOTONES: 1606 estados
   cumple RsvpEnDosToques
 
-=== v1 · invitado directo, platillos en LISTA: 486 estados
+=== v1 Â· invitado directo, platillos en LISTA: 1608 estados
   ROMPE RsvpEnDosToques:
      1. Enviar invitaciones
-     2. Sale la invitación
-     3. Llega la invitación
+     2. Sale la invitaciÃ³n
+     3. Llega la invitaciÃ³n
      4. Toca Confirmar
      5. Abre la lista de platillos
      6. Elige platillo
