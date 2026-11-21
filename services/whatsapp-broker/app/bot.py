@@ -62,7 +62,8 @@ def relevant(question: str, hits: list[rag.Hit], rerank=None) -> list[rag.Hit]:
 
 
 def answer(tenant_id: str, question: str, model: llm.LLM | None = None, embed=llm.embed, busy: bool | None = None,
-           rerank=None) -> Answer:
+           rerank=None, scope: rag.Scope | None = None) -> Answer:
+    """`scope` (Sprint 11): el bot de invitados busca solo en su evento y su recinto; sin él, el comercial sin EVENTO."""
     t0 = time.perf_counter()
 
     def ms() -> int:
@@ -71,7 +72,7 @@ def answer(tenant_id: str, question: str, model: llm.LLM | None = None, embed=ll
     if PRICE.search(question):
         return Answer(QUOTE, "-", "-", True, [], ms())
     rag.sync(tenant_id, embed=embed)
-    hits = relevant(question, rag.search(tenant_id, question, k=8, embed=embed), rerank)
+    hits = relevant(question, rag.search(tenant_id, question, k=8, embed=embed, scope=scope), rerank)
     retrieved = [{"source_type": h.source_type, "similarity": round(h.similarity, 3), "score": h.score} for h in hits]
     if not hits:
         return Answer(HANDOFF, "-", "-", True, retrieved, ms())

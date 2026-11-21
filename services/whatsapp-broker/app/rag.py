@@ -9,7 +9,7 @@ import uuid
 from typing import Callable, NamedTuple
 
 import httpx
-from sqlalchemy import delete, insert, select
+from sqlalchemy import and_, delete, insert, or_, select
 
 from app import config, core_client, llm
 from app.config import KNOWLEDGE_SYNC_SECONDS
@@ -55,12 +55,26 @@ def sync(tenant_id: str, docs: list[dict] | None = None, embed: Embedder = llm.e
     return len(new)
 
 
-def search(tenant_id: str, question: str, k: int = 4, embed: Embedder = llm.embed) -> list[Hit]:
+class Scope(NamedTuple):
+    """Sprint 11 · §6.4: el bot de invitados busca solo en su evento y su recinto."""
+    event_id: str
+    location_id: str
+
+
+def _filter(scope: Scope | None):
+    """Sin `scope` (bot comercial) nunca un fragmento EVENTO: un lead no ve datos del evento de otro cliente (P-44)."""
+    if scope is None:
+        return chunks.c.source_type != "EVENTO"
+    return or_(and_(chunks.c.source_type == "EVENTO", chunks.c.source_id == scope.event_id),
+               and_(chunks.c.source_type == "RECINTO", chunks.c.source_id == scope.location_id))
+
+
+def search(tenant_id: str, question: str, k: int = 4, embed: Embedder = llm.embed, scope: Scope | None = None) -> list[Hit]:
     vector = embed([question])[0]
     distance = chunks.c.embedding.cosine_distance(vector)
     with engine.connect() as conn:
         rows = conn.execute(select(chunks.c.text, chunks.c.source_type, (1 - distance).label("sim"))
-                            .where(chunks.c.tenant_id == uuid.UUID(tenant_id)).order_by(distance).limit(k)).all()
+                            .where(chunks.c.tenant_id == uuid.UUID(tenant_id), _filter(scope)).order_by(distance).limit(k)).all()
     return [Hit(r.text, r.source_type, float(r.sim)) for r in rows]
 
 
