@@ -273,6 +273,59 @@ def test_los_reintentos_de_meta_no_cuentan_para_el_limite_del_contacto(client, c
     assert count(messages) == 2 and len(queue.items) == 2
 
 
+def _uvicorn_output(path: str) -> str:
+    """El broker con uvicorn de verdad (su access log) y una petición; regresa todo lo que escribió."""
+    import socket
+    import time as _time
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = {**os.environ, "WA_WORKER": "0", "PYTHONUNBUFFERED": "1"}
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(port)],
+                            cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(f"http://127.0.0.1:{port}/health", timeout=1)
+                break
+            except httpx.HTTPError:
+                _time.sleep(0.2)
+        httpx.get(f"http://127.0.0.1:{port}{path}", timeout=5)
+    finally:
+        proc.terminate()
+        out, _ = proc.communicate(timeout=20)
+    return out
+
+
+def test_credenciales_de_meta_no_aparecen_en_los_logs(client, channel, queue, core, caplog):
+    """PLAN §10 Sprint 9 (S9-5): ni el access log de uvicorn, ni los logs del broker, ni last_error traen un secreto."""
+    import logging
+    meta = make_channel("META_CLOUD", access_token="EAAG-token-secreto-0123", app_secret="app-secret-secreto-0123",
+                        verify_token="verify-token-secreto-0123")
+    out = _uvicorn_output("/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=verify-token-secreto-0123&hub.challenge=42")
+    assert "GET /api/v1/webhooks/whatsapp" in out  # sí hubo access log
+    caplog.set_level(logging.DEBUG)
+    denied = MetaCloudProvider(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(401, json={"error": {"message": "bad"}}))))
+    with engine.connect() as conn:
+        ch = conn.execute(select(channels).where(channels.c.id == meta["id"])).one()
+    assert not denied.test(ch)["ok"]
+    with pytest.raises(httpx.HTTPStatusError) as err:
+        denied.send(ch, "+528112345678", {"type": "text", "text": {"body": "Hola"}})
+    raw = json.dumps({"exp": int(datetime.now().timestamp()) + 60, "channel_id": str(meta["id"])}).encode()
+    from app import core_client
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(MetaCloudProvider, "test", lambda self, c: (_ for _ in ()).throw(httpx.ConnectError("sin red")))
+        assert client.post(f"/internal/channels/{meta['id']}/test", content=raw, headers={"X-Signature": core_client.sign(raw)}).json()["ok"] is False
+    mid = _inbound(client, channel, queue)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(worker.commercial, "respond", lambda *a, **k: (_ for _ in ()).throw(err.value))
+        worker.process(queue, mid)
+    with engine.connect() as conn:
+        last_error = conn.execute(select(messages.c.last_error).where(messages.c.id == uuid.UUID(mid))).scalar()
+    for secret in ("EAAG-token-secreto-0123", "app-secret-secreto-0123", "verify-token-secreto-0123"):
+        assert secret not in out and secret not in caplog.text and secret not in (last_error or "")
+
+
 def test_internal_no_atiende_por_el_tunel_y_sin_documentacion(client):
     r = client.post("/internal/jobs", content=b"{}", headers={"X-Forwarded-For": "203.0.113.9"})
     assert r.status_code == 404
