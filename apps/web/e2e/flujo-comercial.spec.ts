@@ -71,6 +71,8 @@ test("una fecha con evento confirmado no se puede apartar para otro lead", async
   // Camila (COT-0001) es el 20/03/2027 en el mismo salón que el evento de Valeria de la prueba anterior
   await page.goto("/cotizador");
   await page.getByRole("link", { name: "COT-0001" }).click();
-  await page.getByRole("region", { name: "Resumen de cotización" }).getByRole("button", { name: "Apartar fecha sin anticipo" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "ya tiene un evento confirmado ese día" })).toBeVisible();
+  // Desde el hueco 8 (21/11/2026) A06 avisa antes de intentar: sin botón de apartar y con la alerta de fecha tomada
+  const resumen = page.getByRole("region", { name: "Resumen de cotización" });
+  await expect(resumen.getByRole("alert")).toContainText("La fecha está apartada para otro prospecto");
+  await expect(resumen.getByRole("button", { name: "Apartar fecha sin anticipo" })).toHaveCount(0);
 });
