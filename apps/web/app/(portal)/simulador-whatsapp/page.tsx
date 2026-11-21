@@ -26,7 +26,12 @@ function options(m: Msg): { id: string; title: string; label: string }[] {
 }
 
 function botText(m: Msg): string {
-  const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: { name?: string } };
+  const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: { name?: string };
+    document?: { filename?: string; caption?: string }; image?: { caption?: string } };
+  if (b.document) return `📄 ${b.document.filename ?? "Documento"}${b.document.caption ? `
+${b.document.caption}` : ""}`;
+  if (b.image) return `🖼️ Imagen${b.image.caption ? `
+${b.image.caption}` : ""}`;
   return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? `Plantilla «${b.template.name}»` : "");
 }
 
@@ -142,7 +147,7 @@ export default function SimulatorPage() {
                     <span className="material-symbols-outlined text-base" aria-hidden>favorite</span>Asistente {salon}
                   </p>
                 )}
-                <p className="whitespace-pre-wrap text-on-surface">{botText(m)}</p>
+                <p className="whitespace-pre-wrap break-words text-on-surface">{botText(m)}</p>
                 {options(m).map((o) => (
                   <button key={o.id} type="button" disabled={sending} onClick={() => send({ reply: { id: o.id, title: o.title } })}
                     className="mt-2 w-full rounded-control border border-outline bg-surface-low py-2 font-semibold text-gold-ink hover:bg-surface-high">
