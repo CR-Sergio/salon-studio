@@ -5,11 +5,12 @@ Lo que se agrega está marcado con la decisión que lo respalda.
 """
 import enum
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint, func, text
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric,
+                        String, Text, Time, UniqueConstraint, func, text)
 from sqlalchemy import cast
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -158,6 +159,19 @@ class PaymentKind(str, enum.Enum):  # DEC "Diseño del Sprint 4" · Operativo §
     FINAL = "FINAL"  # liquidación
 
 
+class RsvpStatus(str, enum.Enum):  # P-47 · SRS §4 GUESTS.rsvp_status
+    PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    DECLINED = "DECLINED"
+
+
+class LateTap(str, enum.Enum):  # Q3 · qué tocó el invitado después de la fecha límite (B01 lo muestra)
+    CONFIRM = "CONFIRM"
+    DECLINE = "DECLINE"
+    DISH = "DISH"
+    MOVE = "MOVE"
+
+
 class HoldStatus(str, enum.Enum):  # DEC "DATE_HOLDS"
     ACTIVE = "ACTIVE"  # fecha apartada sin anticipo
     RELEASED = "RELEASED"  # liberada a mano
@@ -188,6 +202,9 @@ class Tenant(Base):
     max_locations: Mapped[int | None] = mapped_column(Integer)
     max_whatsapp_month: Mapped[int | None] = mapped_column(Integer)
     ai_provider_override: Mapped[AiProvider | None] = mapped_column(Enum(AiProvider, name="ai_provider"))
+    # P-41 (Sprint 11): llave Ed25519 del pase QR; la privada cifrada con Fernet, la pública en base64url (32 bytes)
+    pass_private_key_enc: Mapped[str | None] = mapped_column(Text)
+    pass_public_key: Mapped[str | None] = mapped_column(Text)
 
 
 class User(Base):
@@ -405,22 +422,62 @@ class DateHold(Base):  # DEC "Apartado tentativo (48 h)" · Operativo §2.3
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class EventTable(Base):  # P-44 · mesas mínimas del evento (la Fase 4 agrega la geometría)
+    __tablename__ = "event_tables"
+    __table_args__ = (UniqueConstraint("event_id", "number", name="uq_event_tables_event_number"),
+                      UniqueConstraint("event_id", "id", name="uq_event_tables_event_id"))
+    id: Mapped[uuid.UUID] = pk()
+    event_id: Mapped[uuid.UUID] = fk("events.id")
+    number: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str | None] = mapped_column(String(60))
+
+
+class EventDetails(Base):  # P-44 · EVENT_DETAILS (dirección y mapa salen de locations)
+    __tablename__ = "event_details"
+    event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+    host_names: Mapped[str] = mapped_column(String(200))
+    reception_time: Mapped[time | None] = mapped_column(Time)
+    dress_code: Mapped[str | None] = mapped_column(Text)
+    parking: Mapped[str | None] = mapped_column(Text)
+    menu_options: Mapped[list] = mapped_column(JSONB, server_default="[]")  # lista de MenuOption (schemas)
+    rsvp_deadline: Mapped[date | None] = mapped_column(Date)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class Guest(Base):  # SRS §4 GUESTS
     __tablename__ = "guests"
+    __table_args__ = (
+        CheckConstraint("party_size BETWEEN 1 AND 20", name="ck_guests_party_size"),  # Q5 · tope Q18
+        CheckConstraint("jsonb_typeof(menu_counts) = 'object'", name="ck_guests_menu_counts_object"),
+        Index("uq_guests_event_phone", "event_id", "phone", unique=True, postgresql_where=text("phone IS NOT NULL")),
+        # 0025: ON DELETE SET NULL (table_id); la base no deja una mesa de otro evento
+        ForeignKeyConstraint(["event_id", "table_id"], ["event_tables.event_id", "event_tables.id"], name="fk_guests_event_table"),
+    )
     id: Mapped[uuid.UUID] = pk()
     event_id: Mapped[uuid.UUID] = fk("events.id")
     first_name: Mapped[str] = mapped_column(String(200))
-    phone: Mapped[str | None] = mapped_column(String(40))
-    rsvp_status: Mapped[str | None] = mapped_column(String(30))  # valores: Fase 3
-    selected_menu: Mapped[str | None] = mapped_column(String(100))
-    table_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # FK a mesas cuando exista TABLES (Fase 4)
+    phone: Mapped[str | None] = mapped_column(String(40))  # E.164
+    rsvp_status: Mapped[RsvpStatus] = mapped_column(Enum(RsvpStatus, name="rsvp_status"), default=RsvpStatus.PENDING,
+                                                    server_default=RsvpStatus.PENDING.value)  # P-47
+    selected_menu: Mapped[str | None] = mapped_column(String(100))  # Q5: el platillo del grupo (toque 2)
+    table_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # P-44 · Op §2.4
+    allergies: Mapped[str | None] = mapped_column(Text)
+    needs_high_chair: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    group_name: Mapped[str | None] = mapped_column(String(120))
+    # Q5: personas que cubre la fila y su reparto {código: personas}; solo los escriben guest_flow y el PATCH de B03
+    party_size: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    menu_counts: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    # Q3: el último toque después de la fecha límite
+    late_rsvp_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    late_rsvp_tap: Mapped[LateTap | None] = mapped_column(Enum(LateTap, name="late_tap"))
 
 
 class Invitation(Base):  # SRS §4 INVITATIONS
     __tablename__ = "invitations"
     id: Mapped[uuid.UUID] = pk()
-    guest_id: Mapped[uuid.UUID] = fk("guests.id")
-    qr_code_hash: Mapped[str] = mapped_column(String(128), unique=True)
+    guest_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("guests.id", ondelete="CASCADE"), unique=True, index=True)  # R2
+    qr_code_hash: Mapped[str | None] = mapped_column(String(128), unique=True)  # P-41: NULL hasta que confirma
     whatsapp_msg_id: Mapped[str | None] = mapped_column(String(200))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

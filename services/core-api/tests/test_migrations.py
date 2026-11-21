@@ -56,3 +56,32 @@ def test_0010_festivos_fijos_a_fechas_propias_y_p21():
         assert row == (["2027-02-14"], [], ["BANQUETE", "BEBIDAS"])
     finally:
         command.upgrade(cfg, "head")
+
+
+def test_0025_rsvp_enum_mesas_del_evento_y_pase_sin_hash():
+    """SPRINT11_DISENO §5.1: los NULL de rsvp_status pasan a PENDING, una mesa que no existe se suelta y el hash espera al pase."""
+    cfg = _cfg()
+    command.downgrade(cfg, "0024")
+    try:
+        with engine.begin() as conn:
+            tid = conn.execute(text("INSERT INTO tenants (id, name) VALUES (gen_random_uuid(), 'T') RETURNING id")).scalar()
+            loc = conn.execute(text("INSERT INTO locations (id, name, tenant_id) VALUES (gen_random_uuid(), 'L', :t) RETURNING id"), {"t": tid}).scalar()
+            lead = conn.execute(text("INSERT INTO leads (id, tenant_id, first_name, phone) VALUES (gen_random_uuid(), :t, 'A', '+528100000000') RETURNING id"),
+                                {"t": tid}).scalar()
+            q = conn.execute(text("INSERT INTO quotations (id, lead_id, quote_number, tenant_id, subtotal, discount_amount, total, status) VALUES (gen_random_uuid(), :l, 'COT-1', :t, 0, 0, 0, 'ACCEPTED') RETURNING id"),
+                             {"l": lead, "t": tid}).scalar()
+            ev = conn.execute(text("INSERT INTO events (id, quotation_id, title, event_date, location_id, tenant_id) "
+                                   "VALUES (gen_random_uuid(), :q, 'Boda', '2027-03-20', :l, :t) RETURNING id"), {"q": q, "l": loc, "t": tid}).scalar()
+            for name, status in (("Nula", None), ("Conf", "CONFIRMED")):
+                conn.execute(text("INSERT INTO guests (id, event_id, first_name, rsvp_status, table_id) VALUES (gen_random_uuid(), :e, :n, :s, gen_random_uuid())"),
+                             {"e": ev, "n": name, "s": status})
+        command.upgrade(cfg, "head")
+        with engine.begin() as conn:
+            got = dict(conn.execute(text("SELECT first_name, rsvp_status::text || '/' || party_size || '/' || menu_counts::text || '/' || "
+                                         "coalesce(table_id::text, 'sin mesa') FROM guests")).all())
+            assert got == {"Nula": "PENDING/1/{}/sin mesa", "Conf": "CONFIRMED/1/{}/sin mesa"}
+            gid = conn.execute(text("SELECT id FROM guests WHERE first_name = 'Nula'")).scalar()
+            conn.execute(text("INSERT INTO invitations (id, guest_id) VALUES (gen_random_uuid(), :g)"), {"g": gid})  # sin hash hasta el pase
+            assert conn.execute(text("SELECT count(*) FROM invitations WHERE qr_code_hash IS NULL")).scalar() == 1
+    finally:
+        command.upgrade(cfg, "head")
