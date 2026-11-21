@@ -26,7 +26,7 @@ export default defineConfig({
       env: {
         E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0", // A05: pipeline falso; cookie por http
         // Fase 3 · Sprint 9: simulador de WhatsApp contra el broker de pruebas; el módulo comercial se prueba encendido
-        WHATSAPP_SIMULATOR: "1", WHATSAPP_BROKER_URL: `http://127.0.0.1:${BROKER_PORT}`, FEATURES_DISABLED: "WHATSAPP_INVITADOS,CROQUIS_2D,CHECKIN_QR",
+        WHATSAPP_SIMULATOR: "1", WHATSAPP_BROKER_URL: `http://127.0.0.1:${BROKER_PORT}`, FEATURES_DISABLED: "CROQUIS_2D,CHECKIN_QR",
       },
     },
     {
