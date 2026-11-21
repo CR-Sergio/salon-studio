@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlsplit
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql+psycopg://salon:salon@127.0.0.1:5433/salon")
 JWT_SECRET = os.environ.get("JWT_SECRET", "")  # obligatorio; se valida al arrancar (app/main.py)
@@ -14,3 +15,5 @@ if WHATSAPP_SIMULATOR and APP_ENV not in {"development", "test"}:  # lista permi
     raise RuntimeError(f"WHATSAPP_SIMULATOR=1 no se permite con APP_ENV={APP_ENV} (solo development o test)")
 # B04 (Sprint 10): base de los enlaces públicos (propuesta firmada, acceso del anfitrión)
 WEB_PUBLIC_URL = os.environ.get("WEB_PUBLIC_URL", "http://localhost:3000").rstrip("/")
+if APP_ENV == "production" and (not os.environ.get("WEB_PUBLIC_URL") or urlsplit(WEB_PUBLIC_URL).hostname in {"localhost", "127.0.0.1"}):
+    raise RuntimeError("Falta WEB_PUBLIC_URL con el dominio público de la web (no localhost): los enlaces de B04 y del anfitrión salen de ahí")
