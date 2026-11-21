@@ -23,13 +23,23 @@ router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
 LINK_FAILS = (20, 300)  # 20 enlaces inválidos cada 5 min por IP
 
 
-def _quotation(db: Session, token: str, request: Request, lock: bool = False) -> Quotation:
+def _link_limit(request: Request) -> str | None:
+    """La llave del límite por IP, o None con la IP compartida del proxy local: si no, 20 enlaces basura de cualquiera
+    dejarían fuera a todos los clientes (misma regla que el login). Los tokens no se adivinan: HMAC de 128 bits y 256 bits."""
     ip = ratelimit.client_ip(request)
+    if ratelimit.is_shared(ip):
+        return None
     ratelimit.check(f"public:{ip}", LINK_FAILS)
+    return f"public:{ip}"
+
+
+def _quotation(db: Session, token: str, request: Request, lock: bool = False) -> Quotation:
+    key = _link_limit(request)
     qid = proposals.verify(token)
     q = db.get(Quotation, qid, with_for_update=lock) if qid else None  # lock: dos "aceptar" a la vez no apartan dos veces
     if q is None or q.status not in (QuotationStatus.SENT, QuotationStatus.ACCEPTED, QuotationStatus.EXPIRED):
-        ratelimit.fail(f"public:{ip}")
+        if key:
+            ratelimit.fail(key)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Esta propuesta no existe o el enlace ya no es válido")
     return q
 
@@ -86,11 +96,11 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
 
 
 def _invite(db: Session, token: str, request: Request) -> tuple[HostInvite, User]:
-    ip = ratelimit.client_ip(request)
-    ratelimit.check(f"public:{ip}", LINK_FAILS)
+    key = _link_limit(request)
     inv = db.scalar(select(HostInvite).where(HostInvite.token_hash == token_hash(token)).with_for_update())
     if inv is None or inv.used_at is not None or inv.expires_at < clock.now_utc():
-        ratelimit.fail(f"public:{ip}")
+        if key:
+            ratelimit.fail(key)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "El enlace ya se usó o venció. Pide uno nuevo a tu asesor.")
     return inv, db.get(User, inv.user_id)
 

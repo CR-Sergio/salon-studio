@@ -110,3 +110,26 @@ def test_dos_peticiones_que_crean_el_canal_a_la_vez_no_fallan(client, env, db):
         db.scalar = real_scalar
     assert again.id == first.id
     assert db.query(WaChannel).filter_by(tenant_id=env["tid"], provider="SIMULATOR").count() == 1
+
+
+# ---------- límite de enlaces públicos detrás del proxy local (interrogate Sprint 11, 21/11/2026) ----------
+def test_enlaces_publicos_basura_desde_el_proxy_local_no_bloquean_a_los_demas(env):
+    """Sin TRUSTED_PROXIES todo llega por el proxy de Next desde loopback: 20 enlaces basura no deben dejar fuera de B04
+    ni del acceso del anfitrión a todos los clientes (la misma regla que el login, `ratelimit.is_shared`)."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    client = TestClient(app)
+    _, q = _sent_quotation(client, env)
+    client.post(f"/api/v1/public/proposals/{proposals.sign(uuid.UUID(q['id']))}/accept", json={"accept_terms": True})
+    client.post(f"/api/v1/quotations/{q['id']}/payments", json={"kind": "DEPOSIT", "amount": q["breakdown"]["payments"][0]["amount"]},
+                headers=env["h"])
+    host_token = env["jobs"][-1]["text"].split("/anfitrion/acceso/")[1]
+    proxy = TestClient(app, client=("127.0.0.1", 50000))
+    for i in range(20):
+        proxy.get(f"/api/v1/public/proposals/basura{i}")
+    assert proxy.get(f"/api/v1/public/proposals/{proposals.sign(uuid.UUID(q['id']))}").status_code == 200
+    assert proxy.get(f"/api/v1/public/host-invites/{host_token}").status_code == 200
+    real_ip = TestClient(app, client=("203.0.113.9", 50000))  # una IP real sí se limita
+    for i in range(20):
+        real_ip.get(f"/api/v1/public/host-invites/basura{i}")
+    assert real_ip.get(f"/api/v1/public/host-invites/{host_token}").status_code == 429
