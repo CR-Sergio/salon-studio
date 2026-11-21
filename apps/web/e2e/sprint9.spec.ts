@@ -2,7 +2,7 @@
 // (mismo webhook firmado, cola y RAG; solo el LLM y los embeddings son falsos con E2E_FAKE_LLM).
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { ADMIN, API, loginAs, uniq } from "./helpers";
+import { ADMIN, API, leadByPhone, loginAs, openSimulator, uniq } from "./helpers";
 
 const SHOTS = path.resolve(__dirname, "../../../docs/capturas/sprint9");
 
@@ -81,4 +81,41 @@ test("simulador: el mensaje pasa por el webhook firmado y el bot contesta solo c
   await phone.getByRole("button", { name: "Enviar" }).click();
   await expect(mensajes).toContainText("No tengo ese dato", { timeout: 20_000 }); // guardarrail 1: ofrece a una persona
   await page.screenshot({ path: `${SHOTS}/simulador-whatsapp.png`, fullPage: true });
+});
+
+test("simulador: guion C01 y C01b termina en QUALIFIED con apartado de 48 h", async ({ page }) => {
+  // PLAN_FASE3 §10 Sprint 10: boda de 250 personas el 20/03/2027 con presupuesto de 400 mil
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const id = uniq();
+  const name = `Ana C01 ${id}`;
+  const { sim, say, conversation } = await openSimulator(page, `81 3${id}`, name);
+  await say("Hola");
+  await expect(conversation).toContainText("Soy el asistente virtual", { timeout: 20_000 });
+  await say("Hola, queremos una boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil");
+  const apartar = sim.getByRole("button", { name: /^Apartar / }).first(); // el recinto libre que ofrece el bot
+  await expect(apartar).toBeVisible({ timeout: 20_000 });
+  const place = ((await apartar.textContent()) ?? "").replace(/^Apartar /, "").trim();
+  await apartar.click();
+  await expect(conversation).toContainText(`Te aparté ${place}`, { timeout: 20_000 });
+  await expect(conversation).toContainText("por 48 horas sin costo");
+
+  const lead = await leadByPhone(page, headers, id);
+  expect([lead.stage, lead.event_type, lead.guest_count, Number(lead.budget), lead.source]).toEqual(["QUALIFIED", "BODA", 250, 400000, "WHATSAPP"]);
+  type Entry = { kind: string; lead_id?: string; date: string; expires_at?: string };
+  const cal: { locations: { name: string; entries: Entry[] }[] } = await (await page.request.get(`${API}/api/v1/calendar?month=2027-03`, { headers })).json();
+  const holds = cal.locations.flatMap((l) => l.entries.filter((e) => e.kind === "HOLD" && e.lead_id === lead.id).map((e) => ({ ...e, location: l.name })));
+  expect(holds).toHaveLength(1);
+  expect(holds[0]).toMatchObject({ date: "2027-03-20", location: place });
+  const hours = (Date.parse(holds[0].expires_at!) - Date.now()) / 3_600_000;
+  expect(hours).toBeGreaterThan(47);
+  expect(hours).toBeLessThanOrEqual(48);
+
+  await page.goto("/crm");
+  await expect(page.getByRole("region", { name: "Calificado" })).toContainText(name);
+  await page.goto("/calendario");
+  while (!(await page.getByText(/marzo 2027/i).isVisible())) await page.getByRole("button", { name: "Mes siguiente" }).click();
+  await page.getByRole("button", { name }).click();
+  const card = page.getByRole("complementary", { name: "Detalle del día" }).getByRole("article", { name: place });
+  await expect(card).toContainText("Apartado tentativo");
+  await expect(card).toContainText(/Faltan 4[78] h para expirar/);
 });
