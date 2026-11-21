@@ -36,7 +36,6 @@ router = APIRouter(prefix="/api/v1/whatsapp", tags=["WhatsApp"])
 platform = APIRouter(prefix="/api/v1/platform", tags=["Plataforma · WhatsApp"])
 
 MODULE_BY_KIND = {"COMMERCIAL": Module.WHATSAPP_COMERCIAL, "GUESTS": Module.WHATSAPP_INVITADOS}
-GPU_BUSY_WINDOW = timedelta(minutes=10)  # un trabajo colgado más viejo no bloquea al bot para siempre
 # Plantillas mínimas del plan (§2); en el simulador nacen aprobadas, en Meta se sincronizan desde la Graph API
 SEED_TEMPLATES = [("hello_world", "UTILITY"), ("invitacion_evento", "UTILITY"), ("recordatorio_cita", "UTILITY"),
                   ("cotizacion_lista", "UTILITY"), ("pase_listo", "UTILITY"), ("encuesta_evento", "MARKETING"),
@@ -159,9 +158,11 @@ async def knowledge(request: Request, db: Session = Depends(get_db)):
 
 @internal.post("/gpu")
 async def gpu_busy(request: Request, db: Session = Depends(get_db)):
-    """P-40: con un render LOCAL en cola o corriendo, el bot contesta en CPU con el modelo chico."""
+    """P-40: con un trabajo LOCAL en cola o corriendo, el bot contesta en CPU con el modelo chico.
+    Cuenta mientras su mensaje siga vigente en la cola (`exp` = creación + JOB_TTL_SECONDS): uno vencido ai-pipeline ya no lo corre."""
     await signed_body(request)
-    since = clock.now_utc() - GPU_BUSY_WINDOW
+    # shortcut: un RUNNING colgado (ai-pipeline murió a media corrida) deja el bot en CPU hasta que vence; columna de latido si molesta
+    since = clock.now_utc() - timedelta(seconds=ai.JOB_TTL_SECONDS)
     busy = db.scalar(select(AiJob.id).where(AiJob.provider == AiProvider.LOCAL, AiJob.created_at >= since,
                                             AiJob.status.in_([AiJobStatus.QUEUED, AiJobStatus.RUNNING])).limit(1))
     return {"busy": busy is not None}
