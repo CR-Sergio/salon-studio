@@ -327,3 +327,11 @@ Los mockups no coinciden y los documentos no lo dicen:
 - **Q22 · Reparto opcional de platillos:** se aprueba. Después del pase llega un mensaje opcional con botones; cada toque mueve a una persona a ese platillo ("Anotado: 3 Res, 1 Vegano"). El anfitrión también puede corregir el reparto en B03.
 - **Q17 · Confirmación parcial:** no entra en el Sprint 11. Desde WhatsApp se confirma la fila completa. Para bajar el número de pases, el anfitrión lo cambia en B03.
 - **Q20 · Respuesta congelada:** después de la primera entrada de una fila, su respuesta ya no cambia y el pase sigue sirviendo para el resto.
+- **Respuestas de MrM al §9 de SPRINT11_DISENO.md (21/11/2026):**
+  - Q1: los estados del evento son CONFIRMED, CLOSED y CANCELLED.
+  - Q2: el invitado puede cambiar su respuesta mientras el evento esté CONFIRMED y antes de la fecha límite. Si vuelve a confirmar, recibe el mismo pase.
+  - Q3: después de la fecha límite, el toque se rechaza con "La fecha para confirmar ya pasó. Escríbele a los anfitriones." y B01 muestra el intento.
+  - Q8: el modelo de lenguaje clasifica el texto libre que llega después del pase, con salida estructurada (ALLERGY, HIGH_CHAIR, QUESTION u OTHER). Las palabras clave solo son respaldo si el modelo no contesta. El bot siempre responde lo que guardó ("Anoté: alergia a nueces"). La suite tiene 20 frases, con trampas como "¿tienen opción sin nueces?" (pregunta) y "soy alérgico a los mariscos" (alergia).
+  - Q16: el borrado de los 90 días (P-45) se hace al cierre del Sprint 11b.
+  - Q6 y Q9 a Q15: aprobadas tal como están propuestas, incluido el texto de Q12.
+- **Búsqueda global (barra superior):** queda en el roadmap. No es parte del Sprint 11.
