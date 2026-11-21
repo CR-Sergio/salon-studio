@@ -1,8 +1,11 @@
 """Core API transaccional (SRS §1.1) · OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0 (SRS §5)."""
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.openapi.utils import get_openapi
 
 from app import ratelimit
@@ -21,6 +24,15 @@ app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 # La web va por el proxy de Next (mismo origen); CORS queda acotado para clientes de desarrollo (security-review 12/11/2026)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Client-Type"])
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_without_input(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """PLAN_FASE3 §10 Sprint 9: un 422 no repite lo que se mandó (secretos de Meta, contraseñas); solo dónde y por qué."""
+    errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
+    return JSONResponse(jsonable_encoder({"detail": errors}), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
 for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
           calendar.router, whatsapp.router, whatsapp.internal, whatsapp.platform, bot_tools.internal, public.router,
           whatsapp_portal.router, whatsapp_portal.internal, whatsapp_portal.host_router, events.router, guest_tools.internal):
