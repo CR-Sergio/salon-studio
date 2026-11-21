@@ -47,3 +47,28 @@ export const uniq = () => Date.now().toString().slice(-7);
 export const HACIENDA_ADMIN = "admin@hacienda-demo.example"; // tenant 2 del seed
 export const PLATFORM = "plataforma@salon-studio.example"; // PLATFORM_OWNER (DEC 06/11/2026)
 export const PASSWORD = DEV_PASSWORD;
+
+/** Abre el simulador con un teléfono (y nombre de perfil) y regresa cómo escribir y dónde leer la conversación. */
+export async function openSimulator(page: Page, phone: string, name?: string) {
+  await page.goto("/simulador-whatsapp");
+  if (name) await page.getByLabel("Nombre en WhatsApp").fill(name);
+  await page.getByLabel("Teléfono del cliente").fill(phone);
+  const sim = page.getByRole("region", { name: "Teléfono simulado" });
+  const say = async (text: string) => {
+    await sim.getByRole("textbox", { name: "Mensaje" }).fill(text);
+    await sim.getByRole("button", { name: "Enviar" }).click();
+  };
+  return { sim, say, conversation: sim.getByRole("list", { name: "Conversación" }) };
+}
+
+type LeadRow = { id: string; phone: string | null; first_name: string; stage: string; event_type: string | null; guest_count: number | null;
+  budget: string | number | null; source: string };
+
+/** El lead que creó el bot para un teléfono (por sus últimos 7 dígitos). */
+export async function leadByPhone(page: Page, headers: Record<string, string>, phone: string): Promise<LeadRow> {
+  const d = await (await page.request.get(`${API}/api/v1/crm/leads`, { headers })).json();
+  const digits = phone.replace(/\D/g, "").slice(-7);
+  const lead = ((d.items ?? d) as LeadRow[]).find((l) => l.phone?.endsWith(digits));
+  if (!lead) throw new Error(`Sin lead para el teléfono …${digits}`);
+  return lead;
+}
