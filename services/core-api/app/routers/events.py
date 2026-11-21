@@ -15,6 +15,7 @@ from app.models import (Event, EventDetails, EventTable, Guest, HostInvite, Invi
                         User, UserRole)
 from app.pdf import EVENT_TYPE
 from app.routers.guest_tools import apply_and_save, checked_in, lock_guest, row_of
+from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
 from app.schemas import EventDetailsIn, GuestPatch, ManualRsvpIn
 from app.security import require_roles
@@ -204,6 +205,8 @@ def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db:
     if details is None or not details.host_names or not details.menu_options:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_DETAILS_INCOMPLETE",
                                                        "message": "Completa los datos del evento: anfitriones y platillos"})
+    if whatsapp.WHATSAPP_SIMULATOR:  # P-39: en desarrollo el canal simulado (con sus plantillas aprobadas) debe existir
+        whatsapp.simulator_channel(db, event.tenant_id)
     pending = db.execute(select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id)
                          .where(Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_(None))
                          .order_by(Guest.first_name).with_for_update(of=Guest)).all()

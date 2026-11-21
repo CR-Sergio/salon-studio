@@ -115,7 +115,11 @@ def send_guest_invitations(job: dict) -> None:
     Lo que el core-api no autoriza (evento cerrado, cupo) queda sin enviar y sin sent_at. Si el proveedor falla, DEAD
     borra sent_at y "Enviar invitaciones" lo vuelve a intentar. shortcut: sin reintentos automáticos por fila."""
     tenant_id = job["tenant_id"]
-    channel = _channel(tenant_id)
+    try:
+        channel = _channel(tenant_id)
+    except HTTPException:  # sin número activo: nada salió y nada tiene sent_at; el siguiente envío lo reintenta
+        log.warning("lote de invitaciones sin canal de WhatsApp activo")
+        return
     for item in job.get("items", []):
         contact = _contact(channel, str(item["phone"]), None)
         guest = {"invitation_id": item["invitation_id"], "purpose": "INVITATION"}
