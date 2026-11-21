@@ -335,3 +335,16 @@ Los mockups no coinciden y los documentos no lo dicen:
   - Q16: el borrado de los 90 días (P-45) se hace al cierre del Sprint 11b.
   - Q6 y Q9 a Q15: aprobadas tal como están propuestas, incluido el texto de Q12.
 - **Búsqueda global (barra superior):** queda en el roadmap. No es parte del Sprint 11.
+
+## Huecos de la pasada en vivo del mapa de verificación (21/11/2026) · propuestas para revisión de MrM
+| Tema | Decisión | Lo hace cumplir |
+|---|---|---|
+| Enlaces públicos | Solo salen de `WEB_PUBLIC_URL`. Con `APP_ENV=production` el core-api no arranca si falta o apunta a localhost/127.0.0.1 | `tests/test_public_links.py` (arranque y escaneo de hosts escritos a mano en core-api y broker) |
+| Zona horaria | Toda fecha u hora que ve el usuario va en la zona del salón (`tenants.timezone`): bitácora, bot, mensajes de error, portal y B04. `clock.tenant_zone` en la API; `lib/format.ts` en la web (zona de `GET /me`; B04 la recibe en la propuesta como `timezone`). Las citas que se escriben en A03 son hora del salón | `tests/test_timezone.py` (sin "UTC" ni `astimezone()` sin zona), ESLint `no-restricted-syntax` (sin `toLocale*String`, `Intl.DateTimeFormat` ni "UTC" fuera de `lib/format.ts`), `npm run check:format` |
+| Confirmaciones | Un solo diálogo de la app (`useConfirm`, `<dialog role="alertdialog">` con título y botones) en lugar de `window.confirm()`: archivar lead e insumo, quitar foto, liberar fecha, adjuntar un render con advertencias. Un error al quitar foto se muestra en la tarjeta, no con `alert()` | ESLint `no-alert` y `no-restricted-globals` |
+| Accesibilidad | ESLint 9 + `eslint-plugin-jsx-a11y` (recomendadas) en `apps/web`, y una regla local: cada botón tiene texto visible o `aria-label` (el `title` no basta) | `npx eslint .` en `apps/web` |
+| Pedir asesor en el primer mensaje | El bot no manda el saludo comercial: contesta "Te comunico con un asesor: te atiende una persona de <salón>…" y el modo pasa a HUMAN | `services/whatsapp-broker/tests/test_sprint10.py` |
+| Demo de verify | Cada recinto del salón demo trae una cámara READY de mesas con render falso (también el Salón Gran Imperial) | `tests/test_seed.py` |
+| Dashboard y recinto activo | `GET /dashboard/summary?location_id=` (opcional; 404 si es de otro salón). Leads por recinto preferido (como el Kanban); eventos, próximos eventos y alertas por el recinto del evento; anticipos por el recinto de la cotización. A01 manda el "Recinto activo" de la barra | `tests/test_dashboard.py` |
+| B04 con la fecha tomada | Si la fecha y el recinto ya los tiene otro lead (apartado vigente o evento confirmado), B04 dice "La fecha ya no está disponible… Tu asesor te contactará" y no ofrece aceptar; A03 lo avisa en la cotización (`date_held_by_other` también en la lista). Si el cliente acepta desde una página abierta antes, la aceptación se guarda sin apartar (200) y queda en la bitácora | `tests/test_commercial_flow.py` |
+| Búsqueda global | Sigue deshabilitada; queda en el roadmap (`docs/AVANCE.md`) | — |

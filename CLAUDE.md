@@ -67,3 +67,11 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 - Cada decisión que no esté en los documentos se registra en `docs/DECISIONES.md`.
 - Commits pequeños y descriptivos en español.
 - **Terminado** incluye la verificación en la app real: antes de detenerse en cada sprint se corre `bash .claude/skills/verify-salon-studio/verify.sh up`, las recetas de `features/` de las pantallas tocadas y `verify.sh down`, y se dice dónde quedó la evidencia (skill `verify-salon-studio`).
+
+## Reglas que ya se cumplen solas (no las repitas a mano)
+| Regla | La hace cumplir |
+|---|---|
+| Los enlaces públicos salen de `WEB_PUBLIC_URL`; en producción no se arranca con localhost | `services/core-api/tests/test_public_links.py` |
+| Fechas y horas en la zona del salón, nunca "UTC" ni la zona del navegador | `tests/test_timezone.py`; ESLint `no-restricted-syntax` en `apps/web` (usa `@/lib/format`) |
+| Nada de `confirm()`/`alert()`: usa `useConfirm()` de `@/components/ConfirmDialog` | ESLint `no-alert`, `no-restricted-globals` |
+| Cada campo con su etiqueta y cada botón con nombre accesible | ESLint `jsx-a11y` (recomendadas) y `local/button-name` |
