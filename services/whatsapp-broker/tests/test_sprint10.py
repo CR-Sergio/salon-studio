@@ -72,15 +72,24 @@ PRECIO = ([f"¿Cuánto cuesta {x}?" for x in ("la silla Tiffany", "la renta", "e
 
 
 def test_30_preguntas_de_precio_cuadran_con_el_motor(core):
-    """Criterio de aceptación: ninguna cifra deja de cuadrar con el motor (guardarrail 2)."""
-    assert len(PRECIO) == 30 and all(bot.PRICE.search(q) for q in PRECIO)
-    core["estimate"] = ESTIMATE
+    """Criterio de aceptación (guardarrail 2): ninguna cifra deja de cuadrar con el motor. `estimados_motor.json` es lo
+    que regresó la ruta real estimate-quote del core-api con un catálogo sembrado; core-api
+    test_30_preguntas_de_precio_salen_del_motor lo compara con pricing.py en cada corrida."""
+    from pathlib import Path
+    cases = json.loads((Path(__file__).parent / "estimados_motor.json").read_text(encoding="utf-8"))
+    assert [c["question"] for c in cases] == PRECIO and all(bot.PRICE.search(q) for q in PRECIO)
     commercial.respond("t", PHONE, "Ana", "Boda de 250 personas", None, {}, TODAY)  # el lead ya tiene invitados
-    for q in PRECIO:
-        outs, _, _, handoff = commercial.respond("t", PHONE, "Ana", q, None, {"greeted": True}, TODAY)
+    for case in cases:
+        est = core["estimate"] = case["estimate"]
+        outs, _, _, handoff = commercial.respond("t", PHONE, "Ana", case["question"], None, {"greeted": True}, TODAY)
         reply = outs[0].text
-        assert not handoff and commercial.figures_ok(reply, ALLOWED), q
-        assert "$24,650.00 MXN" in reply and "$7,395.00 MXN" in reply and "30 %" in reply, q
+        if not est["ok"]:  # sin insumo reconocido no hay cifra: el asesor manda la cotización
+            assert reply == bot.QUOTE and commercial.figures_ok(reply, set()), case["question"]
+            continue
+        allowed = {est["total"], est["deposit"], est["subtotal"], *[i["total"] for i in est["items"]]}
+        assert not handoff and commercial.figures_ok(reply, allowed), case["question"]
+        assert commercial.money(est["total"]) in reply and commercial.money(est["deposit"]) in reply, case["question"]
+        assert not commercial.figures_ok(reply, allowed - {est["total"]}), case["question"]  # la cifra sí se revisó
 
 
 def test_la_cifra_inventada_a_proposito_se_atrapa(core, monkeypatch):
@@ -108,6 +117,15 @@ def test_figures_ok():
     assert commercial.figures_ok("Total $24,650.00 MXN y anticipo $7,395 MXN", ALLOWED)
     assert not commercial.figures_ok("Total $24,651.00 MXN", ALLOWED)
     assert commercial.figures_ok("Sin cifras", set())
+
+
+def test_figures_ok_atrapa_montos_sin_signo():
+    """Guardarrail 2 (PLAN §6): una cantidad de dinero sin "$" también se busca en lo que regresó el motor."""
+    assert not commercial.figures_ok("El total es de 19,999 MXN", ALLOWED)
+    assert not commercial.figures_ok("Te sale en unos 20 mil pesos", ALLOWED)
+    assert not commercial.figures_ok("Son 1.5 millones de pesos", ALLOWED)
+    assert commercial.figures_ok("Total 24,650.00 MXN; anticipo 7,395 pesos", ALLOWED)
+    assert commercial.figures_ok("Con 250 invitados, el anticipo (30 %) el sábado 20/03/2027", ALLOWED)
 
 
 def test_pedir_un_asesor_pasa_la_conversacion_a_humano_y_el_bot_calla(client, channel, queue, core):

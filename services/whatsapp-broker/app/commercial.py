@@ -84,13 +84,17 @@ def money(value: str) -> str:
     return f"${float(value):,.2f} MXN"
 
 
-FIGURE = re.compile(r"\$\s?([\d,]+(?:\.\d+)?)")
+# "$24,650.00 MXN", "19,999 MXN", "20 mil pesos", "1.5 millones": con signo, moneda o "mil/millones" es dinero
+FIGURE = re.compile(r"(\$\s?)?(\d[\d,]*(?:\.\d+)?)\s*(mil(?:lones)?\b|millón\b)?\s*(pesos\b|mxn\b)?", re.IGNORECASE)
+SCALE = {"mil": 1_000, "millón": 1_000_000, "millones": 1_000_000}
 
 
 def figures_ok(text: str, allowed: set[str]) -> bool:
-    """Guardarrail 2: cada cifra con $ de la respuesta está entre las que regresó el motor en este turno."""
+    """Guardarrail 2: cada cantidad de dinero de la respuesta está entre las que regresó el motor en este turno."""
     norm = {f"{float(a):.2f}" for a in allowed}
-    return all(f"{float(x.replace(',', '')):.2f}" in norm for x in FIGURE.findall(text))
+    amounts = [float(n.replace(",", "")) * SCALE.get(scale.lower(), 1)
+               for sign, n, scale, currency in FIGURE.findall(text) if sign or scale or currency]
+    return all(f"{a:.2f}" in norm for a in amounts)
 
 
 def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: str | None, state: dict, today: date,
