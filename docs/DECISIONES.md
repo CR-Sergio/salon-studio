@@ -348,3 +348,8 @@ Los mockups no coinciden y los documentos no lo dicen:
 | Dashboard y recinto activo | `GET /dashboard/summary?location_id=` (opcional; 404 si es de otro salón). Leads por recinto preferido (como el Kanban); eventos, próximos eventos y alertas por el recinto del evento; anticipos por el recinto de la cotización. A01 manda el "Recinto activo" de la barra | `tests/test_dashboard.py` |
 | B04 con la fecha tomada | Si la fecha y el recinto ya los tiene otro lead (apartado vigente o evento confirmado), B04 dice "La fecha ya no está disponible… Tu asesor te contactará" y no ofrece aceptar; A03 lo avisa en la cotización (`date_held_by_other` también en la lista). Si el cliente acepta desde una página abierta antes, la aceptación se guarda sin apartar (200) y queda en la bitácora | `tests/test_commercial_flow.py` |
 | Búsqueda global | Sigue deshabilitada; queda en el roadmap (`docs/AVANCE.md`) | — |
+- **Q24-Q27 (21/11/2026):**
+  - Q24: un invitado que ya confirmó y toca "Confirmar" después de la fecha límite recibe otra vez el mismo pase; no cambia nada más.
+  - Q25: B03 tiene una acción para confirmar o declinar a mano. Pasa por la misma regla del RSVP (`apply_tap`), sin la fecha límite.
+  - Q26: el congelado de Q20 también aplica al reparto de platillos.
+  - Q27: a un texto de tipo OTHER, el bot responde "¡Gracias! Si tienes una duda del evento, escríbela aquí."
