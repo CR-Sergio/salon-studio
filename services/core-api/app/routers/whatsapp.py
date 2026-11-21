@@ -127,7 +127,7 @@ def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
 
 def event_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     """P-44 · §6.4: EVENT_DETAILS de cada evento que no ha pasado, como EVENTO. Solo el bot de invitados de ESE evento
-    lo busca; el comercial lo excluye (un lead no ve datos del evento de otro cliente)."""
+    lo busca; el comercial lo excluye (un lead no ve datos del evento de otro cliente). Un fragmento por dato."""
     today = clock.tenant_today(db, tenant_id)
     rows = db.execute(select(Event, EventDetails, Location).join(EventDetails, EventDetails.event_id == Event.id)
                       .join(Location, Location.id == Event.location_id)
@@ -146,7 +146,8 @@ def event_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
             parts.append(_s("Menú: " + ", ".join(m["name"] for m in d.menu_options)))
         if d.rsvp_deadline:
             parts.append(f"Fecha límite para confirmar: {d.rsvp_deadline:%d/%m/%Y}.")
-        docs.append({"source_type": "EVENTO", "source_id": str(ev.id), "text": " ".join(parts)})
+        # un fragmento por dato: la pregunta del invitado es corta y un fragmento largo la diluye en la búsqueda
+        docs += [{"source_type": "EVENTO", "source_id": str(ev.id), "text": p} for p in parts]
     return docs
 
 

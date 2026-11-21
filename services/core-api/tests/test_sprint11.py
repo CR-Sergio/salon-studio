@@ -391,5 +391,9 @@ def test_la_base_de_conocimiento_trae_los_datos_del_evento_como_evento(client, e
     client.put(f"/api/v1/events/{env['eid']}/details", json=DETAILS, headers=env["h"])
     docs = whatsapp.knowledge_docs(db, env["tid"])
     evento = [d for d in docs if d["source_type"] == "EVENTO"]
-    assert len(evento) == 1 and evento[0]["source_id"] == env["eid"]
-    assert "Etiqueta rigurosa" in evento[0]["text"] and "Valet parking" in evento[0]["text"] and "Av. Roble 300" in evento[0]["text"]
+    assert {d["source_id"] for d in evento} == {env["eid"]}
+    # un fragmento por dato: una pregunta corta ("¿cuál es el código de vestimenta?") encuentra su fragmento sin diluirse
+    texts = {d["text"] for d in evento}
+    assert {"Código de vestimenta: Etiqueta rigurosa.", "Estacionamiento: Valet parking en la entrada principal.",
+            "La recepción es a las 19:00."} <= texts
+    assert any("Av. Roble 300" in t for t in texts) and any("Medallón de Res al Oporto" in t for t in texts)
