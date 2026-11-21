@@ -25,8 +25,12 @@ Preconditions:
 - **Aceptar.**
   1. `cs open-link $TEL propuesta` y `cs check --label "Acepto los términos"`. Es un clic real: en el navegador integrado, `form_input` sobre la casilla no habilitaba el botón.
   2. `cs snapshot` → el botón "Aceptar propuesta y apartar la fecha" ya no sale `[disabled]`.
-  3. `cs click --role button --name "Aceptar propuesta y apartar la fecha"`, `cs wait-settle` y `cs snapshot` → "Propuesta aceptada". Si la fecha ya la apartó otro prospecto (el guion C01 aparta la de `COT-0001`), la aceptación se guarda igual y, al reabrir el enlace, el aviso dice "Aceptaste la propuesta, pero la fecha la apartó otra persona…".
+  3. `cs click --role button --name "Aceptar propuesta y apartar la fecha"`, `cs wait-settle` y `cs snapshot` → "Propuesta aceptada".
   4. `cs login mariana` y luego `cs api-get /quotations/<id> --expr "d => d.status"` → `ACCEPTED`.
+- **Fecha tomada por otro.** Con una cotización SENT cuya fecha y recinto ya apartó otro lead (el guion C01 aparta Salón Gran Imperial el 20/03/2027, la de `COT-0001`):
+  1. `cs open-link $TEL propuesta` (o el enlace de `COT-0001`) → el aviso "La fecha ya no está disponible: otra persona la apartó antes. Tu asesor te contactará…". No sale la casilla ni el botón de aceptar, y el pie no dice "Por aceptar".
+  2. `cs login mariana`, `cs goto /crm/<lead>` y `cs snapshot --within "Cotizaciones vinculadas"` → el aviso "La fecha ya no está disponible: la tiene otro prospecto…" en esa cotización.
+  3. `cs api-get "/quotations?lead_id=<lead>" --expr "d => d.map(q => [q.quote_number, q.status, q.date_held_by_other])"` → `true` en la misma cotización. Si el cliente acepta desde una página abierta antes, la API guarda la aceptación sin apartar (200, `date_held_by_other: true`) y lo anota en la bitácora.
 - **Anfitrión (orden obligatorio, justo después de `up`).** El canal SIMULADOR de un salón se crea la primera vez que alguien abre `/simulador-whatsapp`, y verify.sh no lo siembra. Por eso:
   1. **Antes de abrir el simulador y antes de cualquier `cs sim-send`:**
      - `cs login mariana`, luego `cs goto /cotizador` y abre una cotización SENT del seed.

@@ -21,14 +21,14 @@ Preconditions: activa el TOTP del dueño con la receta de [acceso.md](acceso.md)
 - **Tenants.**
   1. `cs click --role button --name "Editar Hacienda Demo"`.
   2. `cs click --role checkbox --name "Ambientación IA"`, que la desmarca (es la casilla `AMBIENTACION_IA`).
-  3. `cs fill --css 'input[name="max_renders_month"]' --value 30` y `cs click --role button --name Guardar --exact`.
+  3. `cs fill --label "Renders al mes" --value 30` y `cs click --role button --name Guardar --exact`.
   4. `cs wait-text "0 / 30"` → la fila de Hacienda Demo muestra el uso.
   5. Como su ADMIN: `cs login admin2` y `cs snapshot | grep "Ambientación IA lock"` → en el menú, "Ambientación IA" sale sin link y con el candado (`title` "Disponible en tu plan"). Hacienda Demo no tiene recintos, así que `/recintos` no muestra la región de fotos (donde también saldría "Disponible en tu plan").
   6. Al terminar, `cs module AMBIENTACION_IA on --as admin2`, para no dejar al salón sin el módulo. Después vuelve a entrar con `cs login plataforma`.
 - **IA.**
   1. `cs goto /plataforma/ia`.
-  2. `cs fill --css 'input[name="api_key"]' --value ficticia-runpod-key-1234567890` (el primero de la página, el de "Nube (RunPod Serverless)").
-  3. `cs fill --css 'input[name="endpoint_id"]' --value ep-ficticio-01` y `cs click --role button --name "Guardar credenciales"`.
+  2. `cs fill --label "API key de RunPod" --value ficticia-runpod-key-1234567890`.
+  3. `cs fill --label "Endpoint ID" --value ep-ficticio-01` y `cs click --role button --name "Guardar credenciales"`.
   4. `cs snapshot` debe mostrar:
      - "llave …7890 · endpoint ep-ficticio-01" (el endpoint no se enmascara; una llave de menos de 20 caracteres sale solo como "llave …");
      - que la llave completa no aparece en la página;

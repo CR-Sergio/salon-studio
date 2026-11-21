@@ -47,7 +47,7 @@ cs click --role button --name "Nuevo lead" --exact
 cs snapshot --within "Nuevo"
 ```
 
-The header of `control-salon.mjs` lists every command. [features/README.md](features/README.md) explains them: selectors, `select` for a native `<select>`, `--accept-dialog`, `upload`, `reload`, the simulator, `open-link`, and `api-get`/`api-post` with `--as`, `--expr` and `--open`.
+The header of `control-salon.mjs` lists every command. [features/README.md](features/README.md) explains them: selectors, `select` for a native `<select>`, the app's confirmation dialogs (`role=alertdialog`), `upload`, `reload`, the simulator, `open-link`, and `api-get`/`api-post` with `--as`, `--expr` and `--open`.
 
 Seed users (password `salon2026`, from `services/core-api/app/seed.py`). Each has its `cs login` name:
 - **Mariana** (ADMIN, tenant 1), `mariana`: `mariana@salon-studio.example`

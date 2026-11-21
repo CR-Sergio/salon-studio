@@ -7,7 +7,7 @@ El vendedor ve y edita el expediente del lead, agenda citas, lee la bitácora y 
 - `a03-expediente` editar datos ("Editar datos") y etapa ("Etapa:").
 - `a03-citas` agendar en la región "Citas y degustaciones" ("+ Agendar", "Agendar cita"), cambiar "Estado de <título>" (p. ej. "Confirmada") y "Reagendar".
 - `a03-bitacora` región "Bitácora de actividad": cada cambio deja una línea ("Movió de Nuevo a Contactado", "Tomó la conversación de WhatsApp").
-- `a03-archivar` "Archivar" (solo ADMIN, confirm nativo) → vuelve a `/crm` sin la tarjeta; la ficha archivada queda de solo lectura con "Lead archivado el …".
+- `a03-archivar` "Archivar" (solo ADMIN, diálogo "Archivar lead") → vuelve a `/crm` sin la tarjeta; la ficha archivada queda de solo lectura con "Lead archivado el …".
 - `a03-conversacion` región "Conversación de WhatsApp": burbujas con `data-sender` CONTACT / BOT / AGENT, "Tomar conversación", cuadro "Mensaje para el cliente", "Enviar", "Devolver al bot".
 - `a03-reenviar-acceso` "Reenviar acceso" (solo ADMIN, lead WON): enlace nuevo; si no sale por WhatsApp aparece "Copiar enlace".
 
@@ -39,7 +39,7 @@ Preconditions:
   - sin canal, el botón "Copiar enlace" (ver [propuesta-b04.md](propuesta-b04.md) para lo que se puede abrir).
 - **Citas y etapa.**
   1. `cs click --within "Citas y degustaciones" --role button --name "+ Agendar"`.
-  2. `cs fill --css 'input[placeholder="Recorrido de salón y degustación"]' --value "Cita Prueba <hora>"`.
+  2. `cs fill --label "Título *" --value "Cita Prueba <hora>"`.
   3. `cs fill --label "Fecha y hora *" --value 2027-01-15T18:00`.
   4. `cs select --within "Citas y degustaciones" --label Recinto --value "Jardín Principal"` (opcional; con recinto, la cita sale en A04).
   5. `cs click --role button --name "Agendar cita"` y `cs wait-text "Cita Prueba <hora>"`.
@@ -47,13 +47,14 @@ Preconditions:
   7. `cs select --label "Etapa:" --value "<n>. <etapa>"` con la siguiente etapa del lead (las opciones llevan número: "2. Contactado", "3. Cita agendada"…), y `cs wait-text "Movió de <actual> a <nueva>"` en la bitácora.
   8. `cs api-get /crm/leads/$LID/appointments --expr "d => (d.items ?? d).map(a => a.status)"` → `["CONFIRMED"]`, y `cs api-get /crm/leads/$LID --expr "d => d.stage"` → la etapa nueva.
 - **Archivar.** Con un lead de prueba (`Prueba <hora>` de crm-kanban.md):
-  1. `cs goto /crm/<id>` y `cs click --role button --name Archivar --accept-dialog`.
+  1. `cs goto /crm/<id>`, `cs click --role button --name Archivar --exact` y `cs click --within "Archivar lead" --role button --name Archivar --exact`.
   2. `cs wait-settle` → `quieto en /crm`, sin la tarjeta.
   3. `cs api-get /crm/leads/<id> --expr "d => d.archived_at"` → una fecha, no `null`.
 
 ## Gotchas
 
-- "Archivar" usa `confirm()` nativo: sin `--accept-dialog` el clic lo cancela y no archiva.
+- "Archivar" abre el diálogo "Archivar lead": "Cancelar" no archiva.
+- La hora de la cita y de la bitácora es la del salón (zona del tenant), no la del navegador ni UTC: 18:00 escrito en el formulario sale "18:00" en la bitácora.
 - El snapshot muestra el select de estado de la cita como `combobox "Estado de <título>"`. El campo "Título *" se encuentra por su etiqueta o por su placeholder "Recorrido de salón y degustación".
 - La conversación se refresca cada 5 s: espera la burbuja con `cs wait-text`, no el clic.
 - Escribir sin tomar la conversación devuelve 409 "Primero toma la conversación".

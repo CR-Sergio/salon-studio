@@ -7,7 +7,7 @@
 - `cat-alta` "Nuevo insumo" → diálogo → "Guardar". Un SKU repetido da "Ya existe un insumo con ese SKU".
 - `cat-switch` "Disponible en cotizador: <nombre>" activa o desactiva el insumo para el cotizador.
 - `cat-editar` "Editar insumo", cambiar precio y "Guardar".
-- `cat-archivar` "Editar insumo" → "Archivar" (confirm nativo). Es un borrado lógico (`archived_at`).
+- `cat-archivar` "Editar insumo" → "Archivar" → diálogo "Archivar insumo". Es un borrado lógico (`archived_at`).
 - `cat-filtros` buscador, chips de categoría y vista Tabla.
 
 ## How to get to it (user POV)
@@ -31,7 +31,7 @@ Preconditions: `cs login mariana` y `cs goto /catalogo`.
 - **Tabla.** `cs click --role button --name "Vajilla y cristalería"`. Sin `--exact` busca por prefijo, así no importa el conteo. Luego `cs click --role button --name Tabla --exact` y `cs wait-text E2E-<hora>` → aparece la fila con el SKU.
 - **Archivar.**
   1. Con el panel del insumo abierto (si no, `cs click --role button --name "Ver detalle de Copa Prueba <hora>"`), `cs click --role button --name "Editar insumo"`.
-  2. `cs click --role button --name Archivar --accept-dialog`.
+  2. `cs click --role button --name Archivar --exact` y luego `cs click --within "Archivar insumo" --role button --name Archivar --exact`.
   3. `cs fill --label "Buscar insumo" --value E2E-<hora>` y `cs snapshot` → el insumo ya no está.
 - **SALES.** `cs login carlos` y `cs goto /catalogo`. Luego `cs wait-text "Silla Crossback roble envejecido"`. `cs snapshot` → no existe "Nuevo insumo" y el switch sale `[disabled]`.
 - **Lado del dato.**
@@ -41,7 +41,7 @@ Preconditions: `cs login mariana` y `cs goto /catalogo`.
 
 ## Gotchas
 
-- "Archivar" usa el `confirm()` nativo: sin `--accept-dialog` el clic lo cancela y no archiva.
+- "Archivar" abre el diálogo "Archivar insumo": "Cancelar" no archiva.
 - Los campos del diálogo "Nuevo insumo" se encuentran por su etiqueta: "Nombre *", "Categoría *", "SKU *", "Precio unitario (MXN) *" y "Unidad de cobro *". Las opciones de unidad van en minúsculas ("por pieza").
 - La pantalla redondea el precio (38.50 → "$39 MXN"): el valor exacto se lee por API.
 - El chip lleva el conteo en el nombre: búscalo por prefijo (sin `--exact`).

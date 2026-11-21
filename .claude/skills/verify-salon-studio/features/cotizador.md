@@ -35,8 +35,8 @@ Preconditions:
   2. `cs select --within "Desglose de conceptos" --label "Insumo del catálogo" --value "<texto de la opción>"`. La opción lleva precio y unidad ("Servilleta de tela con aro metálico · $18.00 MXN pzas"): cópiala de `cs snapshot --within "Desglose de conceptos"`. Al elegirlo, la cantidad sugerida se llena sola.
   3. `cs click --within "Desglose de conceptos" --role button --name Agregar --exact`.
   4. `cs snapshot --within "Resumen de cotización"` → el total (`data-testid="quotation-total"`) cambió.
-- **Enviar.** `cs click --title "Congela los precios y fija la vigencia (Operativo §2.2)"` y `cs wait-text Enviada`.
-- **WhatsApp.** Abre la ventana de 24 h escribiendo desde el teléfono del lead sin el `+52` (Camila: `cs sim-send 8182490007 "Hola"`). Luego `cs click --title "Manda el PDF como documento con el enlace para aceptarla en línea (B04)"` y `cs wait-text "Cotización enviada por WhatsApp."`. En A03 del lead aparece la burbuja del documento con el enlace: `cs goto /crm/$LID` y `cs snapshot --within "Conversación de WhatsApp"`, donde el enlace sale como `/propuesta/•••`.
+- **Enviar.** `cs click --role button --name "Enviar propuesta al cliente"` y `cs wait-text Enviada`.
+- **WhatsApp.** Abre la ventana de 24 h escribiendo desde el teléfono del lead sin el `+52` (Camila: `cs sim-send 8182490007 "Hola"`). Luego `cs click --role button --name "Enviar por WhatsApp"` y `cs wait-text "Cotización enviada por WhatsApp."`. En A03 del lead aparece la burbuja del documento con el enlace: `cs goto /crm/$LID` y `cs snapshot --within "Conversación de WhatsApp"`, donde el enlace sale como `/propuesta/•••`.
 - **Aceptar y anticipo.** Si el guion C01 ya apartó el 20/03/2027 en Salón Gran Imperial, el anticipo de `COT-0001` no pasa ("La fecha está apartada para otro prospecto"): corre esta receta antes de C01 o libera la fecha en [calendario.md](calendario.md). Si B04 ya aceptó la cotización, salta al paso 2.
   1. `cs click --role button --name "Registrar aceptación del cliente"` y `cs wait-text "Aceptada. Registra el anticipo"`.
   2. En el formulario "Registrar pago" el monto ya trae el anticipo: `cs click --within "Registrar pago" --role button --name Registrar --exact`.
@@ -49,8 +49,7 @@ Preconditions:
 
 - No existe un botón "Registrar anticipo": es el título del formulario "Registrar pago" (`aria-label="Registrar pago"`); el botón es "Registrar".
 - Si el lead no escribió en las últimas 24 h, "Enviar por WhatsApp" muestra "Pasaron más de 24 h desde el último mensaje del cliente…" (409): escribe antes con `cs sim-send <tel del lead> "Hola"`. El teléfono sale en `cs api-get /crm/leads/$LID`. En DRAFT dice "Primero envía la propuesta…".
-- El nombre accesible de "Enviar propuesta al cliente" es su `title`: usa `--title "Congela los precios…"` (probado el 20/11/2026 con el navegador integrado).
-- El nombre accesible del botón de WhatsApp es su `title` ("Manda el PDF como documento con el enlace para aceptarla en línea (B04)").
+- Los botones se encuentran por su texto ("Enviar propuesta al cliente", "Enviar por WhatsApp"); el `title` solo explica qué hacen. La regla `local/button-name` de ESLint (apps/web) falla si un botón queda sin texto ni `aria-label`.
 - "Enviar propuesta" falla sin conceptos ("Agrega al menos un concepto…") o sin fecha y recinto ("Define la fecha del evento y el recinto…"). "Descargar PDF" está deshabilitado sin conceptos.
 - Fecha e invitados se guardan al perder el foco: después de `cs fill --label "Fecha del evento"` o `--label Invitados`, manda `cs press Tab`. El "Recinto" de la cotización se elige con `cs select --label Recinto --value "<recinto>"`. Un pago con fecha futura o mayor al saldo da 422.
 - La receta modifica las cotizaciones del seed: el siguiente `up` las restaura.

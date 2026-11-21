@@ -36,17 +36,17 @@ Preconditions: `cs login mariana` y `cs goto /recintos` (el seed trae "Jardín P
   3. `cs select --label Zona --value "Pista y escenario"` → `elegido: PISTA`.
   4. `cs fill --label "Nombre de la toma (opcional)" --value "Toma Prueba <hora>"` y `cs upload --label Foto --exact --file apps/web/e2e/fixtures/salon-vacio.jpg`.
   5. `cs click --role button --name "Subir foto"` y `cs wait-text "Procesando…"` → aparece la tarjeta.
-- **Quitar.** En la tarjeta de la foto que subiste, `cs click --role button --name Quitar --last --accept-dialog`. Comprueba antes con `cs snapshot` que el último "Quitar" sea el de esa tarjeta, no el de la foto sembrada. Después la foto desaparece.
+- **Quitar.** En la tarjeta de la foto que subiste, `cs click --role button --name Quitar --exact --last` y luego `cs click --within "Quitar foto" --role button --name Quitar --exact`. Comprueba antes con `cs snapshot` que el último "Quitar" sea el de esa tarjeta, no el de la foto sembrada. Después la foto desaparece.
 - **Lado del dato.**
   - `cs api-get /locations --expr "d => (d.items ?? d).find(l => l.name.includes('Terraza Prueba')).banquet_capacity"` → `200`. Con `.lat` en lugar de `.banquet_capacity` → `25.6866`.
   - `cs api-get /locations/<id>/photos --expr "d => (d.items ?? d).map(p => [p.label, p.status, p.area_type])"` → `["Toma Prueba <hora>","PROCESSING","PISTA"]`. Después de quitarla ya no aparece. El `<id>` es el del recinto de PhotoBank (Jardín Principal en el seed).
 
 ## Gotchas
 
-- Con `upload` y `--accept-dialog` el flujo de fotos ya no necesita un script de Playwright suelto. Probado el 20/11/2026 con ese script: la chica da "La foto es muy pequeña (800×600); el lado corto debe medir al menos 1024 px" y la buena muestra "Procesando… · Calculando profundidad y segmentando…".
+- Con `upload` y el diálogo "Quitar foto" el flujo de fotos ya no necesita un script de Playwright suelto. Probado el 20/11/2026 con ese script: la chica da "La foto es muy pequeña (800×600); el lado corto debe medir al menos 1024 px" y la buena muestra "Procesando… · Calculando profundidad y segmentando…".
 - En el diálogo "Registrar espacio" los campos tienen `name` y etiqueta: Nombre, Dirección, Latitud, Longitud, aforo de banquete, aforo de cóctel, Superficie, Largo y Ancho.
-- "Quitar" sin `--accept-dialog` cancela el `confirm()` y la foto se queda.
-- **No alcanzable en verify: llegar a "Lista" (READY).** El pre-proceso va a la cola real y verify.sh no levanta el ai-pipeline, así que una foto nueva se queda en "Procesando…". Lo mismo pasa con las pestañas "Profundidad" y "Máscaras", "Clases detectadas" y "Corregir clases" sobre una foto nueva. Para ver READY usa la foto sembrada "Cámara E2E · Mesas", en "Jardín Principal".
+- "Cancelar" en el diálogo "Quitar foto" deja la foto.
+- **No alcanzable en verify: llegar a "Lista" (READY).** El pre-proceso va a la cola real y verify.sh no levanta el ai-pipeline, así que una foto nueva se queda en "Procesando…". Lo mismo pasa con las pestañas "Profundidad" y "Máscaras", "Clases detectadas" y "Corregir clases" sobre una foto nueva. Para ver READY usa la foto sembrada "Cámara E2E · Mesas", que está en cada recinto.
 - FAILED ("Rehacer foto") requiere apagar redis. No lo hagas: rompe el resto de la instancia.
 - No quites la foto sembrada: la usan los renders de [ambientacion.md](ambientacion.md).
 - PhotoBank muestra el recinto activo de la barra superior, no el primero de la lista. Cámbialo con `cs select --label "Recinto activo" --value "<recinto>"`. Un salón sin recintos no muestra la región.

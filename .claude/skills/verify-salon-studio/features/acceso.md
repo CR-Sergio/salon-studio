@@ -21,7 +21,7 @@ Preconditions: `verify.sh up` recién hecho; el dueño `plataforma@salon-studio.
   1. `cs login carlos` → `sesión de carlos · /dashboard`.
   2. `cs click --role button --name "Cerrar sesión"` y luego `cs wait-settle` → `quieto en /login`.
   3. `cs goto /dashboard` → `en /login · …`.
-- **Error.** En `/login`, `cs fill --css 'input[name="email"]' --value carlos@salon-studio.example`, `cs fill --css 'input[name="password"]' --value mala-123` y `cs click --role button --name Entrar`. Luego `cs wait-text "Correo o contraseña incorrectos"` → `visible: …`.
+- **Error.** En `/login`, `cs fill --label "Correo electrónico" --value carlos@salon-studio.example`, `cs fill --label Contraseña --value mala-123` y `cs click --role button --name Entrar`. Luego `cs wait-text "Correo o contraseña incorrectos"` → `visible: …`.
 - **Dueño.** `cs login plataforma` → `sesión de plataforma · /plataforma` (sin TOTP todavía no hay segundo paso). Después `cs wait-text "Verificación en dos pasos"`.
   1. `cs click --role button --name "Generar código QR"` y luego `cs snapshot --path .verify-run/totp-alta.txt`. La clave está en el `code` que sigue a "Escribe esta clave en la app:" (`data-testid="totp-secret"`). No la copies en el chat ni en la evidencia.
   2. Guarda la clave sin imprimirla, para que `cs login plataforma`, `--as plataforma` y `cs module` entren como el dueño: `K=$(sed -n 's/.*- code: //p' .verify-run/totp-alta.txt | tr -d '" '); printf '{"secret":"%s"}' "$K" > .verify-run/platform.json`.
@@ -30,7 +30,7 @@ Preconditions: `verify.sh up` recién hecho; el dueño `plataforma@salon-studio.
   5. `cs snapshot --path .verify-run/totp-respaldo.txt`: ahí están los 10 códigos (`listitem: XXXXX-XXXXX`). Toma uno sin imprimirlo: `R=$(sed -n 's/.*listitem: //p' .verify-run/totp-respaldo.txt | head -1)`. Luego `cs click --role button --name "Ya los guardé, continuar"` y `cs snapshot` → nav "Plataforma".
 - **Segundo paso con un código de respaldo.** `cs login plataforma` pasa el segundo paso con el TOTP; el respaldo se prueba a mano:
   1. `cs click --role button --name Salir` y luego `cs goto /login`.
-  2. `cs fill --css 'input[name="email"]' --value plataforma@salon-studio.example`, `cs fill --css 'input[name="password"]' --value salon2026` y `cs click --role button --name Entrar`.
+  2. `cs fill --label "Correo electrónico" --value plataforma@salon-studio.example`, `cs fill --label Contraseña --value salon2026` y `cs click --role button --name Entrar`.
   3. `cs wait-text "Verificación en dos pasos"`, `cs fill --label "Código de verificación" --value "$R"` y `cs click --role button --name Verificar`. El transcript tapa el código.
   4. `cs wait-settle` → `quieto en /plataforma`.
 - **Lado del dato.**

@@ -36,10 +36,10 @@ Preconditions:
   4. `cs goto /simulador-whatsapp`, `cs fill --label "Teléfono del cliente" --value $TEL2` y `cs screenshot --path .verify-run/evidencia/simulador/c01.png`, para que la conversación se vea en pantalla.
 - **Asesor.** Con otro teléfono, `$TEL3`:
   1. `cs sim-send $TEL3 "Hola"`.
-  2. `cs sim-send $TEL3 "Quiero hablar con un asesor"` → "Te comunico con un asesor del salón; te escribe en breve por aquí.".
+  2. `cs sim-send $TEL3 "Quiero hablar con un asesor"` → "Te comunico con un asesor: te atiende una persona de Salón Studio… y te escribe en breve por aquí.".
   3. `cs sim-send $TEL3 "¿Sigues ahí?"` → "(sin respuesta del bot…)".
   4. `cs sim-read $TEL3` → `modo: HUMAN`. En la página, el panel dice "la atiende un asesor".
-  - Si "Quiero hablar con un asesor" es el **primer** mensaje del teléfono, el modo sí pasa a HUMAN pero la respuesta es el saludo comercial y el aviso al cliente nunca sale (visto el 20/11/2026; es un hueco del producto, no lo tomes como paso del guion).
+  - **Primer mensaje.** Con un teléfono nuevo, `$TEL4`, `cs sim-send $TEL4 "Quiero hablar con un asesor"` → "¡Hola! Te comunico con un asesor: te atiende una persona de …", sin el saludo comercial (no pide tipo de evento ni presupuesto), y `cs sim-read $TEL4` → `modo: HUMAN`.
 - **Ajena.** `cs sim-send $TEL "¿Venden boletos de avión?"` → "No tengo ese dato" y la oferta de una persona.
 - **Lado del dato.**
   - `cs api-get /crm/leads --expr "d => (d.items ?? d).find(l => JSON.stringify(l).includes('<7 últimos dígitos de TEL2>')).stage"` → `QUALIFIED`.

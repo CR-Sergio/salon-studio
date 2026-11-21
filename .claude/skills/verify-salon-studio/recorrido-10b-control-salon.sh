@@ -17,10 +17,10 @@ cs login mariana
 # Simulador: C01 → apartado (las opciones llegan como lista: "Apartar Jardín Principal" no cabe en 20 caracteres)
 cs goto /simulador-whatsapp
 cs fill --label "Teléfono del cliente" --value "$T"
-cs fill --css "#sim-msg" --value "Hola"
+cs fill --within "Teléfono simulado" --label Mensaje --value "Hola"
 cs click --role button --name Enviar --exact
 cs wait-text "asistente virtual" --timeout 90
-cs fill --css "#sim-msg" --value "Hola, queremos una boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil"
+cs fill --within "Teléfono simulado" --label Mensaje --value "Hola, queremos una boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil"
 cs click --role button --name Enviar --exact
 cs wait-text "¡Buenas noticias!" --timeout 90
 cs click --role button --name "Apartar Jardín Principal" --within "Conversación" --last
@@ -30,9 +30,9 @@ cs screenshot --path "$OUT/01-simulador-c01-apartado.png"
 LID=$(cs api-get /crm/leads --expr "d => d.find(l => l.phone.endsWith('$T')).id")
 QID=$(cs api-get "/quotations?lead_id=$LID" --expr "d => d[0].id")
 
-# Render adjunto (render falso de verify) con la foto sembrada del Jardín Principal
-JARDIN=$(cs api-get /locations --expr "d => d.find(l => l.name === 'Jardín Principal').id")
-FOTO=$(cs api-get "/locations/$JARDIN/photos" --expr "d => d.find(p => p.status === 'READY').id")
+# Render adjunto (render falso de verify) con la cámara sembrada del mismo recinto de la cotización
+LOC=$(cs api-get "/quotations/$QID" --expr "d => d.location_id")
+FOTO=$(cs api-get "/locations/$LOC/photos" --expr "d => d.find(p => p.status === 'READY').id")
 ITEMS=$(cs api-get /catalog/items --expr "d => JSON.stringify(d.filter(i => i.available_in_quoter).slice(0, 2).map(i => i.id))")
 RID=$(cs api-post /ai/render-decoration --json "{\"location_photo_id\":\"$FOTO\",\"selected_decoration_ids\":$ITEMS,\"lighting_preset\":\"WARM\",\"quotation_id\":\"$QID\"}" --expr "d => d.id")
 for _ in $(seq 60); do
@@ -45,9 +45,9 @@ cs api-post "/quotations/$QID/renders/$RID" --expr "d => d.status"
 ITEM=$(cs api-get /catalog/items --expr "d => d.find(i => i.available_in_quoter).id")
 cs api-post "/quotations/$QID/items" --json "{\"catalog_item_id\":\"$ITEM\",\"quantity\":\"250\"}" --expr "d => d.quote_number"
 cs goto "/cotizador/$QID"
-cs click --title "Congela los precios"
+cs click --role button --name "Enviar propuesta al cliente"
 cs wait-text "Enviada"
-cs click --title "Manda el PDF como documento"
+cs click --role button --name "Enviar por WhatsApp"
 cs wait-text "Cotización enviada por WhatsApp." --timeout 60
 
 # B04 sin sesión: "Ambientación del Salón" y aceptar
@@ -70,9 +70,9 @@ cs screenshot --path "$OUT/04-a06-anticipo.png"
 cs open-link "$T" anfitrion --timeout 90
 cs wait-text "Tu panel de anfitrión"
 HOST_EMAIL="anfitrion$T@example.com"
-cs fill --css 'input[name="email"]' --value "$HOST_EMAIL" --timeout 3 || true   # solo si el lead no tiene correo
-cs fill --css 'input[name="password"]' --value "$HOST_PASS"
-cs fill --css 'input[name="confirm"]' --value "$HOST_PASS"
+cs fill --label "Tu correo" --value "$HOST_EMAIL" --timeout 3 || true   # solo si el lead no tiene correo
+cs fill --label "Contraseña (mínimo 10 caracteres)" --value "$HOST_PASS"
+cs fill --label "Repite la contraseña" --value "$HOST_PASS"
 cs click --role button --name "Crear mi acceso"
 cs wait-text "Listo. Entra con"
 cs screenshot --path "$OUT/06-anfitrion-acceso-creado.png"

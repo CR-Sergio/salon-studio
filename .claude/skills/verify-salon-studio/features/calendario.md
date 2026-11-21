@@ -40,7 +40,7 @@ Pasos (`cs login mariana`):
   2. Repite `cs click --role button --name "Mes siguiente"` hasta que `cs snapshot` muestre la tabla "Disponibilidad por recinto, marzo 2027". El chip es un botón con el nombre completo del lead.
 - **Detalle.** `cs click --role button --name "<nombre del lead>"` (el de C01 es "Contacto simulado") y luego `cs snapshot --within "Detalle del día"`. El panel trae el heading con la fecha larga ("Sábado 20 de marzo de 2027") y el article del recinto con "Apartado tentativo" y "Faltan 47/48 h para expirar". El apartado de C01 trae cotización en $0, así que muestra "Sin cotización todavía" y "Cotizar".
 - **Cotizar.** `cs click --within "Detalle del día" --role button --name Cotizar` y `cs wait-settle` → `quieto en /cotizador/<id>`, la cotización ligada al apartado. Vuelve con `cs goto /calendario` y los "Mes siguiente".
-- **Liberar.** `cs click --within "Detalle del día" --role button --name "Liberar fecha" --accept-dialog`. Luego `cs snapshot --within "Detalle del día"`: la tarjeta pasa a "Disponible" y el chip desaparece. Con el navegador integrado se probó el 20/11/2026: el HOLD salió de marzo y la bitácora dice "Fecha liberada desde el calendario: 20/03/2027".
+- **Liberar.** `cs click --within "Detalle del día" --role button --name "Liberar fecha"` y luego `cs click --within "Liberar fecha" --role button --name "Liberar fecha"` (el botón del diálogo). Luego `cs snapshot --within "Detalle del día"`: la tarjeta pasa a "Disponible" y el chip desaparece. Con el navegador integrado se probó el 20/11/2026: el HOLD salió de marzo y la bitácora dice "Fecha liberada desde el calendario: 20/03/2027".
 - **Lado del dato.**
   - `cs api-get "/calendar?month=2027-03" --expr "d => JSON.stringify(d).includes('HOLD')"` → `false`. Antes de liberar, guarda el id del apartado desde ese mismo GET sin `--expr`.
   - `cs api-post /holds/<id>/release` → `409 …`.
@@ -48,7 +48,7 @@ Pasos (`cs login mariana`):
 
 ## Gotchas
 
-- "Liberar fecha" usa `window.confirm`: sin `--accept-dialog` la acción no ocurre.
+- "Liberar fecha" abre el diálogo "Liberar fecha": "Cancelar" o Esc no liberan nada.
 - El apartado solo se liga a la cotización si coinciden el lead, el recinto y la fecha exactos. Si la cotización tiene total 0, también sale "Sin cotización todavía".
 - No aparecen los apartados vencidos ni las citas sin recinto.
 - Las horas restantes comparan el reloj del navegador con `expires_at`, que viene del servidor.
