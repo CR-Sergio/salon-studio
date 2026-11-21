@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app import ai, clock, modules
 from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
 from app.db import get_db
-from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Location, Module, Tenant, UsageKind, User,
+from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, Location, Module, Tenant, UsageKind, User,
                         WaChannel, WaContact, WaMessage, WaTemplate)
 from app.phones import to_e164
 from app.schemas import Phone
@@ -71,6 +71,9 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "MODULE_NOT_ENABLED", "module": module.value if module else None,
                                                         "message": "El tenant no tiene el módulo de WhatsApp"})
     quantity = max(1, int(body.get("quantity", 1)))
+    if module == Module.WHATSAPP_INVITADOS:  # Sprint 11 · §8.2: evento, pase y sent_at bajo candado, en cada mensaje
+        from app.routers.guest_tools import authorize_guest_message  # diferido: guest_tools importa este módulo
+        authorize_guest_message(db, tenant.id, body.get("guest") or {})
     modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
     modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
     db.commit()
@@ -103,6 +106,7 @@ def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
         if loc.cocktail_capacity:
             parts.append(f"Aforo para cóctel: {loc.cocktail_capacity} personas.")
         docs.append({"source_type": "RECINTO", "source_id": str(loc.id), "text": " ".join(parts)})
+    docs += event_docs(db, tenant_id)
     rules = get_rules(db, tenant_id)
     tiers = sorted(rules.cancellation_policy_json or [], key=lambda t: -t["min_days_before"])
     cancel = "; ".join(f"con {t['min_days_before']} días o más de anticipación se reembolsa el {_p(t['refund_percentage'])} %" for t in tiers)
@@ -118,6 +122,31 @@ def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
             f"Tolerancia de aforo: {_p(rules.guest_tolerance_percentage)} % de invitados extra de cortesía; arriba de eso se cobra por persona.")},
         {"source_type": "REGLAS", "source_id": "cancelacion", "text": f"Política de cancelación: {cancel}." if cancel else "Sin política de cancelación registrada."},
     ]
+    return docs
+
+
+def event_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
+    """P-44 · §6.4: EVENT_DETAILS de cada evento que no ha pasado, como EVENTO. Solo el bot de invitados de ESE evento
+    lo busca; el comercial lo excluye (un lead no ve datos del evento de otro cliente)."""
+    today = clock.tenant_today(db, tenant_id)
+    rows = db.execute(select(Event, EventDetails, Location).join(EventDetails, EventDetails.event_id == Event.id)
+                      .join(Location, Location.id == Event.location_id)
+                      .where(Event.tenant_id == tenant_id, Event.event_date >= today)).all()
+    docs = []
+    for ev, d, loc in rows:
+        parts = [_s(f"Evento: {ev.title}, el {ev.event_date:%d/%m/%Y}"), _s(f"Anfitriones: {d.host_names}"),
+                 _s(f"Lugar: {loc.name}" + (f", {loc.address}" if loc.address else ""))]
+        if d.reception_time:
+            parts.append(f"La recepción es a las {d.reception_time:%H:%M}.")
+        if d.dress_code:
+            parts.append(_s(f"Código de vestimenta: {d.dress_code}"))
+        if d.parking:
+            parts.append(_s(f"Estacionamiento: {d.parking}"))
+        if d.menu_options:
+            parts.append(_s("Menú: " + ", ".join(m["name"] for m in d.menu_options)))
+        if d.rsvp_deadline:
+            parts.append(f"Fecha límite para confirmar: {d.rsvp_deadline:%d/%m/%Y}.")
+        docs.append({"source_type": "EVENTO", "source_id": str(ev.id), "text": " ".join(parts)})
     return docs
 
 

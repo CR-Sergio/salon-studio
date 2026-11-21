@@ -1,0 +1,226 @@
+"""Sprint 11 · rutas internas firmadas para el broker (SPRINT11_DISENO §6.2): RSVP, notas, contexto y entrega.
+
+El broker no escribe en GUESTS ni en INVITATIONS (PLAN_FASE3 §1): solo llama aquí. El RSVP toma FOR UPDATE sobre el
+invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo que decide.
+"""
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import clock, guest_flow, passes, storage
+from app.db import get_db
+from app.models import Event, EventDetails, EventTable, Guest, Invitation, Location, RsvpStatus
+from app.routers.whatsapp import signed_body
+
+internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
+PASS_URL_SECONDS = 24 * 3600  # Meta baja la imagen al enviar; el enlace no tiene que vivir más
+
+
+def not_found(what: str = "Invitado no encontrado") -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, what)
+
+
+def lock_guest(db: Session, guest_id: uuid.UUID) -> tuple[Guest, Event]:
+    """FOR UPDATE sobre el invitado y FOR SHARE sobre el evento (§6.2): un toque a la vez por fila, y una cancelación
+    (11b, FOR UPDATE del evento) queda antes o después, nunca en medio."""
+    guest = db.scalar(select(Guest).where(Guest.id == guest_id).with_for_update().execution_options(populate_existing=True))
+    if guest is None:
+        raise not_found()
+    event = db.scalar(select(Event).where(Event.id == guest.event_id).with_for_update(read=True))
+    return guest, event
+
+
+def checked_in(guest: Guest) -> bool:
+    """Q20. shortcut: las entradas llegan con la Fase 4; entonces se cuenta por fila y se pasa aquí."""
+    return False
+
+
+def row_of(guest: Guest, invitation: Invitation | None) -> guest_flow.Row:
+    return guest_flow.Row(guest.rsvp_status, guest.party_size, dict(guest.menu_counts or {}), guest.selected_menu,
+                          invitation.qr_code_hash if invitation else None)
+
+
+def table_number(db: Session, guest: Guest) -> int | None:
+    return db.scalar(select(EventTable.number).where(EventTable.id == guest.table_id)) if guest.table_id else None
+
+
+def counts_text(counts: dict, menu: list[dict]) -> str:
+    """"Res ×3, Vegano ×1" (C03 · Q5), en el orden del menú."""
+    order = [m["code"] for m in menu]
+    label = {m["code"]: m["button"] for m in menu}
+    return ", ".join(f"{label.get(c, c)} ×{counts[c]}" for c in sorted(counts, key=lambda c: order.index(c) if c in order else 99))
+
+
+def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetails, token: str) -> list[dict]:
+    """El marcador del pase → imagen (C03) + ubicación (Op §3.3 "mapa GPS de llegada", de locations.geo_coordinates)."""
+    table = table_number(db, guest)
+    table_text = f"Mesa {table}" if table else "Mesa por asignar"
+    pases = "1 pase" if guest.party_size == 1 else f"{guest.party_size} pases"
+    dishes = counts_text(guest.menu_counts, details.menu_options)
+    png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title)
+    key = f"passes/{event.tenant_id}/{guest.id}.png"
+    storage.put(key, png, "image/png")
+    out = [{"image": {"url": storage.presign(key, "public", "get", PASS_URL_SECONDS),
+                      "caption": f"{guest.first_name} · {pases} · {dishes} · {table_text}"}}]
+    loc = db.get(Location, event.location_id)
+    if loc is not None and loc.lat is not None:
+        out.append({"location": {"latitude": float(loc.lat), "longitude": float(loc.lng), "name": loc.name, "address": loc.address or ""}})
+    return out
+
+
+def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.RsvpTap, *, deadline_applies: bool = True) -> guest_flow.RsvpOutcome:
+    """La transacción del RSVP: candados ya tomados por quien llama; aquí solo se decide (apply_tap) y se guarda."""
+    details = db.get(EventDetails, event.id)
+    if details is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_DETAILS_INCOMPLETE", "message": "El evento todavía no tiene sus datos"})
+    invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
+    if invitation is None:  # Q25: el salón confirma antes de mandar la invitación
+        invitation = Invitation(guest_id=guest.id)
+        db.add(invitation)
+        db.flush()
+    private = passes.ensure_tenant_keys(db, event.tenant_id)
+    token = passes.sign(private, event.id, guest.id)
+    out = guest_flow.apply_tap(row_of(guest, invitation), event, details, tap, clock.tenant_today(db, event.tenant_id),
+                               checked_in(guest), passes.qr_hash(token), deadline_applies=deadline_applies)
+    now = clock.now_utc()
+    if out.late_tap is not None:  # R8b: el router anota el intento en la misma transacción
+        guest.late_rsvp_at, guest.late_rsvp_tap = now, out.late_tap
+    new = out.row
+    guest.rsvp_status, guest.menu_counts, guest.selected_menu = new.rsvp_status, dict(new.menu_counts), new.selected_menu
+    invitation.qr_code_hash = new.qr_code_hash
+    if out.kind == "PASS":
+        invitation.confirmed_at = now  # SRS §4: con cada CONFIRMED (Q2)
+    elif new.rsvp_status != RsvpStatus.CONFIRMED:
+        invitation.confirmed_at = None
+    db.flush()
+    messages: list[dict] = []
+    for m in out.messages:
+        messages += _pass_messages(db, guest, event, details, token) if m == guest_flow.PASS else [m]
+    return guest_flow.RsvpOutcome(out.kind, out.reason, out.late_tap, new, tuple(messages))
+
+
+@internal.post("/rsvp")
+async def rsvp(request: Request, db: Session = Depends(get_db)):
+    """`{tenant_id, phone, tap}`: la invitación debe ser de ese tenant y de ese teléfono."""
+    body = await signed_body(request)
+    try:
+        tap = guest_flow.parse_tap(str(body.get("tap", "")))
+        tenant_id = uuid.UUID(str(body["tenant_id"]))
+    except (ValueError, KeyError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Toque inválido")
+    found = db.execute(select(Guest.id, Guest.phone, Event.tenant_id).join(Invitation, Invitation.guest_id == Guest.id)
+                       .join(Event, Event.id == Guest.event_id).where(Invitation.id == tap.invitation_id)).first()
+    if found is None or found.tenant_id != tenant_id or found.phone != body.get("phone"):
+        raise not_found("Invitación no encontrada")
+    guest, event = lock_guest(db, found.id)
+    out = apply_and_save(db, guest, event, tap)
+    db.commit()
+    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1)
+    return {"kind": out.kind, "reason": out.reason, "messages": list(out.messages), "invitation_id": str(tap.invitation_id),
+            "qr_code_hash": out.row.qr_code_hash}
+
+
+def guest_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Guest | None:
+    """Q9: el invitado de un evento que acepta mensajes y todavía no pasa; si son varios, el más próximo."""
+    today = clock.tenant_today(db, tenant_id)
+    rows = db.execute(select(Guest, Event).join(Event, Event.id == Guest.event_id)
+                      .where(Event.tenant_id == tenant_id, Guest.phone == phone, Event.event_date >= today)
+                      .order_by(Event.event_date, Guest.id)).all()
+    return next((g for g, e in rows if guest_flow.accepts_guest_messages(e)), None)
+
+
+NOTE_SAVED = {"HIGH_CHAIR": "silla para bebé"}
+
+
+@internal.post("/notes")
+async def notes(request: Request, db: Session = Depends(get_db)):
+    """Q8: el broker ya clasificó. ALLERGY se agrega (separado por "; ") sin borrar; HIGH_CHAIR pone la silla."""
+    body = await signed_body(request)
+    kind = body.get("kind")
+    detail = str(body.get("detail") or "").strip()[:120]
+    if kind not in ("ALLERGY", "HIGH_CHAIR") or (kind == "ALLERGY" and not detail):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nota inválida")
+    found = guest_by_phone(db, uuid.UUID(str(body["tenant_id"])), str(body.get("phone", "")))
+    if found is None:
+        raise not_found()
+    guest, _ = lock_guest(db, found.id)
+    if kind == "ALLERGY":
+        guest.allergies = "; ".join(filter(None, [guest.allergies, detail]))[:1000]
+    else:
+        guest.needs_high_chair = True
+    db.commit()
+    return {"saved": detail if kind == "ALLERGY" else NOTE_SAVED[kind]}
+
+
+def _iso(value) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+@internal.post("/context")
+async def context(request: Request, db: Session = Depends(get_db)):
+    """Invitado, evento, EVENT_DETAILS, mesa y recinto para el bot de dudas (P-44). Sin invitado: `{guest: null}` (Q9)."""
+    body = await signed_body(request)
+    guest = guest_by_phone(db, uuid.UUID(str(body["tenant_id"])), str(body.get("phone", "")))
+    if guest is None:
+        return {"guest": None}
+    event = db.get(Event, guest.event_id)
+    details = db.get(EventDetails, event.id)
+    loc = db.get(Location, event.location_id)
+    return {
+        "guest": {"id": str(guest.id), "first_name": guest.first_name, "table_number": table_number(db, guest),
+                  "rsvp_status": guest.rsvp_status.value, "party_size": guest.party_size},
+        "event": {"id": str(event.id), "title": event.title, "event_date": event.event_date.isoformat(),
+                  "event_type": event.event_type.value if event.event_type else None},
+        "details": None if details is None else {
+            "host_names": details.host_names, "reception_time": _iso(details.reception_time), "dress_code": details.dress_code,
+            "parking": details.parking, "menu_options": details.menu_options, "rsvp_deadline": _iso(details.rsvp_deadline)},
+        "location": {"id": str(loc.id), "name": loc.name, "address": loc.address},
+    }
+
+
+@internal.post("/invitations/{invitation_id}/delivery")
+async def delivery(invitation_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
+    """SENT llena whatsapp_msg_id; DEAD borra sent_at (R3b: sent_at se escribe al autorizar, §8.2)."""
+    body = await signed_body(request)
+    if body.get("status") not in ("SENT", "DEAD"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Estado inválido")
+    row = db.execute(select(Invitation, Event.tenant_id).join(Guest, Guest.id == Invitation.guest_id)
+                     .join(Event, Event.id == Guest.event_id).where(Invitation.id == invitation_id).with_for_update(of=Invitation)).first()
+    if row is None or str(row.tenant_id) != str(body.get("tenant_id")):
+        raise not_found("Invitación no encontrada")
+    invitation = row.Invitation
+    if body["status"] == "SENT":
+        invitation.whatsapp_msg_id = str(body.get("provider_message_id") or "")[:200] or None
+    else:
+        invitation.sent_at = None
+    db.commit()
+    return {"ok": True}
+
+
+def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
+    """authorize-send con kind = GUESTS (§6.2, §8.2): el evento bajo FOR SHARE en cada mensaje (R3); el pase solo si la
+    fila sigue CONFIRMED con ese mismo hash (R1); la invitación escribe sent_at al autorizar (R3b). Sin commit."""
+    try:
+        invitation_id = uuid.UUID(str(guest.get("invitation_id")))
+    except ValueError:
+        raise not_found("Invitación no encontrada")
+    purpose = guest.get("purpose")
+    if purpose not in ("INVITATION", "DISHES", "PASS", "ANSWER", "CANCEL_NOTICE", "SURVEY"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Propósito inválido")
+    found = db.execute(select(Invitation.guest_id, Event.id, Event.tenant_id).join(Guest, Guest.id == Invitation.guest_id)
+                       .join(Event, Event.id == Guest.event_id).where(Invitation.id == invitation_id)).first()
+    if found is None or found.tenant_id != tenant_id:
+        raise not_found("Invitación no encontrada")
+    event = db.scalar(select(Event).where(Event.id == found.id).with_for_update(read=True))
+    if purpose != "CANCEL_NOTICE" and not guest_flow.accepts_guest_messages(event):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento ya no acepta mensajes"})
+    if purpose == "PASS":
+        g = db.scalar(select(Guest).where(Guest.id == found.guest_id).with_for_update(read=True))
+        current = db.scalar(select(Invitation.qr_code_hash).where(Invitation.id == invitation_id))
+        if g.rsvp_status != RsvpStatus.CONFIRMED or not current or current != guest.get("qr_code_hash"):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
+    if purpose == "INVITATION":
+        invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
+        invitation.sent_at = clock.now_utc()

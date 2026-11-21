@@ -1,5 +1,5 @@
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from typing import Annotated, Literal
@@ -432,3 +432,40 @@ class QuotationOut(QuotationSummary):
     paid_total: Decimal = Decimal("0.00")
     event_id: uuid.UUID | None = None
     hold_expires_at: datetime | None = None  # apartado vigente de este lead
+
+
+# ---------- Sprint 11 · invitados (SPRINT11_DISENO §3, P-44) ----------
+class MenuOption(BaseModel):  # P-44 · Op §2.4 / §3.3
+    code: str = Field(pattern=r"^[A-Z0-9_]{1,20}$")  # lo que se guarda en GUESTS.selected_menu y en menu_counts
+    name: str = Field(min_length=1, max_length=60)
+    button: str = Field(min_length=1, max_length=20)  # título del botón de WhatsApp (límite de Meta, Q4)
+    description: str | None = Field(default=None, max_length=72)
+
+
+class EventDetailsIn(BaseModel):  # P-44 · EVENT_DETAILS
+    host_names: str = Field(min_length=1, max_length=200)
+    reception_time: time | None = None
+    dress_code: str | None = Field(default=None, max_length=500)
+    parking: str | None = Field(default=None, max_length=500)
+    menu_options: list[MenuOption] = Field(min_length=1, max_length=10)
+    rsvp_deadline: date | None = None
+
+    @model_validator(mode="after")
+    def unique_codes(self):
+        if len({m.code for m in self.menu_options}) != len(self.menu_options):
+            raise ValueError("Cada platillo necesita un código distinto")
+        return self
+
+
+class GuestPatch(BaseModel):  # B03 · §6.1 (no cambia rsvp_status: eso solo lo hace el invitado)
+    group_name: str | None = Field(default=None, max_length=120)
+    table_number: int | None = Field(default=None, ge=1, le=9999)
+    allergies: str | None = Field(default=None, max_length=1000)
+    needs_high_chair: bool | None = None
+    party_size: int | None = Field(default=None, ge=1, le=20)
+    menu_counts: dict[str, Annotated[int, Field(ge=0, le=20)]] | None = None
+
+
+class ManualRsvpIn(BaseModel):  # Q25: el salón confirma o declina desde B03 con la misma regla
+    action: Literal["CONFIRM", "DECLINE"]
+    dish: str | None = Field(default=None, pattern=r"^[A-Z0-9_]{1,20}$")
