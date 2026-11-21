@@ -1,6 +1,7 @@
 """Sprint 10 en el core-api (PLAN_FASE3 §3, §6, §10): herramientas del bot (C01/C01b), B04 con enlace firmado,
 acceso del anfitrión al pasar a WON (P-43), envíos del portal (A05/A06), conversación de A03 y PDF interno."""
 import json
+from pathlib import Path
 import time
 import uuid
 from datetime import timedelta
@@ -405,3 +406,54 @@ def test_a03_igualar_el_telefono_no_abre_la_conversacion_de_otro_lead(client, en
     base = f"/api/v1/whatsapp/leads/{otro.id}/conversation"
     assert client.get(base, headers=env["h"]).json() == {"mode": None, "messages": []}
     assert client.post(f"{base}/mode", json={"mode": "HUMAN"}, headers=env["h"]).status_code == 404
+
+
+# ---------- S10-2b: las 30 preguntas de precio contra el motor real ----------
+# Las mismas 30 de services/whatsapp-broker/tests/test_sprint10.py::PRECIO. Lo que regresa la ruta real queda en
+# ESTIMADOS, que el broker reproduce: así cada cifra que el bot escribe se compara con lo que dio pricing.py.
+ESTIMADOS = Path(__file__).resolve().parents[2] / "whatsapp-broker" / "tests" / "estimados_motor.json"
+PRECIO = ([f"¿Cuánto cuesta {x}?" for x in ("la silla Tiffany", "la renta", "el menú", "la barra libre", "el valet", "la pista",
+                                             "el techo de luces", "el centro de mesa", "la hora extra", "el plato base")]
+          + [f"¿Precio de {x}?" for x in ("las sillas tiffany", "la mantelería", "las copas", "el coordinador", "el desalojo tardío")]
+          + [f"¿Cuánto me sale {x}?" for x in ("una boda", "con sillas tiffany", "todo", "la recepción", "un evento así")]
+          + [f"Mi presupuesto es de {n} mil, ¿me alcanza?" for n in (300, 350, 400, 450, 500)]
+          + [f"¿Tienen descuentos {x}?" for x in ("por volumen", "en viernes", "para 300", "en temporada baja", "por pago anticipado")])
+CATALOGO = [("MEN", "BANQUETE", "Menú de Tres Tiempos", "650", "POR_PERSONA"), ("BAR", "BEBIDAS", "Barra Libre Nacional", "180", "POR_PERSONA"),
+            ("MAN", "MANTELERIA_TEXTILES", "Mantelería de Lino", "120", "POR_MESA"), ("COP", "VAJILLA_CRISTALERIA", "Copas de Cristal", "15", "POR_PIEZA"),
+            ("CEN", "DISENO_FLORAL", "Centro de Mesa Floral", "650", "POR_MESA"), ("PIS", "PISTA_ESCENARIO", "Pista de Baile Iluminada", "8500", "POR_EVENTO"),
+            ("VAL", "LOGISTICA_PERSONAL", "Servicio de Valet", "4500", "POR_SERVICIO"), ("HEX", "RENTA_RECINTO", "Hora Extra de Salón", "3500", "POR_HORA"),
+            ("COR", "LOGISTICA_PERSONAL", "Coordinador de Evento", "5000", "POR_SERVICIO")]
+PER_GUEST, PER_TABLE = {"POR_PERSONA", "POR_PIEZA"}, {"POR_MESA"}
+
+
+def test_30_preguntas_de_precio_salen_del_motor(client, env, db):
+    """PLAN §10 Sprint 10: ninguna cifra deja de cuadrar con el motor. Cada línea es cantidad × precio del catálogo
+    (P-21: persona o pieza = invitados, mesa = 1 por cada 10) y el total y el anticipo son los de pricing.calculate."""
+    import os
+    from app import clock
+    from app.pricing import Line, calculate
+    from app.routers.business_rules import get_rules
+    for sku, cat, name, price, unit in CATALOGO:
+        assert client.post("/api/v1/catalog/items", json={"sku": sku, "category": cat, "item_name": name, "unit_price": price, "charge_unit": unit},
+                           headers=env["h"]).status_code == 201
+    catalog = {name: (cat, Decimal(price), unit) for _, cat, name, price, unit in CATALOGO + [
+        ("TIF", "SILLERIA_MOBILIARIO", "Silla Tiffany Dorada", "85", "POR_PERSONA"), ("CRO", "SILLERIA_MOBILIARIO", "Silla Crossback Madera", "95", "POR_PERSONA")]}
+    got = []
+    for q in PRECIO:
+        r = tool(client, "estimate-quote", env["tid"], guest_count=250, text=q).json()
+        got.append({"question": q, "guest_count": 250, "estimate": r})
+        if not r["ok"]:
+            continue
+        lines = []
+        for item in r["items"]:
+            cat, price, unit = catalog[item["name"]]
+            qty = Decimal(250) if unit in PER_GUEST else Decimal(25) if unit in PER_TABLE else Decimal(1)
+            assert (Decimal(item["quantity"]), Decimal(item["total"])) == (qty, qty * price), (q, item)
+            lines.append(Line(cat, qty, price))
+        expected = calculate(lines, get_rules(db, env["tid"]), 250, None, None, today=clock.tenant_today(db, env["tid"]))
+        assert (Decimal(r["subtotal"]), Decimal(r["total"]), Decimal(r["deposit"])) == (
+            expected["subtotal"], expected["total"], expected["payments"][0]["amount"]), q
+    assert sum(g["estimate"]["ok"] for g in got) >= 12 and len({g["estimate"].get("total") for g in got}) >= 10  # cifras distintas
+    if os.environ.get("REGENERAR_ESTIMADOS") == "1":
+        ESTIMADOS.write_text(json.dumps(got, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    assert json.loads(ESTIMADOS.read_text(encoding="utf-8")) == got  # el broker reproduce exactamente esto

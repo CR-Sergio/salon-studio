@@ -1,0 +1,402 @@
+[
+ {
+  "question": "¿Cuánto cuesta la silla Tiffany?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Silla Tiffany Dorada",
+     "quantity": "250",
+     "total": "21250.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "21250.00",
+   "total": "24650.00",
+   "deposit": "7395.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta la renta?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta el menú?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Menú de Tres Tiempos",
+     "quantity": "250",
+     "total": "162500.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "162500.00",
+   "total": "173420.00",
+   "deposit": "52026.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta la barra libre?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Barra Libre Nacional",
+     "quantity": "250",
+     "total": "45000.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "45000.00",
+   "total": "48024.00",
+   "deposit": "14407.20",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta el valet?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Servicio de Valet",
+     "quantity": "1",
+     "total": "4500.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "4500.00",
+   "total": "5220.00",
+   "deposit": "1566.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta la pista?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Pista de Baile Iluminada",
+     "quantity": "1",
+     "total": "8500.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "8500.00",
+   "total": "9860.00",
+   "deposit": "2958.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta el techo de luces?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta el centro de mesa?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Centro de Mesa Floral",
+     "quantity": "25",
+     "total": "16250.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "16250.00",
+   "total": "18850.00",
+   "deposit": "5655.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta la hora extra?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Hora Extra de Salón",
+     "quantity": "1",
+     "total": "3500.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "3500.00",
+   "total": "4060.00",
+   "deposit": "1218.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto cuesta el plato base?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Precio de las sillas tiffany?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Silla Tiffany Dorada",
+     "quantity": "250",
+     "total": "21250.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "21250.00",
+   "total": "24650.00",
+   "deposit": "7395.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Precio de la mantelería?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Mantelería de Lino",
+     "quantity": "25",
+     "total": "3000.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "3000.00",
+   "total": "3480.00",
+   "deposit": "1044.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Precio de las copas?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Copas de Cristal",
+     "quantity": "250",
+     "total": "3750.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "3750.00",
+   "total": "4350.00",
+   "deposit": "1305.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Precio de el coordinador?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Coordinador de Evento",
+     "quantity": "1",
+     "total": "5000.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "5000.00",
+   "total": "5800.00",
+   "deposit": "1740.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Precio de el desalojo tardío?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Cuánto me sale una boda?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Cuánto me sale con sillas tiffany?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Silla Tiffany Dorada",
+     "quantity": "250",
+     "total": "21250.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "21250.00",
+   "total": "24650.00",
+   "deposit": "7395.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "¿Cuánto me sale todo?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Cuánto me sale la recepción?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Cuánto me sale un evento así?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": true,
+   "items": [
+    {
+     "name": "Coordinador de Evento",
+     "quantity": "1",
+     "total": "5000.00"
+    }
+   ],
+   "unknown": [],
+   "subtotal": "5000.00",
+   "total": "5800.00",
+   "deposit": "1740.00",
+   "deposit_percentage": "30.00"
+  }
+ },
+ {
+  "question": "Mi presupuesto es de 300 mil, ¿me alcanza?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "Mi presupuesto es de 350 mil, ¿me alcanza?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "Mi presupuesto es de 400 mil, ¿me alcanza?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "Mi presupuesto es de 450 mil, ¿me alcanza?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "Mi presupuesto es de 500 mil, ¿me alcanza?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Tienen descuentos por volumen?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Tienen descuentos en viernes?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Tienen descuentos para 300?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Tienen descuentos en temporada baja?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ },
+ {
+  "question": "¿Tienen descuentos por pago anticipado?",
+  "guest_count": 250,
+  "estimate": {
+   "ok": false,
+   "unknown": [],
+   "message": "Sin insumos reconocidos del catálogo"
+  }
+ }
+]
