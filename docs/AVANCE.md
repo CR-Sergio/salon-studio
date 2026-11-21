@@ -20,6 +20,7 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 | Con carga 1 / 2 / 3 | 5464 / 5459 / **1915** | 5318 / 5325 / 1881 |
 
 - El reporte calcula las medianas en 2051 s sin carga y 5459 s con carga, y de ahí un "frenado" de 166%. **Ese número no mide al bot.** Durante los renders 1 y 2 con carga quedaban unos 2 GB de RAM libre de 15.9 GB, y el equipo usaba el disco como memoria: dentro de un mismo render, cada paso pasó de unos 45 s a 180-275 s. Antes del render 3 se cerraron apps ajenas (3.1 GB libres) y ese render, con el bot todavía activo, tardó 1915 s, lo mismo que sin carga.
+- **Estado de la medición: inferido con 1 corrida sin swap.** La RAM del host es el límite. Con swap, el número mide el disco, no el bot.
 - Conclusión (inferida con n=1 en la condición limpia): con RAM suficiente, el bot no frena el render de forma visible en este equipo. El cuello de botella es la RAM del host (WSL usa unos 6.4 GB), no la competencia por la GPU.
 - El bot durante la carga dio 1518 respuestas, con una mediana de 27.8 s y un p95 de 38.3 s. Ese tiempo incluye el render en paralelo y el swap.
 - La meta del render < 4.0 s (Operativo §4) sigue **PENDIENTE**: en la GTX 1660, con la descarga a CPU, un render tarda unos 34 min. Esto describe el equipo local, no un servidor con GPU (DEC 06/11/2026).
