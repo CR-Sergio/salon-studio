@@ -225,6 +225,43 @@ def test_a05_render_inexistente(client, env):
     assert r.status_code == 404 and env["jobs"] == []
 
 
+def _ready_render(db, env) -> str:
+    from app.models import AIRenderCache
+    r = AIRenderCache(selected_items_json={}, rendered_image_url="s3://salon-fotos/renders/listo.jpg", tenant_id=env["tid"], cache_key="k",
+                      lighting_preset="WARM", status="DONE")
+    db.add(r)
+    db.commit()
+    return str(r.id)
+
+
+def test_a05_manda_el_render_listo_como_imagen(client, env, db):
+    """PLAN §10 Sprint 10 (S10-5a): el render sale como imagen, con la leyenda de IA, al teléfono del lead y queda en la bitácora."""
+    lead = _c01(client, env)
+    r = client.post(f"/api/v1/whatsapp/renders/{_ready_render(db, env)}/send", json={"lead_id": lead["lead_id"]}, headers=env["h"])
+    assert r.status_code == 200
+    job = env["jobs"][-1]
+    assert (job["action"], job["phone"], job["caption"]) == ("SEND_IMAGE", PHONE, whatsapp_portal.AI_CAPTION)
+    assert job["url"] == "https://public.s3/get/renders/listo.jpg"  # firmada para el público (storage falso de conftest), no s3://
+    assert "Mandó un render de ambientación por WhatsApp" in _activity(client, env, lead["lead_id"])
+
+
+@pytest.mark.parametrize("status_code, code", [(429, "QUOTA_EXCEEDED"), (409, "WINDOW_CLOSED")])
+def test_portal_relaya_el_rechazo_del_broker(client, env, db, monkeypatch, status_code, code):
+    """PLAN §2 (S9-4c, S9-3): el 429 QUOTA_EXCEEDED y el 409 WINDOW_CLOSED del broker llegan igual al portal desde A03, A05 y A06."""
+    lead, q = _sent_quotation(client, env)
+    base = f"/api/v1/whatsapp/leads/{lead['lead_id']}/conversation"
+    _conversation(db, env, lead["lead_id"])
+    client.post(f"{base}/mode", json={"mode": "HUMAN"}, headers=env["h"])
+    render = _ready_render(db, env)
+    detail = {"code": code, "message": "rechazado por el broker"}
+    monkeypatch.setattr(whatsapp_portal, "_signed_post", lambda path, payload, timeout=30: httpx.Response(
+        status_code, json={"detail": detail}, request=httpx.Request("POST", "http://broker" + path)))
+    sends = [client.post(f"{base}/messages", json={"text": "Hola"}, headers=env["h"]),
+             client.post(f"/api/v1/whatsapp/renders/{render}/send", json={"lead_id": lead["lead_id"]}, headers=env["h"]),
+             client.post(f"/api/v1/whatsapp/quotations/{q['id']}/send", headers=env["h"])]
+    assert [(r.status_code, r.json()["detail"]["code"]) for r in sends] == [(status_code, code)] * 3
+
+
 def _conversation(db, env, lead_id) -> WaContact:
     channel = whatsapp.simulator_channel(db, env["tid"])
     contact = WaContact(tenant_id=env["tid"], channel_id=channel.id, phone=PHONE, lead_id=uuid.UUID(lead_id))
