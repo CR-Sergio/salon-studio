@@ -27,6 +27,8 @@ export default tseslint.config(
     rules: {
       ...jsxA11y.flatConfigs.recommended.rules,
       "local/button-name": "error",
+      // Hueco 4: el texto de la etiqueta puede ir en un <span> dentro de otro (p. ej. /plataforma/ia)
+      "jsx-a11y/label-has-associated-control": ["error", { depth: 3 }],
       // Hueco 3: el confirm() nativo no tiene nombre accesible y bloquea la página
       "no-alert": "error",
       "no-restricted-globals": ["error",

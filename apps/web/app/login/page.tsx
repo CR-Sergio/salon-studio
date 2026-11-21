@@ -68,6 +68,7 @@ export default function LoginPage() {
           {mfaToken ? (
             <label className="block space-y-1.5">
               <span className="text-label text-on-surface-variant">Código de verificación</span>
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- único campo del paso que el usuario acaba de pedir; sin foco tendría que buscarlo */}
               <input name="code" required autoFocus autoComplete="one-time-code" minLength={6} maxLength={16} className={input} />
             </label>
           ) : (
