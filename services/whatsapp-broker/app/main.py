@@ -26,6 +26,18 @@ from app.webhook import Rejected, receive, verify_subscription
 from app.worker import run_forever
 
 log = logging.getLogger("broker")
+
+
+class NoQueryString(logging.Filter):
+    """PLAN §6.7: el alta del webhook trae `hub.verify_token` en la URL; el access log de uvicorn la escribe sin la query."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):
+            record.args = (*record.args[:2], record.args[2].split("?", 1)[0], *record.args[3:])
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(NoQueryString())
 # SRS §3 dual-role: leads (comercial) e invitados (RSVP)
 MODULE_BY_KIND = {"COMMERCIAL": "WHATSAPP_COMERCIAL", "GUESTS": "WHATSAPP_INVITADOS"}
 state: dict = {}
