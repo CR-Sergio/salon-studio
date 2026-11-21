@@ -324,3 +324,6 @@ Los mockups no coinciden y los documentos no lo dicen:
 - **Q5 · Varios pases por fila:** una fila de GUESTS puede cubrir a varias personas (por ejemplo, "familia López, 4 pases"), con un solo pase QR y un platillo por persona. Esto cambia el diseño de §3 y §4 de SPRINT11_DISENO.md, que asumía una persona por fila: hay que actualizarlo antes de programar.
 - **Q6 · Importar .xlsx todo o nada:** si una fila falla, no se guarda nada y B03 muestra los errores de cada fila.
 - **Q7 · Lote que pasa el cupo del plan:** se rechaza completo y el ADMIN ve cuántas invitaciones faltan para el cupo.
+- **Q22 · Reparto opcional de platillos:** se aprueba. Después del pase llega un mensaje opcional con botones; cada toque mueve a una persona a ese platillo ("Anotado: 3 Res, 1 Vegano"). El anfitrión también puede corregir el reparto en B03.
+- **Q17 · Confirmación parcial:** no entra en el Sprint 11. Desde WhatsApp se confirma la fila completa. Para bajar el número de pases, el anfitrión lo cambia en B03.
+- **Q20 · Respuesta congelada:** después de la primera entrada de una fila, su respuesta ya no cambia y el pase sigue sirviendo para el resto.
