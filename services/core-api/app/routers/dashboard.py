@@ -75,8 +75,11 @@ def _schedule(q: Quotation, paid: Decimal, today: date):
     return None, Decimal(0), None
 
 
-@router.get("/summary", response_model=DashboardOut, summary="Resumen del dashboard (A01)")
-def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), user: User = Depends(crm_user), db: Session = Depends(get_db)):
+@router.get("/summary", response_model=DashboardOut, summary="Resumen del dashboard (A01); location_id = el recinto activo de la barra")
+def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), location_id: uuid.UUID | None = None,
+            user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    if location_id and db.scalar(select(Location.id).where(Location.id == location_id, Location.tenant_id == user.tenant_id)) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Recinto no encontrado")
     today = clock.tenant_today(db, user.tenant_id)
     month = month or today.strftime("%Y-%m")
     start, end = _month_range(month)
@@ -84,22 +87,26 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), u
     prev_start = prev_end.replace(day=1)
     t = user.tenant_id
 
-    leads = select(func.count()).select_from(Lead).where(Lead.tenant_id == t, Lead.archived_at.is_(None))
+    # Recinto activo (como el Kanban): leads por su recinto preferido; eventos y pagos por el recinto del evento o de la cotización
+    at = lambda col: [col == location_id] if location_id else []  # noqa: E731
+    leads = select(func.count()).select_from(Lead).where(Lead.tenant_id == t, Lead.archived_at.is_(None), *at(Lead.preferred_location_id))
     count_stage = lambda st: db.scalar(leads.where(Lead.stage == st))  # noqa: E731
     won, lost = count_stage(LeadStage.WON), count_stage(LeadStage.LOST)
 
     events_month = db.execute(
-        select(Event.event_type, func.count()).where(Event.tenant_id == t, Event.event_date.between(start, end)).group_by(Event.event_type)
+        select(Event.event_type, func.count()).where(Event.tenant_id == t, Event.event_date.between(start, end), *at(Event.location_id))
+        .group_by(Event.event_type)
     ).all()
 
-    deposits = lambda a, b: db.scalar(select(func.coalesce(func.sum(Payment.amount), 0)).where(  # noqa: E731
-        Payment.tenant_id == t, Payment.kind == PaymentKind.DEPOSIT, Payment.paid_at.between(a, b)))
+    deposits = lambda a, b: db.scalar(select(func.coalesce(func.sum(Payment.amount), 0)).join(  # noqa: E731
+        Quotation, Quotation.id == Payment.quotation_id).where(
+        Payment.tenant_id == t, Payment.kind == PaymentKind.DEPOSIT, Payment.paid_at.between(a, b), *at(Quotation.location_id)))
 
     paid_by_quote = dict(db.execute(select(Payment.quotation_id, func.sum(Payment.amount)).where(Payment.tenant_id == t)
                                     .group_by(Payment.quotation_id)).all())
     rows = db.execute(
         select(Event, Quotation, Location.name).join(Quotation, Quotation.id == Event.quotation_id).join(Location, Location.id == Event.location_id)
-        .where(Event.tenant_id == t, Event.event_date >= today - timedelta(days=60)).order_by(Event.event_date)
+        .where(Event.tenant_id == t, Event.event_date >= today - timedelta(days=60), *at(Event.location_id)).order_by(Event.event_date)
     ).all()
     upcoming, alerts = [], []
     for event, q, location in rows:

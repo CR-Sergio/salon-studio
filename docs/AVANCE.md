@@ -9,6 +9,9 @@
 
 Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 semana (DEC).
 
+## Roadmap · sin sprint asignado
+- **Búsqueda global** (barra superior): sigue deshabilitada ("próximamente"). Queda en el roadmap y no entra en el Sprint 11 (DECISIONES, 21/11/2026). Mientras tanto se busca con "Buscar prospecto" del CRM y el buscador del catálogo.
+
 ## Fase 3 · Sprint 10 · Bot comercial, A03 Conversación, envíos y B04 (20/11/2026) · en curso
 
 ### Render con y sin 5 conversaciones del bot (GTX 1660, 6 GB, mismo equipo)

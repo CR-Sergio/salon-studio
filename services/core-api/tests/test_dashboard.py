@@ -73,3 +73,23 @@ def test_resumen_del_dashboard(client, env, db, make_user):  # noqa: F811
     assert (other["leads_active"], other["upcoming_events"], other["deposits_month"]) == (0, [], "0")
     assert client.get(f"{D}?month=2026-13", headers=h).status_code == 422
     assert client.get(f"{D}?month=noviembre", headers=h).status_code == 422
+
+
+def test_el_recinto_activo_filtra_los_kpi(client, env, make_user):  # noqa: F811
+    """A01 respeta el "Recinto activo" de la barra: leads por recinto preferido; eventos, anticipos y alertas por recinto."""
+    from tests.test_leads import NEW_LEAD
+    h = env["h"]
+    _, qa = env["quotation"]("Ana", (hoy() + timedelta(days=20)).isoformat())
+    _confirm(client, h, qa)
+    jardin = client.post("/api/v1/locations", json={"name": "Jardín"}, headers=env["h_admin"]).json()
+    client.post("/api/v1/crm/leads", json={**NEW_LEAD, "phone": "8187654321", "preferred_location_id": jardin["id"]}, headers=h)
+
+    todo = client.get(D, headers=h).json()
+    salon = client.get(D, params={"location_id": env["loc"]["id"]}, headers=h).json()
+    solo_jardin = client.get(D, params={"location_id": jardin["id"]}, headers=h).json()
+    assert (todo["leads_active"], todo["won"], len(todo["upcoming_events"])) == (1, 1, 1)
+    assert (salon["leads_active"], salon["won"], len(salon["upcoming_events"]), salon["deposits_month"]) == (0, 1, 1, todo["deposits_month"])
+    assert (solo_jardin["leads_active"], solo_jardin["won"], solo_jardin["events_month"], solo_jardin["upcoming_events"]) == (1, 0, 0, [])
+    assert solo_jardin["deposits_month"] in ("0", "0.00")
+    _, h_otro = make_user()
+    assert client.get(D, params={"location_id": jardin["id"]}, headers=h_otro).status_code == 404  # recinto de otro salón

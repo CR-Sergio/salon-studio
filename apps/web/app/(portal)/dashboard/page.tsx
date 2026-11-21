@@ -21,14 +21,16 @@ const shiftMonth = (month: string, delta: number) => {
 };
 
 export default function DashboardPage() {
-  const { user } = usePortal();
+  const { user, locations, activeLocationId } = usePortal();
   const [month, setMonth] = useState(() => localToday().slice(0, 7));
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api<Dashboard>(`/dashboard/summary?month=${month}`).then(setData).catch((e) => setError(e.message));
-  }, [month]);
+    const at = activeLocationId ? `&location_id=${activeLocationId}` : ""; // "Recinto activo" de la barra superior
+    api<Dashboard>(`/dashboard/summary?month=${month}${at}`).then(setData).catch((e) => setError(e.message));
+  }, [month, activeLocationId]);
+  const venue = locations.find((l) => l.id === activeLocationId)?.name;
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
@@ -57,7 +59,7 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
           <h1 className="font-display text-[40px] leading-[48px] text-on-surface">{greeting}, {user.full_name.split(" ")[0]}.</h1>
-          <p className="mt-1 text-on-surface-variant">Resumen comercial y de eventos de tu salón.</p>
+          <p className="mt-1 text-on-surface-variant">{venue ? `Resumen comercial y de eventos de ${venue}.` : "Resumen comercial y de eventos de tu salón."}</p>
         </div>
         <div className="flex items-center gap-2 rounded-card border border-outline bg-surface px-3 py-2 shadow-card" role="group" aria-label="Mes">
           <button type="button" aria-label="Mes anterior" onClick={() => setMonth(shiftMonth(month, -1))} className="rounded-control p-1 hover:bg-surface-low">
