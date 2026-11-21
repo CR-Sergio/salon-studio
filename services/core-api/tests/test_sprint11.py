@@ -359,6 +359,9 @@ def test_contexto_da_la_mesa_y_el_evento_mas_proximo(client, env, db):
     assert (ctx["guest"]["first_name"], ctx["guest"]["table_number"], ctx["event"]["id"], ctx["location"]["id"]) == (
         "Familia López", 8, env["eid"], env["loc"]["id"])
     assert ctx["details"]["dress_code"] == "Etiqueta rigurosa"
+    assert ctx["invitation_id"] is None  # sin invitación todavía: el broker lo trata como no invitado
+    send_all(client, env, db)
+    assert internal(client, "guests/context", tenant_id=str(env["tid"]), phone=LOPEZ).json()["invitation_id"] is not None
     assert internal(client, "guests/context", tenant_id=str(env["tid"]), phone=MATEO).json()["guest"]["table_number"] is None
     # Q9: invitado de dos eventos → el más próximo que todavía no pasa
     sooner = make_event(db, env["tid"], env["loc"]["id"], days=20, title="XV Sofía")

@@ -129,7 +129,7 @@ def redact(payload: dict) -> dict:
 
 
 def send(channel, contact, payload: dict, kind: str = "text", module: str = "COMMERCIAL",
-         agent_user_id: str | None = None) -> uuid.UUID:
+         agent_user_id: str | None = None, guest: dict | None = None) -> uuid.UUID:
     """Envía y registra. Lanza WindowClosed, TemplateNotApproved o core_client.SendBlocked antes de gastar cupo."""
     if kind == "template":
         name, lang = payload["template"]["name"], payload["template"]["language"]["code"]
@@ -140,7 +140,7 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
             raise TemplateNotApproved(name)
     elif not window_open(contact):
         raise WindowClosed()
-    core_client.authorize_send(str(channel.tenant_id), module)
+    core_client.authorize_send(str(channel.tenant_id), module, guest)
     provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
     mid = uuid.uuid4()
     with engine.begin() as conn:

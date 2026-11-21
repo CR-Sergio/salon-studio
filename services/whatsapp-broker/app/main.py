@@ -11,7 +11,8 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
@@ -99,13 +100,16 @@ def _signed(raw: bytes, signature: str | None) -> dict:
 
 
 @app.post("/internal/jobs", include_in_schema=False)
-async def internal_job(request: Request, x_signature: str | None = Header(default=None)):
+async def internal_job(request: Request, background: BackgroundTasks, x_signature: str | None = Header(default=None)):
     job = _signed(await request.body(), x_signature)
     module = MODULE_BY_KIND.get(job.get("kind"))
     if module is None:
         raise HTTPException(422, "Tipo de trabajo desconocido")
     if module not in job.get("modules", []):
         raise HTTPException(403, {"code": "MODULE_NOT_ENABLED", "module": module, "message": f"El tenant no tiene el módulo {module}"})
+    if job.get("action") == "SEND_GUEST_INVITATIONS":  # Sprint 11: lote de invitaciones, después de responder
+        background.add_task(outbound.send_guest_invitations, job)
+        return JSONResponse({"ok": True, "queued": len(job.get("items", []))}, status_code=202)
     return await run_in_threadpool(outbound.run, job)  # Sprint 10: A05, A06, A03 y acceso del anfitrión
 
 

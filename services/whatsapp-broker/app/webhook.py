@@ -88,8 +88,10 @@ def _parse(msg: dict) -> tuple[str, dict]:
         reply = inter.get("button_reply") or inter.get("list_reply") or {}
         return "interactive", {"reply": {"id": str(reply.get("id", ""))[:200], "title": str(reply.get("title", ""))[:100]},
                                "text": str(reply.get("title", ""))[:100]}
-    if kind == "button":  # respuesta a un botón de plantilla
-        return "interactive", {"text": str(msg.get("button", {}).get("text", ""))[:100]}
+    if kind == "button":  # respuesta a un botón de plantilla: Sprint 11, el payload dinámico es el toque (rsvp:si:<id>)
+        button = msg.get("button", {})
+        return "interactive", {"reply": {"id": str(button.get("payload", ""))[:200], "title": str(button.get("text", ""))[:100]},
+                               "text": str(button.get("text", ""))[:100]}
     return kind[:20] or "unknown", {"unsupported": kind}
 
 

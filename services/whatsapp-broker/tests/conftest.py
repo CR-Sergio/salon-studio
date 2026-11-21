@@ -66,7 +66,7 @@ def core(monkeypatch):
     """El core-api: autoriza todo, sin GPU ocupada y con la base de conocimiento que la prueba ponga."""
     calls = {"authorized": 0, "docs": {}, "blocked": None}
 
-    def authorize(tenant_id, kind="COMMERCIAL"):
+    def authorize(tenant_id, kind="COMMERCIAL", guest=None):
         if calls["blocked"]:
             raise core_client.SendBlocked(calls["blocked"])
         calls["authorized"] += 1

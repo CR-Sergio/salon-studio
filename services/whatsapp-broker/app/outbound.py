@@ -4,6 +4,7 @@ SEND_TEXT (A03 el vendedor escribe; P-43 acceso del anfitrión, con plantilla fu
 con la leyenda de IA) y SEND_DOCUMENT (A06 cotización en PDF). Mismo `providers.send`: ventana de 24 h, plantillas
 aprobadas y consumo contra el límite del plan.
 """
+import logging
 import uuid
 
 from fastapi import HTTPException
@@ -11,10 +12,11 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import config, core_client
-from app.db import channels, contacts, engine
+from app.db import channels, contacts, engine, messages
 from app.providers import PROVIDERS, TemplateNotApproved, WindowClosed, send, window_open
 
 CHANNEL_ORDER = {"META_CLOUD": 0, "SIMULATOR": 1}
+log = logging.getLogger("broker.outbound")
 
 
 def _channel(tenant_id: str):
@@ -85,3 +87,47 @@ def run(job: dict) -> dict:
                             {"code": code, "message": "Llegaste al límite de mensajes de WhatsApp de tu plan" if code == "QUOTA_EXCEEDED"
                              else "Tu plan no incluye el módulo de WhatsApp"})
     return {"ok": True, "message_id": str(mid), "provider": channel.provider}
+
+
+# ---------- Sprint 11 · invitaciones masivas (SPRINT11_DISENO §6.3, C02) ----------
+def _dmy(iso: str | None) -> str:
+    return f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}" if iso else "Sin fecha límite"
+
+
+def invitation_template(item: dict) -> dict:
+    """Plantilla `invitacion_evento`: anfitriones, tipo de evento, fecha, recinto, fecha límite y pases asignados (Q5), con
+    los dos botones de respuesta rápida con payload dinámico (toque 1). El texto de la plantilla vive en Meta."""
+    v, inv = item["vars"], item["invitation_id"]
+    params = [v["hosts"], v.get("event_type") or v.get("title", ""), _dmy(v["event_date"]), v["location"], _dmy(v.get("rsvp_deadline")),
+              str(v["party_size"])]
+    buttons = [{"type": "button", "sub_type": "quick_reply", "index": str(i), "parameters": [{"type": "payload", "payload": f"rsvp:{verb}:{inv}"}]}
+               for i, verb in enumerate(("si", "no"))]
+    return {"type": "template", "template": {"name": "invitacion_evento", "language": {"code": "es_MX"}, "components": [
+        {"type": "body", "parameters": [{"type": "text", "text": str(p)[:1000]} for p in params]}, *buttons]}}
+
+
+def _delivery(tenant_id: str, invitation_id: str, status: str, provider_message_id: str | None = None) -> None:
+    core_client.guests(f"invitations/{invitation_id}/delivery", tenant_id, status=status, provider_message_id=provider_message_id).raise_for_status()
+
+
+def send_guest_invitations(job: dict) -> None:
+    """Uno por uno, cada uno por `providers.send` (plantilla aprobada + authorize-send, que escribe sent_at bajo candado, R3b).
+    Lo que el core-api no autoriza (evento cerrado, cupo) queda sin enviar y sin sent_at. Si el proveedor falla, DEAD
+    borra sent_at y "Enviar invitaciones" lo vuelve a intentar. shortcut: sin reintentos automáticos por fila."""
+    tenant_id = job["tenant_id"]
+    channel = _channel(tenant_id)
+    for item in job.get("items", []):
+        contact = _contact(channel, str(item["phone"]), None)
+        guest = {"invitation_id": item["invitation_id"], "purpose": "INVITATION"}
+        try:
+            mid = send(channel, contact, invitation_template(item), kind="template", module="GUESTS", guest=guest)
+        except (core_client.SendBlocked, TemplateNotApproved, WindowClosed) as e:
+            log.warning("invitación %s sin enviar: %s", item["invitation_id"], type(e).__name__)
+            continue
+        except Exception as e:  # noqa: BLE001 · falla del proveedor: la fila queda para el siguiente envío
+            log.warning("invitación %s DEAD: %s", item["invitation_id"], type(e).__name__)
+            _delivery(tenant_id, item["invitation_id"], "DEAD")
+            continue
+        with engine.connect() as conn:
+            pid = conn.execute(select(messages.c.provider_message_id).where(messages.c.id == mid)).scalar()
+        _delivery(tenant_id, item["invitation_id"], "SENT", pid)

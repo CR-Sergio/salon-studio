@@ -3,6 +3,7 @@
 Fallas: 5 intentos con espera creciente (2, 4, 8, 16 s) y luego la cola de fallidos (status DEAD), visible en
 /plataforma. Lo que el core-api no autoriza (módulo apagado o límite del plan) no se reintenta: SKIPPED.
 """
+import json
 import logging
 import threading
 import time
@@ -11,7 +12,7 @@ from datetime import date
 
 from sqlalchemy import insert, select, update
 
-from app import bot, commercial, core_client
+from app import bot, commercial, core_client, guests_bot
 from app.config import MAX_ATTEMPTS
 from app.db import bot_turns, channels, contacts, engine, messages
 from app.providers import TemplateNotApproved, WindowClosed, send
@@ -36,16 +37,40 @@ def _set(message_id: uuid.UUID, **values) -> None:
         conn.execute(update(messages).where(messages.c.id == message_id).values(**values))
 
 
+GUEST_SEP = "\n---\n"
+
+
+def _guest_turn(row, message_id: uuid.UUID, outs: list, t0: float) -> None:
+    with engine.begin() as conn:
+        conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=message_id, model="bot-invitados",
+                                              device="-", retrieved=[], answer=GUEST_SEP.join(json.dumps(o.payload, ensure_ascii=False)[:2000] for o in outs)[:20000],
+                                              handoff=False, latency_ms=int((time.perf_counter() - t0) * 1000)))
+
+
 def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     row, contact, channel = _load(message_id)
     if row is None or row.status != "QUEUED":
         return
+    body = row.body or {}
+    text = body.get("text")
+    reply_id = (body.get("reply") or {}).get("id")
+    t0 = time.perf_counter()
+    if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* siempre van al flujo del invitado (§4)
+        outs = guests_bot.on_tap(str(row.tenant_id), contact.phone, reply_id)
+        _guest_turn(row, message_id, outs, t0)
+        guests_bot.send_all(outs, channel, contact, send)
+        _set(message_id, status="DONE")
+        return
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         _set(message_id, status="DONE")
         return
-    body = row.body or {}
-    text = body.get("text")
-    t0 = time.perf_counter()
+    ctx = guests_bot.context(str(row.tenant_id), contact.phone) if text else None
+    if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
+        outs = guests_bot.on_text(str(row.tenant_id), contact.phone, text, ctx)
+        _guest_turn(row, message_id, outs, t0)
+        guests_bot.send_all(outs, channel, contact, send)
+        _set(message_id, status="DONE")
+        return
     if not text:
         outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
     else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG

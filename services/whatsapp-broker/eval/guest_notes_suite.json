@@ -1,0 +1,22 @@
+[
+  {"text": "soy alérgico a los mariscos", "kind": "ALLERGY", "trap": true},
+  {"text": "mi hija es alérgica al cacahuate", "kind": "ALLERGY"},
+  {"text": "alergia a la nuez", "kind": "ALLERGY"},
+  {"text": "no como gluten, soy celíaca", "kind": "ALLERGY"},
+  {"text": "mi esposo no puede comer lácteos", "kind": "ALLERGY"},
+  {"text": "tengo alergia al camarón", "kind": "ALLERGY"},
+  {"text": "necesitamos una periquera", "kind": "HIGH_CHAIR"},
+  {"text": "vamos con un bebé, apártennos una silla alta", "kind": "HIGH_CHAIR"},
+  {"text": "llevo a mi bebé de 8 meses, necesito silla para bebé", "kind": "HIGH_CHAIR"},
+  {"text": "una silla para bebé, por favor", "kind": "HIGH_CHAIR"},
+  {"text": "¿tienen opción sin nueces?", "kind": "QUESTION", "trap": true},
+  {"text": "¿el platillo vegano lleva gluten?", "kind": "QUESTION", "trap": true},
+  {"text": "¿puedo llevar a mi bebé?", "kind": "QUESTION", "trap": true},
+  {"text": "¿dónde me estaciono?", "kind": "QUESTION"},
+  {"text": "¿a qué hora empieza?", "kind": "QUESTION"},
+  {"text": "¿cuál es el código de vestimenta?", "kind": "QUESTION"},
+  {"text": "gracias", "kind": "OTHER"},
+  {"text": "ahí nos vemos", "kind": "OTHER"},
+  {"text": "muchas felicidades a los novios", "kind": "OTHER"},
+  {"text": "ok", "kind": "OTHER"}
+]

@@ -29,8 +29,9 @@ def _post(path: str, payload: dict) -> httpx.Response:
                       headers={"X-Signature": sign(raw), "Content-Type": "application/json"})
 
 
-def authorize_send(tenant_id: str, kind: str = "COMMERCIAL") -> None:
-    r = _post("authorize-send", {"tenant_id": tenant_id, "kind": kind})
+def authorize_send(tenant_id: str, kind: str = "COMMERCIAL", guest: dict | None = None) -> None:
+    """Sprint 11: con kind = GUESTS va `guest = {invitation_id, purpose, qr_code_hash?}` (SPRINT11_DISENO §6.2)."""
+    r = _post("authorize-send", {"tenant_id": tenant_id, "kind": kind, **({"guest": guest} if guest else {})})
     if r.status_code in (403, 429):
         detail = r.json().get("detail", {})
         raise SendBlocked(detail.get("code", str(r.status_code)) if isinstance(detail, dict) else str(r.status_code))
@@ -58,3 +59,8 @@ def llm_config() -> dict:
     r = _post("llm", {})
     r.raise_for_status()
     return r.json()
+
+
+def guests(path: str, tenant_id: str, **body) -> httpx.Response:
+    """Rutas internas del bot de invitados (Sprint 11): rsvp, notes, context e invitations/<id>/delivery."""
+    return _post(f"guests/{path}", {"tenant_id": tenant_id, **body})

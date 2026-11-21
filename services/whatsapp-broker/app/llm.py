@@ -4,6 +4,7 @@ Prioridad de la GPU: si hay un render en curso, el bot contesta con el modelo ch
 le quita VRAM al render (PLAN_FASE3 §5). Los embeddings (bge-m3) siempre en CPU por la misma razón.
 """
 import hashlib
+import json
 import logging
 import re
 import time
@@ -24,19 +25,22 @@ class Reply(NamedTuple):
 
 
 class LLM(Protocol):
-    def chat(self, messages: list[dict], busy: bool) -> Reply: ...
+    def chat(self, messages: list[dict], busy: bool, schema: dict | None = None) -> Reply: ...
 
 
 class OllamaLLM:
     def __init__(self, client: httpx.Client | None = None):
         self.client = client or httpx.Client(base_url=config.OLLAMA_URL, timeout=120)
 
-    def chat(self, messages: list[dict], busy: bool) -> Reply:
+    def chat(self, messages: list[dict], busy: bool, schema: dict | None = None) -> Reply:
         model = config.LLM_CPU_MODEL if busy else config.LLM_GPU_MODEL
         options = {"temperature": 0.2, "num_predict": 300} | ({"num_gpu": 0} if busy else {})
         # GPU: se suelta a los 60 s para devolverle la VRAM al render (PLAN_FASE3 §5); CPU: se queda en RAM 10 min
-        r = self.client.post("/api/chat", json={"model": model, "messages": messages, "stream": False, "think": False,
-                                                "keep_alive": "10m" if busy else "60s", "options": options})
+        body = {"model": model, "messages": messages, "stream": False, "think": False,
+                "keep_alive": "10m" if busy else "60s", "options": options}
+        if schema:  # Q8: salida estructurada (Ollama `format` con el JSON Schema)
+            body["format"] = schema
+        r = self.client.post("/api/chat", json=body)
         r.raise_for_status()
         return Reply(r.json()["message"]["content"].strip(), model, "CPU" if busy else "GPU")
 
@@ -52,16 +56,25 @@ class CloudLLM:
         key = decrypt(cfg.get("credentials_encrypted")).get("api_key", "")
         return cls(httpx.Client(base_url=cfg["url"], timeout=60, headers={"Authorization": f"Bearer {key}"}), cfg["model"])
 
-    def chat(self, messages: list[dict], busy: bool) -> Reply:
-        r = self.client.post("/chat/completions", json={"model": self.model, "messages": messages, "temperature": 0.2})
+    def chat(self, messages: list[dict], busy: bool, schema: dict | None = None) -> Reply:
+        body = {"model": self.model, "messages": messages, "temperature": 0.2}
+        if schema:  # Q8: salida estructurada (compatible OpenAI)
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "respuesta", "schema": schema, "strict": True}}
+        r = self.client.post("/chat/completions", json=body)
         r.raise_for_status()
         return Reply(r.json()["choices"][0]["message"]["content"].strip(), self.model, "CLOUD")
 
 
 class FakeLLM:
-    """Solo E2E_FAKE_LLM (Playwright): contesta con la primera línea de los datos que recibió."""
+    """Solo E2E_FAKE_LLM (Playwright): contesta con la primera línea de los datos que recibió. Con esquema (Q8) contesta
+    la clase de la frase con las mismas palabras clave del respaldo, en JSON válido."""
 
-    def chat(self, messages: list[dict], busy: bool) -> Reply:
+    def chat(self, messages: list[dict], busy: bool, schema: dict | None = None) -> Reply:
+        if schema:
+            from app import guest_notes  # diferido: guest_notes importa este módulo
+            text = messages[-1]["content"].split("<texto>", 1)[-1].split("</texto>", 1)[0]
+            c = guest_notes.keywords(text)
+            return Reply(json.dumps({"kind": c.kind.value, "detail": c.detail}), "falso-e2e", "CPU" if busy else "GPU")
         datos = messages[-1]["content"].split("<datos>\n", 1)[-1].split("\n", 1)[0]
         return Reply(f"Con gusto. {datos}", "falso-e2e", "CPU" if busy else "GPU")
 

@@ -155,7 +155,7 @@ async def notes(request: Request, db: Session = Depends(get_db)):
 
 
 def _iso(value) -> str | None:
-    return value.isoformat() if value is not None else None
+    return (value.isoformat() if hasattr(value, "isoformat") else str(value)) if value is not None else None
 
 
 @internal.post("/context")
@@ -169,6 +169,7 @@ async def context(request: Request, db: Session = Depends(get_db)):
     details = db.get(EventDetails, event.id)
     loc = db.get(Location, event.location_id)
     return {
+        "invitation_id": _iso(db.scalar(select(Invitation.id).where(Invitation.guest_id == guest.id))),
         "guest": {"id": str(guest.id), "first_name": guest.first_name, "table_number": table_number(db, guest),
                   "rsvp_status": guest.rsvp_status.value, "party_size": guest.party_size},
         "event": {"id": str(event.id), "title": event.title, "event_date": event.event_date.isoformat(),
