@@ -78,6 +78,28 @@ def test_gpu_ocupada_con_un_render_local_en_cola(client, make_user, db):
     assert internal(client, "gpu").json() == {"busy": True}
 
 
+def test_gpu_ocupada_con_un_render_largo_y_uno_en_cola(client, make_user, db):
+    """PLAN §5 · S9-6: un render local dura unos 34 min (AVANCE); sigue ocupando la GPU mientras su trabajo viva en la cola."""
+    from datetime import timedelta
+    from app import clock
+    user, _ = make_user()
+    now = clock.now_utc()
+
+    def job(st, ago):
+        return AiJob(tenant_id=user.tenant_id, kind=AiJobKind.RENDER_HIGH, provider=AiProvider.LOCAL, status=st, payload={}, created_at=now - ago)
+
+    db.add_all([job(AiJobStatus.RUNNING, timedelta(minutes=35)), job(AiJobStatus.QUEUED, timedelta(minutes=20))])
+    db.commit()
+    assert internal(client, "gpu").json() == {"busy": True}
+    db.query(AiJob).delete()
+    # lo que ya terminó, va a la nube o venció en la cola (ai-pipeline lo rechaza por `exp`) no ocupa la GPU local
+    db.add_all([job(AiJobStatus.DONE, timedelta(minutes=1)), job(AiJobStatus.FAILED, timedelta(minutes=1)),
+                job(AiJobStatus.QUEUED, timedelta(seconds=ai.JOB_TTL_SECONDS + 60)),
+                AiJob(tenant_id=user.tenant_id, kind=AiJobKind.RENDER_HIGH, provider=AiProvider.CLOUD_RUNPOD, status=AiJobStatus.RUNNING, payload={})])
+    db.commit()
+    assert internal(client, "gpu").json() == {"busy": False}
+
+
 def test_simulador_apagado_responde_404(client, make_user, monkeypatch):
     monkeypatch.setattr(modules, "FEATURES_DISABLED", set())
     _, headers = make_user()
@@ -156,6 +178,30 @@ def test_credenciales_de_meta_cifradas_y_activas_solo_tras_probar(client, make_u
     assert t["enabled"] and t["last_test_ok"]
     _, ajeno = make_user()
     assert client.get(base, headers=ajeno).status_code == 403  # solo el dueño de la plataforma
+
+
+def test_credenciales_de_meta_nunca_completas_en_ninguna_respuesta(client, make_user, db, owner, monkeypatch):
+    """PLAN §10 Sprint 9 (S9-5): ni la validación (422) repite lo que se mandó. phone_number_id y waba_id quedan fuera:
+    si cuentan como credencial está pendiente de MrM (DECISIONES)."""
+    user, _ = make_user()
+    base = f"/api/v1/platform/tenants/{user.tenant_id}/whatsapp"
+    short_secret, long_token = "secreto15-corto", "EAAG" + "t" * 1000
+    seen = [client.put(base, json={**CREDS, "app_secret": short_secret}, headers=owner),
+            client.put(base, json={**CREDS, "access_token": long_token}, headers=owner)]
+    assert [r.status_code for r in seen] == [422, 422]
+    put = client.put(base, json=CREDS, headers=owner)
+
+    class Resp:
+        status_code, headers = 200, {"content-type": "application/json"}
+
+        def json(self):
+            return {"ok": False, "detail": "Meta respondió 401"}
+
+    monkeypatch.setattr(whatsapp, "_signed_post", lambda path, payload, timeout=30: Resp())
+    seen += [put, client.post(f"{base}/{put.json()['id']}/test", headers=owner), client.get(base, headers=owner),
+             client.get("/api/v1/platform/whatsapp/dead-letters", headers=owner)]
+    for secret in (short_secret, long_token, CREDS["access_token"], CREDS["app_secret"], CREDS["verify_token"]):
+        assert [r.request.url.path for r in seen if secret in r.text] == []
 
 
 def test_cola_de_fallidos_con_telefono_enmascarado(client, make_user, db, owner):
