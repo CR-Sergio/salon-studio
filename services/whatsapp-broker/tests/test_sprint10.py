@@ -164,14 +164,18 @@ def test_a05_render_como_imagen_con_leyenda_y_cuenta_en_el_consumo(client, chann
     before = core["authorized"]
     out = outbound.run(_job(channel, action="SEND_IMAGE", url="https://s3.example/render.jpg",
                             caption="Representación ilustrativa generada con IA"))
-    assert _body(out)["image"]["caption"] == "Representación ilustrativa generada con IA"
+    body = _body(out)
+    assert body["type"] == "image" and body["image"]["link"] == "https://s3.example/render.jpg"
+    assert body["image"]["caption"] == "Representación ilustrativa generada con IA"
     assert core["authorized"] == before + 1  # cada envío cuenta contra max_whatsapp_month
 
 
 def test_a06_cotizacion_como_documento(client, channel, queue, core):
     _say(client, channel, queue, "Hola")
+    before = core["authorized"]
     out = outbound.run(_job(channel, action="SEND_DOCUMENT", quotation_id=str(uuid.uuid4()), filename="COT-0007.pdf", caption="Tu propuesta"))
-    assert _body(out)["document"] == {"filename": "COT-0007.pdf", "caption": "Tu propuesta"}
+    assert _body(out)["type"] == "document" and _body(out)["document"] == {"filename": "COT-0007.pdf", "caption": "Tu propuesta"}
+    assert core["authorized"] == before + 1  # S10-5c: el documento también cuenta 1
 
 
 def test_fuera_de_la_ventana_el_texto_se_rechaza_y_la_plantilla_sale(client, channel, queue, core):
@@ -190,7 +194,7 @@ def test_limite_del_plan_regresa_429(client, channel, queue, core):
     core["blocked"] = "QUOTA_EXCEEDED"
     with pytest.raises(HTTPException) as e:
         outbound.run(_job(channel, action="SEND_TEXT", text="hola"))
-    assert e.value.status_code == 429
+    assert e.value.status_code == 429 and e.value.detail["code"] == "QUOTA_EXCEEDED"
 
 
 def test_sin_numero_activo_no_hay_envio(core):
