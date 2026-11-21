@@ -234,7 +234,7 @@ def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: Us
         return {"mode": "BOT", "messages": []}
     rows = db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at, WaMessage.id).limit(200))
     return {"mode": contact.mode, "messages": [{"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": m.body,
-                                                 "status": m.status, "created_at": m.created_at.isoformat()} for m in rows]}
+                                                 "sender": m.sender, "status": m.status, "created_at": m.created_at.isoformat()} for m in rows]}
 
 
 @router.get("/simulator/status", summary="¿Está activo el simulador en este entorno?")

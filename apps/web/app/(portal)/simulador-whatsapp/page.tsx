@@ -8,13 +8,22 @@ import { api, ApiError } from "@/lib/api";
 // P-39 · Simulador de WhatsApp (solo desarrollo, demos y Playwright; nunca en producción).
 // El teléfono reproduce las burbujas de los mockups C01-C05 (los colores del teléfono son los de WhatsApp, como en
 // los mockups; el resto de la pantalla usa los tokens de IDENTIDAD_VISUAL, registrado en DECISIONES).
-type Msg = { id: string; direction: "IN" | "OUT"; kind: string; body: Record<string, unknown>; status: string; created_at: string };
+type Msg = { id: string; direction: "IN" | "OUT"; kind: string; body: Record<string, unknown>; sender?: "CONTACT" | "BOT" | "AGENT"; status: string; created_at: string };
 type Conversation = { mode: string; messages: Msg[] };
 type Button = { reply: { id: string; title: string } };
 
 const POLL_MS = 1500;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hour12: false });
 const today = new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year: "numeric" }).format(new Date()).toUpperCase();
+
+type Interactive = { action?: { buttons?: Button[]; sections?: { rows: { id: string; title: string; description?: string }[] }[] } };
+
+// Botones de respuesta o filas de una lista (Sprint 10b: si un título no cabe en 20 caracteres, el bot manda lista)
+function options(m: Msg): { id: string; title: string; label: string }[] {
+  const a = (m.body as { interactive?: Interactive }).interactive?.action;
+  if (a?.buttons) return a.buttons.map((b) => ({ ...b.reply, label: b.reply.title }));
+  return (a?.sections ?? []).flatMap((s) => s.rows).map((r) => ({ id: r.id, title: r.title, label: r.description ? `${r.description} ${r.title}` : r.title }));
+}
 
 function botText(m: Msg): string {
   const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: { name?: string } };
@@ -128,14 +137,16 @@ export default function SimulatorPage() {
               </li>
             ) : (
               <li key={m.id} className="max-w-[85%] rounded-card rounded-tl-none bg-surface p-3 shadow-card">
-                <p className="mb-1 flex items-center gap-1 font-semibold text-gold-ink">
-                  <span className="material-symbols-outlined text-base" aria-hidden>favorite</span>Asistente {salon}
-                </p>
+                {m.sender !== "AGENT" && ( /* el vendedor escribe como el salón, sin encabezado de asistente (Sprint 10b) */
+                  <p className="mb-1 flex items-center gap-1 font-semibold text-gold-ink">
+                    <span className="material-symbols-outlined text-base" aria-hidden>favorite</span>Asistente {salon}
+                  </p>
+                )}
                 <p className="whitespace-pre-wrap text-on-surface">{botText(m)}</p>
-                {((m.body as { interactive?: { action?: { buttons?: Button[] } } }).interactive?.action?.buttons ?? []).map((b) => (
-                  <button key={b.reply.id} type="button" disabled={sending} onClick={() => send({ reply: b.reply })}
+                {options(m).map((o) => (
+                  <button key={o.id} type="button" disabled={sending} onClick={() => send({ reply: { id: o.id, title: o.title } })}
                     className="mt-2 w-full rounded-control border border-outline bg-surface-low py-2 font-semibold text-gold-ink hover:bg-surface-high">
-                    {b.reply.title}
+                    {o.label}
                   </button>
                 ))}
                 <p className="text-right text-label font-normal text-on-surface-variant">{time(m.created_at)}</p>
