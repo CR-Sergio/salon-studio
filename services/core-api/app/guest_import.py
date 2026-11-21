@@ -20,6 +20,8 @@ MAX_COLS = 20  # solo se leen las primeras 20 columnas (las 5 de la lista caben 
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # security-review: tope de la subida
 MAX_UNZIPPED_BYTES = 50 * 1024 * 1024  # security-review: tope de lo descomprimido (bomba zip)
 MAX_RATIO = 100  # una hoja normal se comprime ~10-30 veces; más que esto es una bomba
+MAX_ZIP_ENTRIES = 200  # un .xlsx normal trae ~10-20 entradas
+CHUNK = 64 * 1024
 COLUMNS = {"nombre": "first_name", "telefono": "phone", "grupo": "group_name", "mesa": "table_number", "pases": "party_size"}
 REQUIRED_COLUMNS = ("nombre", "telefono")
 LABELS = {"nombre": "nombre", "telefono": "teléfono", "grupo": "grupo", "mesa": "mesa", "pases": "pases"}
@@ -66,16 +68,31 @@ def _int(value) -> int | None:
 
 
 def _check_zip(data: bytes) -> None:
-    """Antes de openpyxl: el tamaño descomprimido y la razón de compresión de cada miembro (bomba zip)."""
+    """Antes de openpyxl: se descomprime cada miembro como flujo y se cuentan los bytes que DE VERDAD salen (file_size es
+    declarado y puede mentir). Se corta al pasar el total o la razón de compresión. zipfile además valida el CRC al final
+    de cada miembro, así que un encabezado mentiroso termina en BadZipFile. Validado así, openpyxl abre los mismos bytes:
+    zipfile nunca entrega más de lo declarado, y lo declarado ya se comprobó."""
     if len(data) > MAX_UPLOAD_BYTES:
         raise ImportFailed([ImportError_(0, "archivo", "FILE_TOO_LARGE")])
+    too_large = ImportFailed([ImportError_(0, "archivo", "FILE_TOO_LARGE")])
     try:
-        infos = zipfile.ZipFile(io.BytesIO(data)).infolist()
-    except zipfile.BadZipFile:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            infos = z.infolist()
+            if len(infos) > MAX_ZIP_ENTRIES:
+                raise too_large
+            total = 0
+            for info in infos:
+                out = 0
+                with z.open(info) as member:
+                    while chunk := member.read(CHUNK):
+                        out += len(chunk)
+                        total += len(chunk)
+                        if total > MAX_UNZIPPED_BYTES or (out > 1024 * 1024 and out > MAX_RATIO * max(info.compress_size, 1)):
+                            raise too_large
+    except ImportFailed:
+        raise
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, EOFError, OSError, ValueError):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
-    too_big = sum(i.file_size for i in infos) > MAX_UNZIPPED_BYTES
-    if too_big or any(i.file_size > MAX_RATIO * max(i.compress_size, 1) and i.file_size > 1024 * 1024 for i in infos):
-        raise ImportFailed([ImportError_(0, "archivo", "FILE_TOO_LARGE")])
 
 
 def _rows(data: bytes):

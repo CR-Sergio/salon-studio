@@ -82,3 +82,44 @@ def test_columnas_de_mas_no_se_leen():
     wide = ["Ana", "8112345678"] + ["x"] * 500
     rows = gi.parse(xlsx([wide], header=["Nombre", "Teléfono"] + [f"c{i}" for i in range(500)]), existing_phones=set())
     assert rows[0].first_name == "Ana"
+
+
+def _lying_bomb(declared: int = 1000) -> bytes:
+    """Un .xlsx válido con un miembro de 10 MB de ceros cuyo encabezado DECLARA `declared` bytes (local y central)."""
+    import struct
+    import zipfile
+    buf = io.BytesIO(xlsx([["Ana", "8112345678", None, None, 1]]))
+    with zipfile.ZipFile(buf, "a", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("xl/media/relleno.bin", b"\0" * (10 * 1024 * 1024))
+    data = bytearray(buf.getvalue())
+    name = b"xl/media/relleno.bin"
+    local = data.find(b"PK\x03\x04" + data[data.find(name) - 26:data.find(name) - 26][:0])
+    for sig, size_at in ((b"PK\x03\x04", 22), (b"PK\x01\x02", 24)):
+        name_at = 30 if sig == b"PK\x03\x04" else 46
+        i = -1
+        while (i := data.find(sig, i + 1)) != -1:
+            n = struct.unpack_from("<H", data, i + (26 if sig == b"PK\x03\x04" else 28))[0]
+            if bytes(data[i + name_at:i + name_at + n]) == name:
+                struct.pack_into("<I", data, i + size_at, declared)
+    return bytes(data)
+
+
+def test_bomba_zip_que_miente_en_su_tamano_se_rechaza():
+    """Security-review: ZipInfo.file_size es declarado; se cuentan los bytes que de verdad salen al descomprimir."""
+    data = _lying_bomb()
+    import zipfile
+    assert sum(i.file_size for i in zipfile.ZipFile(io.BytesIO(data)).infolist()) < 1024 * 1024  # el encabezado miente
+    with pytest.raises(gi.ImportFailed) as e:
+        gi.parse(data, existing_phones=set())
+    assert e.value.errors[0].code in ("FILE_TOO_LARGE", "BAD_FILE")
+
+
+def test_demasiadas_entradas_en_el_zip_se_rechazan():
+    import zipfile
+    buf = io.BytesIO(xlsx([["Ana", "8112345678", None, None, 1]]))
+    with zipfile.ZipFile(buf, "a") as z:
+        for i in range(gi.MAX_ZIP_ENTRIES + 1):
+            z.writestr(f"xl/media/{i}.txt", b"x")
+    with pytest.raises(gi.ImportFailed) as e:
+        gi.parse(buf.getvalue(), existing_phones=set())
+    assert e.value.errors[0].code == "FILE_TOO_LARGE"
