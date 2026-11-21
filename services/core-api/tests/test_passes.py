@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from PIL import Image, ImageDraw
 
 from app import guest_flow as gf
 from app import passes
@@ -121,3 +122,16 @@ def test_imagen_del_pase_es_un_png_con_el_qr(key):
     private, _ = key
     png = passes.pass_image(passes.sign(private, EVENT, GUEST), "Familia López", 4, "Res ×3, Vegano ×1", "Mesa 8", "Boda Camila & Andrés")
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 2000
+
+
+def test_la_fuente_del_pase_tiene_acentos_y_el_signo_por():
+    """Visto en vivo (21/11/2026): con la fuente por defecto "Familia López" y "Res ×4" salían con cuadros."""
+    font = passes._font(24)
+    def glyph(ch: str) -> bytes:
+        img = Image.new("L", (40, 40))
+        ImageDraw.Draw(img).text((4, 4), ch, fill=255, font=font)
+        return img.tobytes()
+
+    missing = glyph("\U0010fffd")  # un carácter que ninguna fuente trae: su cuadro de "no existe"
+    for ch in "óíéáñ×·":
+        assert glyph(ch) != missing, ch

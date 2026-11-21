@@ -113,11 +113,17 @@ def ensure_tenant_keys(db: Session, tenant_id: uuid.UUID) -> Ed25519PrivateKey:
     return private
 
 
+# Fuentes con acentos y "×": DejaVu en Docker (fonts-dejavu-core), Arial o Segoe en Windows. La de Pillow no trae "ó".
+FONTS = ("DejaVuSans.ttf", "arial.ttf", "segoeui.ttf", "LiberationSans-Regular.ttf")
+
+
 def _font(size: int) -> ImageFont.ImageFont:
-    try:
-        return ImageFont.truetype("DejaVuSans.ttf", size)
-    except OSError:
-        return ImageFont.load_default(size=size)
+    for name in FONTS:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
 
 
 NAVY, GOLD = "#121C2A", "#7B5811"  # IDENTIDAD_VISUAL.md
