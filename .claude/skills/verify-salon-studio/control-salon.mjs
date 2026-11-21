@@ -8,7 +8,8 @@
 //   snapshot --aria [--path f] | screenshot --path f | sim-send <tel> "<texto>" [--reply-id ID --reply-title T]
 //   sim-read <tel> | open-link <tel> <propuesta|anfitrion|rsvp|pase> [--keep] | upload (…selector…) --file f
 //   api-get <ruta> --as <usuario> [--expr "d => …"] | api-post <ruta> --as <usuario> [--json '{…}'] [--method PATCH] [--expr …]
-//   module <MODULO> on|off | url · click acepta --accept-dialog (confirm() nativo)
+//   module <MODULO> on|off | url | reload | select (…selector…) --value <texto o value> · click acepta --accept-dialog (confirm())
+//   api-get/api-post --open "d => d.url" abre esa URL sin imprimirla · --as plataforma pasa el TOTP con .verify-run/platform.json
 // Todo lo que imprime pasa por `mask` (sin tokens ni enlaces firmados) y queda en .verify-run/evidencia/control-salon/transcript.log.
 import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
@@ -30,7 +31,8 @@ const USERS = {
   admin2: "admin@hacienda-demo.example", plataforma: "plataforma@salon-studio.example",
 };
 const SIGNED = /(\/(?:anfitrion\/acceso|propuesta|rsvp|pase)\/)[A-Za-z0-9._~-]{8,}/g;
-const mask = (s) => String(s).replace(SIGNED, "$1•••").replace(/("(?:access_token|mfa_token|secret)"\s*:\s*")[^"]+/g, "$1•••");
+const mask = (s) => String(s).replace(SIGNED, "$1•••").replace(/("(?:access_token|mfa_token|secret)"\s*:\s*")[^"]+/g, "$1•••")
+  .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, "•••"); // JWT suelto (p. ej. un mfa_token que imprimió --expr)
 
 mkdirSync(EVID, { recursive: true });
 // Git Bash convierte "/crm" en "C:/Program Files/Git/crm" (conversión de rutas de MSYS): se deshace aquí
@@ -56,7 +58,7 @@ function credentials(who) {
     const h = readJson(resolve(RUN, "host.json")) ?? fail("sin anfitrión guardado: usa login host --email E --password P");
     return [h.email, h.password];
   }
-  return [USERS[who] ?? fail(`usuario desconocido: ${who} (mariana|carlos|admin2|host)`), PASSWORD];
+  return [USERS[who] ?? fail(`usuario desconocido: ${who} (mariana|carlos|admin2|plataforma|host)`), PASSWORD];
 }
 
 function totp(secret, at = Date.now()) { // RFC 6238 (SHA-1, 6 dígitos, 30 s), igual que apps/web/e2e/helpers.ts
@@ -68,6 +70,16 @@ function totp(secret, at = Date.now()) { // RFC 6238 (SHA-1, 6 dígitos, 30 s), 
   const h = createHmac("sha1", key).update(counter).digest();
   const o = h[h.length - 1] & 0xf;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+// El servidor no acepta el mismo código dos veces en su ventana de 30 s: se anota la ventana usada en platform.json
+// y, si ya se usó, se espera a la siguiente. Así `login plataforma`, `--as plataforma` y `module` pueden ir seguidos.
+async function freshTotp() {
+  const store = resolve(RUN, "platform.json");
+  const saved = readJson(store) ?? fail("sin secreto TOTP del dueño en .verify-run/platform.json");
+  if (Math.floor(Date.now() / 30_000) <= (saved.last ?? -1)) await sleep(30_000 - (Date.now() % 30_000) + 500);
+  writeFileSync(store, JSON.stringify({ ...saved, last: Math.floor(Date.now() / 30_000) }));
+  return totp(saved.secret);
 }
 
 async function call(method, path, { token, body } = {}) {
@@ -82,6 +94,7 @@ async function call(method, path, { token, body } = {}) {
 }
 
 async function bearer(who) {
+  if (who === "plataforma") return platformToken();
   const [email, password] = credentials(who);
   const r = await call("POST", "/auth/login", { body: { email, password } });
   if (r.status !== 200) fail(`login ${who}: ${r.status} ${mask(r.text)}`);
@@ -93,8 +106,8 @@ async function platformToken() { // el dueño de la plataforma exige TOTP: se ac
   const r = await call("POST", "/auth/login", { body: { email: USERS.plataforma, password: PASSWORD } });
   if (r.status !== 200) fail(`login plataforma: ${r.status}`);
   if (r.json.mfa_required) {
-    const saved = readJson(store) ?? fail("el dueño ya tiene TOTP y no hay secreto guardado: corre verify.sh down y up");
-    const t = await call("POST", "/auth/login/totp", { body: { mfa_token: r.json.mfa_token, code: totp(saved.secret) } });
+    if (!existsSync(store)) fail("el dueño ya tiene TOTP y no hay secreto guardado: corre verify.sh down y up");
+    const t = await call("POST", "/auth/login/totp", { body: { mfa_token: r.json.mfa_token, code: await freshTotp() } });
     if (t.status !== 200) fail(`TOTP del dueño: ${t.status}`);
     return t.json.access_token;
   }
@@ -102,7 +115,7 @@ async function platformToken() { // el dueño de la plataforma exige TOTP: se ac
   if (setup.status !== 200) fail(`alta de TOTP: ${setup.status}`);
   const en = await call("POST", "/auth/totp/enable", { token: r.json.access_token, body: { code: totp(setup.json.secret) } });
   if (en.status !== 200) fail(`activar TOTP: ${en.status}`);
-  writeFileSync(store, JSON.stringify({ secret: setup.json.secret })); // .verify-run/ no entra en git
+  writeFileSync(store, JSON.stringify({ secret: setup.json.secret, last: Math.floor(Date.now() / 30_000) })); // .verify-run/ no entra en git
   return en.json.access_token;
 }
 
@@ -125,7 +138,10 @@ async function start() {
 async function daemon() {
   const browser = await chromium.launch({ args: [`--remote-debugging-port=${CDP_PORT}`] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.newPage();
+  // Sin un listener, Playwright descarta solo cada confirm() en esta conexión y le gana a `click --accept-dialog`.
+  // El listener vacío deja el diálogo abierto para que lo conteste el comando que lo provocó.
+  ctx.on("page", (pg) => pg.on("dialog", () => {}));
+  (await ctx.newPage()).on("dialog", () => {});
   browser.on("disconnected", () => process.exit(0));
   await new Promise(() => {}); // vive hasta que `stop` lo mate
 }
@@ -174,8 +190,19 @@ async function maskPage(p) {
 
 const outPath = (f) => { const full = resolve(ROOT, f); mkdirSync(dirname(full), { recursive: true }); return full; };
 
+// --open "d => d.url": abre en el navegador (sin sesión) la URL que trae la respuesta, sin imprimirla
 // --expr "d => …": imprime solo ese valor (para usarlo en el siguiente comando); falla si la API no dio 2xx
-function printApi(r) {
+async function printApi(r) {
+  if (flags.open) {
+    if (r.status >= 300) fail(`${r.status} ${mask(r.text)}`);
+    const u = new URL(String((0, eval)(flags.open)(r.json)));
+    const { ctx, p } = await page();
+    if (!flags.keep) await ctx.clearCookies();
+    await p.goto(`${WEB}${u.pathname}${u.search}`); // la URL pública apunta a WEB_PUBLIC_URL: se abre en esta instancia
+    await p.waitForLoadState("networkidle").catch(() => {});
+    out(`${r.status} · abierto ${mask(u.pathname)} (sin sesión) · ${await p.title()}`);
+    return;
+  }
   if (!flags.expr) { out(`${r.status} ${r.json ? JSON.stringify(r.json, null, 1) : r.text}`); return; }
   if (r.status >= 300) fail(`${r.status} ${mask(r.text)}`);
   const v = (0, eval)(flags.expr)(r.json); // herramienta local de verificación: la expresión la escribe quien verifica
@@ -214,6 +241,14 @@ const COMMANDS = {
     await p.locator('input[name="email"]').fill(email);
     await p.locator('input[name="password"]').fill(password);
     await p.getByRole("button", { name: "Entrar" }).click();
+    if (who === "plataforma") { // segundo paso, si el dueño ya tiene TOTP: el código del secreto que guardó `module` o la receta de acceso
+      const code = p.getByLabel("Código de verificación");
+      const left = p.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 }).then(() => false, () => false);
+      if (await Promise.race([code.waitFor({ timeout: 60_000 }).then(() => true, () => false), left])) {
+        await code.fill(await freshTotp());
+        await p.getByRole("button", { name: "Verificar" }).click();
+      }
+    }
     await p.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 60_000 });
     await p.waitForLoadState("networkidle").catch(() => {});
     out(`sesión de ${who} · ${new URL(p.url()).pathname}`);
@@ -227,9 +262,16 @@ const COMMANDS = {
     out(`en ${new URL(p.url()).pathname} · ${await p.title()}`);
   },
   async url() { const { p } = await page(); out(p.url()); },
+  async reload() { // recarga la página actual (p. ej. un enlace de un solo uso ya usado) sin imprimir su URL
+    const { p } = await page();
+    await p.reload();
+    await p.waitForLoadState("networkidle").catch(() => {});
+    out(`recargada ${mask(new URL(p.url()).pathname)}`);
+  },
   async click() {
     const { p } = await page();
-    if (flags["accept-dialog"]) p.once("dialog", (d) => d.accept()); // confirm() nativo: lo acepta como el usuario
+    // confirm() nativo: con --accept-dialog lo acepta como el usuario; sin él lo cancela, para que no quede abierto
+    p.once("dialog", (d) => (flags["accept-dialog"] ? d.accept() : d.dismiss()).catch(() => {}));
     await locate(p).click({ timeout: Number(flags.timeout ?? 15) * 1000 });
     if (flags["accept-dialog"]) await p.waitForLoadState("networkidle").catch(() => {});
     out("clic");
@@ -260,6 +302,12 @@ const COMMANDS = {
     fail(`el teléfono ${tel} no recibió un enlace de ${kind}`);
   },
   async check() { const { p } = await page(); await locate(p).check(); out("marcado"); },
+  async select() { // <select> nativo: elige por texto visible o por value
+    const { p } = await page();
+    const v = String(flags.value ?? fail("falta --value"));
+    const got = await locate(p).selectOption([{ label: v }]).catch(() => locate(p).selectOption(v));
+    out(`elegido: ${got.join(", ")}`);
+  },
   async fill() {
     const { p } = await page();
     if (flags.value === undefined) fail("falta --value");
@@ -269,7 +317,8 @@ const COMMANDS = {
   async press() { const { p } = await page(); await p.keyboard.press(pos[0] ?? fail("press <tecla>")); out(`tecla ${pos[0]}`); },
   async "wait-text"() {
     const { p } = await page();
-    await p.getByText(pos[0] ?? fail("wait-text <texto>")).first().waitFor({ timeout: Number(flags.timeout ?? 30) * 1000 });
+    // solo lo visible: una <option> oculta con el mismo texto no cuenta
+    await p.getByText(pos[0] ?? fail("wait-text <texto>")).filter({ visible: true }).first().waitFor({ timeout: Number(flags.timeout ?? 30) * 1000 });
     out(`visible: ${pos[0]}`);
   },
   async "wait-settle"() {
@@ -312,10 +361,10 @@ const COMMANDS = {
     out(`modo: ${conv.mode}`);
     printMessages(conv.messages.slice(-Number(flags.last ?? 6)));
   },
-  async "api-get"() { printApi(await call("GET", pos[0] ?? fail("api-get <ruta> --as <usuario>"), { token: await bearer(flags.as ?? "mariana") })); },
+  async "api-get"() { await printApi(await call("GET", pos[0] ?? fail("api-get <ruta> --as <usuario>"), { token: await bearer(flags.as ?? "mariana") })); },
   async "api-post"() {
     const body = flags.json ? JSON.parse(flags.json) : undefined;
-    printApi(await call(flags.method ?? "POST", pos[0] ?? fail("api-post <ruta> --as <usuario>"), { token: await bearer(flags.as ?? "mariana"), body }));
+    await printApi(await call(flags.method ?? "POST", pos[0] ?? fail("api-post <ruta> --as <usuario>"), { token: await bearer(flags.as ?? "mariana"), body }));
   },
   async module() {
     const [mod, state] = pos;
@@ -341,7 +390,8 @@ try {
   code = 1;
 } finally {
   const shown = argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ").replace(/(--password )\S+/, "$1•••")
-    .replace(/((?:password|confirm|contrase).*?--value )\S+/i, "$1•••"); // contraseñas de prueba: nunca al transcript
+    .replace(/((?:password|confirm|contrase|c[oó]digo de (?:verif|6)).*?--value )\S+/i, "$1•••")
+    .replace(/(\\?"code\\?"\s*:\s*\\?")[^"\\]+/g, "$1•••"); // contraseñas y códigos de prueba: nunca al transcript
   appendFileSync(resolve(EVID, "transcript.log"), `$ control-salon ${mask(shown)}\n${lines.join("\n")}\n[exit ${code}]\n\n`);
   process.exit(code);
 }
