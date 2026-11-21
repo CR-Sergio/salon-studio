@@ -259,7 +259,7 @@ def seed_sprint4(db) -> None:
     for name in ("Lucía Canales", "Fernanda Garza"):  # evento confirmado con anticipo
         if name in leads:
             q = quote(name)
-            qr.accept_quotation(q.id, mariana, db)
+            qr.accept_quotation(q.id, None, mariana, db)
             qr.register_payment(q.id, PaymentIn(kind=PaymentKind.DEPOSIT, amount=Decimal(q.breakdown["payments"][0]["amount"])), mariana, db)
     if "Ana Paula Santos" in leads:  # propuesta enviada, esperando respuesta
         quote("Ana Paula Santos")

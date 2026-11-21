@@ -9,13 +9,13 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import clock, modules, storage
+from app import clock, modules, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
 from app.agenda import active_hold, ensure_date_free
@@ -293,7 +293,7 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
 
 
 @router.post("/{quotation_id}/accept", response_model=QuotationOut, summary="Registra que el cliente aceptó la propuesta (P-15)")
-def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _get(db, user, quotation_id, lock=True)
     if _expire_if_due(db, q):
         db.commit()
@@ -301,6 +301,9 @@ def accept_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
     q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
+    q.accepted_by_user_id = user.id  # None si fue el cliente en B04 (SystemActor)
+    if request is not None:  # el seed acepta sin petición
+        q.accepted_ip, q.accepted_user_agent = ratelimit.client_ip(request)[:64], request.headers.get("user-agent", "")[:300] or None
     accepted_on = clock.tenant_today(db, q.tenant_id)
     q.breakdown_json = {**q.breakdown_json, "payments": due_on_acceptance(q.breakdown_json["payments"], accepted_on)}
     log(db, _lead(db, q), user, "QUOTATION", f"El cliente aceptó la cotización {q.quote_number}")

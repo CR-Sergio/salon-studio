@@ -376,6 +376,13 @@ class QuotationItemOut(BaseModel):
     line_total: Decimal
 
 
+class Acceptance(BaseModel):
+    by: Literal["ONLINE", "USER"]
+    user_id: uuid.UUID | None
+    ip: str | None
+    user_agent: str | None
+
+
 class QuotationSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -390,6 +397,7 @@ class QuotationSummary(BaseModel):
     location_id: uuid.UUID | None
     valid_until: date | None
     updated_at: datetime
+    acceptance: "Acceptance | None" = None  # Sprint 10b: quién aceptó, IP y navegador (A03)
 
 
 class PaymentIn(BaseModel):

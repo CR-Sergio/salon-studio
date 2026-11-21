@@ -303,6 +303,8 @@ export interface QuotationSummary {
   location_id: string | null;
   valid_until: string | null;
   updated_at: string;
+  // Sprint 10b: quién aceptó (ONLINE = el cliente en B04, sin sesión), IP y navegador
+  acceptance?: { by: "ONLINE" | "USER"; user_id: string | null; ip: string | null; user_agent: string | null } | null;
 }
 
 export interface QuotationItem {

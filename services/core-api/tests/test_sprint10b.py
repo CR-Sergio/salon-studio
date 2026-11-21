@@ -72,3 +72,19 @@ def test_sin_simulador_el_enlace_nunca_aparece_completo(client, env, db, monkeyp
     assert client.get("/api/v1/whatsapp/simulator/messages", params={"phone": PHONE}, headers=env["h"]).status_code == 404
     a03 = client.get(f"/api/v1/whatsapp/leads/{lead['lead_id']}/conversation", headers=env["h"]).text
     assert "AbC_12-x9" not in a03
+
+
+# ---------- quién aceptó la propuesta (riesgo L2) ----------
+def test_b04_guarda_quien_acepto_ip_y_navegador(client, env, db):
+    lead, q = _sent_quotation(client, env)
+    client.post(f"/api/v1/public/proposals/{proposals.sign(uuid.UUID(q['id']))}/accept", json={"accept_terms": True},
+                headers={"User-Agent": "Mozilla/5.0 (iPhone) Prueba"})
+    got = [x for x in client.get("/api/v1/quotations", params={"lead_id": lead["lead_id"]}, headers=env["h"]).json() if x["id"] == q["id"]][0]
+    assert got["acceptance"] == {"by": "ONLINE", "user_id": None, "ip": "testclient", "user_agent": "Mozilla/5.0 (iPhone) Prueba"}
+
+
+def test_aceptacion_en_el_portal_guarda_al_usuario(client, env, db):
+    lead, q = _sent_quotation(client, env)
+    client.post(f"/api/v1/quotations/{q['id']}/accept", headers={**env["h"], "User-Agent": "Portal/1"})
+    got = client.get(f"/api/v1/quotations/{q['id']}", headers=env["h"]).json()["acceptance"]
+    assert (got["by"], got["user_id"], got["user_agent"]) == ("USER", str(env["user"].id), "Portal/1")

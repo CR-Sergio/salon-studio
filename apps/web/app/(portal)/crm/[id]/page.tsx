@@ -16,7 +16,9 @@ import {
 import { cents, dateTime, money, shortDate } from "@/lib/format";
 
 // Cotizaciones del lead (A03 "Cotizaciones vinculadas") · Sprint 3
-function LinkedQuotations({ leadId, readOnly, onError }: { leadId: string; readOnly: boolean; onError: (m: string) => void }) {
+function LinkedQuotations({ leadId, readOnly, onError, userName }: {
+  leadId: string; readOnly: boolean; onError: (m: string) => void; userName: (uid: string | null) => string | undefined;
+}) {
   const router = useRouter();
   const [quotes, setQuotes] = useState<QuotationSummary[]>([]);
   useEffect(() => {
@@ -46,6 +48,13 @@ function LinkedQuotations({ leadId, readOnly, onError }: { leadId: string; readO
               <p className="text-label text-on-surface-variant">
                 {QUOTATION_STATUS_LABEL[q.status]}{q.valid_until ? ` · Vigencia: ${shortDate(q.valid_until)}` : ""}
               </p>
+              {q.acceptance && (
+                <p className="text-label text-on-surface-variant" data-testid="quotation-acceptance">
+                  {q.acceptance.by === "ONLINE" ? "Aceptó el cliente en línea (B04, sin sesión)" : `Aceptó ${userName(q.acceptance.user_id) ?? "un usuario del salón"} en el portal`}
+                  {q.acceptance.ip ? ` · IP ${q.acceptance.ip}` : ""}
+                  {q.acceptance.user_agent ? <span className="block truncate" title={q.acceptance.user_agent}>Navegador: {q.acceptance.user_agent}</span> : null}
+                </p>
+              )}
             </div>
             <span className="font-bold">{cents(q.total)}</span>
           </li>
@@ -277,7 +286,7 @@ export default function LeadPage() {
 
           <Appointments leadId={id} appointments={appointments} readOnly={archived} onChanged={refresh} onError={setNotice} />
 
-          <LinkedQuotations leadId={id} readOnly={archived} onError={setNotice} />
+          <LinkedQuotations leadId={id} readOnly={archived} onError={setNotice} userName={userName} />
 
           <section className={`${card} p-5`} aria-label="Montajes de catálogo seleccionados">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_library</span>Montajes de catálogo seleccionados</h2>

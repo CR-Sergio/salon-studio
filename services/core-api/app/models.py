@@ -328,6 +328,17 @@ class Quotation(Base):  # SRS §4 QUOTATIONS
     breakdown_json: Mapped[dict | None] = mapped_column(JSONB)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Sprint 10b (riesgo L2 aceptado): quién aceptó. Sin usuario = en línea (B04, sin sesión); IP y navegador de esa petición
+    accepted_by_user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    accepted_ip: Mapped[str | None] = mapped_column(String(64))
+    accepted_user_agent: Mapped[str | None] = mapped_column(String(300))
+
+    @property
+    def acceptance(self) -> dict | None:
+        if self.accepted_at is None:
+            return None
+        by = "USER" if self.accepted_by_user_id else "ONLINE"
+        return {"by": by, "user_id": self.accepted_by_user_id, "ip": self.accepted_ip, "user_agent": self.accepted_user_agent}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
