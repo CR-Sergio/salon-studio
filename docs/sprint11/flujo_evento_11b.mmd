@@ -1,0 +1,53 @@
+---
+title: "Sprint 11b, ciclo de vida del evento (diseño final)"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: vigente
+    lg1: cerrado
+    lg2: cancelado
+  }
+  class lg0 blue
+  class lg1 orange
+  class lg2 tan
+  s0: Confirmado, antes de la fecha
+  s1: Cancelado sin reembolso (0 %)
+  s2: Cancelado, reembolso por registrar
+  s3: Confirmado, ya fue el día del evento
+  s4: Cancelado, reembolso registrado
+  s5: Cerrado
+  s6: Confirmado sin cerrar, 90 días después
+  s7: Cerrado, encuesta por salir
+  s8: Cerrado, encuesta enviada
+  s9: Cancelado sin reembolso (0 %) (teléfonos y conversaciones borrados)
+  s10: Cancelado, reembolso por registrar (teléfonos y conversaciones borrados)
+  s11: Cancelado, reembolso registrado (teléfonos y conversaciones borrados)
+  s12: Cerrado, encuesta enviada (teléfonos y conversaciones borrados)
+  [*] --> s0
+  s0 --> s1: El ADMIN cancela
+  s0 --> s2: El ADMIN cancela
+  s0 --> s3: Llega el día del evento
+  s2 --> s4: El ejecutivo registra el reembolso
+  s3 --> s5: El coordinador cierra el evento (asistencia a mano)
+  s3 --> s6: Pasan 90 días desde el evento
+  s5 --> s7: Llegan las 10:00 del día siguiente al cierre
+  s6 --> s5: El coordinador cierra el evento (asistencia a mano)
+  s7 --> s8: Sale la encuesta
+  s1 --> s9: P-45 borra teléfonos y conversaciones
+  s2 --> s10: P-45 borra teléfonos y conversaciones
+  s10 --> s11: El ejecutivo registra el reembolso
+  s4 --> s11: P-45 borra teléfonos y conversaciones
+  s8 --> s12: P-45 borra teléfonos y conversaciones
+  class s0 blue
+  class s1 tan
+  class s2 tan
+  class s3 blue
+  class s4 tan
+  class s5 orange
+  class s6 blue
+  class s7 orange
+  class s8 orange
+  class s9 tan
+  class s10 tan
+  class s11 tan
+  class s12 orange

@@ -13,6 +13,7 @@
 > Base: SRS v5.0 (§3, §4, §5, §6 Fase 3), Definición Operativa v1.0 (§2.4, §2.5, §2.6, §3.1, §3.3, §4),
 > `docs/PLAN_FASE3.md` (§4, §7, §10 Sprint 11, §11) y `docs/DECISIONES.md` (P-41, P-42, P-44, P-47 y las decisiones del 14/11/2026).
 > Todo lo que los documentos no dicen está en la **sección 9 como pendiente**. El modelo y los diagramas están en `docs/sprint11/`.
+> **Sprint 11b (22/11/2026):** su diseño está en `docs/SPRINT11B_DISENO.md`, que reemplaza aquí lo del 11b (§5.2, las filas 11b de §6.1 y §6.2, y "Cancelación" de §7). Su §9 lista lo que cambia frente a este documento.
 
 **Objetivo.** Dejar fijos los tipos, los módulos, los endpoints y las migraciones de P-47 (estados del invitado), P-41 (pase QR Ed25519), P-44 (EVENT_DETAILS y GUESTS) y P-42 (cancelación) antes de escribir código. El flujo del invitado y el del evento se revisaron con TLC contra 14 reglas.
 

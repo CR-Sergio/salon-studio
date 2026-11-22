@@ -335,3 +335,361 @@ The shortest path has 8 steps:
 ## Rules that hold
 SinPaseSinConfirmar, UnSoloPaseValido, CanceladoNoEnvia, AvisoATodoInvitado, Reembolso80_50_0, CanceladoSinEncuesta, UnPlatilloPorPersona, EntradasMaxN, MismoPaseAlReconfirmar, SinCambiosTrasFechaLimite, IntentoTardioRegistrado, CongeladaTrasEntrar, PaseSirveAlResto, NoDeadlock
 
+=== 11b_v1_final · sin: - · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 9,776 states, more than the chart budget of 500, so the command wrote no chart.mmd.
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_ciclo · sin: - · Gate=POR_PROPOSITO Clicks=1 Detalle=CICLO
+
+TLC reached 45 states and 83 steps. The chart draws 13 states and 14 arrows.
+The chart does not draw 28 steps that stay in one chart state.
+The view hides 27 steps, so the chart does not draw them.
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v0_sin_guardas · sin: * · Gate=AL_ENCOLAR Clicks=2 Detalle=COMPLETO
+
+TLC reached more states than the chart budget of 500, so the chart draws only the bug paths: 12 states and 23 arrows.
+
+## CierraSoloDesdeElDia breaks
+The shortest path has 1 step:
+0. Confirmado, antes de la fecha
+1. El coordinador cierra el evento (asistencia a mano): Cerrado
+
+## Reembolso80_50_0 breaks
+The shortest path has 2 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## EstadoFinalNoCambia breaks
+The shortest path has 3 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. El coordinador cierra el evento (asistencia a mano): Cerrado
+3. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## EnviosSegunEstado breaks
+The shortest path has 3 steps:
+0. Confirmado, antes de la fecha
+1. Se encola la invitación [evento confirmado]: Confirmado, antes de la fecha
+2. El coordinador cierra el evento (asistencia a mano): Cerrado
+3. Sale la invitación [evento cerrado]: Cerrado
+
+## CancelaSoloAntes breaks
+The shortest path has 3 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. El ADMIN toca Cancelar (se lee el evento): Confirmado, ya fue el día del evento
+3. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## UnAvisoDeCancelacion breaks
+The shortest path has 4 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+3. El ADMIN cancela: Cancelado sin reembolso (0 %)
+4. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## RetencionSoloTerminados breaks
+The shortest path has 5 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. P-45 elige los datos vencidos: Confirmado sin cerrar, 90 días después
+4. El broker borra la conversación: Confirmado sin cerrar, 90 días después
+5. P-45 borra teléfonos y conversaciones: Confirmado sin cerrar, 90 días después (teléfonos y conversaciones borrados)
+
+## NoBorraConversacionDeOtroEvento breaks
+The shortest path has 5 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. Otro evento invita al mismo teléfono: Confirmado sin cerrar, 90 días después
+4. P-45 elige los datos vencidos: Confirmado sin cerrar, 90 días después
+5. El broker borra la conversación: Confirmado sin cerrar, 90 días después
+
+## UnSoloReembolso breaks
+The shortest path has 6 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. El ADMIN cancela: Cancelado, reembolso por registrar
+3. El ejecutivo toca Registrar reembolso: Cancelado, reembolso por registrar
+4. El ejecutivo toca Registrar reembolso: Cancelado, reembolso por registrar
+5. El ejecutivo registra el reembolso: Cancelado, reembolso registrado
+6. El ejecutivo registra el reembolso: Cancelado, reembolso registrado
+
+## UnaEncuesta breaks
+The shortest path has 6 steps:
+0. Confirmado, antes de la fecha
+1. El coordinador cierra el evento (asistencia a mano): Cerrado
+2. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir
+3. El tick del broker toma la encuesta: Cerrado, encuesta por salir
+4. El tick del broker toma la encuesta: Cerrado, encuesta por salir
+5. Sale la encuesta: Cerrado, encuesta enviada
+6. Sale la encuesta: Cerrado, encuesta enviada
+
+## EncuestaAntesDeBorrar breaks
+The shortest path has 7 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. El coordinador cierra el evento (asistencia a mano): Cerrado
+4. P-45 elige los datos vencidos: Cerrado
+5. El broker borra la conversación: Cerrado
+6. P-45 borra teléfonos y conversaciones: Cerrado (teléfonos y conversaciones borrados)
+7. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir (teléfonos y conversaciones borrados)
+
+## Rules not checked
+NoBloqueaLoPermitido, NoDeadlock
+After the first break, each TLC run stops at 100,000 distinct states. A run reached that bound before it checked these rules in every state.
+
+=== 11b_v1_guarda_actual · sin: - · Gate=ACTUAL Clicks=2 Detalle=COMPLETO
+
+TLC reached 18,640 states, more than the chart budget of 500, so the chart draws only the bug paths: 7 states and 9 arrows.
+
+## NoBloqueaLoPermitido breaks
+The shortest path has 3 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN cancela: Cancelado sin reembolso (0 %)
+2. Se encola una respuesta del bot [evento cancelado]: Cancelado sin reembolso (0 %)
+3. authorize-send rechaza una respuesta del bot [evento cancelado]: Cancelado sin reembolso (0 %)
+
+## EncuestaAntesDeBorrar breaks
+The shortest path has 10 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. El coordinador cierra el evento (asistencia a mano): Cerrado
+4. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir
+5. El tick del broker toma la encuesta: Cerrado, encuesta por salir
+6. authorize-send rechaza la encuesta: Cerrado, encuesta por salir
+7. Otro evento invita al mismo teléfono: Cerrado, encuesta por salir
+8. P-45 elige los datos vencidos: Cerrado, encuesta por salir
+9. P-45 borra teléfonos y conversaciones: Cerrado, encuesta por salir (teléfonos y conversaciones borrados)
+10. El tick del broker toma la encuesta: Cerrado, encuesta por salir (teléfonos y conversaciones borrados)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, NoDeadlock
+
+=== 11b_v1_guarda_al_encolar · sin: - · Gate=AL_ENCOLAR Clicks=2 Detalle=COMPLETO
+
+TLC reached 17,000 states, more than the chart budget of 500, so the chart draws only the bug paths: 2 states and 3 arrows.
+
+## EnviosSegunEstado breaks
+The shortest path has 3 steps:
+0. Confirmado, antes de la fecha
+1. Se encola la invitación [evento confirmado]: Confirmado, antes de la fecha
+2. El ADMIN cancela: Cancelado sin reembolso (0 %)
+3. Sale la invitación [evento cancelado]: Cancelado sin reembolso (0 %)
+
+## Rules that hold
+EstadoFinalNoCambia, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_DIA_DEL_SALON · sin: DIA_DEL_SALON · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 16,976 states, more than the chart budget of 500, so the chart draws only the bug paths: 2 states and 1 arrows.
+
+## Reembolso80_50_0 breaks
+The shortest path has 1 step:
+0. Confirmado, antes de la fecha
+1. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_ANTES_DE_LA_FECHA · sin: ANTES_DE_LA_FECHA · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 11,024 states, more than the chart budget of 500, so the chart draws only the bug paths: 3 states and 2 arrows.
+
+## CancelaSoloAntes breaks
+The shortest path has 2 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_CIERRE_DESDE_EL_DIA · sin: CIERRE_DESDE_EL_DIA · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 12,656 states, more than the chart budget of 500, so the chart draws only the bug paths: 2 states and 1 arrows.
+
+## CierraSoloDesdeElDia breaks
+The shortest path has 1 step:
+0. Confirmado, antes de la fecha
+1. El coordinador cierra el evento (asistencia a mano): Cerrado
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_CANDADO_CANCELAR · sin: CANDADO_CANCELAR · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 55,008 states, more than the chart budget of 500, so the chart draws only the bug paths: 9 states and 16 arrows.
+
+## CancelaSoloAntes breaks
+The shortest path has 3 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. Llega el día del evento: Confirmado, ya fue el día del evento
+3. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## EstadoFinalNoCambia breaks
+The shortest path has 4 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. Llega el día del evento: Confirmado, ya fue el día del evento
+3. El coordinador cierra el evento (asistencia a mano): Cerrado
+4. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## UnAvisoDeCancelacion breaks
+The shortest path has 4 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+3. El ADMIN cancela: Cancelado sin reembolso (0 %)
+4. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## UnSoloReembolso breaks
+The shortest path has 5 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+3. El ADMIN cancela: Cancelado, reembolso por registrar
+4. El ejecutivo registra el reembolso: Cancelado, reembolso registrado
+5. El ADMIN cancela: Cancelado sin reembolso (0 %)
+
+## EncuestaAntesDeBorrar breaks
+The shortest path has 10 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN toca Cancelar (se lee el evento): Confirmado, antes de la fecha
+2. Llega el día del evento: Confirmado, ya fue el día del evento
+3. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+4. El coordinador cierra el evento (asistencia a mano): Cerrado
+5. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir
+6. El ADMIN cancela: Cancelado sin reembolso (0 %)
+7. Otro evento invita al mismo teléfono: Cancelado sin reembolso (0 %)
+8. P-45 elige los datos vencidos: Cancelado sin reembolso (0 %)
+9. P-45 borra teléfonos y conversaciones: Cancelado sin reembolso (0 %) (teléfonos y conversaciones borrados)
+10. El tick del broker toma la encuesta: Cancelado sin reembolso (0 %) (teléfonos y conversaciones borrados)
+
+## Rules that hold
+EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CierraSoloDesdeElDia, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, NoDeadlock
+
+=== 11b_v1_sin_CANDADO_REEMBOLSO · sin: CANDADO_REEMBOLSO · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 22,736 states, more than the chart budget of 500, so the chart draws only the bug paths: 3 states and 4 arrows.
+
+## UnSoloReembolso breaks
+The shortest path has 5 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN cancela: Cancelado, reembolso por registrar
+2. El ejecutivo toca Registrar reembolso: Cancelado, reembolso por registrar
+3. El ejecutivo toca Registrar reembolso: Cancelado, reembolso por registrar
+4. El ejecutivo registra el reembolso: Cancelado, reembolso registrado
+5. El ejecutivo registra el reembolso: Cancelado, reembolso registrado
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_ENCUESTA_UNA_VEZ · sin: ENCUESTA_UNA_VEZ · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 9,776 states, more than the chart budget of 500, so the chart draws only the bug paths: 5 states and 6 arrows.
+
+## UnaEncuesta breaks
+The shortest path has 7 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. El coordinador cierra el evento (asistencia a mano): Cerrado
+3. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir
+4. El tick del broker toma la encuesta: Cerrado, encuesta por salir
+5. El tick del broker toma la encuesta: Cerrado, encuesta por salir
+6. Sale la encuesta: Cerrado, encuesta enviada
+7. Sale la encuesta: Cerrado, encuesta enviada
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_SOLO_TERMINADOS · sin: SOLO_TERMINADOS · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 16,880 states, more than the chart budget of 500, so the chart draws only the bug paths: 7 states and 7 arrows.
+
+## RetencionSoloTerminados breaks
+The shortest path has 5 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. Otro evento invita al mismo teléfono: Confirmado sin cerrar, 90 días después
+4. P-45 elige los datos vencidos: Confirmado sin cerrar, 90 días después
+5. P-45 borra teléfonos y conversaciones: Confirmado sin cerrar, 90 días después (teléfonos y conversaciones borrados)
+
+## EncuestaAntesDeBorrar breaks
+The shortest path has 7 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. Otro evento invita al mismo teléfono: Confirmado sin cerrar, 90 días después
+4. P-45 elige los datos vencidos: Confirmado sin cerrar, 90 días después
+5. El coordinador cierra el evento (asistencia a mano): Cerrado
+6. P-45 borra teléfonos y conversaciones: Cerrado (teléfonos y conversaciones borrados)
+7. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir (teléfonos y conversaciones borrados)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, NoBorraConversacionDeOtroEvento, NoDeadlock
+
+=== 11b_v1_sin_TELEFONO_COMPARTIDO · sin: TELEFONO_COMPARTIDO · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 12,208 states, more than the chart budget of 500, so the chart draws only the bug paths: 2 states and 2 arrows.
+
+## NoBorraConversacionDeOtroEvento breaks
+The shortest path has 6 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN cancela: Cancelado sin reembolso (0 %)
+2. Llega el día del evento: Cancelado sin reembolso (0 %)
+3. Pasan 90 días desde el evento: Cancelado sin reembolso (0 %)
+4. Otro evento invita al mismo teléfono: Cancelado sin reembolso (0 %)
+5. P-45 elige los datos vencidos: Cancelado sin reembolso (0 %)
+6. El broker borra la conversación: Cancelado sin reembolso (0 %)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_CORTE · sin: CORTE · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 11,904 states, more than the chart budget of 500, so the chart draws only the bug paths: 2 states and 2 arrows.
+
+## NoBorraConversacionDeOtroEvento breaks
+The shortest path has 6 steps:
+0. Confirmado, antes de la fecha
+1. El ADMIN cancela: Cancelado sin reembolso (0 %)
+2. Llega el día del evento: Cancelado sin reembolso (0 %)
+3. Pasan 90 días desde el evento: Cancelado sin reembolso (0 %)
+4. P-45 elige los datos vencidos: Cancelado sin reembolso (0 %)
+5. Otro evento invita al mismo teléfono: Cancelado sin reembolso (0 %)
+6. El broker borra la conversación: Cancelado sin reembolso (0 %)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, EncuestaAntesDeBorrar, NoDeadlock
+
+=== 11b_v1_sin_ESPERA_ENCUESTA · sin: ESPERA_ENCUESTA · Gate=POR_PROPOSITO Clicks=2 Detalle=COMPLETO
+
+TLC reached 14,768 states, more than the chart budget of 500, so the chart draws only the bug paths: 6 states and 6 arrows.
+
+## EncuestaAntesDeBorrar breaks
+The shortest path has 7 steps:
+0. Confirmado, antes de la fecha
+1. Llega el día del evento: Confirmado, ya fue el día del evento
+2. Pasan 90 días desde el evento: Confirmado sin cerrar, 90 días después
+3. El coordinador cierra el evento (asistencia a mano): Cerrado
+4. Otro evento invita al mismo teléfono: Cerrado
+5. P-45 elige los datos vencidos: Cerrado
+6. P-45 borra teléfonos y conversaciones: Cerrado (teléfonos y conversaciones borrados)
+7. Llegan las 10:00 del día siguiente al cierre: Cerrado, encuesta por salir (teléfonos y conversaciones borrados)
+
+## Rules that hold
+EstadoFinalNoCambia, EnviosSegunEstado, NoBloqueaLoPermitido, Reembolso80_50_0, CancelaSoloAntes, CierraSoloDesdeElDia, UnAvisoDeCancelacion, UnSoloReembolso, UnaEncuesta, RetencionSoloTerminados, NoBorraConversacionDeOtroEvento, NoDeadlock
+
