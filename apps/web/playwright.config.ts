@@ -32,6 +32,7 @@ export default defineConfig({
         E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0", // A05: pipeline falso; cookie por http
         // Fase 3 · Sprint 9: simulador de WhatsApp contra el broker de pruebas; el módulo comercial se prueba encendido
         WHATSAPP_SIMULATOR: "1", WHATSAPP_BROKER_URL: `http://127.0.0.1:${BROKER_PORT}`, FEATURES_DISABLED: "CROQUIS_2D,CHECKIN_QR",
+        PYTHONIOENCODING: "utf-8", // el log en archivo va en UTF-8 (en Windows saldría en cp1252)
       },
     },
     {
@@ -40,7 +41,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${BROKER_PORT}/health`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { E2E_BROKER_PORT: String(BROKER_PORT), E2E_CORE_API_URL: `http://127.0.0.1:${API_PORT}` },
+      env: { E2E_BROKER_PORT: String(BROKER_PORT), E2E_CORE_API_URL: `http://127.0.0.1:${API_PORT}`, PYTHONIOENCODING: "utf-8" },
     },
     {
       command: `npx next dev -p ${WEB_PORT} ${log("web")}`,

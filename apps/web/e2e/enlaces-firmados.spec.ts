@@ -61,6 +61,7 @@ test("el token de los enlaces firmados no queda en ningún log y sus páginas no
       expect.soft(text.includes(token), `${name}.log trae el token de ${what}`).toBe(false);
     expect.soft(text.match(SIGNED)?.length ?? 0, `${name}.log trae enlaces firmados sin tapar`).toBe(0);
   }
-  expect(read("api")).toContain("/api/v1/public/proposals/•••/accept");
-  expect(read("web")).toContain("/propuesta/•••");
+  // con includes y no toContain: un fallo no imprime el log (que traería los tokens)
+  expect(read("api").includes("/api/v1/public/proposals/•••/accept"), "api.log escribe la ruta con el token tapado").toBe(true);
+  expect(read("web").includes("/propuesta/•••"), "web.log escribe la ruta con el token tapado").toBe(true);
 });
