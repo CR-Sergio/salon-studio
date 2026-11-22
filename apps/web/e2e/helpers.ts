@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import path from "node:path";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 
 // API de pruebas que levanta playwright.config.ts (base salon_e2e)
 export const API = "http://127.0.0.1:8001";
@@ -75,3 +75,26 @@ export async function leadByPhone(page: Page, headers: Record<string, string>, p
   if (!lead) throw new Error(`Sin lead para el teléfono …${digits}`);
   return lead;
 }
+
+const SALON = "Salón Studio · Banquetería & Galas";
+type TenantRow = { id: string; name: string; max_whatsapp_month: number | null; usage_month: Record<string, number> };
+
+/** El dueño de la plataforma en su propia página: consumo y límite de WhatsApp del salón demo. */
+export async function owner(browser: Browser) {
+  const page = await browser.newPage();
+  let headers = { Authorization: `Bearer ${await loginAs(page, PLATFORM)}` };
+  if ((await page.request.get(`${API}/api/v1/platform/tenants`, { headers })).status() === 403) {
+    // El panel pide TOTP y esta corrida no pasó por plataforma.spec.ts: se activa por API, como lo haría esa prueba
+    const h = { ...headers, ...NATIVE };
+    const setup = await (await page.request.post(`${API}/api/v1/auth/totp/setup`, { headers: h })).json();
+    const enabled = await (await page.request.post(`${API}/api/v1/auth/totp/enable`, { headers: h, data: { code: totpCode(setup.secret) } })).json();
+    Object.assign(platformAuth, { secret: setup.secret, backup: enabled.backup_codes });
+    headers = { Authorization: `Bearer ${enabled.access_token}` };
+  }
+  const salon = async (): Promise<TenantRow> =>
+    ((await (await page.request.get(`${API}/api/v1/platform/tenants`, { headers })).json()) as TenantRow[]).find((t) => t.name === SALON)!;
+  const setLimit = async (limit: number | null) =>
+    expect((await page.request.patch(`${API}/api/v1/platform/tenants/${(await salon()).id}`, { headers, data: { max_whatsapp_month: limit } })).ok()).toBeTruthy();
+  return { salon, setLimit, used: async () => (await salon()).usage_month.WHATSAPP_MESSAGE ?? 0 };
+}
+

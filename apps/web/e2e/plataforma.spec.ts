@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { ADMIN, API, HACIENDA_ADMIN, PASSWORD, PLATFORM, leadByPhone, loginAs, openSimulator, platformAuth, totpCode, uniq } from "./helpers";
+import { ADMIN, API, HACIENDA_ADMIN, PASSWORD, PLATFORM, leadByPhone, loginAs, openSimulator, owner, platformAuth, totpCode, uniq } from "./helpers";
 
 // La segunda prueba entra con un código de respaldo que deja la primera (DEC 12/11/2026: TOTP del panel)
 test.describe.configure({ mode: "serial" });
@@ -114,20 +114,6 @@ test("si falla la cola de fallidos no dice \"Sin mensajes fallidos\"", async ({ 
   await expect(queue.getByRole("alert")).toContainText("No se pudo cargar la cola de fallidos");
   await expect(queue).not.toContainText("Sin mensajes fallidos");
 });
-
-const SALON = "Salón Studio · Banquetería & Galas";
-type TenantRow = { id: string; name: string; max_whatsapp_month: number | null; usage_month: Record<string, number> };
-
-/** El dueño de la plataforma en su propia página: consumo y límite de WhatsApp del salón demo. */
-async function owner(browser: Browser) {
-  const page = await browser.newPage();
-  const headers = { Authorization: `Bearer ${await loginAs(page, PLATFORM)}` };
-  const salon = async (): Promise<TenantRow> =>
-    ((await (await page.request.get(`${API}/api/v1/platform/tenants`, { headers })).json()) as TenantRow[]).find((t) => t.name === SALON)!;
-  const setLimit = async (limit: number | null) =>
-    expect((await page.request.patch(`${API}/api/v1/platform/tenants/${(await salon()).id}`, { headers, data: { max_whatsapp_month: limit } })).ok()).toBeTruthy();
-  return { salon, setLimit, used: async () => (await salon()).usage_month.WHATSAPP_MESSAGE ?? 0 };
-}
 
 /** Un lead nuevo que ya escribió por el simulador (ventana de 24 h abierta). */
 async function leadFromSimulator(page: Page, prefix: string) {

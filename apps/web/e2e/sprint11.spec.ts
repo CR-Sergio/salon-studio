@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, API, loginAs } from "./helpers";
+import { ADMIN, API, loginAs, owner } from "./helpers";
 
 const FIXTURES = path.resolve(__dirname, "fixtures");
 const SHOTS = path.resolve(__dirname, "../../../docs/capturas/sprint11");
@@ -121,4 +121,50 @@ test("RSVP en 2 toques en el simulador (filas de 4 y de 1 pase), pase QR y B01 s
   await expect(page.getByTestId("b01-confirmados")).toHaveText("5", { timeout: 15_000 });
   await expect(page.getByTestId("b01-pendientes")).toHaveText("0");
   await page.screenshot({ path: `${SHOTS}/B01-panel-anfitrion.png`, fullPage: true });
+});
+
+test("Q25: confirmar a mano en B03 manda el pase; sin cupo B01 marca la fila sin pase enviado y la reenvía", async ({ page, browser }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const [ev] = await events(page, headers); // el de la primera prueba: Familia Treviño y Valeria Lozano, sin invitaciones
+  await details(page, headers, ev.id);
+  type Msg = { direction: string; kind: string; body: { template?: { name: string } } };
+  const lastOut = async (phone: string) => ((await (await page.request.get(
+    `${API}/api/v1/whatsapp/simulator/messages?phone=${encodeURIComponent(phone)}`, { headers })).json()).messages as Msg[])
+    .filter((m) => m.direction === "OUT").at(-1);
+  const confirmByHand = async (name: string, dish: string) => {
+    await page.getByRole("button", { name: `Editar a ${name}` }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Platillo de la fila").selectOption({ label: dish });
+    await dialog.getByRole("button", { name: "Confirmar asistencia" }).click();
+    await expect(dialog).toBeHidden();
+  };
+
+  await page.goto(`/eventos/${ev.id}/invitados`);
+  await confirmByHand("Familia Treviño", "Salmón Glaseado Cítrico");
+  await expect(page.getByRole("status")).toContainText("Familia Treviño quedó confirmada y su pase salió por WhatsApp.");
+  // nunca escribió: fuera de la ventana de 24 h el pase sale con la plantilla pase_listo
+  expect((await lastOut("81 5550 2001"))?.body.template?.name).toBe("pase_listo");
+
+  const plan = await owner(browser);
+  const original = (await plan.salon()).max_whatsapp_month;
+  await plan.setLimit(await plan.used());
+  try {
+    await confirmByHand("Lic. Valeria Lozano", "Risotto Silvestre Vegano");
+    await expect(page.getByRole("alert").filter({ hasText: "Valeria" })).toContainText("Lic. Valeria Lozano quedó confirmada, pero su pase no salió por WhatsApp: se llegó al límite");
+    expect(await lastOut("81 5550 2002")).toBeUndefined();
+
+    await page.goto(`/eventos/${ev.id}`);
+    const missing = page.getByRole("region", { name: "Sin pase enviado" });
+    await expect(missing.getByTestId("b01-sin-pase")).toHaveCount(1);
+    await expect(missing).toContainText("Lic. Valeria Lozano · 1 pase");
+    await missing.getByRole("button", { name: "Reenviar pase a Lic. Valeria Lozano" }).click();
+    await expect(missing.getByRole("status")).toContainText("Llegaste al límite de mensajes de WhatsApp de tu plan");
+
+    await plan.setLimit(original);
+    await missing.getByRole("button", { name: "Reenviar pase a Lic. Valeria Lozano" }).click();
+    await expect(missing).toBeHidden({ timeout: 15_000 });
+    expect((await lastOut("81 5550 2002"))?.body.template?.name).toBe("pase_listo");
+  } finally {
+    await plan.setLimit(original);
+  }
 });
