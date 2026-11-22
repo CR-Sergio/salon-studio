@@ -1,8 +1,11 @@
 import { createHmac } from "node:crypto";
+import path from "node:path";
 import type { APIRequestContext, Page } from "@playwright/test";
 
 // API de pruebas que levanta playwright.config.ts (base salon_e2e)
 export const API = "http://127.0.0.1:8001";
+// Salida de los tres servidores de pruebas (api.log, broker.log, web.log); *.log no entra en git
+export const SERVER_LOGS = path.resolve(__dirname, "../.e2e-logs");
 // Usuarios del seed (la base E2E se siembra en cada corrida) (services/core-api/app/seed.py)
 export const ADMIN = "mariana@salon-studio.example";
 export const SALES = "carlos@salon-studio.example";

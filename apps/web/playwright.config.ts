@@ -1,5 +1,7 @@
+import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
+import { SERVER_LOGS } from "./e2e/helpers";
 
 // Pruebas de interfaz con base propia (DEC): Playwright levanta una API de pruebas (puerto 8001) que
 // recrea la base `salon_e2e` con migraciones + seed, y una web de pruebas (puerto 3001) apuntando a ella.
@@ -9,6 +11,9 @@ const WEB_PORT = 3001;
 const BROKER_PORT = 8004; // whatsapp-broker de pruebas (P-38/P-39): mismo webhook firmado, LLM falso
 const coreApi = path.resolve(__dirname, "../../services/core-api");
 const python = path.join(coreApi, ".venv", "Scripts", process.platform === "win32" ? "python.exe" : "python");
+// Lo que escriben los tres servidores (access logs incluidos) queda en apps/web/.e2e-logs/: enlaces-firmados.spec.ts lo revisa
+fs.mkdirSync(SERVER_LOGS, { recursive: true });
+const log = (name: string) => `> "${path.join(SERVER_LOGS, `${name}.log`)}" 2>&1`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -18,7 +23,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${WEB_PORT}`, viewport: { width: 1600, height: 1000 }, locale: "es-MX" },
   webServer: [
     {
-      command: `"${python}" scripts/e2e_server.py`,
+      command: `"${python}" scripts/e2e_server.py ${log("api")}`,
       cwd: coreApi,
       url: `http://127.0.0.1:${API_PORT}/health`,
       reuseExistingServer: false, // siempre base nueva
@@ -30,7 +35,7 @@ export default defineConfig({
       },
     },
     {
-      command: `"${python}" scripts/e2e_server.py`,
+      command: `"${python}" scripts/e2e_server.py ${log("broker")}`,
       cwd: path.resolve(__dirname, "../../services/whatsapp-broker"),
       url: `http://127.0.0.1:${BROKER_PORT}/health`,
       reuseExistingServer: false,
@@ -38,7 +43,7 @@ export default defineConfig({
       env: { E2E_BROKER_PORT: String(BROKER_PORT), E2E_CORE_API_URL: `http://127.0.0.1:${API_PORT}` },
     },
     {
-      command: `npx next dev -p ${WEB_PORT}`,
+      command: `npx next dev -p ${WEB_PORT} ${log("web")}`,
       url: `http://localhost:${WEB_PORT}/login`,
       reuseExistingServer: false,
       timeout: 180_000,
