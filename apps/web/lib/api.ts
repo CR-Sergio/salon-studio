@@ -578,7 +578,9 @@ export interface GuestRow {
   needs_high_chair: boolean;
   late_rsvp_at: string | null;
   late_rsvp_tap: LateTap | null;
-  invitation: { sent_at: string | null; delivered: boolean; confirmed_at: string | null } | null;
+  invitation: { sent_at: string | null; delivered: boolean; confirmed_at: string | null; pass_sent: boolean } | null;
+  /** Solo en la respuesta de confirmar a mano (Q25): por qué el pase no salió por WhatsApp. */
+  pass_not_sent?: string | null;
 }
 export interface ImportErrorRow { row: number; field: string; code: string }
 export interface RsvpSummary {
@@ -589,4 +591,10 @@ export interface RsvpSummary {
   rows_with_allergies: number;
   rows_with_high_chair: number;
   late_attempts: { guest_id: string; first_name: string; tap: LateTap; at: string }[];
+  /** Q25: filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o sin cupo). */
+  without_pass: { guest_id: string; first_name: string; party_size: number; has_phone: boolean }[];
 }
+/** Q25: por qué no salió el pase. */
+export const PASS_NOT_SENT_LABEL: Record<string, string> = {
+  NO_PHONE: "la fila no tiene teléfono", QUOTA_EXCEEDED: "se llegó al límite de mensajes del plan", NO_CHANNEL: "el salón no tiene WhatsApp activo",
+};

@@ -43,6 +43,13 @@ Pases asignados: ${passes}.
 Confirma antes de: ${deadline}.`;
 }
 
+// Q25: la plantilla pase_listo trae la imagen del pase en el encabezado y su leyenda en el cuerpo
+function passText(t: Template): string {
+  const caption = t.components?.find((c) => c.type === "body")?.parameters?.[0]?.text;
+  return `🖼️ Pase${caption ? `
+${caption}` : ""}`;
+}
+
 function botText(m: Msg): string {
   const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: Template;
     location?: { name?: string; address?: string };
@@ -54,6 +61,7 @@ ${b.image.caption}` : ""}`;
   if (b.location) return `📍 ${b.location.name ?? "Ubicación"}${b.location.address ? `
 ${b.location.address}` : ""}`;
   if (b.template?.name === "invitacion_evento") return invitationText(b.template);
+  if (b.template?.name === "pase_listo") return passText(b.template);
   return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? `Plantilla «${b.template.name}»` : "");
 }
 

@@ -17,6 +17,7 @@ export default function EventPanelPage() {
   const { id } = useParams<{ id: string }>();
   const [s, setS] = useState<RsvpSummary | null>(null);
   const [error, setError] = useState("");
+  const [resent, setResent] = useState<Record<string, string>>({}); // Q25: resultado de "Reenviar pase" por fila
 
   const load = useCallback(() => {
     api<RsvpSummary>(`/events/${id}/rsvp-summary`, { cache: "no-store" })
@@ -29,6 +30,17 @@ export default function EventPanelPage() {
     const t = setInterval(load, POLL_MS);
     return () => clearInterval(t);
   }, [load]);
+
+  async function resend(guestId: string) {
+    setResent((r) => ({ ...r, [guestId]: "Enviando…" }));
+    try {
+      await api(`/events/${id}/guests/${guestId}/pass`, { method: "POST" });
+      setResent((r) => ({ ...r, [guestId]: "" }));
+      load();
+    } catch (e) {
+      setResent((r) => ({ ...r, [guestId]: e instanceof ApiError ? e.message : "No se pudo reenviar el pase" }));
+    }
+  }
 
   if (!s) return <main className="flex-1 px-8 pt-6 text-on-surface-variant">{error || "Cargando…"}</main>;
   const { people, event } = s;
@@ -129,6 +141,30 @@ export default function EventPanelPage() {
             </div>
           </dl>
         </section>
+
+        {s.without_pass.length > 0 && (
+          <section aria-labelledby="sin-pase-title" className="rounded-card border border-error/30 bg-error-bg p-5 shadow-card">
+            <h2 id="sin-pase-title" className="text-card text-error">Sin pase enviado</h2>
+            <p className="text-on-surface-variant">Estas filas están confirmadas, pero su pase no salió por WhatsApp (sin teléfono o sin cupo del plan).</p>
+            <ul className="mt-3 divide-y divide-outline/60">
+              {s.without_pass.map((g) => (
+                <li key={g.guest_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-on-surface" data-testid="b01-sin-pase">
+                  <span>
+                    <span className="font-semibold">{g.first_name}</span>{" "}
+                    <span className="text-on-surface-variant">· {g.party_size} {g.party_size === 1 ? "pase" : "pases"}{g.has_phone ? "" : " · sin teléfono"}</span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
+                    <button type="button" onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
+                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low">
+                      Reenviar pase
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {s.late_attempts.length > 0 && (
           <section aria-labelledby="late-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { EventDetailsForm } from "@/components/EventDetailsForm";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, RSVP_LABEL, type EventDetails, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
+import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, type EventDetails, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
 // B03 · Lista de invitados y RSVP (Op §2.4; SPRINT11_DISENO §6.1). Importa el .xlsx (nombre, teléfono, grupo, mesa y pases;
@@ -249,7 +249,12 @@ export default function GuestsPage() {
       </section>
 
       <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)}
-        onSaved={(g) => setGuests((all) => all.map((x) => (x.id === g.id ? g : x)))} />
+        onSaved={(g) => {
+          setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
+          // Q25: confirmar a mano manda el pase por WhatsApp; si no sale, B01 lo marca "sin pase enviado"
+          if (g.pass_not_sent) setError(`${g.first_name} quedó confirmada, pero su pase no salió por WhatsApp: ${PASS_NOT_SENT_LABEL[g.pass_not_sent] ?? "inténtalo desde el panel"}. Reenvíalo desde el panel del evento.`);
+          else if (g.pass_not_sent === null) setNotice(`${g.first_name} quedó confirmada y su pase salió por WhatsApp.`);
+        }} />
     </main>
   );
 }
