@@ -384,3 +384,9 @@ Los mockups no coinciden y los documentos no lo dicen:
 | Las 30 preguntas de precio | El core-api corre la ruta real `estimate-quote` con un catálogo de 11 insumos y compara cada cifra con `pricing.calculate`; lo que regresa queda en `services/whatsapp-broker/tests/estimados_motor.json` (`REGENERAR_ESTIMADOS=1`) y el broker lo reproduce | `services/core-api/tests/test_sprint10.py::test_30_preguntas_de_precio_salen_del_motor`, broker `test_30_preguntas_de_precio_cuadran_con_el_motor` |
 | /plataforma/whatsapp con error | Si falla la cola de fallidos o la lista de salones, se ve un aviso de error, nunca "Sin mensajes fallidos" | `apps/web/e2e/plataforma.spec.ts` |
 | Recetas del Sprint 11 | `features/invitados-b03.md`, `features/panel-b01.md`, `features/rsvp-whatsapp.md` y `features/dudas-c04.md` reemplazan a `eventos-invitados.md` | `.claude/skills/verify-salon-studio/features/README.md` |
+
+## Decisiones de MrM antes del Sprint 11b (22/11/2026)
+- `phone_number_id` y `waba_id` **no se enmascaran**: son identificadores públicos de Meta. Los secretos son el token de acceso, el App Secret y el verify token.
+- El trabajo de modelo de lenguaje (LLM) de baja prioridad en la cola de la GPU (PLAN §5) **se pospone** hasta tener GPU en la nube. Hoy el bot y el clasificador usan CPU mientras hay un render local en curso.
+- **Q25:** confirmar a mano en B03 manda el pase por WhatsApp. Si el invitado no tiene teléfono o se llegó al límite del plan, B01 lo marca "sin pase enviado" con un botón para reenviarlo. La bitácora guarda quién confirmó.
+- **S9-6b (medición del render con carga): no aplica en este equipo.** El límite es la RAM, y en producción el bot y el render van en máquinas separadas. La medición no se corre.
