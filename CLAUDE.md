@@ -75,3 +75,4 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 | Fechas y horas en la zona del salón, nunca "UTC" ni la zona del navegador | `tests/test_timezone.py`; ESLint `no-restricted-syntax` en `apps/web` (usa `@/lib/format`) |
 | Nada de `confirm()`/`alert()`: usa `useConfirm()` de `@/components/ConfirmDialog` | ESLint `no-alert`, `no-restricted-globals` |
 | Cada campo con su etiqueta y cada botón con nombre accesible | ESLint `jsx-a11y` (recomendadas) y `local/button-name` |
+| El token de un enlace firmado (`/propuesta`, `/anfitrion/acceso`, `/api/v1/public/...`) nunca llega a un log: sale como `•••`; sus páginas mandan `Referrer-Policy: no-referrer` | Filtro de `uvicorn.access` en core-api y broker, `apps/web/instrumentation.ts`; `apps/web/e2e/enlaces-firmados.spec.ts` (abre los enlaces y revisa los logs de los tres servidores) |
