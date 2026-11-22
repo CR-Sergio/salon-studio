@@ -6,6 +6,7 @@
 """
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -29,11 +30,14 @@ log = logging.getLogger("broker")
 
 
 class NoQueryString(logging.Filter):
-    """PLAN §6.7: el alta del webhook trae `hub.verify_token` en la URL; el access log de uvicorn la escribe sin la query."""
+    """PLAN §6.7: el alta del webhook trae `hub.verify_token` en la URL; el access log de uvicorn la escribe sin la query.
+    Y los enlaces firmados (B04, acceso del anfitrión, /api/v1/public) con el token como •••, igual que el core-api."""
+    SIGNED = re.compile(r"(/(?:propuesta|anfitrion/acceso|api/v1/public/[a-z-]+)/)[^/?\s\"]+")
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):
-            record.args = (*record.args[:2], record.args[2].split("?", 1)[0], *record.args[3:])
+            path = self.SIGNED.sub(r"\1•••", record.args[2].split("?", 1)[0])
+            record.args = (*record.args[:2], path, *record.args[3:])
         return True
 
 
