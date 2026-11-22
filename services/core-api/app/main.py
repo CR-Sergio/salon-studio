@@ -1,5 +1,6 @@
 """Core API transaccional (SRS §1.1) · OpenAPI 3.0.3 "Event, AI Visual Rendering & CRM API" 5.0.0 (SRS §5)."""
 import logging
+import re
 
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -19,6 +20,18 @@ if len(JWT_SECRET) < 32:
 if not ratelimit.TRUSTED_PROXIES:
     logging.getLogger("salon.auth").warning(
         "TRUSTED_PROXIES vacío: el límite de intentos por IP no ve la IP real detrás del proxy (ver .env.example)")
+
+class MaskSignedLinks(logging.Filter):
+    """Todo /api/v1/public/<recurso>/<token> es un enlace firmado (B04, acceso del anfitrión): el access log lo escribe con •••."""
+    SIGNED = re.compile(r"(/api/v1/public/[a-z-]+/)[^/?\s\"]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(self.SIGNED.sub(r"\1•••", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(MaskSignedLinks())
 
 app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 # La web va por el proxy de Next (mismo origen); CORS queda acotado para clientes de desarrollo (security-review 12/11/2026)
