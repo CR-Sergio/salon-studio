@@ -6,12 +6,13 @@ aprobadas y consumo contra el límite del plan.
 """
 import logging
 import uuid
+from contextlib import contextmanager
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import config, core_client
+from app import config, core_client, guests_bot
 from app.db import channels, contacts, engine, messages
 from app.providers import PROVIDERS, TemplateNotApproved, WindowClosed, send, window_open
 
@@ -70,12 +71,11 @@ def _agent(job: dict) -> str | None:
         raise HTTPException(422, "agent_user_id inválido")
 
 
-def run(job: dict) -> dict:
-    channel = _channel(job["tenant_id"])
-    contact = _contact(channel, str(job["phone"]), job.get("lead_id"))
-    payload, kind = _payload(job, channel, contact)
+@contextmanager
+def _as_http():
+    """Lo que el portal debe ver de un envío rechazado: ventana, plantilla, cupo o módulo."""
     try:
-        mid = send(channel, contact, payload, kind=kind, agent_user_id=_agent(job))
+        yield
     except WindowClosed:
         raise HTTPException(409, {"code": "WINDOW_CLOSED", "message": "Pasaron más de 24 h desde el último mensaje del cliente: "
                                                                       "solo se pueden mandar plantillas aprobadas"})
@@ -86,7 +86,38 @@ def run(job: dict) -> dict:
         raise HTTPException(429 if code == "QUOTA_EXCEEDED" else 403,
                             {"code": code, "message": "Llegaste al límite de mensajes de WhatsApp de tu plan" if code == "QUOTA_EXCEEDED"
                              else "Tu plan no incluye el módulo de WhatsApp"})
+
+
+def run(job: dict) -> dict:
+    channel = _channel(job["tenant_id"])
+    contact = _contact(channel, str(job["phone"]), job.get("lead_id"))
+    payload, kind = _payload(job, channel, contact)
+    with _as_http():
+        mid = send(channel, contact, payload, kind=kind, agent_user_id=_agent(job))
     return {"ok": True, "message_id": str(mid), "provider": channel.provider}
+
+
+def pass_template(image: dict) -> dict:
+    """Plantilla `pase_listo` (UTILITY): la imagen del pase en el encabezado y su leyenda en el cuerpo. El texto vive en Meta."""
+    return {"type": "template", "template": {"name": "pase_listo", "language": {"code": "es_MX"}, "components": [
+        {"type": "header", "parameters": [{"type": "image", "image": {"link": image["link"]}}]},
+        {"type": "body", "parameters": [{"type": "text", "text": image.get("caption", "")[:1000]}]}]}}
+
+
+def send_guest_pass(job: dict) -> dict:
+    """Q25 (MrM 22/11/2026): el salón confirmó a mano en B03 y el pase sale por WhatsApp. Con la ventana de 24 h abierta,
+    igual que con el toque (imagen y ubicación); fuera de ella, la plantilla pase_listo con la imagen. Cada mensaje pasa
+    por authorize-send con purpose PASS (pase vigente, cupo y la marca de pase enviado de B01)."""
+    channel = _channel(job["tenant_id"])
+    contact = _contact(channel, str(job["phone"]), None)
+    guest = {"invitation_id": str(job["invitation_id"]), "purpose": "PASS", "qr_code_hash": job.get("qr_code_hash")}
+    outs = [guests_bot._payload(m) for m in job.get("messages", [])]
+    if not window_open(contact):
+        outs = [(pass_template(p["image"]), "template") for p, kind in outs if kind == "image"]
+    with _as_http():
+        for payload, kind in outs:
+            send(channel, contact, payload, kind=kind, module="GUESTS", guest=guest)
+    return {"ok": True}
 
 
 # ---------- Sprint 11 · invitaciones masivas (SPRINT11_DISENO §6.3, C02) ----------

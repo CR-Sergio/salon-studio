@@ -274,6 +274,64 @@ def test_send_guest_invitations_bloqueado_no_reintenta_ni_marca_dead(channel, co
     assert state["delivery"] == []  # SKIPPED: sent_at nunca se escribió (R3)
 
 
+# ---------- Q25: el pase de una fila que el salón confirmó a mano ----------
+PASS_MESSAGES = [{"image": {"url": "https://public.s3/get/passes/x.png", "caption": "Familia López · 4 pases · Res ×4 · Mesa 8"}},
+                 {"location": {"latitude": 25.65, "longitude": -100.4, "name": "Salón Gran Imperial", "address": "Av. Roble 300"}}]
+
+
+def pass_job(channel) -> dict:
+    return {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(channel["tenant_id"]), "event_id": EVENT, "phone": PHONE,
+            "invitation_id": INV, "qr_code_hash": "h" * 64, "messages": PASS_MESSAGES, "modules": ["WHATSAPP_INVITADOS"]}
+
+
+def out_bodies() -> list[dict]:
+    with engine.connect() as conn:
+        return [r.body for r in conn.execute(select(messages.c.body).where(messages.c.direction == "OUT").order_by(messages.c.created_at))]
+
+
+def approve(channel, name: str) -> None:
+    from sqlalchemy import insert
+
+    from app.db import templates
+    with engine.begin() as conn:
+        conn.execute(insert(templates).values(id=uuid.uuid4(), tenant_id=channel["tenant_id"], channel_id=channel["id"], name=name,
+                                              language="es_MX", category="UTILITY", status="APPROVED"))
+
+
+def test_q25_pase_fuera_de_la_ventana_sale_con_la_plantilla_pase_listo(channel, core, monkeypatch):
+    """MrM 22/11/2026: confirmar a mano manda el pase. El invitado no escribió en 24 h: solo una plantilla (con la imagen)."""
+    state = guest_core(core, monkeypatch)
+    approve(channel, "pase_listo")
+    assert outbound.send_guest_pass(pass_job(channel)) == {"ok": True}
+    (body,) = out_bodies()
+    tpl = body["template"]
+    assert tpl["name"] == "pase_listo"
+    assert tpl["components"][0] == {"type": "header", "parameters": [{"type": "image", "image": {"link": "https://public.s3/get/passes/x.png"}}]}
+    assert tpl["components"][1]["parameters"][0]["text"] == "Familia López · 4 pases · Res ×4 · Mesa 8"
+    assert state["authorize"] == [("GUESTS", {"invitation_id": INV, "purpose": "PASS", "qr_code_hash": "h" * 64})]
+
+
+def test_q25_pase_dentro_de_la_ventana_sale_como_con_el_toque(client, channel, queue, core, monkeypatch):
+    state = guest_core(core, monkeypatch)
+    say(client, channel, queue, "Hola")  # abre la ventana de 24 h
+    state["authorize"].clear()
+    before = len(out_bodies())
+    outbound.send_guest_pass(pass_job(channel))
+    assert [next(k for k in b if k != "type") for b in out_bodies()[before:]] == ["image", "location"]
+    assert [g["purpose"] for _, g in state["authorize"]] == ["PASS", "PASS"]
+
+
+def test_q25_pase_sin_cupo_regresa_429_al_core_api(client, channel, core, monkeypatch):
+    import time
+
+    guest_core(core, monkeypatch)
+    approve(channel, "pase_listo")
+    core["blocked"] = "QUOTA_EXCEEDED"
+    raw = json.dumps({**pass_job(channel), "exp": int(time.time()) + 60}).encode()
+    r = client.post("/internal/jobs", content=raw, headers={"X-Signature": core_client.sign(raw)})
+    assert (r.status_code, r.json()["detail"]["code"]) == (429, "QUOTA_EXCEEDED") and out_bodies() == []
+
+
 # ---------- clasificador Q8 ----------
 def test_classify_usa_la_salida_estructurada_del_modelo():
     model = ClassLLM("QUESTION")

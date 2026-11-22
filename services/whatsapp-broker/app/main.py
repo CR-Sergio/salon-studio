@@ -126,6 +126,8 @@ async def internal_job(request: Request, background: BackgroundTasks, x_signatur
     if job.get("action") == "SEND_GUEST_INVITATIONS":  # Sprint 11: lote de invitaciones, después de responder
         background.add_task(outbound.send_guest_invitations, job)
         return JSONResponse({"ok": True, "queued": len(job.get("items", []))}, status_code=202)
+    if job.get("action") == "SEND_GUEST_PASS":  # Q25: el pase de una fila que el salón confirmó a mano
+        return await run_in_threadpool(outbound.send_guest_pass, job)
     return await run_in_threadpool(outbound.run, job)  # Sprint 10: A05, A06, A03 y acceso del anfitrión
 
 
