@@ -481,6 +481,7 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     whatsapp_msg_id: Mapped[str | None] = mapped_column(String(200))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pass_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q25: el pase vigente ya salió
 
 
 Percent = Numeric(5, 2)

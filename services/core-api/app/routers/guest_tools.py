@@ -6,7 +6,7 @@ invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock, guest_flow, passes, storage
@@ -92,8 +92,9 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     invitation.qr_code_hash = new.qr_code_hash
     if out.kind == "PASS":
         invitation.confirmed_at = now  # SRS §4: con cada CONFIRMED (Q2)
+        invitation.pass_sent_at = None  # Q25: este pase todavía no sale; authorize-send (PASS) lo marca
     elif new.rsvp_status != RsvpStatus.CONFIRMED:
-        invitation.confirmed_at = None
+        invitation.confirmed_at = invitation.pass_sent_at = None
     db.flush()
     messages: list[dict] = []
     for m in out.messages:
@@ -222,6 +223,8 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
         current = db.scalar(select(Invitation.qr_code_hash).where(Invitation.id == invitation_id))
         if g.rsvp_status != RsvpStatus.CONFIRMED or not current or current != guest.get("qr_code_hash"):
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
+        # Q25: con el cupo revisado después (check_quota), sin cupo no se guarda: B01 la sigue mostrando "sin pase enviado"
+        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc()))
     if purpose == "INVITATION":
         invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
         invitation.sent_at = clock.now_utc()

@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app import ai, guest_flow, modules, passes
 from app.clock import DEFAULT_TIMEZONE, now_utc, today_in
-from app.models import (Event, EventTable, Guest, HostInvite, Invitation, Lead, LeadStage, Quotation, QuotationStatus, RsvpStatus, Tenant,
+from app.models import (Event, EventTable, Guest, HostInvite, Invitation, Lead, LeadActivity, LeadStage, Quotation, QuotationStatus, RsvpStatus, Tenant,
                         UsageEvent, UsageKind, User, UserRole)
 from app.routers import events as events_router
 from app.routers import whatsapp
@@ -186,6 +186,61 @@ def test_q25_el_salon_confirma_o_declina_a_mano_despues_de_la_fecha_limite(clien
     assert invitation_of(db, mateo["id"]).qr_code_hash is not None  # se emite el pase como con el toque
     assert client.post(url, json={"action": "DECLINE"}, headers=env["h"]).json()["rsvp_status"] == "DECLINED"
     assert invitation_of(db, mateo["id"]).qr_code_hash is None
+
+
+def without_pass(client, env) -> list[str]:
+    return [r["first_name"] for r in client.get(f"/api/v1/events/{env['eid']}/rsvp-summary", headers=env["h"]).json()["without_pass"]]
+
+
+def test_q25_confirmar_a_mano_manda_el_pase_por_whatsapp_y_la_bitacora_guarda_quien(client, env, db):
+    """MrM 22/11/2026: el pase sale por WhatsApp (imagen y ubicación, como con el toque) y la bitácora del lead dice quién."""
+    lopez = next(g for g in setup_guests(client, env) if g["phone"] == LOPEZ)
+    r = client.post(f"/api/v1/events/{env['eid']}/guests/{lopez['id']}/rsvp", json={"action": "CONFIRM", "dish": "RES"}, headers=env["h"])
+    assert r.status_code == 200 and r.json()["pass_not_sent"] is None
+    (job,) = env["jobs"]
+    inv = invitation_of(db, lopez["id"])
+    assert (job["kind"], job["action"], job["phone"], job["invitation_id"], job["qr_code_hash"]) == (
+        "GUESTS", "SEND_GUEST_PASS", LOPEZ, str(inv.id), inv.qr_code_hash)
+    assert [next(iter(m)) for m in job["messages"]] == ["image", "location"]  # solo el pase: el reparto es de la conversación
+    assert "Familia López · 4 pases · Res ×4 · Mesa 8" == job["messages"][0]["image"]["caption"]
+    # hasta que el broker lo autoriza (authorize-send con purpose PASS) la fila cuenta como sin pase
+    assert without_pass(client, env) == ["Familia López"]
+    assert authorize(client, env, inv.id, "PASS", qr_code_hash=inv.qr_code_hash).status_code == 200
+    assert without_pass(client, env) == []
+    lead_id = db.scalar(select(Quotation.lead_id).where(Quotation.id == env["ev"].quotation_id))
+    (act,) = db.scalars(select(LeadActivity).where(LeadActivity.lead_id == lead_id, LeadActivity.kind == "RSVP"))
+    admin = db.scalar(select(User).where(User.tenant_id == env["tid"], User.role == UserRole.ADMIN))
+    assert act.user_id == admin.id and "Confirmó a mano a Familia López" in act.description
+
+
+def test_q25_sin_telefono_o_sin_cupo_b01_la_marca_sin_pase_y_se_reenvia(client, env, db, monkeypatch):
+    guests = {g["phone"]: g for g in setup_guests(client, env)}
+    mateo = db.get(Guest, uuid.UUID(guests[MATEO]["id"]))
+    mateo.phone = None  # el modelo lo permite (P-44); la importación lo pide
+    db.commit()
+    url = f"/api/v1/events/{env['eid']}/guests/{mateo.id}/rsvp"
+    assert client.post(url, json={"action": "CONFIRM", "dish": "VEGANO"}, headers=env["h"]).json()["pass_not_sent"] == "NO_PHONE"
+    assert env["jobs"] == []  # sin teléfono no hay a quién mandarlo
+
+    def full(path, payload, timeout=30):
+        env["jobs"].append(payload)
+        return httpx.Response(429, json={"detail": {"code": "QUOTA_EXCEEDED", "message": "Llegaste al límite"}},
+                              request=httpx.Request("POST", "http://broker" + path))
+
+    monkeypatch.setattr(events_router, "_signed_post", full)
+    lopez = guests[LOPEZ]["id"]
+    r = client.post(f"/api/v1/events/{env['eid']}/guests/{lopez}/rsvp", json={"action": "CONFIRM", "dish": "RES"}, headers=env["h"])
+    assert (r.status_code, r.json()["rsvp_status"], r.json()["pass_not_sent"]) == (200, "CONFIRMED", "QUOTA_EXCEEDED")  # confirmada igual
+    assert sorted(without_pass(client, env)) == ["Familia López", "Mateo Aréchiga"]
+    resend = f"/api/v1/events/{env['eid']}/guests/{lopez}/pass"
+    assert client.post(resend, headers=env["h"]).status_code == 429  # sigue sin cupo: el portal lo dice
+    monkeypatch.setattr(events_router, "_signed_post", lambda path, payload, timeout=30: (
+        env["jobs"].append(payload), httpx.Response(200, json={"ok": True}, request=httpx.Request("POST", "http://broker" + path)))[1])
+    assert client.post(resend, headers=env["h"]).json() == {"sent": True}
+    assert env["jobs"][-1]["action"] == "SEND_GUEST_PASS" and env["jobs"][-1]["phone"] == LOPEZ
+    assert client.post(f"/api/v1/events/{env['eid']}/guests/{mateo.id}/pass", headers=env["h"]).status_code == 409  # sin teléfono
+    client.post(f"/api/v1/events/{env['eid']}/guests/{lopez}/rsvp", json={"action": "DECLINE"}, headers=env["h"])
+    assert client.post(resend, headers=env["h"]).status_code == 409  # declinada: ya no hay pase que mandar
 
 
 # ---------- invitaciones (Q7) ----------
