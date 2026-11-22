@@ -210,7 +210,7 @@ function printMessages(msgs) {
   for (const m of msgs) {
     const b = m.body ?? {};
     // Sprint 11: la plantilla invitacion_evento con sus variables y sus botones (payload rsvp:si/no), y la ubicación del pase
-    const tpl = b.template ? `${b.template.name}: ${(b.template.components?.[0]?.parameters ?? []).map((p) => p.text).join(" | ")}` : "";
+    const tpl = b.template ? `${b.template.name}: ${(b.template.components?.find((c) => c.type === "body")?.parameters ?? []).map((p) => p.text).join(" | ")}` : "";
     const text = b.text?.body ?? b.text ?? b.interactive?.body?.text ?? b.document?.caption ?? b.image?.caption ?? (tpl || b.location?.name) ?? "";
     const a = b.interactive?.action ?? {};
     const tplButtons = (b.template?.components ?? []).filter((c) => c.type === "button")

@@ -7,6 +7,7 @@ El panel del anfitrión cuenta personas confirmadas, bajas y pendientes, y los p
 - `b01-contadores` "Confirmados" (de el aforo), "No asistirán" y "Pendientes", en personas (una fila de 4 pases cuenta 4).
 - `b01-menu` "Elección de menú banquete" con cada platillo, su número y su porcentaje.
 - `b01-resumen` "Invitaciones enviadas" (N de M filas), "Personas sin mesa", "Filas con alergias" y "Filas con silla para bebé".
+- `b01-sin-pase` (Q25) la región "Sin pase enviado" lista las filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o con el límite del plan), cada una con "Reenviar pase a <fila>". Al salir el pase, la fila desaparece.
 - `b01-vivo` los números cambian sin recargar cuando un invitado confirma por WhatsApp.
 
 ## How to get to it (user POV)
@@ -27,6 +28,17 @@ Preconditions: [invitados-b03.md](invitados-b03.md) corrida hasta "Enviar" (9 pe
 5. `cs url` sigue en `/eventos/<id>` y `cs screenshot --path docs/capturas/sprint11/B01-contadores.png`.
 6. **Lado del dato.** Los mismos números por API: `cs api-get /events/$(cat .verify-run/ev.txt)/guests --as mariana --expr "d => (d.items ?? d.guests ?? d).map(g => [g.first_name, g.rsvp_status, g.party_size])"`.
 
+7. **Sin pase enviado (Q25).** Con el límite del plan en lo ya usado (el dueño, `--as plataforma`):
+   - `TID=$(cs api-get /platform/tenants --as plataforma --expr "d => d.find(t => t.name.startsWith('Salón Studio')).id")` y `USED=$(cs api-get /platform/tenants --as plataforma --expr "d => d.find(t => t.id === '$TID').usage_month.WHATSAPP_MESSAGE")`.
+   - `cs api-post /platform/tenants/$TID --as plataforma --method PATCH --json "{\"max_whatsapp_month\": $USED}"`.
+   - En B03: `cs click --role button --name "Editar a Lic. Valeria Lozano"`, `cs select --label "Platillo de la fila" --value "Medallón de Res al Oporto"`, `cs click --role button --name "Confirmar asistencia"` y `cs wait-text "se llegó al límite de mensajes del plan"`.
+   - `cs goto /eventos/<id>`, `cs wait-settle` y `cs snapshot | sed -n '/region "Sin pase enviado"/,/button "Reenviar/p'` → "Lic. Valeria Lozano · 1 pase" con el botón "Reenviar pase a Lic. Valeria Lozano".
+   - Ese botón con el límite todavía puesto → `cs wait-text "Llegaste al límite"`.
+   - Quita el límite (`--json '{"max_whatsapp_month": null}'`), vuelve a tocar el botón y, unos segundos después, `cs snapshot | grep -c 'region "Sin pase enviado"'` → 0. `cs sim-read 8155502002 --last 1` → `pase_listo: Lic. Valeria Lozano · 1 pase · Res ×1 · Mesa por asignar`.
+   - Lado del dato: `cs api-get /events/<id>/rsvp-summary --as mariana --expr "d => d.without_pass.length"` → 0.
+
+Corrido el 22/11/2026 (Q25): la fila sin cupo salió en "Sin pase enviado", el reenvío con el límite dio "Llegaste al límite…" y, sin límite, el pase salió y la región desapareció. Capturas: `.verify-run/evidencia/q25/b01-sin-pase-enviado.png`, `b03-sin-cupo.png` y `b03-confirmada-con-pase.png`.
+
 Corrido el 21/11/2026: 0 → 4 → 5 confirmados y 9 → 5 → 3 pendientes con la pestaña quieta en B01.
 
 ## Gotchas
@@ -35,3 +47,5 @@ Corrido el 21/11/2026: 0 → 4 → 5 confirmados y 9 → 5 → 3 pendientes con 
 - Justo después de un clic en "Panel del evento", `wait-text "Confirmados"` puede pasar antes de navegar; usa `cs wait-settle`.
 - El refresco es cada 5 s: espera unos segundos tras el último toque antes del snapshot.
 - Los porcentajes de platillos son sobre las elecciones, no sobre el aforo.
+- Devuelve siempre el límite del plan a `null` al terminar: con el límite puesto, las demás recetas de WhatsApp dan QUOTA_EXCEEDED.
+- Una fila sin teléfono también sale en "Sin pase enviado", pero "Reenviar pase" responde "La fila no tiene teléfono de WhatsApp" (la importación siempre pide teléfono; pendiente de MrM en DECISIONES).

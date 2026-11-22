@@ -7,6 +7,7 @@ El salón (o el anfitrión) importa la lista de un evento confirmado desde un .x
 - `b03-errores` un archivo con filas malas muestra "El archivo tiene errores; no se guardó nada" y la región "Errores del archivo" con cada fila ("Fila 3 · teléfono: teléfono no válido", "Fila 4 · teléfono: teléfono repetido en el archivo", "Fila 4 · mesa: mesa no válida", "Fila 4 · pases: pases de 1 a 20").
 - `b03-import` un archivo bueno: "Se importaron N filas." y la tabla con grupo, pases, mesa ("Sin asignar" si no trae) y "Sin enviar". Importar otro archivo agrega filas.
 - `b03-send` "Enviar invitaciones por WhatsApp" manda la plantilla a las filas sin enviar → "Se están enviando N invitaciones…". La columna WhatsApp pasa a "Enviada" y, cuando el invitado contesta, a "Respondida".
+- `b03-manual` (Q25) "Editar a <fila>" → "Platillo de la fila" → "Confirmar asistencia": la fila queda confirmada y el pase sale por WhatsApp (fuera de la ventana de 24 h, con la plantilla `pase_listo`). B03 dice "<fila> quedó confirmada y su pase salió por WhatsApp." o, si no salió, el motivo (sin teléfono, límite del plan). La bitácora del lead del evento (A03) guarda quién la confirmó.
 - `b03-filtros` "Confirmado (n)", "Pendiente (n)", "No asiste (n)", los grupos, "Con alergias (n)", "Silla para bebé (n)" y "Sin mesa asignada (n)".
 
 ## How to get to it (user POV)
@@ -36,6 +37,15 @@ cs goto /simulador-whatsapp   # crea el canal simulado del salón
    - `cs api-get /events/$EV/guests --as mariana --expr "d => (d.items ?? d.guests ?? d).map(g => [g.first_name, g.party_size, g.table_number, g.rsvp_status])"` → 4 filas en `PENDING`, López con mesa 8.
    - `cs sim-read 8155501001` → `invitacion_evento: Lucía y Andrés | Boda | 12/12/2026 | Salón Gran Imperial | 05/12/2026 | 4` con `[rsvp:si:<id> · Confirmar asistencia]` y `[rsvp:no:<id> · No podré asistir]`.
 
+7. **Confirmar a mano (Q25).** Con Familia Treviño, que no toca nada en [rsvp-whatsapp.md](rsvp-whatsapp.md):
+   - `cs click --role button --name "Editar a Familia Treviño"`, `cs select --label "Platillo de la fila" --value "Risotto Silvestre Vegano"` y `cs click --role button --name "Confirmar asistencia"`.
+   - `cs wait-text "Familia Treviño quedó confirmada y su pase salió por WhatsApp"`.
+   - `cs sim-read 8155502001 --last 1` → `pase_listo: Familia Treviño · 3 pases · Vegano ×3 · Mesa 3` (el invitado no escribió: va la plantilla con la imagen del pase en el encabezado).
+   - Bitácora: `cs goto /crm/<lead de Lucía Canales>` y en `cs snapshot`, "Mariana Garza · Confirmó a mano a Familia Treviño (3 pases) en B03".
+   - Sin cupo, la confirmación se guarda pero el pase no sale: ver [panel-b01.md](panel-b01.md), "Sin pase enviado".
+
+Corrido el 22/11/2026 (Q25): Familia López, Mateo, Familia Treviño y Valeria confirmadas a mano; `pase_listo` en el simulador para cada una y las dos líneas de "Confirmó a mano" con Mariana Garza en A03. Evidencia: `.verify-run/evidencia/q25/`.
+
 Corrido el 21/11/2026: los 4 errores de fila, "Se importaron 2 filas" dos veces, 4 invitaciones enviadas. Capturas: `docs/capturas/sprint11/B03-importacion.png` y `B03-importacion-filas.png`.
 
 ## Gotchas
@@ -45,3 +55,5 @@ Corrido el 21/11/2026: los 4 errores de fila, "Se importaron 2 filas" dos veces,
 - Los teléfonos de los fixtures son de prueba (`815550…`); la tabla de B03 los muestra completos porque es la lista del propio salón.
 - Las invitaciones salen después de responder (202): `sim-read` puede tardar un par de segundos en verlas.
 - Un lote que no cabe en el cupo del plan se rechaza completo con cuántas faltan (Q7).
+- `cs sim-read` imprime el cuerpo de la plantilla; la imagen del pase va en el encabezado y no se imprime.
+- Una fila confirmada a mano que luego toca "Confirmar asistencia" en WhatsApp recibe el mismo pase (Q24).
