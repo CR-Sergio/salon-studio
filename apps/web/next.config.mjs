@@ -18,7 +18,11 @@ export default {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   experimental: { proxyTimeout: 120_000 }, // subir fotos y generar el PDF pueden tardar más que los 30 s por defecto
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // Páginas de enlace firmado: ni siquiera el origen sale en el Referer (Next usa el último valor de la misma cabecera)
+      ...["/propuesta/:token", "/anfitrion/acceso/:token"].map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
+    ];
   },
   async rewrites() {
     return [
