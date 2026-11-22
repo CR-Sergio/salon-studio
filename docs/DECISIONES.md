@@ -400,3 +400,8 @@ Los mockups no coinciden y los documentos no lo dicen:
 | Numeración de migraciones | `0026` la toma Q25. La del Sprint 11b que planea `docs/SPRINT11_DISENO.md` §5.2 pasa a `0027` (revisa `0026`) | `tests/test_migrations.py` |
 | **Pendiente para MrM** | Una fila sin teléfono no puede recibir su pase aunque se toque "Reenviar pase" (responde "La fila no tiene teléfono de WhatsApp"): B03 no deja corregir el teléfono y la importación no deja repetir la fila. ¿Se agrega el teléfono a la edición de B03? | — |
 | Enlaces firmados fuera de los logs | El token de `/propuesta/…`, `/anfitrion/acceso/…` y `/api/v1/public/<recurso>/…` sale como `•••` en el access log del core-api y del broker (filtro de `uvicorn.access`) y en todo lo que escribe Next (`apps/web/instrumentation.ts` tapa stdout y stderr: el log de peticiones y los errores del proxy). Las páginas de B04 y del acceso del anfitrión mandan `Referrer-Policy: no-referrer`. No hay enlaces de RSVP: el RSVP va por botones y el pase es una imagen en S3 con URL prefirmada que Meta descarga | `apps/web/e2e/enlaces-firmados.spec.ts` |
+- **Respuestas de MrM al §10 de SPRINT11B_DISENO.md (22/11/2026):**
+  - Q28: la encuesta C05 usa la opción B. Cada pregunta trae los botones [5], [4] y [1 a 3]; "1 a 3" abre [3], [2] y [1].
+  - Q34: P-45 borra también las alergias y los comentarios de la encuesta. El nombre del invitado se conserva.
+  - Q36: en un evento cancelado, los 90 días de P-45 cuentan desde la fecha del evento, como dice P-45.
+  - Q29 a Q33, Q35 y Q37 a Q40: aprobadas como están propuestas en el §10.
