@@ -20,7 +20,8 @@ port_pid() { # PID que escucha en el puerto (para apagar exactamente lo nuestro)
   if [ $WINDOWS = 1 ]; then
     netstat -ano | tr -d '\r' | awk -v p=":$1" '$2 ~ p"$" && $4 == "LISTENING" {print $5; exit}'
   else
-    lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1
+    # lsof a veces no ve el socket (VM de Claude); fuser sí
+    { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null; fuser "$1/tcp" 2>/dev/null; } | tr -s ' ' '\n' | grep -m1 '[0-9]' 
   fi
 }
 
