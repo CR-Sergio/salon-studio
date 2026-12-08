@@ -5,26 +5,19 @@
 #   Con Docker, además, el S3 de desarrollo (SeaweedFS) en 127.0.0.1:8333: lo usan las fotos y los pases QR de
 #   `check.sh full`. Sin Docker (VM de Claude) no hay S3 y `full` no aplica; `fast` no lo necesita.
 # Con Docker: docker compose up -d --wait db redis storage. Sin Docker: PostgreSQL y Redis de Debian/Ubuntu.
+# SALON_DEPS=native fuerza el camino sin Docker aunque Docker exista (así lo prueba CI).
+# Necesita los .venv de setup.sh si la máquina no trae pg_isready ni redis-cli.
 # Uso: bash scripts/deps.sh [up|status]
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo"
 PG=16
+RUNDIR="$ROOT/.verify-run/deps"; mkdir -p "$RUNDIR"   # git-ignorado; datos y log de Redis
 as_postgres() { if [ -z "$SUDO" ]; then runuser -u postgres -- "$@"; else sudo -u postgres "$@"; fi; }
 
-native_install() {
-  command -v apt-get >/dev/null || die "Sin Docker ni apt-get: arranca Docker Desktop y corre de nuevo."
-  local pkgs="postgresql-$PG postgresql-$PG-postgis-3 postgresql-$PG-pgvector redis-server"
-  if ! dpkg -s $pkgs >/dev/null 2>&1; then
-    say "Instalando $pkgs"
-    $SUDO apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive $SUDO apt-get install -y -qq $pkgs >/dev/null
-  fi
-}
-
 native_up() {
-  native_install
+  apt_install "postgresql-$PG" "postgresql-$PG-postgis-3" "postgresql-$PG-pgvector" redis-server \
+    || die "Sin Docker ni apt-get: arranca Docker Desktop y corre de nuevo."
   pg_lsclusters -h 2>/dev/null | awk '{print $1, $2}' | grep -qx "$PG salon" \
     || $SUDO pg_createcluster "$PG" salon -p 5433 --encoding UTF8 --locale C.UTF-8 >/dev/null
   $SUDO pg_ctlcluster "$PG" salon start >/dev/null 2>&1 || true
@@ -41,13 +34,17 @@ SQL
 native_redis_up() {
   redis_ready && return
   [ -n "$(redis_password)" ] || die "Falta REDIS_PASSWORD en .env (corre bash scripts/setup.sh)"
-  redis-server --bind 127.0.0.1 --port 6379 --requirepass "$(redis_password)" --daemonize yes \
-    --dir /tmp --logfile /tmp/salon-redis.log >/dev/null
+  # El paquete de Ubuntu puede arrancar su propio Redis sin contraseña en 6379 (systemd): se apaga para usar el nuestro.
+  [ "$(redis-cli -h 127.0.0.1 -p 6379 ping 2>/dev/null)" = PONG ] && redis-cli -h 127.0.0.1 -p 6379 shutdown nosave >/dev/null 2>&1
+  # La contraseña va por stdin (no en la línea de comandos, que se ve en ps).
+  printf 'bind 127.0.0.1\nport 6379\nrequirepass %s\ndaemonize yes\ndir %s\nlogfile %s/redis.log\n' \
+    "$(redis_password)" "$RUNDIR" "$RUNDIR" | redis-server -
   for _ in $(seq 10); do redis_ready && return; sleep 1; done
+  die "Redis no arrancó en 6379 (revisa $RUNDIR/redis.log)"
 }
 
 up() {
-  if docker info >/dev/null 2>&1; then
+  if [ "${SALON_DEPS:-auto}" != native ] && docker info >/dev/null 2>&1; then
     (cd "$ROOT" && docker compose up -d --wait db redis storage)
   else
     native_up

@@ -5,6 +5,17 @@ SERVICES="core-api whatsapp-broker ai-pipeline"
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
+SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo"
+
+# Instala paquetes de Debian/Ubuntu que falten. Sin apt-get no hace nada y devuelve 1.
+apt_install() {
+  command -v apt-get >/dev/null && [ "$(uname -s)" = Linux ] || return 1
+  dpkg -s "$@" >/dev/null 2>&1 && return 0
+  say "Instalando $*"
+  $SUDO apt-get update -qq
+  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" >/dev/null
+}
+
 # Python del .venv de un servicio: bin/ en Linux y macOS, Scripts/ en Windows (Git Bash).
 venv_python() {
   local venv="$ROOT/services/$1/.venv"
@@ -20,6 +31,9 @@ db_ready() {
 redis_password() { sed -n 's/^REDIS_PASSWORD=//p' "$ROOT/.env" 2>/dev/null | tr -d '\r'; }
 
 redis_ready() {
+  if command -v redis-cli >/dev/null; then
+    [ "$(REDISCLI_AUTH="$(redis_password)" redis-cli -h 127.0.0.1 -p 6379 ping 2>/dev/null)" = PONG ]; return
+  fi
   "$(venv_python whatsapp-broker)" -c "import redis,sys; redis.Redis(port=6379, password=sys.argv[1] or None, socket_timeout=2).ping()" "$(redis_password)" >/dev/null 2>&1
 }
 
@@ -31,9 +45,5 @@ pw_chromium() {
   ls -d "$PLAYWRIGHT_BROWSERS_PATH"/chromium-*/chrome-linux*/chrome 2>/dev/null | sort -V | tail -1
 }
 
-# Cualquier respuesta HTTP en 8333 (SeaweedFS responde 403 sin llaves; moto, 200).
-s3_ready() {
-  "$(venv_python core-api)" -c "import urllib.request,urllib.error
-try: urllib.request.urlopen('http://127.0.0.1:8333/', timeout=2)
-except urllib.error.HTTPError: pass" >/dev/null 2>&1
-}
+# Cualquier respuesta HTTP en 8333 cuenta (SeaweedFS responde 403 sin llaves); conexión rechazada no.
+s3_ready() { curl -s -o /dev/null --max-time 2 http://127.0.0.1:8333/; }
