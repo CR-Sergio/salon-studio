@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instancia de verificación de Salón Studio: core-api (8011) + whatsapp-broker (8014) + web (3011) sobre la base salon_e2e
-# (recreada con migraciones y seed en cada `up`). Uso, desde la raíz del repo, en Git Bash:
+# (recreada con migraciones y seed en cada `up`). Uso, desde la raíz del repo, en Git Bash (Windows) o bash (Linux, macOS):
 #   bash .claude/skills/verify-salon-studio/verify.sh up       # arranca, espera a que la web sirva /login y abre el Chromium de control-salon
 # No pases la salida de `up` por una tubería (| tail): los servidores heredan la tubería y el comando nunca termina.
 #   bash .claude/skills/verify-salon-studio/verify.sh doctor   # ¿vale la pena manejar esta instancia?
@@ -8,13 +8,20 @@
 # Nunca imprime llaves: los e2e_server.py leen el .env por su cuenta.
 set -u
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+. "$ROOT/scripts/lib.sh"   # venv_python, pw_chromium
 RUN="$ROOT/.verify-run"            # PIDs y logs de esta instancia (git-ignorado)
 API=8011 BROKER=8014 WEB=3011
 CORE="$ROOT/services/core-api" BRK="$ROOT/services/whatsapp-broker" WEBDIR="$ROOT/apps/web"
-PY_CORE="$CORE/.venv/Scripts/python.exe" PY_BRK="$BRK/.venv/Scripts/python.exe"
+PY_CORE="$(venv_python core-api)" PY_BRK="$(venv_python whatsapp-broker)"
+WINDOWS=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; esac
+export PLAYWRIGHT_CHROMIUM_EXECUTABLE="${PLAYWRIGHT_CHROMIUM_EXECUTABLE:-$(pw_chromium)}"  # control-salon.mjs
 
-port_pid() { # PID de Windows que escucha en el puerto (para apagar exactamente lo nuestro)
-  netstat -ano | tr -d '\r' | awk -v p=":$1" '$2 ~ p"$" && $4 == "LISTENING" {print $5; exit}'
+port_pid() { # PID que escucha en el puerto (para apagar exactamente lo nuestro)
+  if [ $WINDOWS = 1 ]; then
+    netstat -ano | tr -d '\r' | awk -v p=":$1" '$2 ~ p"$" && $4 == "LISTENING" {print $5; exit}'
+  else
+    lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1
+  fi
 }
 
 wait_url() { # url, segundos
@@ -33,7 +40,7 @@ up() {
   [ -f "$RUN/pids" ] && { echo "Ya hay una instancia (corre down primero)"; exit 1; }
   for p in $API $BROKER $WEB; do [ -n "$(port_pid $p)" ] && { echo "El puerto $p está ocupado por otro proceso; no lo toco"; exit 1; }; done
   mkdir -p "$RUN"
-  (cd "$ROOT" && docker compose up -d db redis storage >/dev/null 2>&1) || { echo "docker compose falló: ¿Docker Desktop arriba?"; exit 1; }
+  bash "$ROOT/scripts/deps.sh" up >/dev/null || { echo "scripts/deps.sh falló: ¿Docker Desktop arriba? (en Linux sin Docker usa PostgreSQL y Redis nativos)"; exit 1; }
   (cd "$CORE" && E2E_API_PORT=$API CORS_ORIGINS="http://localhost:$WEB" WEB_PUBLIC_URL="http://localhost:$WEB" E2E_FAKE_RENDER=1 COOKIE_SECURE=0 \
      WHATSAPP_SIMULATOR=1 WHATSAPP_BROKER_URL="http://127.0.0.1:$BROKER" FEATURES_DISABLED=CROQUIS_2D,CHECKIN_QR \
      "$PY_CORE" scripts/e2e_server.py >"$RUN/api.log" 2>&1 &)
@@ -70,7 +77,10 @@ down() {
   node "$ROOT/.claude/skills/verify-salon-studio/control-salon.mjs" stop 2>/dev/null
   [ -f "$RUN/pids" ] || { echo "nada que apagar"; return 0; }
   while read -r name pid; do  # el árbol de ese PID (npx → next) y nada más
-    [ -n "$pid" ] && taskkill //PID "$pid" //T //F >/dev/null 2>&1; echo "apagado $name ($pid)"
+    if [ -n "$pid" ]; then
+      if [ $WINDOWS = 1 ]; then taskkill //PID "$pid" //T //F >/dev/null 2>&1; else kill "$pid" 2>/dev/null; fi
+    fi
+    echo "apagado $name ($pid)"
   done <"$RUN/pids"
   rm -f "$RUN/pids"   # los logs se quedan en .verify-run/ para revisar
 }

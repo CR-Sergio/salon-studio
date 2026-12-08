@@ -10,7 +10,7 @@ const API_PORT = 8001;
 const WEB_PORT = 3001;
 const BROKER_PORT = 8004; // whatsapp-broker de pruebas (P-38/P-39): mismo webhook firmado, LLM falso
 const coreApi = path.resolve(__dirname, "../../services/core-api");
-const python = path.join(coreApi, ".venv", "Scripts", process.platform === "win32" ? "python.exe" : "python");
+const python = path.join(coreApi, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 // Lo que escriben los tres servidores (access logs incluidos) queda en apps/web/.e2e-logs/: enlaces-firmados.spec.ts lo revisa
 fs.mkdirSync(SERVER_LOGS, { recursive: true });
 const log = (name: string) => `> "${path.join(SERVER_LOGS, `${name}.log`)}" 2>&1`;
@@ -20,7 +20,11 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: false,
   workers: 1,
-  use: { baseURL: `http://localhost:${WEB_PORT}`, viewport: { width: 1600, height: 1000 }, locale: "es-MX" },
+  use: {
+    baseURL: `http://localhost:${WEB_PORT}`, viewport: { width: 1600, height: 1000 }, locale: "es-MX",
+    // scripts/check.sh lo pone cuando la red no deja descargar el Chromium de Playwright (VM de Claude)
+    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined },
+  },
   webServer: [
     {
       command: `"${python}" scripts/e2e_server.py ${log("api")}`,

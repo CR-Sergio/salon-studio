@@ -136,7 +136,10 @@ async function start() {
 }
 
 async function daemon() {
-  const browser = await chromium.launch({ args: [`--remote-debugging-port=${CDP_PORT}`] });
+  const browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined, // verify.sh lo pone si no se pudo descargar
+    args: [`--remote-debugging-port=${CDP_PORT}`],
+  });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.newPage();
   browser.on("disconnected", () => process.exit(0));

@@ -1,0 +1,39 @@
+# El mismo gate que corren MrM y los agentes: scripts/setup.sh y luego scripts/check.sh full.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check full
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: bash scripts/setup.sh
+      - run: cd apps/web && npx playwright install-deps chromium
+      - run: bash scripts/check.sh full
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright
+          path: |
+            apps/web/test-results/
+            apps/web/.e2e-logs/
+          retention-days: 7

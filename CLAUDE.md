@@ -62,6 +62,22 @@ Tablas: `LOCATION_PHOTOS`, `DECORATION_CATALOG`, `AI_RENDER_CACHE`, `LEADS`, `QU
 ## Criterios de calidad (Operativo §4)
 Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depender de internet · alta fidelidad entre el render y la decoración real.
 
+## Comandos
+- `bash scripts/setup.sh`: deja todo listo desde un clon limpio (idempotente). `.env` con secretos de desarrollo, un `.venv` por servicio desde su `requirements-dev.lock`, PostgreSQL + PostGIS + pgvector en 5433, Redis en 6379, `npm ci` y Chromium. Con Docker usa `docker compose`; sin Docker (VM de Claude) instala PostgreSQL y Redis nativos.
+- `bash scripts/check.sh`: **el gate**. pytest de core-api, whatsapp-broker y ai-pipeline (sin GPU), lint, tipos y formato de `apps/web`. Debe pasar antes de detenerte.
+- `bash scripts/check.sh full`: el gate más Playwright (`apps/web/e2e`). Necesita Docker por el S3 (`storage`): corre en CI y en la PC de MrM.
+- `bash scripts/deps.sh up|status`: solo PostgreSQL y Redis (y S3 con Docker).
+- `bash scripts/lock.sh`: regenera los `requirements-dev.lock` después de cambiar un `requirements*.txt`; sube el `.lock` en el mismo commit.
+- `bash .claude/skills/verify-salon-studio/verify.sh up|doctor|down`: la app real para la skill `verify-salon-studio`.
+- Una prueba suelta: `services/<servicio>/.venv/bin/python -m pytest <ruta>` (`.venv/Scripts/python.exe` en Windows).
+
+## Cómo trabaja el agente (pstack)
+- Cada tarea empieza con `/pstack:poteto-mode`, que elige el playbook. Diseño que cruza módulos o cambia un contrato: `/pstack:architect` antes del código. Bugs y lógica de dominio: `/pstack:tdd`. "¿Cómo funciona X?": `/pstack:how`.
+- Subagentes del repo (`.claude/agents/`): `implementer` (features), `fixer` (bugs), `verifier` (vuelve a correr el gate en limpio, nunca el autor) y `reviewer` (zona roja: pagos, multi-tenant, migraciones, enlaces firmados, auth). Modelos por rol: `.claude/pstack-models.md`.
+- Antes del commit: `/pstack:deslop` y `/pstack:no-comments`. Antes del PR: `/pstack:thermos` y `bash scripts/check.sh` en verde. Con el PR abierto: el playbook Babysit de poteto-mode.
+- Una tarea, una rama `agent/<id>-<slug>`. `main` solo recibe PRs con CI en verde.
+- Si una regla se repite a mano, se vuelve un enforcer (`/pstack:correct`) y entra a la tabla de abajo.
+
 ## Cómo se trabaja
 - Cada cambio va con pruebas y con su referencia al documento (por ejemplo, `# SRS §4 LEADS`).
 - Cada decisión que no esté en los documentos se registra en `docs/DECISIONES.md`.
@@ -71,6 +87,10 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 ## Reglas que ya se cumplen solas (no las repitas a mano)
 | Regla | La hace cumplir |
 |---|---|
+| Nada llega a `main` sin `check.sh full` en verde | `.github/workflows/ci.yml` (más la protección de rama en GitHub) |
+| Todos prueban con las mismas versiones de Python | `services/*/requirements-dev.lock` (`scripts/lock.sh`), que instala `scripts/setup.sh` |
+| El agente no lee ni edita `.env`, no hace force-push ni push a `main` | `permissions.deny` en `.claude/settings.json` |
+| Cada sesión de Claude arranca con el entorno listo y pstack instalado, o lo dice | `scripts/session-start.sh` (hook SessionStart) |
 | Los enlaces públicos salen de `WEB_PUBLIC_URL`; en producción no se arranca con localhost | `services/core-api/tests/test_public_links.py` |
 | Fechas y horas en la zona del salón, nunca "UTC" ni la zona del navegador | `tests/test_timezone.py`; ESLint `no-restricted-syntax` en `apps/web` (usa `@/lib/format`) |
 | Nada de `confirm()`/`alert()`: usa `useConfirm()` de `@/components/ConfirmDialog` | ESLint `no-alert`, `no-restricted-globals` |
