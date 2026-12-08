@@ -25,15 +25,11 @@ const generated = {
   JWT_SECRET: token(48), INTERNAL_SECRET: token(48), REDIS_PASSWORD: token(24), S3_SECRET_KEY: token(24),
   AI_CREDENTIALS_KEY: randomBytes(32).toString("base64").replace(/\+/g, "-").replace(/\//g, "_"), // llave Fernet
 };
-const out = fs.readFileSync(src, "utf8").split(/
-?
-/).map((line) => {
+const out = fs.readFileSync(src, "utf8").split(/\r?\n/).map((line) => {
   const i = line.indexOf("="), key = line.slice(0, i);
   return i > 0 && !key.startsWith("#") && line.slice(i + 1) === "" && key in generated ? `${key}=${generated[key]}` : line;
 });
-fs.writeFileSync(dst, out.join("
-").trimEnd() + "
-", { mode: 0o600, flag: "wx" });
+fs.writeFileSync(dst, out.join("\n").trimEnd() + "\n", { mode: 0o600, flag: "wx" });
 JS
   echo ".env creado con secretos de desarrollo"
 fi

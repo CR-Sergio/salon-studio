@@ -76,7 +76,7 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 - Cada tarea empieza con `/pstack:poteto-mode`, que elige el playbook. Diseño que cruza módulos o cambia un contrato: `/pstack:architect` antes del código. Bugs y lógica de dominio: `/pstack:tdd`. "¿Cómo funciona X?": `/pstack:how`.
 - Subagentes del repo (`.claude/agents/`): `implementer` (features), `fixer` (bugs), `verifier` (vuelve a correr el gate en limpio, nunca el autor) y `reviewer` (zona roja: pagos, multi-tenant, migraciones, enlaces firmados, auth).
 - Antes del commit: `/pstack:deslop` y `/pstack:no-comments`. Antes del PR, desde la sesión principal (un subagente no puede lanzar otros): `/pstack:thermos`. Con el PR abierto: el playbook Babysit de poteto-mode.
-- **Terminado** = en la VM, `bash scripts/check.sh` en verde (y evidencia de `verify-salon-studio` si tocaste UI o una ruta); en el PR, CI en verde (`check.sh full`).
+- **Gate del agente**: en la VM, `bash scripts/check.sh` en verde (y evidencia de `verify-salon-studio` si tocaste UI o una ruta); en el PR, CI en verde (`check.sh full`).
 - Una tarea, una rama `agent/<slug>`. `main` solo recibe PRs.
 - Los subagentes fijan su modelo en su frontmatter; `.claude/pstack-models.md` solo elige los modelos internos de pstack.
 - Si una regla se repite a mano, se vuelve un enforcer (`/pstack:correct`) y entra a la tabla de abajo.
