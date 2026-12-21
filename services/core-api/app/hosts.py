@@ -30,17 +30,32 @@ def token_hash(token: str) -> str:
 
 
 def create_host_access(db: Session, lead: Lead) -> str | None:
-    """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si ya tenía usuario."""
+    """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si no hay a quién avisar.
+    Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
+    Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     email = (lead.email or placeholder_email(lead)).lower()
-    if db.scalar(select(User.id).where(User.email.in_([email, placeholder_email(lead)]))):
+    existing = db.scalar(select(User).where(User.email.in_([email, placeholder_email(lead)])))
+    if existing is None:
+        user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
+                    full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
+                    password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
+        db.add(user)
+        db.flush()
+        log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
+        return new_invite(db, lead, user.id)
+    if existing.email == placeholder_email(lead):
         return None
-    user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
-                full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
-                password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
-    db.add(user)
-    db.flush()
-    log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
-    return new_invite(db, lead, user.id)
+    if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
+        log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
+        if not existing.session_version:
+            return new_invite(db, lead, existing.id)
+        now = clock.now_utc()  # ya tiene contraseña: queda la liga (invitación usada) y entra a su panel de siempre
+        db.add(HostInvite(tenant_id=lead.tenant_id, user_id=existing.id, lead_id=lead.id,
+                          token_hash=token_hash(secrets.token_urlsafe(32)), expires_at=now, used_at=now))
+        return f"{WEB_PUBLIC_URL}/anfitrion"
+    log(db, lead, None, "HOST", "El correo del lead ya pertenece a otro usuario: no se creó el acceso del anfitrión; "
+                                "pide otro correo al cliente (P-43)")
+    return None
 
 
 def new_invite(db: Session, lead: Lead, user_id) -> str:
