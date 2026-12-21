@@ -168,9 +168,10 @@ def notify_host(db: Session, lead: Lead, url: str) -> bool:
     tenant = db.get(Tenant, lead.tenant_id)
     text = f"¡Tu fecha quedó confirmada! Entra a tu panel de anfitrión para preparar tu evento: {url}"
     try:
-        if not lead.phone or Module.WHATSAPP_COMERCIAL not in modules.effective(tenant):
+        phone = phone_of(db, lead)
+        if not phone or Module.WHATSAPP_COMERCIAL not in modules.effective(tenant):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "sin WhatsApp")
-        send_job(db, tenant, "SEND_TEXT", {"phone": lead.phone, "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
+        send_job(db, tenant, "SEND_TEXT", {"phone": phone, "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
         return True
     except HTTPException as e:
         log(db, lead, None, "HOST", f"No se pudo mandar el acceso del anfitrión por WhatsApp ({e.status_code}): "
