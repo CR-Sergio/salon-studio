@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app import modules, proposals, storage
 from app.activity import log
 from app.db import get_db
-from app.hosts import host_of, new_invite
+from app.hosts import host_of, new_invite, owns_host_account
 from app.models import AIRenderCache, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
@@ -194,6 +194,9 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
+    if not owns_host_account(db, lead, host):  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "Este evento está ligado a la cuenta de anfitrión de otro lead; reenvía el acceso desde ese lead")
     url = new_invite(db, lead, host.id)
     log(db, lead, user, "HOST", "Generó un enlace nuevo de acceso del anfitrión (el anterior ya no sirve)")
     db.commit()

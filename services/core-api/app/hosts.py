@@ -77,3 +77,9 @@ def host_of(db: Session, lead: Lead) -> User | None:
         uid = db.scalar(select(User.id).where(User.tenant_id == lead.tenant_id, User.role == UserRole.HOST,
                                               User.email == placeholder_email(lead)))
     return db.get(User, uid) if uid else None
+
+
+def owns_host_account(db: Session, lead: Lead, host: User) -> bool:
+    """La cuenta es del lead cuya invitación la creó; un lead ligado después (cliente que repite, #22) no lo es."""
+    first = db.scalar(select(HostInvite.lead_id).where(HostInvite.user_id == host.id).order_by(HostInvite.created_at).limit(1))
+    return first == lead.id or host.email == placeholder_email(lead)
