@@ -25,7 +25,7 @@ from app.models import (Appointment, DecorationCatalog, Event, EventType, Lead, 
 from app.phones import to_e164
 from app.pricing import Line, calculate
 from app.routers import quotations as qr
-from app.routers.business_rules import get_rules
+from app.routers.business_rules import expire_due_quotations, get_rules
 from app.routers.whatsapp import _tenant, signed_body
 from app.schemas import QuotationCreate, QuotationUpdate
 
@@ -271,6 +271,7 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
     body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     lead = _lead(db, tenant.id, body.get("args", {})["lead_id"])
+    expire_due_quotations(db, tenant.id)
     q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
                   .order_by(Quotation.sent_at.desc()).limit(1))
     if q is None:

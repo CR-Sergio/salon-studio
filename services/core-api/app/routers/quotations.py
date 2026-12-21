@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.pdf import quotation_html, to_pdf
 from app.pricing import Line, calculate, due_on_acceptance
-from app.routers.business_rules import coupon_uses, get_rules
+from app.routers.business_rules import coupon_uses, expire_due_quotations, get_rules
 from app.schemas import (
     PaymentIn, PaymentOut, QuotationCreate, QuotationItemIn, QuotationItemOut, QuotationItemUpdate, QuotationOut, QuotationSummary,
     QuotationUpdate,
@@ -146,6 +146,7 @@ def create_quotation(body: QuotationCreate, user: User = Depends(crm_user), db: 
 
 @router.get("", response_model=list[QuotationSummary], summary="Cotizaciones del tenant (opcional: de un lead)")
 def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    expire_due_quotations(db, user.tenant_id)
     query = select(Quotation).where(Quotation.tenant_id == user.tenant_id)
     if lead_id:
         query = query.where(Quotation.lead_id == lead_id)
