@@ -170,6 +170,15 @@ def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Ses
     return _save(db, _draft(_get(db, user, quotation_id, write=True)))
 
 
+def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
+    if coupon is None or not coupon.active:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cupón no válido")
+    if coupon.valid_until and coupon.valid_until < clock.tenant_today(db, q.tenant_id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya venció")
+    if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya no tiene usos disponibles")
+
+
 @router.patch("/{quotation_id}", response_model=QuotationOut, summary="Cambia fecha, invitados, recinto o cupón")
 def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _draft(_get(db, user, quotation_id, write=True))
@@ -185,12 +194,7 @@ def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User 
             q.coupon_id = None
         else:
             coupon = db.scalar(select(Coupon).where(Coupon.tenant_id == user.tenant_id, Coupon.code == code))
-            if coupon is None or not coupon.active:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cupón no válido")
-            if coupon.valid_until and coupon.valid_until < clock.tenant_today(db, user.tenant_id):
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya venció")
-            if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
-                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya no tiene usos disponibles")
+            _check_coupon(db, q, coupon)
             q.coupon_id = coupon.id
     return _save(db, q)
 
@@ -299,6 +303,8 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto antes de enviar")
+    if q.coupon_id:
+        _check_coupon(db, q, db.get(Coupon, q.coupon_id))
     breakdown = _recalculate(db, q)
     rules = get_rules(db, q.tenant_id)
     q.breakdown_json = _frozen(breakdown)
