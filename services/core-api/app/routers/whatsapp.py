@@ -70,10 +70,14 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "MODULE_NOT_ENABLED", "module": module.value if module else None,
                                                         "message": "El tenant no tiene el módulo de WhatsApp"})
     quantity = max(1, int(body.get("quantity", 1)))
-    if module == Module.WHATSAPP_INVITADOS:  # Sprint 11 · §8.2: evento, pase y sent_at bajo candado, en cada mensaje
-        from app.routers.guest_tools import authorize_guest_message  # diferido: guest_tools importa este módulo
-        authorize_guest_message(db, tenant.id, body.get("guest") or {})
-    modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
+    try:
+        if module == Module.WHATSAPP_INVITADOS:  # Sprint 11 · §8.2: evento, pase y sent_at bajo candado, en cada mensaje
+            from app.routers.guest_tools import authorize_guest_message  # diferido: guest_tools importa este módulo
+            authorize_guest_message(db, tenant.id, body.get("guest") or {})
+        modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
+    except HTTPException:
+        db.rollback()
+        raise
     modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
     db.commit()
     return {"ok": True}
