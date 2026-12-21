@@ -18,6 +18,7 @@ from app.phones import to_e164
 MAX_PARTY = 20  # Q18 (propuesta mientras tanto)
 MAX_TABLE = 9999  # el mismo tope que el PATCH de B03 (GuestPatch.table_number)
 MAX_ROWS = 5000  # shortcut: tope de filas por archivo; si un salón lo pide, se sube
+MAX_SCAN_ROWS = 1_048_576  # tope de filas de un .xlsx: se lee hasta el primer dato fuera de MAX_ROWS, no se corta antes
 MAX_COLS = 20  # solo se leen las primeras 20 columnas (las 5 de la lista caben de sobra)
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # security-review: tope de la subida
 MAX_UNZIPPED_BYTES = 50 * 1024 * 1024  # security-review: tope de lo descomprimido (bomba zip)
@@ -101,7 +102,7 @@ def _rows(data: bytes):
     """Fila por fila, con columnas y filas acotadas (nunca toda la hoja en memoria)."""
     try:
         sheet = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
-        yield from sheet.iter_rows(values_only=True, max_row=MAX_ROWS + 2, max_col=MAX_COLS)
+        yield from sheet.iter_rows(values_only=True, max_row=MAX_SCAN_ROWS, max_col=MAX_COLS)
     except (InvalidFileException, zipfile.BadZipFile, ParseError, KeyError, ValueError, OSError):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
 
