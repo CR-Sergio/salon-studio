@@ -116,14 +116,15 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
     if reply_id and reply_id.startswith("hold:"):
         offer = state.get("offer") or {}
         location_id = reply_id.split(":", 1)[1]
-        if offer.get("date") and location_id in offer.get("locations", {}):
-            held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
-            state.pop("offer", None)
-            if held is None:
-                return done([Out(f"Lo siento, {offer['locations'][location_id]} ya no está disponible el {long_date(offer['date'])}. "
-                                 "¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
-            return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por 48 horas sin costo. "
-                             "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
+        if not (offer.get("date") and location_id in offer.get("locations", {})):
+            return done([Out("Esa opción ya no está vigente. Si quieres apartar una fecha, dime cuál te interesa (por ejemplo: 27 de marzo 2027).")])
+        held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
+        state.pop("offer", None)
+        if held is None:
+            return done([Out(f"Lo siento, {offer['locations'][location_id]} ya no está disponible el {long_date(offer['date'])}. "
+                             "¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
+        return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por 48 horas sin costo. "
+                         "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
     if reply_id == "otra_fecha":
         state.pop("offer", None)
         return done([Out("Claro. ¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
@@ -146,6 +147,8 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
                 return done([Out(bot.QUOTE)], handoff=True)
             return done([Out(reply)])
         sent = tools.send_quotation(tenant_id, lead_id)
+        if sent.get("ok") and lead.get("stage") == "WON":
+            return done([Out(f"Tu propuesta {sent['folio']} ya fue aceptada; puedes consultarla aquí: {sent['proposal_url']}")])
         if sent.get("ok"):
             return done([Out(f"Tu propuesta {sent['folio']} ya está lista; puedes verla y aceptarla en línea aquí: {sent['proposal_url']}")])
         return done([Out(bot.QUOTE)])
