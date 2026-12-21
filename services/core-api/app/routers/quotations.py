@@ -63,6 +63,9 @@ def _items(db: Session, q: Quotation) -> list[QuotationItem]:
     return list(db.scalars(select(QuotationItem).where(QuotationItem.quotation_id == q.id).order_by(QuotationItem.created_at, QuotationItem.id)))
 
 
+MAX_NUMERIC_12_2 = Decimal("10000000000")
+
+
 def _recalculate(db: Session, q: Quotation) -> dict:
     """Aplica el motor de reglas y guarda los totales en la cotización (SRS §4: subtotal, discount_amount, total)."""
     rules = get_rules(db, q.tenant_id)
@@ -70,6 +73,9 @@ def _recalculate(db: Session, q: Quotation) -> dict:
     lines = [Line(i.category.value, i.quantity, i.unit_price) for i in _items(db, q)]
     result = calculate(lines, rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None,
                        today=clock.tenant_today(db, q.tenant_id))
+    if max(result["subtotal"], result["discount_amount"], result["total"], result["holiday_surcharge"]["amount"], result["tax"]["amount"]) >= MAX_NUMERIC_12_2:
+        db.rollback()
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El importe de la cotización excede el máximo permitido")
     q.subtotal, q.discount_amount, q.total = result["subtotal"], result["discount_amount"], result["total"]
     q.surcharge_amount, q.tax_amount = result["holiday_surcharge"]["amount"], result["tax"]["amount"]
     return result
