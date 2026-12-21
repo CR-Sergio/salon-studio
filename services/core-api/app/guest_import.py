@@ -6,6 +6,7 @@ Todo o nada (Q6): con cualquier error se lanza ImportFailed con todos los errore
 import io
 import unicodedata
 import zipfile
+from xml.etree.ElementTree import ParseError
 from dataclasses import dataclass
 from typing import Literal
 
@@ -101,7 +102,7 @@ def _rows(data: bytes):
     try:
         sheet = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
         yield from sheet.iter_rows(values_only=True, max_row=MAX_ROWS + 1, max_col=MAX_COLS)
-    except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError):
+    except (InvalidFileException, zipfile.BadZipFile, ParseError, KeyError, ValueError, OSError):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
 
 
