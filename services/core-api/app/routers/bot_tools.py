@@ -60,7 +60,9 @@ def _lead_out(lead: Lead) -> dict:
 
 def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
     """Solo datos válidos; un valor raro se ignora (el bot vuelve a preguntar)."""
-    changes = []
+    changes: list[str] = []
+    if lead.stage == LeadStage.WON:
+        return changes
     if args.get("event_type") in EventType.__members__ and lead.event_type is None:
         lead.event_type = EventType[args["event_type"]]
         changes.append("tipo de evento")
