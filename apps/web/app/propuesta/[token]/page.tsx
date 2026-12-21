@@ -18,6 +18,7 @@ interface Proposal {
     payments: { kind: PaymentKind; percentage: string; amount: string; due_date: string | null; due_label?: string | null }[];
   };
   accepted_at: string | null; hold_expires_at: string | null; event_confirmed: boolean; date_held_by_other: boolean;
+  cancellation_policy: { min_days_before: number; refund_percentage: string | number }[];
   renders: string[]; payment: { provider: string; title: string; text: string };
 }
 
@@ -156,6 +157,18 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         </section>
 
         <Payments p={p} />
+
+        <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
+          <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>event_busy</span>Política de cancelación</h2>
+          <ul className="mt-3 space-y-1">
+            {p.cancellation_policy.map((t) => (
+              <li key={t.min_days_before} className="flex justify-between gap-3 text-on-surface-variant">
+                <span>Desde {t.min_days_before} días antes del evento</span>
+                <span className="text-on-surface">{pct(String(t.refund_percentage))} de reembolso</span>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         {p.status === "SENT" && !p.date_held_by_other && (
           <>

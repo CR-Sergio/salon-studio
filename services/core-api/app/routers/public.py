@@ -16,6 +16,7 @@ from app.db import get_db
 from app.hosts import token_hash
 from app.models import AIRenderCache, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
 from app.routers import quotations as qr
+from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
 from app.security import check_password_length, hash_password
 
@@ -60,6 +61,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
             "breakdown": out.breakdown, "accepted_at": out.accepted_at, "hold_expires_at": out.hold_expires_at,
             "event_confirmed": out.event_id is not None, "date_held_by_other": out.date_held_by_other,
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
+            "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
             "payment": proposals.PAYMENT_PROVIDER.instructions(tenant.name)}
 
 
