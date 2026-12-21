@@ -199,6 +199,9 @@ def archive_lead(lead_id: uuid.UUID, user: User = Depends(admin_user), db: Sessi
 
 
 # ---------- Citas (APPOINTMENTS) · Operativo §2.1 "Agendamiento de cita" · A03 ----------
+_APPOINTMENT_STATUS_ES = {"SCHEDULED": "Programada", "CONFIRMED": "Confirmada", "DONE": "Realizada", "CANCELLED": "Cancelada"}
+
+
 def _when(db: Session, appt: Appointment) -> str:
     return appt.scheduled_at.astimezone(clock.tenant_zone(db, appt.tenant_id)).strftime("%d/%m/%Y %H:%M")
 
@@ -241,7 +244,7 @@ def update_appointment(
         setattr(appt, key, value)
     db.flush()
     db.refresh(appt)
-    log(db, lead, user, "APPOINTMENT", f"Actualizó la cita «{appt.title}» ({appt.status.value}, {_when(db, appt)})")
+    log(db, lead, user, "APPOINTMENT", f"Actualizó la cita «{appt.title}» ({_APPOINTMENT_STATUS_ES[appt.status.value]}, {_when(db, appt)})")
     db.commit()
     return appt
 
