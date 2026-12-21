@@ -355,6 +355,7 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta cotización ya no puede apartar fecha")
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto")
+    _reject_past_date(db, q.tenant_id, q.event_date)
     existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
     with _commit_or_conflict(db):
         if existing is None:
