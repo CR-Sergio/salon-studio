@@ -350,6 +350,12 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
     existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
     with _commit_or_conflict(db):
         if existing is None:
+            stale = db.scalars(select(DateHold).where(DateHold.lead_id == q.lead_id, DateHold.status == HoldStatus.ACTIVE)
+                               .with_for_update()).all()
+            for old in stale:
+                old.status = HoldStatus.RELEASED
+                log(db, _lead(db, q), user, "HOLD", f"Liberó el apartado del {old.hold_date:%d/%m/%Y} al apartar otra fecha")
+            db.flush()
             hours = get_rules(db, q.tenant_id).tentative_hold_hours
             hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
                             expires_at=clock.now_utc() + timedelta(hours=hours))
