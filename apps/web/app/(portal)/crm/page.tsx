@@ -266,7 +266,7 @@ function LeadCard(props: {
 
   return (
     <article
-      draggable
+      draggable={lead.stage !== "WON"}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         props.onDragStart();
