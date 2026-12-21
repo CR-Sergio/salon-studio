@@ -132,10 +132,10 @@ class AgentMessageIn(BaseModel):
 def agent_message(lead_id: uuid.UUID, body: AgentMessageIn, user: User = Depends(crm_user), db: Session = Depends(get_db),
                   _: User = Depends(whatsapp_module)):
     lead = _lead(db, user, lead_id)
-    contacts = contacts_of(db, lead)
-    if not contacts or contacts[0].mode != "HUMAN":
+    taken = next((c for c in contacts_of(db, lead) if c.mode == "HUMAN"), None)
+    if taken is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero toma la conversación")
-    return send_job(db, db.get(Tenant, user.tenant_id), "SEND_TEXT", {"phone": lead.phone, "text": body.text, "lead_id": str(lead.id),
+    return send_job(db, db.get(Tenant, user.tenant_id), "SEND_TEXT", {"phone": taken.phone, "text": body.text, "lead_id": str(lead.id),
                                                                           "agent_user_id": str(user.id)})
 
 
