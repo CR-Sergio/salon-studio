@@ -49,7 +49,7 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
         DateHold.hold_date.between(first, last))).all()
     start = datetime.combine(first, time.min, tzinfo=tz)
     appts = db.execute(select(Appointment, Lead).join(Lead, Lead.id == Appointment.lead_id).where(
-        Appointment.tenant_id == tid, Appointment.location_id.is_not(None), Appointment.status == AppointmentStatus.SCHEDULED,
+        Appointment.tenant_id == tid, Appointment.location_id.is_not(None), Appointment.status.in_([AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED]),
         Appointment.scheduled_at >= start, Appointment.scheduled_at < start + timedelta(days=(last - first).days + 1))).all()
     names = _users(db, {lead.assigned_user_id for *_, lead in events} | {lead.assigned_user_id for _, lead in holds})
 
