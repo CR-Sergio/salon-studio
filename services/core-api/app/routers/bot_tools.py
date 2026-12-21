@@ -146,8 +146,10 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
                     alternatives.append(d.isoformat())
             if len(alternatives) >= 3:
                 break
+    own = next((h for loc in locations if (h := active_hold(db, loc.id, day)) and h.lead_id == lead_id), None) if lead_id else None
+    hold_hours = hours_left(own.expires_at) if own else get_rules(db, tenant.id).tentative_hold_hours
     db.commit()  # apartados vencidos marcados
-    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": get_rules(db, tenant.id).tentative_hold_hours}
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours}
 
 
 def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:
