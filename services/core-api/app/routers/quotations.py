@@ -36,12 +36,15 @@ from app.security import crm_user
 router = APIRouter(prefix="/api/v1/quotations", tags=["Cotizador"])
 
 
-def _get(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False) -> Quotation:
-    """`lock`: bloquea la fila hasta el commit, para que dos cambios de estado o pagos simultáneos vayan en fila."""
+def _get(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False, write: bool = False) -> Quotation:
+    """`lock`: bloquea la fila hasta el commit, para que dos cambios de estado o pagos simultáneos vayan en fila.
+    `write`: el lead archivado solo se consulta (Operativo §2.6), igual que en leads._editable."""
     query = select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id)
     q = db.scalar(query.with_for_update() if lock else query)
     if q is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
+    if write and db.scalar(select(Lead.archived_at).where(Lead.id == q.lead_id)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El lead está archivado")
     return q
 
 
@@ -152,12 +155,12 @@ def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
 
 @router.post("/{quotation_id}/calculate", response_model=QuotationOut, summary="Recalcula con las reglas vigentes (Operativo §2.2)")
 def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    return _save(db, _draft(_get(db, user, quotation_id)))
+    return _save(db, _draft(_get(db, user, quotation_id, write=True)))
 
 
 @router.patch("/{quotation_id}", response_model=QuotationOut, summary="Cambia fecha, invitados, recinto o cupón")
 def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id))
+    q = _draft(_get(db, user, quotation_id, write=True))
     data = body.model_dump(exclude_unset=True)
     if "location_id" in data:
         _check_location(db, user, data["location_id"])
@@ -182,7 +185,7 @@ def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User 
 
 @router.post("/{quotation_id}/items", response_model=QuotationOut, status_code=status.HTTP_201_CREATED, summary="Agrega un concepto del catálogo")
 def add_item(quotation_id: uuid.UUID, body: QuotationItemIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id))
+    q = _draft(_get(db, user, quotation_id, write=True))
     item = db.scalar(select(DecorationCatalog).where(DecorationCatalog.id == body.catalog_item_id, DecorationCatalog.tenant_id == user.tenant_id))
     # Operativo §2.2: "consumiendo el catálogo activo"
     if item is None or item.archived_at is not None or not item.available_in_quoter:
@@ -202,7 +205,7 @@ def _get_item(db: Session, q: Quotation, item_id: uuid.UUID) -> QuotationItem:
 
 @router.patch("/{quotation_id}/items/{item_id}", response_model=QuotationOut, summary="Cambia la cantidad de un concepto")
 def update_item(quotation_id: uuid.UUID, item_id: uuid.UUID, body: QuotationItemUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id))
+    q = _draft(_get(db, user, quotation_id, write=True))
     _get_item(db, q, item_id).quantity = body.quantity
     db.flush()
     return _save(db, q)
@@ -210,7 +213,7 @@ def update_item(quotation_id: uuid.UUID, item_id: uuid.UUID, body: QuotationItem
 
 @router.delete("/{quotation_id}/items/{item_id}", response_model=QuotationOut, summary="Quita un concepto")
 def delete_item(quotation_id: uuid.UUID, item_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id))
+    q = _draft(_get(db, user, quotation_id, write=True))
     db.delete(_get_item(db, q, item_id))
     db.flush()
     return _save(db, q)
@@ -276,7 +279,7 @@ def _lead(db: Session, q: Quotation) -> Lead:
 
 @router.post("/{quotation_id}/send", response_model=QuotationOut, summary="Envía la propuesta: congela el desglose y fija la vigencia")
 def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, lock=True))
+    q = _draft(_get(db, user, quotation_id, lock=True, write=True))
     if not _items(db, q):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
@@ -297,7 +300,7 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
 
 @router.post("/{quotation_id}/accept", response_model=QuotationOut, summary="Registra que el cliente aceptó la propuesta (P-15)")
 def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id, lock=True)
+    q = _get(db, user, quotation_id, lock=True, write=True)
     if _expire_if_due(db, q):
         db.commit()
         raise HTTPException(status.HTTP_409_CONFLICT, f"La propuesta venció el {q.valid_until:%d/%m/%Y}; crea una nueva")
@@ -317,7 +320,7 @@ def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Dep
 
 @router.post("/{quotation_id}/hold", response_model=QuotationOut, summary="Aparta recinto y fecha sin anticipo (apartado tentativo, DEC)")
 def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id, lock=True)
+    q = _get(db, user, quotation_id, lock=True, write=True)
     if q.status not in (QuotationStatus.DRAFT, QuotationStatus.SENT, QuotationStatus.ACCEPTED) or _event(db, q):
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta cotización ya no puede apartar fecha")
     if not q.event_date or not q.location_id:
@@ -342,7 +345,7 @@ def list_payments(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
 @router.post("/{quotation_id}/payments", response_model=QuotationOut, status_code=status.HTTP_201_CREATED,
              summary="Registra un pago (P-16). Al cubrir el anticipo se confirma el evento y el lead pasa a WON (Operativo §2.3)")
 def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id, lock=True)  # pagos de la misma cotización en fila: no se pasa del total
+    q = _get(db, user, quotation_id, lock=True, write=True)  # pagos de la misma cotización en fila: no se pasa del total
     if q.status != QuotationStatus.ACCEPTED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
     today = clock.tenant_today(db, q.tenant_id)
