@@ -152,7 +152,7 @@ def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: u
     """La cotización en borrador del lead para esa fecha y recinto (la crea si no hay)."""
     q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.DRAFT, QuotationStatus.SENT]))
                   .order_by(Quotation.created_at.desc()).limit(1))
-    if q is None:
+    if q is None or (q.status == QuotationStatus.SENT and (q.event_date != day or q.location_id != location_id)):
         q = db.get(Quotation, qr.create_quotation(QuotationCreate(lead_id=lead.id), actor, db).id)
     if q.status == QuotationStatus.DRAFT and (q.event_date != day or q.location_id != location_id):
         qr.update_quotation(q.id, QuotationUpdate(event_date=day, location_id=location_id, guest_count=lead.guest_count), actor, db)
