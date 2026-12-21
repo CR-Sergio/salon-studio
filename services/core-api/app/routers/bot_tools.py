@@ -147,7 +147,7 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
             if len(alternatives) >= 3:
                 break
     db.commit()  # apartados vencidos marcados
-    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3]}
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": get_rules(db, tenant.id).tentative_hold_hours}
 
 
 def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:
@@ -179,7 +179,7 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     lead.preferred_location_id = location.id
     db.commit()
     return {"location": location.name, "date": day.isoformat(), "expires_at": hold.expires_at.isoformat() if hold else None,
-            "quotation_id": str(q.id), "stage": lead.stage.value}
+            "quotation_id": str(q.id), "stage": lead.stage.value, "hold_hours": get_rules(db, tenant.id).tentative_hold_hours}
 
 
 @internal.post("/book-appointment")

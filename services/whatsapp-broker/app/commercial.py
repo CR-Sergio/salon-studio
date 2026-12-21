@@ -123,7 +123,7 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
         if held is None:
             return done([Out(f"Lo siento, {offer['locations'][location_id]} ya no está disponible el {long_date(offer['date'])}. "
                              "¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
-        return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por 48 horas sin costo. "
+        return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por {held.get('hold_hours', 48)} horas sin costo. "
                          "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
     if reply_id == "otra_fecha":
         state.pop("offer", None)
@@ -169,7 +169,7 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
             places = " y ".join(f["name"] for f in free)
             verb = "está disponible" if len(free) == 1 else "están disponibles"
             text_out = (f"¡Buenas noticias! El {long_date(avail['date'])} {places} {verb} para tu recepción de "
-                        f"{lead.get('guest_count') or 'tus'} invitados. Te lo aparto 48 h sin costo mientras preparamos tu propuesta.")
+                        f"{lead.get('guest_count') or 'tus'} invitados. Te lo aparto {avail.get('hold_hours', 48)} h sin costo mientras preparamos tu propuesta.")
             buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"} for f in free) + \
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])
