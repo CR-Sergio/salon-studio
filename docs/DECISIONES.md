@@ -420,3 +420,6 @@ Los mockups no coinciden y los documentos no lo dicen:
   - #28: una foto tan alargada que al limitarla a 4096 px el lado corto queda bajo 1024 px se rechaza (422).
   - #24: más de 5000 filas en la importación de invitados da 422 `FILE_TOO_LARGE` (todo o nada).
 - **Pendientes para MrM:** congelar la política de cancelación al enviar la cotización (hoy B04 y el PDF muestran la vigente, #12); los anfitriones y el límite de usuarios del plan (#25); el cliente que repite con el mismo correo (#22).
+- **Decisiones de MrM (21/12/2026, tarjetas del hilo del bucle):**
+  - #25: los anfitriones (HOST) no cuentan en el límite de usuarios del plan; solo el personal (ADMIN y SALES).
+  - #22: cliente que repite con el mismo correo. Si ese correo ya es HOST del mismo salón, el lead nuevo se liga a esa cuenta y se le avisa (ve los dos eventos con una sola cuenta). Si el correo es de un empleado o de un anfitrión de otro salón, queda una nota en la bitácora del lead y se le pide otro correo.
