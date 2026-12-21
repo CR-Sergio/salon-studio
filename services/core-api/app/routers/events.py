@@ -72,6 +72,9 @@ def get_details(event_id: uuid.UUID, user: User = Depends(portal_user), db: Sess
 @router.put("/{event_id}/details", summary="Guarda EVENT_DETAILS: anfitriones, horario, vestimenta, estacionamiento, platillos y fecha límite")
 def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _event(db, user, event_id)
+    if body.rsvp_deadline and body.rsvp_deadline > event.event_date:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
+            "code": "RSVP_DEADLINE_AFTER_EVENT", "message": "La fecha límite no puede ser posterior a la fecha del evento"})
     d = db.get(EventDetails, event.id) or EventDetails(event_id=event.id)
     data = body.model_dump()
     data["menu_options"] = [m.model_dump(exclude_none=True) for m in body.menu_options]
