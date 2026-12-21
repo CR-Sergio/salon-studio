@@ -5,6 +5,7 @@ import { inputCls } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import { AREA_LABEL, CLASS_LABEL, api, type AreaType, type LocationPhoto, type MaskClass } from "@/lib/api";
+import { photoSizeError } from "@/lib/photo-size";
 
 // A09 · "Fotos base para ambientación con IA" (Plan Fase 2, Sprint 5; SRS §2.3 pasos 1 y 2).
 // Protegido por AMBIENTACION_IA (DEC 06/11/2026). El pre-proceso corre en segundo plano: la pantalla
@@ -293,10 +294,17 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
     setError("");
+    const body = new FormData(e.currentTarget);
+    const file = body.get("file");
+    const tooBig = file instanceof File ? photoSizeError(file.size) : null;
+    if (tooBig) {
+      setError(tooBig);
+      return;
+    }
+    setBusy(true);
     try {
-      await api(`/locations/${locationId}/photos`, { method: "POST", body: new FormData(e.currentTarget) });
+      await api(`/locations/${locationId}/photos`, { method: "POST", body });
       form.current?.reset();
       onUploaded();
     } catch (err) {
