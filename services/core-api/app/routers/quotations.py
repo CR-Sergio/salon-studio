@@ -36,15 +36,20 @@ from app.security import crm_user
 router = APIRouter(prefix="/api/v1/quotations", tags=["Cotizador"])
 
 
+def _reject_archived(db: Session, q: Quotation) -> None:
+    if db.scalar(select(Lead.archived_at).where(Lead.id == q.lead_id)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El lead está archivado")
+
+
 def _get(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False, write: bool = False) -> Quotation:
     """`lock`: bloquea la fila hasta el commit, para que dos cambios de estado o pagos simultáneos vayan en fila.
-    `write`: el lead archivado solo se consulta (Operativo §2.6), igual que en leads._editable."""
+    `write`: el lead archivado solo se consulta (DEC 04/11/2026, borrado de leads = archivado), igual que en leads._editable."""
     query = select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id)
     q = db.scalar(query.with_for_update() if lock else query)
     if q is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
-    if write and db.scalar(select(Lead.archived_at).where(Lead.id == q.lead_id)) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "El lead está archivado")
+    if write:
+        _reject_archived(db, q)
     return q
 
 
@@ -345,7 +350,9 @@ def list_payments(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
 @router.post("/{quotation_id}/payments", response_model=QuotationOut, status_code=status.HTTP_201_CREATED,
              summary="Registra un pago (P-16). Al cubrir el anticipo se confirma el evento y el lead pasa a WON (Operativo §2.3)")
 def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _get(db, user, quotation_id, lock=True, write=True)  # pagos de la misma cotización en fila: no se pasa del total
+    q = _get(db, user, quotation_id, lock=True)  # pagos de la misma cotización en fila: no se pasa del total
+    if _event(db, q) is None:
+        _reject_archived(db, q)  # con el evento confirmado los cobros siguen aunque archiven el lead
     if q.status != QuotationStatus.ACCEPTED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
     today = clock.tenant_today(db, q.tenant_id)
