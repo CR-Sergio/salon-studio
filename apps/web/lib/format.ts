@@ -46,6 +46,9 @@ export const longDate = (d = new Date()) => fmt({ day: "numeric", month: "long",
 // Hoy en el salón (AAAA-MM-DD). toISOString() daría la fecha UTC: después de las 18:00 en México ya es "mañana"
 export const localToday = () => fmt({ year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA").format(new Date());
 
+export const salonHour = (d = new Date()) => Number(fmt({ hour: "2-digit", hourCycle: "h23" }, "en-US").format(d));
+export const salonYear = (d = new Date()) => Number(fmt({ year: "numeric" }, "en-US").format(d));
+
 // <input type="datetime-local"> ("2027-01-15T18:00") es hora del salón → ISO en UTC para la API
 const wall = (ms: number) => {
   const p = Object.fromEntries(fmt({ year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",

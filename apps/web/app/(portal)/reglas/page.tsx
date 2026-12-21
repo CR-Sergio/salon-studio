@@ -8,7 +8,7 @@ import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
-import { dateTime, money, shortDate } from "@/lib/format";
+import { dateTime, money, salonYear, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
 const TABS = [
@@ -277,7 +277,7 @@ function Tiers({ rows, labels, onChange, blank }: {
 
 // DEC 05/11/2026: festivos de ley calculados por año (la API los da) + fechas propias del salón y exclusiones
 function Holidays({ custom, excluded, onChange }: { custom: string[]; excluded: string[]; onChange: (custom: string[], excluded: string[]) => void }) {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(salonYear());
   const [legal, setLegal] = useState<{ date: string; name: string; key: string }[]>([]);
   const [next, setNext] = useState("");
   const [yearly, setYearly] = useState(true);
