@@ -88,15 +88,17 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
 
 
 def contacts_of(db: Session, lead: Lead) -> list[WaContact]:
+    """El primero es el contacto de la conversación: ligado al lead, con su teléfono actual, o el último que escribió."""
     return list(db.scalars(select(WaContact).where(WaContact.tenant_id == lead.tenant_id,
-                                                   (WaContact.lead_id == lead.id) | ((WaContact.phone == lead.phone) & WaContact.lead_id.is_(None)))))
+                                                   (WaContact.lead_id == lead.id) | ((WaContact.phone == lead.phone) & WaContact.lead_id.is_(None)))
+                           .order_by(WaContact.lead_id.is_(None), WaContact.phone != lead.phone,
+                                     WaContact.last_inbound_at.desc().nulls_last(), WaContact.created_at.desc(), WaContact.id)))
     # por teléfono solo contactos sin lead: igualar el teléfono no abre la conversación de otro lead (security-review 20/11/2026)
 
 
 def phone_of(db: Session, lead: Lead) -> str:
     contacts = contacts_of(db, lead)
-    linked = next((c for c in contacts if c.lead_id == lead.id), None)
-    return (linked or (contacts[0] if contacts else None) or lead).phone
+    return contacts[0].phone if contacts else lead.phone
 
 
 @router.get("/leads/{lead_id}/conversation", summary="A03 · Conversación: mensajes del lead por WhatsApp y quién la atiende")
