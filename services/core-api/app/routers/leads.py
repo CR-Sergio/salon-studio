@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.activity import log
 from app.db import get_db
-from app.models import Appointment, AppointmentStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, User
+from app.models import Appointment, AppointmentStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, User, UserRole
 from app.schemas import (
     ActivityOut,
     AppointmentIn,
@@ -88,9 +88,13 @@ def _with_duplicates(db: Session, lead: Lead) -> LeadWriteOut:
 
 
 def _check_refs(db: Session, user: User, data: dict) -> None:
-    """Las referencias (responsable, recinto) deben ser del mismo tenant."""
+    """Las referencias deben ser del mismo tenant; el responsable, personal del CRM (ADMIN o SALES)."""
     if data.get("assigned_user_id") and not db.scalar(
-        select(User.id).where(User.id == data["assigned_user_id"], User.tenant_id == user.tenant_id)
+        select(User.id).where(
+            User.id == data["assigned_user_id"],
+            User.tenant_id == user.tenant_id,
+            User.role.in_((UserRole.ADMIN, UserRole.SALES)),
+        )
     ):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El responsable no existe en este tenant")
     for key in ("preferred_location_id", "location_id"):
