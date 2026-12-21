@@ -60,7 +60,7 @@ def send_render(render_id: uuid.UUID, body: SendRenderIn, user: User = Depends(c
     lead = _lead(db, user, body.lead_id)
     url = storage.presign(storage.key_of(render.rendered_image_url), "public", "get", 3600)
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_IMAGE",
-                   {"phone": lead.phone, "url": url, "caption": AI_CAPTION, "lead_id": str(lead.id),
+                   {"phone": phone_of(db, lead), "url": url, "caption": AI_CAPTION, "lead_id": str(lead.id),
                     "agent_user_id": str(user.id)})
     log(db, lead, user, "WHATSAPP", "Mandó un render de ambientación por WhatsApp")
     db.commit()
@@ -80,7 +80,7 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
     lead = _lead(db, user, q.lead_id)
     caption = f"Tu propuesta {q.quote_number}. Puedes verla y aceptarla en línea aquí: {proposals.public_url(q.id)}"
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_DOCUMENT",
-                   {"phone": lead.phone, "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
+                   {"phone": phone_of(db, lead), "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
                     "lead_id": str(lead.id), "agent_user_id": str(user.id)})
     log(db, lead, user, "WHATSAPP", f"Mandó la cotización {q.quote_number} por WhatsApp")
     db.commit()
@@ -91,6 +91,12 @@ def contacts_of(db: Session, lead: Lead) -> list[WaContact]:
     return list(db.scalars(select(WaContact).where(WaContact.tenant_id == lead.tenant_id,
                                                    (WaContact.lead_id == lead.id) | ((WaContact.phone == lead.phone) & WaContact.lead_id.is_(None)))))
     # por teléfono solo contactos sin lead: igualar el teléfono no abre la conversación de otro lead (security-review 20/11/2026)
+
+
+def phone_of(db: Session, lead: Lead) -> str:
+    contacts = contacts_of(db, lead)
+    linked = next((c for c in contacts if c.lead_id == lead.id), None)
+    return (linked or (contacts[0] if contacts else None) or lead).phone
 
 
 @router.get("/leads/{lead_id}/conversation", summary="A03 · Conversación: mensajes del lead por WhatsApp y quién la atiende")
