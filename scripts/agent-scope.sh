@@ -32,6 +32,10 @@ while IFS=$'\t' read -r status path; do
   esac
 done < <(git diff --no-renames --name-status "$MB" "$HEAD_REF")
 
+while read -r path; do
+  errors+=("$path: enlace simbólico nuevo (¿un .venv o node_modules del worktree?); no se commitea")
+done < <(git diff --no-renames --summary "$MB" "$HEAD_REF" | awk '$1=="create" && $3=="120000" {print $4}')
+
 code_lines=$(git diff --no-renames --numstat "$MB" "$HEAD_REF" -- . ':(exclude)*/tests/*' ':(exclude)apps/web/e2e/*' ':(exclude)docs/*' \
   | awk '{ if ($1 != "-") s += $1 + $2 } END { print s + 0 }')
 [ "$code_lines" -le "$MAX_CODE_LINES" ] || errors+=("$code_lines líneas de código cambiadas (tope $MAX_CODE_LINES): pasa por /pstack:architect y divide el issue")
