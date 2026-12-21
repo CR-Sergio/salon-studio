@@ -419,7 +419,8 @@ Los mockups no coinciden y los documentos no lo dicen:
   - #19: apartar otra fecha libera los apartados ACTIVE anteriores del mismo lead, con nota en la bitácora.
   - #28: una foto tan alargada que al limitarla a 4096 px el lado corto queda bajo 1024 px se rechaza (422).
   - #24: más de 5000 filas en la importación de invitados da 422 `FILE_TOO_LARGE` (todo o nada).
-- **Pendientes para MrM:** congelar la política de cancelación al enviar la cotización (hoy B04 y el PDF muestran la vigente, #12); los anfitriones y el límite de usuarios del plan (#25); el cliente que repite con el mismo correo (#22).
+  - #49: «Reenviar acceso» solo emite un enlace con token para el lead dueño de la cuenta de anfitrión (el de su primera invitación o el de su correo provisional); en un lead ligado por #22 responde 409.
+- **Pendientes para MrM:** congelar la política de cancelación al enviar la cotización (hoy B04 y el PDF muestran la vigente, #12); un lead sin correo cuyo cliente activa el acceso con el correo de una cuenta que ya existe recibe 409 (ligarlo sin comprobar que es dueño de esa cuenta sería tomar una cuenta ajena; #22); si un borrador debe heredar la fecha tentativa ya pasada del lead (hoy la hereda y se rechaza al enviar o apartar, #41).
 - **Decisiones de MrM (21/12/2026, tarjetas del hilo del bucle):**
   - #25: los anfitriones (HOST) no cuentan en el límite de usuarios del plan; solo el personal (ADMIN y SALES).
   - #22: cliente que repite con el mismo correo. Si ese correo ya es HOST del mismo salón, el lead nuevo se liga a esa cuenta y se le avisa (ve los dos eventos con una sola cuenta). Si el correo es de un empleado o de un anfitrión de otro salón, queda una nota en la bitácora del lead y se le pide otro correo.
