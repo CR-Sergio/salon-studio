@@ -65,13 +65,17 @@ def extract(text: str, today: date) -> dict:
         args["tentative_date"] = d.isoformat()
     m = re.search(r"presupuesto\D{0,25}?(\d[\d,.]*)\s*(millon(?:es)?\b|mil\b|k\b)?", t) or re.search(r"\$\s?(\d[\d,.]*)\s*(mil|k)?", t)
     if m:
-        value = float(m.group(1).replace(",", "")) if m.group(1).replace(",", "").replace(".", "", 1).isdigit() else None
+        raw = m.group(1)
+        if not m.group(2) and re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+            raw = raw.replace(".", "")
+        raw = raw.replace(",", "")
+        value = float(raw) if raw.replace(".", "", 1).isdigit() else None
         if value:
             mult = {"mil": 1000, "k": 1000}.get(m.group(2) or "", 1_000_000 if (m.group(2) or "").startswith("millon") else 1)
             args["budget"] = int(value * mult)
-    m = re.search(r"\b(\d{1,2},\d{3}|\d{2,4})\s*(?:personas|invitados|pax|gente)", t) or re.search(r"\bunos?\s+(\d{2,4})\b", t)
-    if m and 10 <= int(m.group(1).replace(",", "")) <= 5000:
-        args["guest_count"] = int(m.group(1).replace(",", ""))
+    m = re.search(r"\b(\d{1,2}[,.]\d{3}|\d{2,4})\s*(?:personas|invitados|pax|gente)", t) or re.search(r"\bunos?\s+(\d{2,4})\b", t)
+    if m and 10 <= int(re.sub(r"[,.]", "", m.group(1))) <= 5000:
+        args["guest_count"] = int(re.sub(r"[,.]", "", m.group(1)))
     return args
 
 
