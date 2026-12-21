@@ -24,10 +24,10 @@ Preconditions: `cs login mariana` y `cs goto /catalogo`.
   3. `cs select --label "Categoría *" --value "Vajilla y cristalería"` → `elegido: VAJILLA_CRISTALERIA`.
   4. `cs fill --label "SKU *" --value E2E-<hora>` y `cs fill --label "Precio unitario (MXN) *" --value 38.50`.
   5. `cs select --label "Unidad de cobro *" --value "por pieza"` → `elegido: POR_PIEZA`.
-  6. `cs click --role button --name Guardar --exact` y luego `cs snapshot` → el panel muestra el nombre y "$39 MXN".
+  6. `cs click --role button --name Guardar --exact` y luego `cs snapshot` → el panel muestra el nombre y "$38.50 MXN".
 - **Duplicado.** Repite el alta con el mismo SKU → `cs wait-text "Ya existe un insumo con ese SKU"` y `cs click --role button --name Cancelar`.
 - **Switch.** `cs click --role switch --name "Disponible en cotizador: Copa Prueba <hora>"` y `cs snapshot` → el switch sale sin `[checked]` y el panel dice "No disponible en cotizador".
-- **Editar.** `cs click --role button --name "Editar insumo"`, luego `cs fill --label "Precio unitario (MXN) *" --value 45` y `cs click --role button --name Guardar --exact`. Después `cs wait-text '$45 MXN'`.
+- **Editar.** `cs click --role button --name "Editar insumo"`, luego `cs fill --label "Precio unitario (MXN) *" --value 45` y `cs click --role button --name Guardar --exact`. Después `cs wait-text '$45.00 MXN'`.
 - **Tabla.** `cs click --role button --name "Vajilla y cristalería"`. Sin `--exact` busca por prefijo, así no importa el conteo. Luego `cs click --role button --name Tabla --exact` y `cs wait-text E2E-<hora>` → aparece la fila con el SKU.
 - **Archivar.**
   1. Con el panel del insumo abierto (si no, `cs click --role button --name "Ver detalle de Copa Prueba <hora>"`), `cs click --role button --name "Editar insumo"`.
@@ -43,7 +43,7 @@ Preconditions: `cs login mariana` y `cs goto /catalogo`.
 
 - "Archivar" abre el diálogo "Archivar insumo": "Cancelar" no archiva.
 - Los campos del diálogo "Nuevo insumo" se encuentran por su etiqueta: "Nombre *", "Categoría *", "SKU *", "Precio unitario (MXN) *" y "Unidad de cobro *". Las opciones de unidad van en minúsculas ("por pieza").
-- La pantalla redondea el precio (38.50 → "$39 MXN"): el valor exacto se lee por API.
+- La pantalla muestra el precio con centavos (38.50 → "$38.50 MXN"), igual que la API.
 - El chip lleva el conteo en el nombre: búscalo por prefijo (sin `--exact`).
 - Si el switch falla, la vista vuelve sola al estado anterior y solo avisa con un toast `role=status`.
 - Alta y cambio de textura encolan un embedding para la IA. Sin pipeline, el insumo se guarda igual.
