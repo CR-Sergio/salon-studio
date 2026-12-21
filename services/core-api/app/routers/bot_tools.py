@@ -20,8 +20,8 @@ from app import clock, proposals
 from app.activity import SystemActor, log
 from app.agenda import active_hold, expire_stale_holds
 from app.db import get_db
-from app.models import (Appointment, DecorationCatalog, Event, EventType, Lead, LeadSource, LeadStage, Location, Quotation,
-                        QuotationStatus, User, UserRole)
+from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
+                        Quotation, QuotationStatus, User, UserRole)
 from app.phones import to_e164
 from app.pricing import Line, calculate
 from app.routers import quotations as qr
@@ -272,8 +272,12 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
     tenant = _tenant(db, body["tenant_id"])
     lead = _lead(db, tenant.id, body.get("args", {})["lead_id"])
     expire_due_quotations(db, tenant.id)
-    q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
-                  .order_by(Quotation.sent_at.desc()).limit(1))
+    sendable = select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
+    current = db.scalar(select(DateHold).where(DateHold.lead_id == lead.id, DateHold.status == HoldStatus.ACTIVE,
+                                               DateHold.expires_at >= clock.now_utc()).order_by(DateHold.created_at.desc()).limit(1))
+    if current:
+        sendable = sendable.where(Quotation.event_date == current.hold_date, Quotation.location_id == current.location_id)
+    q = db.scalar(sendable.order_by(Quotation.sent_at.desc()).limit(1))
     if q is None:
         return {"ok": False, "message": "El ejecutivo todavía no envía una cotización"}
     log(db, lead, None, "QUOTATION", f"{BOT}: mandó la cotización {q.quote_number} por WhatsApp")
