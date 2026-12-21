@@ -119,6 +119,9 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
         if offer.get("date") and location_id in offer.get("locations", {}):
             held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
             state.pop("offer", None)
+            if held is None:
+                return done([Out(f"Lo siento, {offer['locations'][location_id]} ya no está disponible el {long_date(offer['date'])}. "
+                                 "¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
             return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por 48 horas sin costo. "
                              "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
     if reply_id == "otra_fecha":
