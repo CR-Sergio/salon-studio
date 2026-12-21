@@ -7,7 +7,7 @@ description: Drive the real Salón Studio web portal (Next.js) end to end agains
 
 The surface a user touches is the **web portal** (`apps/web`, Next.js) on top of **core-api** (FastAPI) and **whatsapp-broker** (FastAPI). There are also public pages without a session: B04 at `/propuesta/<token>` and the host's access page at `/anfitrion/acceso/<token>`. The mobile app (Expo) is Phase 4 and does not exist yet. The ai-pipeline (GPU) stays out: renders are fake (`E2E_FAKE_RENDER=1`) and the LLM is fake (`E2E_FAKE_LLM=1`).
 
-Everything runs from the repo root in **Git Bash**. Answer in Spanish; MrM reads the evidence.
+Everything runs from the repo root in **Git Bash** on Windows or **bash** on Linux and macOS (Claude VMs included). Set up first with `bash scripts/setup.sh`. Answer in Spanish; MrM reads the evidence.
 
 ## Launch
 
@@ -15,7 +15,7 @@ Everything runs from the repo root in **Git Bash**. Answer in Spanish; MrM reads
 bash .claude/skills/verify-salon-studio/verify.sh up
 ```
 
-- Starts the `db`, `redis` and `storage` containers. Docker Desktop must be running.
+- Starts PostgreSQL and Redis with `scripts/deps.sh`: the `db`, `redis` and `storage` containers when Docker is running, native PostgreSQL and Redis otherwise. Without Docker there is no S3 `storage`, so photo uploads and QR passes fail; every other feature works.
 - Then starts three servers:
   - core-api on **8011** (recreates the `salon_e2e` database with migrations and the seed),
   - broker on **8014** (WhatsApp simulator, fake LLM),

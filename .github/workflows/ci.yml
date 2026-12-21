@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # El camino de una VM de Claude: sin Docker (SALON_DEPS=native), check.sh fast. También revisa los .lock.
+  vm:
+    name: check fast (VM sin Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SALON_DEPS: native
+    steps:
+      - uses: actions/checkout@v4
+      # Misma versión de uv que generó los .lock: otra versión ordena distinto los comentarios y lock.sh --check falla.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: bash scripts/lock.sh --check
+      - run: bash scripts/setup.sh
+      - run: bash scripts/check.sh fast
+
+  # El camino de la PC de MrM: docker compose (PostgreSQL, Redis y S3) y check.sh full = fast + Playwright.
+  docker:
+    name: check full (Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Misma versión de uv que generó los .lock: otra versión ordena distinto los comentarios y lock.sh --check falla.
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.32"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: bash scripts/setup.sh
+      - run: bash scripts/check.sh full
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright
+          path: |
+            apps/web/test-results/
+            apps/web/.e2e-logs/
+          retention-days: 7
