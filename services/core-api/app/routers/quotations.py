@@ -186,6 +186,7 @@ def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User 
     data = body.model_dump(exclude_unset=True)
     if "location_id" in data:
         _check_location(db, user, data["location_id"])
+    _reject_past_date(db, user.tenant_id, data.get("event_date"))
     for key in ("event_date", "guest_count", "location_id"):
         if key in data:
             setattr(q, key, data[key])
@@ -297,6 +298,12 @@ def _lead(db: Session, q: Quotation) -> Lead:
     return db.get(Lead, q.lead_id)
 
 
+def _reject_past_date(db: Session, tenant_id: uuid.UUID, event_date: date | None) -> None:
+    # Operativo §2.3: el anticipo bloquea la fecha de un evento futuro (hoy cuenta, como en el bot)
+    if event_date and event_date < clock.tenant_today(db, tenant_id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La fecha del evento ya pasó")
+
+
 @router.post("/{quotation_id}/send", response_model=QuotationOut, summary="Envía la propuesta: congela el desglose y fija la vigencia")
 def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _draft(_get(db, user, quotation_id, lock=True, write=True))
@@ -304,6 +311,7 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto antes de enviar")
+    _reject_past_date(db, q.tenant_id, q.event_date)
     if q.coupon_id:
         _check_coupon(db, q, db.get(Coupon, q.coupon_id))
     breakdown = _recalculate(db, q)
@@ -378,6 +386,8 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
         _reject_archived(db, q)  # con el evento confirmado los cobros siguen aunque archiven el lead
     if q.status != QuotationStatus.ACCEPTED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
+    if _event(db, q) is None:
+        _reject_past_date(db, q.tenant_id, q.event_date)
     today = clock.tenant_today(db, q.tenant_id)
     if body.paid_at and body.paid_at > today:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La fecha de pago no puede estar en el futuro")

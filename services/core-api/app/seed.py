@@ -113,11 +113,11 @@ def seed_sprint1(db) -> None:
                     assigned_user_id=resp.id, score=score, next_action=nxt)
 
     db.add_all([
-        lead("Fernanda Garza", "& Rodrigo Sada", LeadStage.NEW, ET.BODA, date(2026, 11, 14), 320, 340000, LS.WHATSAPP, mariana, 96, "Enviar brochure preliminar de salones"),
+        lead("Fernanda Garza", "& Rodrigo Sada", LeadStage.NEW, ET.BODA, date.today() + timedelta(days=60), 320, 340000, LS.WHATSAPP, mariana, 96, "Enviar brochure preliminar de salones"),
         lead("Gala Anual Banregio Finanzas", None, LeadStage.NEW, ET.CORPORATIVO, date(2026, 12, 5), 180, 95000, LS.WEB, carlos, 88, "Llamada de calificación con compras"),
         lead("Valeria Ramos", "& Mateo Ruiz", LeadStage.CONTACTED, ET.BODA, date(2027, 3, 20), 250, 240000, LS.WHATSAPP, mariana, 94, "Agendar visita técnica con los novios"),
         lead("XV Años Paulina Zambrano", None, LeadStage.CONTACTED, ET.XV_ANOS, date(2027, 4, 17), 300, 140000, LS.REFERIDO, carlos, 89, "Enviar paquete de banquete 4 tiempos"),
-        lead("Lucía Canales", "& Andrés Clariond", LeadStage.APPOINTMENT, ET.BODA, date(2026, 12, 12), 400, 420000, LS.REFERIDO, mariana, 98, "Recorrido en Salón Gran Imperial con montaje muestra"),
+        lead("Lucía Canales", "& Andrés Clariond", LeadStage.APPOINTMENT, ET.BODA, date.today() + timedelta(days=90), 400, 420000, LS.REFERIDO, mariana, 98, "Recorrido en Salón Gran Imperial con montaje muestra"),
         lead("Cena de Gala Ternium México", None, LeadStage.APPOINTMENT, ET.CORPORATIVO, date(2026, 12, 18), 280, 200000, LS.WEB, sofia, 91, "Degustación ejecutiva de mixología y canapés"),
         lead("Ana Paula Santos", "& Mauricio Sada", LeadStage.PROPOSAL_SENT, ET.BODA, date(2027, 1, 23), 260, 310000, LS.WHATSAPP, mariana, 95, "Seguimiento de propuesta de menú"),
         lead("Camila Herrera", "& Andrés Mora", LeadStage.QUALIFIED, ET.BODA, date(2027, 3, 20), 220, 380000, LS.WHATSAPP, mariana, 94, "Confirmar degustación"),
