@@ -171,6 +171,8 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     location = db.get(Location, uuid.UUID(args["location_id"]))
     if location is None or location.tenant_id != tenant.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recinto no encontrado")
+    if lead.stage == LeadStage.WON:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El evento de este cliente ya está confirmado")
     actor = _actor(db, tenant.id, lead)
     day = date.fromisoformat(args["date"])
     q = _draft_quote(db, lead, actor, day, location.id)

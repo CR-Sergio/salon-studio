@@ -122,6 +122,9 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
         location_id = reply_id.split(":", 1)[1]
         if not (offer.get("date") and location_id in offer.get("locations", {})):
             return done([Out("Esa opción ya no está vigente. Si quieres apartar una fecha, dime cuál te interesa (por ejemplo: 27 de marzo 2027).")])
+        if lead.get("stage") == "WON":
+            state.pop("offer", None)
+            return done([Out("Tu fecha ya está confirmada. Si necesitas algo más de tu evento, escríbenos aquí y tu asesor te atiende.")])
         held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
         state.pop("offer", None)
         if held is None:
