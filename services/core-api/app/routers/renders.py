@@ -291,12 +291,12 @@ def _apply_render(db: Session, job: AiJob) -> None:
                                   "models_version": result.get("models_version"), "repainted_pct": result.get("repainted_pct"),
                                   "color_checks": result.get("color_checks", []), "tableware_check": result.get("tableware_check"),
                                   "checks_ok": result.get("checks_ok", True)}
-    if not result.get("checks_ok", True) and render.quotation_id:  # marcado: no se adjunta solo; el ejecutivo decide
+    q = db.get(Quotation, render.quotation_id) if render.quotation_id else None
+    if q is not None and (not result.get("checks_ok", True) or q.status != QuotationStatus.DRAFT):  # marcado o ya enviada: no se adjunta solo; el ejecutivo decide
         render.selected_items_json = {**render.selected_items_json, "requested_quotation_id": str(render.quotation_id)}
         render.quotation_id = None
-    elif render.quotation_id:
-        q = db.get(Quotation, render.quotation_id)
-        lead = db.get(Lead, q.lead_id) if q is not None else None
+    elif q is not None:
+        lead = db.get(Lead, q.lead_id)
         if lead is not None:
             log(db, lead, SystemActor(render.tenant_id, "Ambientación IA"), "QUOTATION", f"Adjuntó un render de ambientación a la cotización {q.quote_number}")
 
