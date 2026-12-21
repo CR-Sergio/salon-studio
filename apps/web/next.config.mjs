@@ -16,7 +16,8 @@ export default {
   reactStrictMode: true,
   // Las pruebas E2E usan otra carpeta de build para poder correr junto a `npm run dev`
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  experimental: { proxyTimeout: 120_000 }, // subir fotos y generar el PDF pueden tardar más que los 30 s por defecto
+  // subir fotos y generar el PDF pueden tardar más que los 30 s por defecto; el proxy recorta el cuerpo a 10 MB y el core-api acepta fotos de 25 MB
+  experimental: { proxyTimeout: 120_000, middlewareClientMaxBodySize: "30mb" },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },
