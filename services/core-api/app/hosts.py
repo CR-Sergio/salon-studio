@@ -47,9 +47,9 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
         return None
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
         log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
-        if not existing.session_version:
-            return new_invite(db, lead, existing.id)
-        now = clock.now_utc()  # ya tiene contraseña: queda la liga (invitación usada) y entra a su panel de siempre
+        # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la
+        # cuenta; si aún no la activa, la invitación pendiente del primer lead sigue sirviendo.
+        now = clock.now_utc()
         db.add(HostInvite(tenant_id=lead.tenant_id, user_id=existing.id, lead_id=lead.id,
                           token_hash=token_hash(secrets.token_urlsafe(32)), expires_at=now, used_at=now))
         return f"{WEB_PUBLIC_URL}/anfitrion"
