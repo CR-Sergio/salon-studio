@@ -9,7 +9,7 @@ import uuid
 from datetime import date
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -31,7 +31,9 @@ def active_hold(db: Session, location_id: uuid.UUID, day: date) -> DateHold | No
 
 
 def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uuid.UUID) -> DateHold | None:
-    """Comprueba que el lead puede usar recinto + fecha. Devuelve su propio apartado vigente, si lo tiene."""
+    """Comprueba que el lead puede usar recinto + fecha. Devuelve su propio apartado vigente, si lo tiene.
+    Candado transaccional por recinto y fecha (se suelta al commit): apartar y registrar el anticipo se serializan."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"{location_id}:{day.isoformat()}", 0))))
     expire_stale_holds(db, location_id, day)
     if db.scalar(select(Event.id).where(Event.location_id == location_id, Event.event_date == day)):
         raise HTTPException(status.HTTP_409_CONFLICT, "El recinto ya tiene un evento confirmado ese día")
