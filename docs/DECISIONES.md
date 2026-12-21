@@ -405,3 +405,9 @@ Los mockups no coinciden y los documentos no lo dicen:
   - Q34: P-45 borra también las alergias y los comentarios de la encuesta. El nombre del invitado se conserva.
   - Q36: en un evento cancelado, los 90 días de P-45 cuentan desde la fecha del evento, como dice P-45.
   - Q29 a Q33, Q35 y Q37 a Q40: aprobadas como están propuestas en el §10.
+
+## Bucle agéntico de refinamiento (21/12/2026) · pedido por MrM
+- **Qué es:** 6 cazadores de errores en paralelo (Opus, pstack, de punta a punta en la app real) → un issue de GitHub por error confirmado → un `fixer` por issue → un cazador nuevo audita lo integrado → si encuentra errores, otra ronda.
+- **Criterio de salida:** termina cuando una re-auditoría no confirma ningún error nuevo de severidad media o alta, o al llegar a 3 rondas; lo que quede abierto se reporta a MrM con su issue.
+- **Límites de los agentes que escriben código** (metodología de pstack/poteto: worker.md y el playbook Bug fix): están en `.claude/agents/fixer.md` y los hace cumplir `scripts/agent-scope.sh`. Un issue por fixer; prueba que falla en el primer commit y arreglo después; nunca editar una prueba existente; hasta 250 líneas de código; sin tocar el SRS, la Definición Operativa, `CLAUDE.md`, `.claude/`, `scripts/`, CI, mockups, dependencias ni migraciones existentes; una decisión que los documentos no toman queda como *pendiente* y el fixer se detiene; zona roja pasa por el agente `reviewer` antes de integrar.
+- **Ramas:** los fixers trabajan en worktrees aislados; el líder integra sus commits en la rama de la sesión y abre un PR por ronda que cierra sus issues.
