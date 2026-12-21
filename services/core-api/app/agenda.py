@@ -5,8 +5,9 @@ Notas aprobadas del Sprint 4 (PLAN_FASE1):
 - Validación cruzada: no se aparta una fecha con EVENT, ni se crea un EVENT sobre un apartado ACTIVE de otro lead.
 - Un evento por recinto por día (índice único en EVENTS).
 """
+import math
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, select, update
@@ -28,6 +29,11 @@ def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
 def active_hold(db: Session, location_id: uuid.UUID, day: date) -> DateHold | None:
     return db.scalar(select(DateHold).where(DateHold.location_id == location_id, DateHold.hold_date == day,
                                             DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc()))
+
+
+def hours_left(expires_at: datetime) -> int:
+    """Horas completas que le quedan a un apartado, redondeadas hacia arriba (Operativo §3.1)."""
+    return max(1, math.ceil((expires_at - clock.now_utc()) / timedelta(hours=1)))
 
 
 def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uuid.UUID) -> DateHold | None:

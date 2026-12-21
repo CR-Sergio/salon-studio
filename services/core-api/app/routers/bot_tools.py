@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals
 from app.activity import SystemActor, log
-from app.agenda import active_hold, expire_stale_holds
+from app.agenda import active_hold, expire_stale_holds, hours_left
 from app.db import get_db
 from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
                         Quotation, QuotationStatus, User, UserRole)
@@ -181,7 +181,8 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     lead.preferred_location_id = location.id
     db.commit()
     return {"location": location.name, "date": day.isoformat(), "expires_at": hold.expires_at.isoformat() if hold else None,
-            "quotation_id": str(q.id), "stage": lead.stage.value, "hold_hours": get_rules(db, tenant.id).tentative_hold_hours}
+            "quotation_id": str(q.id), "stage": lead.stage.value,
+            "hold_hours": hours_left(hold.expires_at) if hold else get_rules(db, tenant.id).tentative_hold_hours}
 
 
 @internal.post("/book-appointment")

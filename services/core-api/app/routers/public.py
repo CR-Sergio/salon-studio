@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals, ratelimit, storage
 from app.activity import log
-from app.agenda import taken_by_other
+from app.agenda import hours_left, taken_by_other
 from app.db import get_db
 from app.hosts import token_hash
 from app.models import AIRenderCache, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
@@ -59,7 +59,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
             "items": [{"name": i.item_name, "category": i.category.value, "quantity": str(i.quantity), "unit_price": str(i.unit_price),
                        "total": str(i.line_total)} for i in out.items],
             "breakdown": out.breakdown, "accepted_at": out.accepted_at, "hold_expires_at": out.hold_expires_at,
-            "hold_hours": get_rules(db, q.tenant_id).tentative_hold_hours,
+            "hold_hours": hours_left(out.hold_expires_at) if out.hold_expires_at else get_rules(db, q.tenant_id).tentative_hold_hours,
             "event_confirmed": out.event_id is not None, "date_held_by_other": out.date_held_by_other,
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
             "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
