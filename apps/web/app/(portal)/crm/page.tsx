@@ -71,7 +71,7 @@ export default function CrmPage() {
     if (lead.stage === stage) return;
     if (stage === "WON") {
       // DEC P-6 · Operativo §2.3
-      setNotice("Un lead pasa a Ganado al registrar su anticipo (Sprint 4), no arrastrándolo.");
+      setNotice("Un lead pasa a Ganado al registrar su anticipo, no arrastrándolo.");
       return;
     }
     const previous = leads;

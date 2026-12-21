@@ -328,7 +328,7 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
           <input name="file" type="file" required accept={ACCEPT} className="block w-full text-label file:mr-2 file:rounded-control file:border-0 file:bg-surface-high file:px-3 file:py-1.5" />
         </label>
         <p className="text-label font-normal text-on-surface-variant">
-          Foto de la zona <strong>vacía o con distribución base</strong> (SRS §2.1): por ejemplo, las mesas con su mantel liso y las sillas
+          Foto de la zona <strong>vacía o con distribución base</strong>: por ejemplo, las mesas con su mantel liso y las sillas
           puestas, sin vajilla ni centros de mesa; la pista despejada; la entrada sin arreglos. JPEG, PNG, WebP o HEIC; máx. 25 MB;
           lado corto de al menos 1024 px.
         </p>

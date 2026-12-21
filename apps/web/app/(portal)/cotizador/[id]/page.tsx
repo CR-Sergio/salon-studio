@@ -229,7 +229,7 @@ export default function QuotationPage() {
               </Link>
             )}
             {editable && (
-              <button type="button" onClick={() => send("/send", "POST")} title="Congela los precios y fija la vigencia (Operativo §2.2)"
+              <button type="button" onClick={() => send("/send", "POST")} title="Congela los precios y fija la vigencia"
                 className="flex h-12 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar propuesta al cliente
               </button>
@@ -277,7 +277,7 @@ export default function QuotationPage() {
                 detail={Number(b.volume_discount.percentage) > 0 ? `−${Number(b.volume_discount.percentage)}% sobre ${cents(b.volume_discount.base)} = −${cents(b.volume_discount.amount)}` : "No alcanza ningún tramo"} />
               <Rule active={b.discount_source === "COUPON"} icon="loyalty" title={q.coupon_code ? `Cupón ${q.coupon_code}` : "Cupón"}
                 detail={q.coupon_code ? `−${Number(b.coupon_discount.percentage)}% sobre el subtotal = −${cents(b.coupon_discount.amount)}` : "Sin cupón"} />
-              {b.discount_source && <li className="text-label text-on-surface-variant">Los descuentos no se acumulan: se aplica el mayor (P-13).</li>}
+              {b.discount_source && <li className="text-label text-on-surface-variant">Los descuentos no se acumulan: se aplica el mayor.</li>}
               <Rule active={b.holiday_surcharge.applies} icon="celebration" title="Recargo por fecha festiva"
                 detail={b.holiday_surcharge.applies ? `${b.holiday_surcharge.name}: +${Number(b.holiday_surcharge.percentage)}% sobre la renta = +${cents(b.holiday_surcharge.amount)}` : "La fecha no es festiva"} />
               <Rule active icon="info" title="Tolerancia de aforo"
@@ -318,7 +318,7 @@ export default function QuotationPage() {
                   <p className="flex justify-between font-semibold"><span>{PAYMENT_LABEL[p.kind]} ({Number(p.percentage)}%)</span><span>{cents(p.amount)}</span></p>
                   <p className={`text-label ${p.due_adjusted ? "font-bold text-error" : "text-on-surface-variant"}`}>
                     {p.kind === "DEPOSIT"
-                      ? "Al aceptar la propuesta; bloquea la fecha (Operativo §2.3)"
+                      ? "Al aceptar la propuesta; bloquea la fecha"
                       : !p.due_date
                         ? "Define la fecha del evento"
                         : p.due_adjusted

@@ -127,7 +127,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de la Propuesta</h2>
-            <span className="text-label font-normal text-on-surface-variant">{groups.length} secciones</span>
+            <span className="text-label font-normal text-on-surface-variant">{groups.length} {groups.length === 1 ? "sección" : "secciones"}</span>
           </div>
           <div className="mt-3 space-y-2">
             {groups.map(([cat, items], n) => (

@@ -103,7 +103,7 @@ export default function DashboardPage() {
             <section className="col-span-12 overflow-hidden rounded-card border border-outline bg-surface shadow-card xl:col-span-8" aria-label="Próximos eventos">
               <div className="border-b border-outline/60 px-6 py-4">
                 <h2 className="text-xl font-bold">Próximos eventos <span className="ml-2 rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_events.length} confirmados</span></h2>
-                <p className="text-on-surface-variant">Eventos con anticipo cubierto (Operativo §2.3).</p>
+                <p className="text-on-surface-variant">Eventos con anticipo cubierto.</p>
               </div>
               <ul className="divide-y divide-outline/60">
                 {data.upcoming_events.map((e) => {
