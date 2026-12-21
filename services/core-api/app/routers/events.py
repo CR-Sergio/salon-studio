@@ -261,6 +261,7 @@ def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db:
                                                        "message": "Completa los datos del evento: anfitriones y platillos"})
     if whatsapp.WHATSAPP_SIMULATOR:  # P-39: en desarrollo el canal simulado (con sus plantillas aprobadas) debe existir
         whatsapp.simulator_channel(db, event.tenant_id)
+    db.execute(select(Event.id).where(Event.id == event.id).with_for_update())
     pending = db.execute(select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id)
                          .where(Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_(None))
                          .order_by(Guest.first_name).with_for_update(of=Guest)).all()
