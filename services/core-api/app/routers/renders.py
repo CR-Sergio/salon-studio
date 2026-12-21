@@ -24,7 +24,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import ai, clock, storage
-from app.activity import log
+from app.activity import SystemActor, log
 from app.db import get_db
 from app.models import (
     AiJob, AiJobKind, AiJobStatus, AIRenderCache, CatalogCategory, DecorationCatalog, Lead, LocationPhoto, Module, PhotoStatus,
@@ -144,8 +144,9 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Foto no encontrada")
     if photo.status != PhotoStatus.READY:
         raise HTTPException(status.HTTP_409_CONFLICT, "La foto todavía no está lista (profundidad y máscaras)")
-    if body.quotation_id and db.scalar(select(Quotation.id).where(Quotation.id == body.quotation_id, Quotation.tenant_id == user.tenant_id)) is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
+    quotation = _quotation(db, user, body.quotation_id) if body.quotation_id else None
+    if quotation is not None and quotation.status != QuotationStatus.DRAFT:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Solo se adjuntan renders a una cotización en borrador")
     try:
         ids = list(dict.fromkeys(uuid.UUID(i) for i in body.selected_decoration_ids))
     except ValueError:
@@ -183,7 +184,12 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
     if hit is not None:  # caché: la misma combinación no vuelve a la GPU ni consume cuota
         if hit.status != AiJobStatus.DONE:
             response.status_code = status.HTTP_202_ACCEPTED
-        return _out(hit, cached=hit.status == AiJobStatus.DONE, extra_warnings=warnings + [w for w in hit.warnings or [] if w not in warnings])
+        if hit.status == AiJobStatus.DONE and quotation is not None and (hit.selected_items_json or {}).get("checks_ok", True):
+            hit = _attach(db, user, quotation, hit)
+            db.commit()
+        out = _out(hit, cached=hit.status == AiJobStatus.DONE, extra_warnings=warnings + [w for w in hit.warnings or [] if w not in warnings])
+        out.selected_decoration_ids = [str(i) for i in ids]
+        return out
 
     check_quota(db, user.tenant_id, UsageKind.RENDER)  # también bloquea al tenant: los conteos van en fila
     recent = db.scalar(select(func.count()).select_from(AIRenderCache).where(
@@ -288,6 +294,11 @@ def _apply_render(db: Session, job: AiJob) -> None:
     if not result.get("checks_ok", True) and render.quotation_id:  # marcado: no se adjunta solo; el ejecutivo decide
         render.selected_items_json = {**render.selected_items_json, "requested_quotation_id": str(render.quotation_id)}
         render.quotation_id = None
+    elif render.quotation_id:
+        q = db.get(Quotation, render.quotation_id)
+        lead = db.get(Lead, q.lead_id) if q is not None else None
+        if lead is not None:
+            log(db, lead, SystemActor(render.tenant_id, "Ambientación IA"), "QUOTATION", f"Adjuntó un render de ambientación a la cotización {q.quote_number}")
 
 
 def _apply_embedding(db: Session, job: AiJob) -> None:
@@ -318,6 +329,21 @@ def _quotation(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
     return q
 
 
+def _attach(db: Session, user: User, q: Quotation, r: AIRenderCache) -> AIRenderCache:
+    if r.quotation_id not in (None, q.id):  # el mismo render (caché) ya está en otra cotización: cada una tiene su fila
+        r = AIRenderCache(id=uuid.uuid4(), tenant_id=r.tenant_id, location_photo_id=r.location_photo_id, cache_key=r.cache_key, level=r.level,
+                          lighting_preset=r.lighting_preset, status=r.status, provider=r.provider, warnings=r.warnings,
+                          selected_items_json=r.selected_items_json, rendered_image_url=r.rendered_image_url,
+                          generation_time_ms=r.generation_time_ms, finished_at=r.finished_at)
+        db.add(r)
+    if r.quotation_id != q.id:
+        r.quotation_id = q.id
+        lead = db.get(Lead, q.lead_id)
+        if lead is not None:
+            log(db, lead, user, "QUOTATION", f"Adjuntó un render de ambientación a la cotización {q.quote_number}")
+    return r
+
+
 @quotation_router.post("/{quotation_id}/renders/{render_id}", response_model=RenderOut, summary="Adjunta un render a la cotización (SRS §2.4 paso 4)")
 def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, confirm: bool = False, user: User = Depends(crm_user),
                   db: Session = Depends(get_db)):
@@ -333,17 +359,7 @@ def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, confirm: bool =
         raise HTTPException(status.HTTP_409_CONFLICT, {
             "code": "QUALITY_CHECK_FAILED",
             "message": "Este render no pasó las verificaciones (vajilla o color). Revísalo; si aun así quieres adjuntarlo, confírmalo."})
-    if r.quotation_id not in (None, q.id):  # el mismo render (caché) ya está en otra cotización: cada una tiene su fila
-        r = AIRenderCache(id=uuid.uuid4(), tenant_id=r.tenant_id, location_photo_id=r.location_photo_id, cache_key=r.cache_key, level=r.level,
-                          lighting_preset=r.lighting_preset, status=r.status, provider=r.provider, warnings=r.warnings,
-                          selected_items_json=r.selected_items_json, rendered_image_url=r.rendered_image_url,
-                          generation_time_ms=r.generation_time_ms, finished_at=r.finished_at)
-        db.add(r)
-    if r.quotation_id != q.id:
-        r.quotation_id = q.id
-        lead = db.get(Lead, q.lead_id)
-        if lead is not None:
-            log(db, lead, user, "QUOTATION", f"Adjuntó un render de ambientación a la cotización {q.quote_number}")
+    r = _attach(db, user, q, r)
     db.commit()
     return _out(r)
 
