@@ -6,6 +6,7 @@ apartar la fecha 48 h, registrar pagos y, al cubrir el anticipo, crear el EVENT 
 """
 import json
 import uuid
+from contextlib import contextmanager
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -275,9 +276,12 @@ def _expire_if_due(db: Session, q: Quotation) -> bool:
     return False
 
 
-def _commit_or_conflict(db: Session) -> None:
-    """Dos cotizaciones distintas que apartan o confirman el mismo recinto y día a la vez: la base deja pasar solo una."""
+@contextmanager
+def _commit_or_conflict(db: Session):
+    """Dos cotizaciones distintas que apartan o confirman el mismo recinto y día a la vez: la base deja pasar solo una.
+    El índice único salta en el flush o en el commit; ambos caen en un 409."""
     try:
+        yield
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -337,14 +341,14 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto")
     existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
-    if existing is None:
-        hours = get_rules(db, q.tenant_id).tentative_hold_hours
-        hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
-                        expires_at=clock.now_utc() + timedelta(hours=hours))
-        db.add(hold)
-        db.flush()
-        log(db, _lead(db, q), user, "HOLD", f"Apartó el {q.event_date:%d/%m/%Y} por {hours} h sin anticipo")
-    _commit_or_conflict(db)
+    with _commit_or_conflict(db):
+        if existing is None:
+            hours = get_rules(db, q.tenant_id).tentative_hold_hours
+            hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
+                            expires_at=clock.now_utc() + timedelta(hours=hours))
+            db.add(hold)
+            db.flush()
+            log(db, _lead(db, q), user, "HOLD", f"Apartó el {q.event_date:%d/%m/%Y} por {hours} h sin anticipo")
     return get_quotation(quotation_id, user, db)
 
 
@@ -368,24 +372,23 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     if paid + body.amount > q.total:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente ({q.total - paid} MXN)")
     lead = _lead(db, q)
-    db.add(Payment(tenant_id=q.tenant_id, quotation_id=q.id, kind=body.kind, amount=body.amount,
-                   paid_at=body.paid_at or today, notes=body.notes, registered_by=user.id))
-    log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
+    host_url = None
+    with _commit_or_conflict(db):
+        db.add(Payment(tenant_id=q.tenant_id, quotation_id=q.id, kind=body.kind, amount=body.amount,
+                       paid_at=body.paid_at or today, notes=body.notes, registered_by=user.id))
+        log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
 
-    deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
-    if _event(db, q) is None and paid + body.amount >= deposit:
-        # Operativo §2.3: el anticipo bloquea la fecha en definitiva → EVENT, apartado CONVERTED, lead WON
-        own_hold = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
-        db.add(Event(quotation_id=q.id, tenant_id=q.tenant_id, location_id=q.location_id, event_date=q.event_date,
-                     title=" ".join(filter(None, [lead.first_name, lead.last_name])), event_type=lead.event_type, max_capacity=q.guest_count))
-        if own_hold:
-            own_hold.status = HoldStatus.CONVERTED
-        lead.stage = LeadStage.WON
-        log(db, lead, user, "EVENT", f"Anticipo cubierto: evento confirmado el {q.event_date:%d/%m/%Y}")
-        host_url = create_host_access(db, lead)  # P-43: acceso del anfitrión al pasar a WON
-    else:
-        host_url = None
-    _commit_or_conflict(db)
+        deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
+        if _event(db, q) is None and paid + body.amount >= deposit:
+            # Operativo §2.3: el anticipo bloquea la fecha en definitiva → EVENT, apartado CONVERTED, lead WON
+            own_hold = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
+            db.add(Event(quotation_id=q.id, tenant_id=q.tenant_id, location_id=q.location_id, event_date=q.event_date,
+                         title=" ".join(filter(None, [lead.first_name, lead.last_name])), event_type=lead.event_type, max_capacity=q.guest_count))
+            if own_hold:
+                own_hold.status = HoldStatus.CONVERTED
+            lead.stage = LeadStage.WON
+            log(db, lead, user, "EVENT", f"Anticipo cubierto: evento confirmado el {q.event_date:%d/%m/%Y}")
+            host_url = create_host_access(db, lead)  # P-43: acceso del anfitrión al pasar a WON
     if host_url:
         from app.routers.whatsapp_portal import notify_host  # diferido: whatsapp_portal importa este módulo
         notify_host(db, lead, host_url)
