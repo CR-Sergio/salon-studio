@@ -8,7 +8,7 @@ import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
-import { dateTime, money, salonYear, shortDate } from "@/lib/format";
+import { cents, dateTime, salonYear, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
 const TABS = [
@@ -375,7 +375,7 @@ function OvertimeItems() {
         {overtime.map((i) => (
           <li key={i.id} className="flex items-center justify-between py-2">
             <span>{i.item_name}</span>
-            <span className="font-semibold">{money(i.unit_price)} <span className="text-label font-medium text-on-surface-variant">{CHARGE_UNIT_LABEL[i.charge_unit]}</span></span>
+            <span className="font-semibold">{cents(i.unit_price)} <span className="text-label font-medium text-on-surface-variant">{CHARGE_UNIT_LABEL[i.charge_unit]}</span></span>
           </li>
         ))}
         {overtime.length === 0 && <li className="py-2 text-on-surface-variant">Aún no hay insumos por hora en el catálogo.</li>}
