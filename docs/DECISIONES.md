@@ -411,3 +411,12 @@ Los mockups no coinciden y los documentos no lo dicen:
 - **Criterio de salida:** termina cuando una re-auditoría no confirma ningún error nuevo de severidad media o alta, o al llegar a 3 rondas; lo que quede abierto se reporta a MrM con su issue.
 - **Límites de los agentes que escriben código** (metodología de pstack/poteto: worker.md y el playbook Bug fix): están en `.claude/agents/fixer.md` y los hace cumplir `scripts/agent-scope.sh`. Un issue por fixer; prueba que falla en el primer commit y arreglo después; nunca editar una prueba existente; hasta 250 líneas de código; sin tocar el SRS, la Definición Operativa, `CLAUDE.md`, `.claude/`, `scripts/`, CI, mockups, dependencias ni migraciones existentes; una decisión que los documentos no toman queda como *pendiente* y el fixer se detiene; zona roja pasa por el agente `reviewer` antes de integrar.
 - **Ramas:** los fixers trabajan en worktrees aislados; el líder integra sus commits en la rama de la sesión y abre un PR por ronda que cierra sus issues.
+- **Reglas que tomaron los fixers de la ronda 1 (para revisión de MrM; extienden, no contradicen):**
+  - #3: un lead archivado no avanza su cotización (409), salvo los cobros de una cotización que ya tiene evento confirmado: el 2.º pago y la liquidación siguen.
+  - #9: no se cotiza, envía ni confirma con anticipo un evento con fecha pasada en la zona del salón (422); hoy sí se acepta. El seed calcula sus fechas desde hoy.
+  - #10: al enviar, un cupón desactivado, vencido o sin usos da 422 y la cotización sigue en borrador; no se quita en silencio.
+  - #17: una invitación ya enviada no se vuelve a autorizar (403 `ALREADY_SENT`, sin consumo de cupo).
+  - #19: apartar otra fecha libera los apartados ACTIVE anteriores del mismo lead, con nota en la bitácora.
+  - #28: una foto tan alargada que al limitarla a 4096 px el lado corto queda bajo 1024 px se rechaza (422).
+  - #24: más de 5000 filas en la importación de invitados da 422 `FILE_TOO_LARGE` (todo o nada).
+- **Pendientes para MrM:** congelar la política de cancelación al enviar la cotización (hoy B04 y el PDF muestran la vigente, #12); los anfitriones y el límite de usuarios del plan (#25); el cliente que repite con el mismo correo (#22).
