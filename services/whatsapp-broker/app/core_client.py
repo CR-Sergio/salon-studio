@@ -30,8 +30,8 @@ def _post(path: str, payload: dict) -> httpx.Response:
 
 
 def authorize_send(tenant_id: str, kind: str = "COMMERCIAL", guest: dict | None = None) -> None:
-    """Sprint 11: con kind = GUESTS va `guest = {invitation_id, purpose, qr_code_hash?}` (SPRINT11_DISENO §6.2)
-    o, en la encuesta, `{survey_id, purpose}` (SPRINT11B_DISENO §5.4)."""
+    """Sprint 11: con kind = GUESTS va `guest = {invitation_id, purpose, qr_code_hash?}` (SPRINT11_DISENO §6.2),
+    `{survey_id, purpose}` en la encuesta o `{notice_id, purpose}` en el aviso de cancelación (SPRINT11B_DISENO §5.4)."""
     r = _post("authorize-send", {"tenant_id": tenant_id, "kind": kind, **({"guest": guest} if guest else {})})
     if r.status_code in (403, 429):
         detail = r.json().get("detail", {})
@@ -63,15 +63,20 @@ def llm_config() -> dict:
 
 
 def maintenance(path: str) -> dict:
-    """Sprint 11b · tick: surveys/due, retention/due y retention/<id>/done (todos los salones)."""
+    """Sprint 11b · tick: cancel-notices/due, surveys/due, retention/due y retention/<id>/done (todos los salones)."""
     r = _post(path, {})
     r.raise_for_status()
     return r.json()
 
 
 def surveys(path: str, tenant_id: str, **body) -> httpx.Response:
-    """C05: tap, comment y <id>/failed."""
+    """C05: tap y comment."""
     return _post(f"surveys/{path}", {"tenant_id": tenant_id, **body})
+
+
+def outgoing_failed(path: str, row_id: str, tenant_id: str) -> None:
+    """surveys/<id>/failed y cancel-notices/<id>/failed: el proveedor falló después de autorizar."""
+    _post(f"{path}/{row_id}/failed", {"tenant_id": tenant_id}).raise_for_status()
 
 
 def guests(path: str, tenant_id: str, **body) -> httpx.Response:

@@ -141,10 +141,11 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
     elif not window_open(contact):
         raise WindowClosed()
     core_client.authorize_send(str(channel.tenant_id), module, guest)
+    survey = {"survey_id": guest["survey_id"]} if guest and guest.get("survey_id") else {}  # así worker sabe que el texto que sigue es de la encuesta
     provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
     mid = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="OUT",
-                                             provider_message_id=provider_id, kind=kind, body=redact(payload), status="SENT",
+                                             provider_message_id=provider_id, kind=kind, body={**redact(payload), **survey}, status="SENT",
                                              sender="AGENT" if agent_user_id else "BOT", agent_user_id=agent_user_id))
     return mid

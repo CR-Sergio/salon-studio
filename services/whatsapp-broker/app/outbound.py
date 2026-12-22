@@ -201,32 +201,27 @@ def send_host_cancel_notice(job: dict) -> str | None:
     return None
 
 
-def send_guest_cancel_notices(job: dict) -> None:
-    try:
-        channel = _channel(job["tenant_id"])
-    except HTTPException:
-        log.warning("avisos de cancelación sin canal de WhatsApp activo")
-        return
-    for item in job.get("guests", []):
-        guest = {"invitation_id": item["invitation_id"], "purpose": "CANCEL_NOTICE"}
-        try:
-            send(channel, _contact(channel, str(item["phone"]), None), cancel_template(item["vars"]), kind="template", module="GUESTS", guest=guest)
-        except Exception as e:  # noqa: BLE001 · un aviso que no sale no detiene a los demás
-            log.warning("aviso de cancelación %s sin enviar: %s", item["invitation_id"], type(e).__name__)
-
-
-def send_survey(item: dict) -> None:
-    """authorize-send escribe sent_at (una sola vez). Si el proveedor falla después, se borra y el siguiente tick la repite."""
-    tenant_id, survey_id = item["tenant_id"], item["survey_id"]
+def _send_outgoing(item: dict, key: str, purpose: str, path: str, payload: dict) -> None:
+    """Un mensaje del tick (core-api app/outgoing.py). authorize-send escribe sent_at una sola vez; si el proveedor falla
+    después, el core-api lo borra, devuelve el cupo y lo vuelve a dar más tarde. Lo no autorizado no se regresa."""
+    tenant_id, row_id = item["tenant_id"], item[key]
     try:
         channel = _channel(tenant_id)
     except HTTPException:
+        log.warning("%s %s sin canal de WhatsApp activo", path, row_id)
         return
     try:
-        send(channel, _contact(channel, str(item["phone"]), None), survey_template(survey_id, item["vars"]), kind="template", module="GUESTS",
-             guest={"survey_id": survey_id, "purpose": "SURVEY"})
+        send(channel, _contact(channel, str(item["phone"]), None), payload, kind="template", module="GUESTS", guest={key: row_id, "purpose": purpose})
     except (core_client.SendBlocked, TemplateNotApproved) as e:
-        log.warning("encuesta %s sin enviar: %s", survey_id, type(e).__name__)
+        log.warning("%s %s sin enviar: %s", path, row_id, type(e).__name__)
     except Exception as e:  # noqa: BLE001 · falla del proveedor
-        log.warning("encuesta %s falló: %s", survey_id, type(e).__name__)
-        core_client.surveys(f"{survey_id}/failed", tenant_id).raise_for_status()
+        log.warning("%s %s falló: %s", path, row_id, type(e).__name__)
+        core_client.outgoing_failed(path, row_id, tenant_id)
+
+
+def send_guest_cancel_notice(item: dict) -> None:
+    _send_outgoing(item, "notice_id", "CANCEL_NOTICE", "cancel-notices", cancel_template(item["vars"]))
+
+
+def send_survey(item: dict) -> None:
+    _send_outgoing(item, "survey_id", "SURVEY", "surveys", survey_template(item["survey_id"], item["vars"]))

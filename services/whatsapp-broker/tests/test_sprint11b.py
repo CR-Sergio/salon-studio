@@ -12,7 +12,7 @@ from app.db import bot_turns, contacts, engine, messages, templates
 from tests.conftest import make_channel
 from tests.test_sprint11 import PHONE, guest_core, say
 
-SURVEY = str(uuid.uuid4())
+SURVEY, NOTICE = str(uuid.uuid4()), str(uuid.uuid4())
 VARS = {"name": "Familia López", "event": "Boda Camila & Andrés", "location": "Salón Gran Imperial"}
 CANCEL = {**VARS, "event_date": "2027-03-20", "detail": "Si tienes dudas, escribe al salón."}
 
@@ -27,18 +27,20 @@ def salon():
     return channel
 
 
-def surveys_core(monkeypatch, comment=404):
+def surveys_core(monkeypatch, comment=404, tenant_id=None):
     """Suma las rutas de la encuesta al core-api en memoria; devuelve lo que recibió."""
     base, seen = core_client._post, []
 
     def post(path, body):
-        if not path.startswith(("surveys/", "retention/")):
+        if not path.startswith(("surveys/", "retention/", "cancel-notices/")):
             return base(path, body)
         seen.append((path, body))
         code, data = 200, {"ok": True}
         if path == "surveys/tap":
             data = {"survey_id": SURVEY, "message": {"text": "¿Y el *banquete*?", "buttons": [
                 {"id": f"enc:{SURVEY}:banquet:{v}", "title": t} for t, v in (("5 · Excelente", "5"), ("4 · Muy bien", "4"), ("1 a 3", "bajo"))]}}
+        elif path == "cancel-notices/due":
+            data = {"items": [{"notice_id": NOTICE, "tenant_id": tenant_id, "phone": PHONE, "vars": CANCEL}]}
         elif path == "surveys/comment":
             code, data = comment, {"survey_id": SURVEY, "message": {"text": "¡Gracias por tu comentario!"}}
         return httpx.Response(code, json=data, request=httpx.Request("POST", "http://core/" + path))
@@ -73,7 +75,7 @@ def message(channel, contact_id, created_at):
 def test_el_tick_manda_la_plantilla_de_la_encuesta_con_sus_3_botones(core, monkeypatch, salon):
     guest_core(core, monkeypatch)
     item = {"survey_id": SURVEY, "tenant_id": str(salon["tenant_id"]), "phone": PHONE, "vars": VARS}
-    monkeypatch.setattr(core_client, "maintenance", lambda path: {"items": [item], "events": []})
+    monkeypatch.setattr(core_client, "maintenance", lambda path: {"items": [item] if path == "surveys/due" else [], "events": []})
     maintenance.tick()
     [body] = outs(salon)
     assert body["template"]["name"] == "encuesta_evento"
@@ -96,14 +98,35 @@ def test_un_toque_de_la_encuesta_va_al_core_api_aunque_un_vendedor_tomo_la_conve
     assert state["authorize"] == [("GUESTS", {"survey_id": SURVEY, "purpose": "ANSWER"})]
 
 
-def test_el_texto_despues_de_calificar_es_el_comentario_y_si_no_sigue_la_ruta_de_siempre(client, core, monkeypatch, queue, salon):
+def asked(channel, contact_id, body, **values):
+    with engine.begin() as conn:
+        conn.execute(insert(messages).values(id=uuid.uuid4(), tenant_id=channel["tenant_id"], channel_id=channel["id"], contact_id=contact_id, direction="OUT",
+                                             kind="text", sender="BOT", body=body, status="SENT", **values))
+
+
+@pytest.mark.parametrize("mode", ["BOT", "HUMAN"])
+def test_el_texto_que_contesta_a_la_encuesta_es_el_comentario(client, core, monkeypatch, queue, salon, mode):
     guest_core(core, monkeypatch, guest=False)
-    surveys_core(monkeypatch, comment=200)
+    seen = surveys_core(monkeypatch, comment=200)
+    say(client, salon, queue, reply={"id": f"enc:{SURVEY}:service:5", "title": "5 · Excelente"})
+    with engine.begin() as conn:
+        conn.execute(update(contacts).values(mode=mode))
     say(client, salon, queue, "Faltó hielo en la barra")
-    assert [b["text"]["body"] for b in outs(salon)] == ["¡Gracias por tu comentario!"]
-    surveys_core(monkeypatch, comment=404)
-    say(client, salon, queue, "Quiero cotizar una boda")
-    assert len(outs(salon)) > 1 and "comentario" not in json.dumps(outs(salon)[-1], ensure_ascii=False)
+    assert (seen[-1][0], seen[-1][1]["survey_id"], seen[-1][1]["text"]) == ("surveys/comment", SURVEY, "Faltó hielo en la barra")
+    assert outs(salon)[-1]["text"]["body"] == "¡Gracias por tu comentario!"
+
+
+@pytest.mark.parametrize("last,text", [
+    ({"text": {"body": "¿Alguien tiene alergia?"}}, "Soy alérgico a la nuez"),  # lo último fue de otro flujo o de un vendedor
+    ({"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY}, "Quiero hablar con un asesor"),
+    ({"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY}, "Quiero cotizar una boda"),
+])
+def test_un_texto_que_no_contesta_a_la_encuesta_sigue_su_ruta(client, core, monkeypatch, queue, salon, last, text):
+    guest_core(core, monkeypatch, guest=False)
+    seen = surveys_core(monkeypatch, comment=200)
+    asked(salon, open_contact(salon), last)
+    say(client, salon, queue, text)
+    assert seen == [] and len(outs(salon)) > 1
 
 
 def test_si_el_proveedor_falla_la_encuesta_queda_para_el_siguiente_tick(core, monkeypatch, salon):
@@ -120,19 +143,22 @@ def test_si_el_proveedor_falla_la_encuesta_queda_para_el_siguiente_tick(core, mo
 # ---------- P-42 ----------
 def cancel_job(client, salon, **extra):
     raw = json.dumps({"kind": "COMMERCIAL", "modules": ["WHATSAPP_COMERCIAL"], "action": "SEND_CANCEL_NOTICE", "tenant_id": str(salon["tenant_id"]),
-                      "exp": datetime.now(timezone.utc).timestamp() + 60, "host": {"phone": "+528110000000", "lead_id": str(uuid.uuid4()), "vars": CANCEL},
-                      "guests": [{"phone": PHONE, "invitation_id": SURVEY, "vars": CANCEL}], **extra}).encode()
+                      "exp": datetime.now(timezone.utc).timestamp() + 60, "host": {"phone": "+528110000000", "lead_id": str(uuid.uuid4()), "vars": CANCEL}, **extra}).encode()
     return client.post("/internal/jobs", content=raw, headers={"X-Signature": core_client.sign(raw)})
 
 
 def test_el_aviso_de_cancelacion_va_al_anfitrion_y_a_los_invitados(client, core, monkeypatch, salon):
     state = guest_core(core, monkeypatch)
+    seen = surveys_core(monkeypatch, tenant_id=str(salon["tenant_id"]))
     r = cancel_job(client, salon)
-    assert (r.status_code, r.json()["host_error"], r.json()["queued"]) == (202, None, 1)
+    assert (r.status_code, r.json()["host_error"]) == (202, None)
     bodies = outs(salon)
     assert [b["template"]["name"] for b in bodies] == ["aviso_cancelacion"] * 2
     assert [p["text"] for p in bodies[0]["template"]["components"][0]["parameters"]] == [VARS["name"], VARS["event"], "20/03/2027", VARS["location"], CANCEL["detail"]]
-    assert state["authorize"] == [("COMMERCIAL", None), ("GUESTS", {"invitation_id": SURVEY, "purpose": "CANCEL_NOTICE"})]
+    assert state["authorize"] == [("COMMERCIAL", None), ("GUESTS", {"notice_id": NOTICE, "purpose": "CANCEL_NOTICE"})]
+    monkeypatch.setattr(providers.PROVIDERS["SIMULATOR"], "send", lambda *a: (_ for _ in ()).throw(httpx.ConnectError("sin red")))
+    maintenance.send_cancel_notices()
+    assert seen[-1][0] == f"cancel-notices/{NOTICE}/failed"
 
 
 def test_si_no_le_llega_al_anfitrion_el_portal_se_entera(client, core, monkeypatch, salon):
@@ -151,7 +177,7 @@ def test_p45_borra_hasta_el_corte_y_respeta_a_un_lead(core, monkeypatch, salon):
     done = []
 
     def core_api(path):
-        if path == "surveys/due":
+        if path in ("cancel-notices/due", "surveys/due"):
             return {"items": []}
         if path == "retention/due":
             return {"events": [{"event_id": "e1", "tenant_id": str(salon["tenant_id"]), "cutoff": now.isoformat(),
@@ -187,4 +213,4 @@ def test_si_el_core_api_no_responde_el_tick_no_tumba_el_hilo(monkeypatch):
 
     monkeypatch.setattr(core_client, "maintenance", down)
     maintenance.tick()
-    assert calls == ["surveys/due", "retention/due"]
+    assert calls == ["cancel-notices/due", "surveys/due", "retention/due"]

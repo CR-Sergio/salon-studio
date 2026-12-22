@@ -22,6 +22,11 @@ def send_surveys() -> None:
         outbound.send_survey(item)
 
 
+def send_cancel_notices() -> None:
+    for item in core_client.maintenance("cancel-notices/due")["items"]:
+        outbound.send_guest_cancel_notice(item)
+
+
 def forget(tenant_id: str, phone: str, cutoff: datetime) -> None:
     """P-45 · fase 2: borra la conversación de un teléfono hasta el corte, y el contacto si quedó vacío. Un contacto que se
     volvió lead después de que el core-api eligió se respeta (Q35)."""
@@ -43,12 +48,16 @@ def purge() -> None:
         core_client.maintenance(f"retention/{event['event_id']}/done")
 
 
+def attempt(step) -> None:
+    try:
+        step()
+    except Exception as e:  # noqa: BLE001 · el core-api o la base no responden: el siguiente tick empieza de nuevo
+        log.warning("mantenimiento %s: %s", step.__name__, type(e).__name__)
+
+
 def tick() -> None:
-    for step in (send_surveys, purge):
-        try:
-            step()
-        except Exception as e:  # noqa: BLE001 · el core-api o la base no responden: el siguiente tick empieza de nuevo
-            log.warning("mantenimiento %s: %s", step.__name__, type(e).__name__)
+    for step in (send_cancel_notices, send_surveys, purge):
+        attempt(step)
 
 
 def run_forever(stop: threading.Event) -> None:

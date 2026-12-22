@@ -7,14 +7,18 @@ Qué bot contesta (Q9): los toques rsvp:* siempre aquí; el texto, si el número
 """
 import logging
 import re
+import uuid
 from typing import NamedTuple
 
 import httpx
+from sqlalchemy import select
 
-from app import bot, core_client, guest_notes, llm, rag
+from app import bot, commercial, core_client, guest_notes, llm, rag
+from app.db import engine, messages
 
 log = logging.getLogger("broker.guests_bot")
 SURVEY_TAP = "enc:"  # C05
+SALES = re.compile(r"\b(?:cotizar(?:me|nos)?|cot[ií]z[ae](?:me|nos)?|apartar)\b", re.IGNORECASE)
 OTHER_TEXT = "¡Gracias! Si tienes una duda del evento, escríbela aquí."  # Q27 (MrM 21/11/2026)
 NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
 OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
@@ -59,9 +63,21 @@ def _survey_out(data: dict) -> list[GuestOut]:
     return [GuestOut(*_payload(data["message"]), {"survey_id": data["survey_id"], "purpose": "ANSWER"})]
 
 
-def on_survey_comment(tenant_id: str, phone: str, text: str) -> list[GuestOut] | None:
-    """El texto que sigue a la tercera calificación es el comentario de la encuesta; None si no toca (sigue la ruta de Q9)."""
-    r = core_client.surveys("comment", tenant_id, phone=phone, text=text)
+def _open_survey(contact_id: uuid.UUID) -> str | None:
+    """La encuesta que el contacto está contestando: solo si lo último que le escribió el salón fue de ella."""
+    with engine.connect() as conn:
+        body = conn.execute(select(messages.c.body).where(messages.c.contact_id == contact_id, messages.c.direction == "OUT")
+                            .order_by(messages.c.created_at.desc()).limit(1)).scalar()
+    return (body or {}).get("survey_id")
+
+
+def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
+    """C05 · el texto que contesta a la encuesta es su comentario, también si un vendedor tomó la conversación. None si no
+    toca o si pide cotizar o a una persona: sigue la ruta de Q9."""
+    survey_id = _open_survey(contact.id)
+    if survey_id is None or commercial.ASESOR.search(text) or SALES.search(text):
+        return None
+    r = core_client.surveys("comment", str(contact.tenant_id), phone=contact.phone, survey_id=survey_id, text=text)
     if r.status_code == 404:
         return None
     r.raise_for_status()
