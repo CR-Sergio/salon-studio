@@ -89,6 +89,7 @@ def get_cancellation(event_id: uuid.UUID, user: User = Depends(admin_user), db: 
 
 @router.post("/{event_id}/cancel", summary="Cancela el evento (solo ADMIN): congela el reembolso, libera la fecha y avisa (P-42)")
 def cancel_event(event_id: uuid.UUID, body: CancelIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    get_rules(db, user.tenant_id)  # si faltan las crea con commit: tiene que pasar antes de los candados o los suelta
     q, event = _locked(db, user, event_id)
     if event.status == EventStatus.CANCELLED:
         return {**_cancellation_out(db, event), "replayed": True, "host_notice": None}
