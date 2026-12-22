@@ -111,6 +111,7 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
     hello = None if state.get("greeted") else (f"¡Hola{', ' + name.split()[0] if name else ''}! Gracias por escribir a {salon}. "
                                                  "Soy el asistente virtual y te ayudo con disponibilidad, apartado de fecha y dudas.")
     state["greeted"] = True
+    current_event = lead.get("has_current_event", lead.get("stage") == "WON")
 
     def done(outs: list[Out], handoff: bool = False):
         if hello and outs:  # el saludo va en el primer mensaje, como en C01
@@ -122,7 +123,7 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
         location_id = reply_id.split(":", 1)[1]
         if not (offer.get("date") and location_id in offer.get("locations", {})):
             return done([Out("Esa opción ya no está vigente. Si quieres apartar una fecha, dime cuál te interesa (por ejemplo: 27 de marzo 2027).")])
-        if lead.get("stage") == "WON":
+        if current_event:
             state.pop("offer", None)
             return done([Out("Tu fecha ya está confirmada. Si necesitas algo más de tu evento, escríbenos aquí y tu asesor te atiende.")])
         held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
@@ -154,7 +155,10 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
                 return done([Out(bot.QUOTE)], handoff=True)
             return done([Out(reply)])
         sent = tools.send_quotation(tenant_id, lead_id)
-        if sent.get("ok") and lead.get("stage") == "WON":
+        if sent.get("ok") and sent.get("event_status") == "CANCELLED":
+            return done([Out(f"Tu propuesta {sent['folio']} fue aceptada, pero ese evento se canceló; puedes consultarla aquí: "
+                             f"{sent['proposal_url']}. Si quieres apartar otra fecha, dime cuál te interesa.")])
+        if sent.get("ok") and (current_event or sent.get("event_status")):
             return done([Out(f"Tu propuesta {sent['folio']} ya fue aceptada; puedes consultarla aquí: {sent['proposal_url']}")])
         if sent.get("ok"):
             return done([Out(f"Tu propuesta {sent['folio']} ya está lista; puedes verla y aceptarla en línea aquí: {sent['proposal_url']}")])

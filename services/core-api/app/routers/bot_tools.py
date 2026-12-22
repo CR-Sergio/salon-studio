@@ -18,9 +18,9 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals
 from app.activity import SystemActor, log
-from app.agenda import active_hold, event_on, expire_stale_holds, hours_left
+from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
-from app.models import (Appointment, DateHold, DecorationCatalog, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
+from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
                         Quotation, QuotationStatus, User, UserRole)
 from app.phones import to_e164
 from app.pricing import Line, calculate
@@ -51,8 +51,9 @@ def _missing(lead: Lead) -> list[str]:
                            ("presupuesto", lead.budget)) if v is None]
 
 
-def _lead_out(lead: Lead) -> dict:
-    return {"lead_id": str(lead.id), "stage": lead.stage.value, "first_name": lead.first_name, "missing": _missing(lead),
+def _lead_out(db: Session, lead: Lead) -> dict:
+    return {"lead_id": str(lead.id), "stage": lead.stage.value, "has_current_event": has_current_event(db, lead),
+            "first_name": lead.first_name, "missing": _missing(lead),
             "event_type": lead.event_type.value if lead.event_type else None, "guest_count": lead.guest_count,
             "tentative_date": lead.tentative_date.isoformat() if lead.tentative_date else None,
             "budget": str(lead.budget) if lead.budget is not None else None}
@@ -61,7 +62,7 @@ def _lead_out(lead: Lead) -> dict:
 def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
     """Solo datos válidos; un valor raro se ignora (el bot vuelve a preguntar)."""
     changes: list[str] = []
-    if lead.stage == LeadStage.WON:
+    if has_current_event(db, lead):
         return changes
     if args.get("event_type") in EventType.__members__ and lead.event_type is None:
         lead.event_type = EventType[args["event_type"]]
@@ -114,7 +115,7 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
         lead.stage = LeadStage.QUALIFIED
         log(db, lead, None, "STAGE_CHANGED", f"{BOT}: datos completos, pasa a QUALIFIED")
     db.commit()
-    return {**_lead_out(lead), "tenant": tenant.name}
+    return {**_lead_out(db, lead), "tenant": tenant.name}
 
 
 def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None) -> bool:
@@ -173,7 +174,7 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     location = db.get(Location, uuid.UUID(args["location_id"]))
     if location is None or location.tenant_id != tenant.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recinto no encontrado")
-    if lead.stage == LeadStage.WON:
+    if has_current_event(db, lead):
         raise HTTPException(status.HTTP_409_CONFLICT, "El evento de este cliente ya está confirmado")
     actor = _actor(db, tenant.id, lead)
     day = date.fromisoformat(args["date"])
@@ -285,10 +286,12 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
     q = db.scalar(sendable.order_by(Quotation.sent_at.desc()).limit(1))
     if q is None:
         return {"ok": False, "message": "El ejecutivo todavía no envía una cotización"}
+    event_status = db.scalar(select(Event.status).where(Event.quotation_id == q.id))
     log(db, lead, None, "QUOTATION", f"{BOT}: mandó la cotización {q.quote_number} por WhatsApp")
     db.commit()
     return {"ok": True, "quotation_id": str(q.id), "folio": q.quote_number, "total": str(q.total),
-            "valid_until": q.valid_until.isoformat() if q.valid_until else None, "proposal_url": proposals.public_url(q.id)}
+            "valid_until": q.valid_until.isoformat() if q.valid_until else None, "proposal_url": proposals.public_url(q.id),
+            "event_status": event_status.value if event_status else None}
 
 
 @internal.post("/handoff")

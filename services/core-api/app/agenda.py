@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.models import DateHold, Event, EventStatus, HoldStatus, Quotation
+from app.models import DateHold, Event, EventStatus, HoldStatus, Lead, LeadStage, Quotation
 
 
 def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
@@ -54,6 +54,13 @@ def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uu
         raise HTTPException(status.HTTP_409_CONFLICT,
                             f"La fecha está apartada para otro prospecto hasta el {hold.expires_at.astimezone(clock.tenant_zone(db, hold.tenant_id)).strftime('%d/%m/%Y %H:%M')}")
     return hold
+
+
+def has_current_event(db: Session, lead: Lead) -> bool:
+    """P-42: al cancelar o cerrar, el lead se queda en WON; vigente es solo un evento CONFIRMED.
+    Un WON sin ningún evento registrado cuenta como vigente: no hay de dónde saber que terminó."""
+    statuses = db.scalars(select(Event.status).join(Quotation, Quotation.id == Event.quotation_id).where(Quotation.lead_id == lead.id)).all()
+    return EventStatus.CONFIRMED in statuses or (lead.stage == LeadStage.WON and not statuses)
 
 
 def taken_by_other(db: Session, q: Quotation) -> bool:
