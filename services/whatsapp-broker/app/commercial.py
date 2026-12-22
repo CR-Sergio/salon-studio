@@ -7,6 +7,7 @@ Guardarrail 2: toda cifra de dinero que sale sale de estimate_quote; `figures_ok
 import re
 import unicodedata
 from datetime import date
+from decimal import Decimal
 from typing import NamedTuple
 
 from app import bot, tools
@@ -36,6 +37,24 @@ def _plain(text: str) -> str:
     return unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
 
 
+AMOUNT = r"(\d[\d,.]*)\s*(millon(?:es)?\b|mil\b|k\b)?"
+SCALES = {"millon": 1_000_000, "millones": 1_000_000, "mil": 1000, "k": 1000}
+
+
+def amount(raw: str, scale: str | None) -> int | None:
+    """Pesos enteros de "1,5" + "millones", "120.000,00" o "400,000"; None si los separadores no se entienden."""
+    raw = raw.rstrip(".,")
+    grouped = re.fullmatch(r"(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})*)(?:(?!\2)[.,](\d{1,2}))?", raw)
+    plain = re.fullmatch(r"(\d+)(?:[.,](\d{1,3}))?", raw)
+    if grouped and not (scale or "").startswith("millon"):  # "1.500 millones" es millón y medio, no mil quinientos millones
+        whole, cents = re.sub(r"[.,]", "", grouped.group(1)), grouped.group(3)
+    elif plain and (scale or len(plain.group(2) or "00") == 2):  # "presupuesto 1,5" sin decir de qué no es una cifra
+        whole, cents = plain.groups()
+    else:
+        return None
+    return int(Decimal(f"{whole}.{cents or 0}") * SCALES.get(scale or "", 1))
+
+
 def extract(text: str, today: date) -> dict:
     """Datos del mensaje (C01: "20 de marzo 2027, unos 250, presupuesto 400 mil"). Lo que no se entiende no se adivina."""
     t = _plain(text)
@@ -63,16 +82,9 @@ def extract(text: str, today: date) -> dict:
                 d = None
     if d:
         args["tentative_date"] = d.isoformat()
-    m = re.search(r"presupuesto\D{0,25}?(\d[\d,.]*)\s*(millon(?:es)?\b|mil\b|k\b)?", t) or re.search(r"\$\s?(\d[\d,.]*)\s*(mil|k)?", t)
-    if m:
-        raw = m.group(1)
-        if not m.group(2) and re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
-            raw = raw.replace(".", "")
-        raw = raw.replace(",", "")
-        value = float(raw) if raw.replace(".", "", 1).isdigit() else None
-        if value:
-            mult = {"mil": 1000, "k": 1000}.get(m.group(2) or "", 1_000_000 if (m.group(2) or "").startswith("millon") else 1)
-            args["budget"] = int(value * mult)
+    m = re.search(rf"presupuesto\D{{0,25}}?{AMOUNT}", t) or re.search(rf"\$\s?{AMOUNT}", t)
+    if m and (budget := amount(m.group(1), m.group(2))):
+        args["budget"] = budget
     m = re.search(r"\b(\d{1,2}[,.]\d{3}|\d{2,4})\s*(?:personas|invitados|pax|gente)", t) or re.search(r"\bunos?\s+(\d{2,4})\b", t)
     if m and 10 <= int(re.sub(r"[,.]", "", m.group(1))) <= 5000:
         args["guest_count"] = int(re.sub(r"[,.]", "", m.group(1)))
