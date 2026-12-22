@@ -15,18 +15,18 @@ test("A04: el apartado de 48 h aparece por recinto, muestra el anticipo y se lib
   })).json();
   const salon = (await (await page.request.get(`${API}/api/v1/locations`, { headers })).json()).find((l: { name: string }) => l.name === "Salón Gran Imperial");
   const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
-  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2027-02-20", location_id: salon.id, guest_count: 350 } });
+  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2029-02-17", location_id: salon.id, guest_count: 350 } });
   expect((await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers })).ok()).toBeTruthy();
 
   await page.goto("/calendario");
   await expect(page.getByRole("heading", { name: "Disponibilidad de salones" })).toBeVisible();
   const nav = page.getByRole("button", { name: "Mes siguiente" });
-  while (!(await page.getByText(/febrero 2027/i).isVisible())) await nav.click();
+  while (!(await page.getByText(/febrero 2029/i).isVisible())) await nav.click();
   const chip = page.getByRole("button", { name: `Sofía E2E ${id} Vivanco` });
   await expect(chip).toBeVisible();
   await chip.click();
   const detail = page.getByRole("complementary", { name: "Detalle del día" });
-  await expect(detail.getByRole("heading", { name: "Sábado 20 de febrero de 2027" })).toBeVisible();
+  await expect(detail.getByRole("heading", { name: "Sábado 17 de febrero de 2029" })).toBeVisible();
   const card = detail.getByRole("article", { name: "Salón Gran Imperial" });
   await expect(card).toContainText("Apartado tentativo");
   await expect(card).toContainText(/Faltan 4[78] h para expirar/);

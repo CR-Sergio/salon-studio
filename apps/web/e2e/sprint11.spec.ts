@@ -13,15 +13,15 @@ const MENU = [
   { code: "VEGANO", name: "Risotto Silvestre Vegano", button: "Vegano" },
   { code: "INFANTIL", name: "Menú Infantil Especial", button: "Infantil" },
 ];
-type Ev = { id: string; title: string };
+type Ev = { id: string; title: string; event_date: string };
 
 async function events(page: Page, headers: Record<string, string>): Promise<Ev[]> {
   return (await page.request.get(`${API}/api/v1/events`, { headers })).json();
 }
 
-async function details(page: Page, headers: Record<string, string>, id: string) {
-  const r = await page.request.put(`${API}/api/v1/events/${id}/details`, {
-    headers, data: { host_names: "Lucía y Rodrigo", menu_options: MENU, dress_code: "Etiqueta rigurosa", rsvp_deadline: "2030-01-01" },
+async function details(page: Page, headers: Record<string, string>, ev: Ev) {
+  const r = await page.request.put(`${API}/api/v1/events/${ev.id}/details`, {
+    headers, data: { host_names: "Lucía y Rodrigo", menu_options: MENU, dress_code: "Etiqueta rigurosa", rsvp_deadline: ev.event_date },
   });
   expect(r.ok()).toBeTruthy();
 }
@@ -70,7 +70,7 @@ test("RSVP en 2 toques en el simulador (filas de 4 y de 1 pase), pase QR y B01 s
   const t = await loginAs(page, ADMIN);
   const headers = { Authorization: `Bearer ${t}` };
   const ev = (await events(page, headers))[1];
-  await details(page, headers, ev.id);
+  await details(page, headers, ev);
   const upload = await page.request.post(`${API}/api/v1/events/${ev.id}/guests/import`, {
     headers, multipart: { file: { name: "invitados.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       buffer: fs.readFileSync(path.join(FIXTURES, "invitados-rsvp.xlsx")) } },
@@ -126,7 +126,7 @@ test("RSVP en 2 toques en el simulador (filas de 4 y de 1 pase), pase QR y B01 s
 test("Q25: confirmar a mano en B03 manda el pase; sin cupo B01 marca la fila sin pase enviado y la reenvía", async ({ page, browser }) => {
   const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
   const [ev] = await events(page, headers); // el de la primera prueba: Familia Treviño y Valeria Lozano, sin invitaciones
-  await details(page, headers, ev.id);
+  await details(page, headers, ev);
   type Msg = { direction: string; kind: string; body: { template?: { name: string } } };
   const lastOut = async (phone: string) => ((await (await page.request.get(
     `${API}/api/v1/whatsapp/simulator/messages?phone=${encodeURIComponent(phone)}`, { headers })).json()).messages as Msg[])
