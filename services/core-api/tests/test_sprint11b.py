@@ -3,15 +3,16 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from threading import Barrier
 from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from sqlalchemy import func, select
 
-from app import clock, event_lifecycle as lifecycle, guest_flow, survey_flow
-from app.models import (ChargeUnit, DateHold, DecorationCatalog, Event, EventStatus, Guest, HoldStatus, Invitation, Lead, LeadActivity, LeadStage,
-                        Payment, PaymentKind, Quotation, RsvpStatus, SurveyResponse, Tenant, UserRole, WaChannel, WaContact)
+from app import clock, event_lifecycle as lifecycle, guest_flow, outgoing, survey_flow
+from app.models import (CancelNotice, ChargeUnit, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Invitation, Lead, LeadActivity, LeadStage,
+                        Location, Payment, PaymentKind, Quotation, RsvpStatus, SurveyResponse, Tenant, UsageEvent, UserRole, WaChannel, WaContact)
 from app.routers import closure as closure_router
 from tests.test_sprint11 import LOPEZ, MATEO, TODAY, env, internal, make_event, send_all, setup_guests, tap  # noqa: F401 · env es un fixture
 
@@ -35,6 +36,7 @@ def freeze(monkeypatch):
 def life(env, db, monkeypatch):  # noqa: F811
     """El evento de `env` con cotización de 100,000 y 70,000 pagados, y el broker del cierre como lista de trabajos."""
     q = db.get(Quotation, env["ev"].quotation_id)
+    env["ev"].event_type = EventType.BODA
     q.total, q.breakdown_json, q.location_id, q.event_date = Decimal("100000"), BREAKDOWN, env["ev"].location_id, env["ev"].event_date
     db.add_all(Payment(tenant_id=env["tid"], quotation_id=q.id, kind=k, amount=a, paid_at=TODAY)
                for k, a in ((PaymentKind.DEPOSIT, Decimal("30000")), (PaymentKind.SECOND, Decimal("40000"))))
@@ -47,6 +49,19 @@ def life(env, db, monkeypatch):  # noqa: F811
 
     monkeypatch.setattr(closure_router, "_signed_post", broker)
     return {**env, "q": str(q.id), "lead_id": q.lead_id, "cancel_jobs": jobs, "day": env["ev"].event_date}
+
+
+def notices(client):
+    return internal(client, "cancel-notices/due").json()["items"]
+
+
+def authorize_notice(client, life, notice_id, **over):
+    return internal(client, "authorize-send", **{"tenant_id": str(life["tid"]), "kind": "GUESTS",
+                                                 "guest": {"notice_id": notice_id, "purpose": "CANCEL_NOTICE"}, **over})
+
+
+def guest_notices(client, life):
+    return client.get(url(life, "cancellation"), headers=life["h"]).json()["guest_notices"]
 
 
 def url(life, path):
@@ -110,7 +125,7 @@ def test_c05_forma_b_tres_toques_y_cambio_de_calificacion():
     for value in ("salon:5", "banquet:4", "service:bajo", "service:2", "salon:3"):
         row, message = survey_flow.apply_tap(row, survey_flow.parse_tap(f"enc:{sid}:{value}"))
         seen.append((message["text"], [b["title"] for b in message.get("buttons", [])]))
-    assert row == survey_flow.SurveyRow(3, 4, 2) and row.complete
+    assert row == survey_flow.SurveyRow(3, 4, 2) and row.pending is None
     scores = ["5 · Excelente", "4 · Muy bien", "1 a 3"]
     assert seen == [("¿Y el *banquete*?", scores), ("¿Y la *atención* del personal?", scores),
                     ("¿Cuál le das?", ["3 · Regular", "2 · Malo", "1 · Muy malo"]), (survey_flow.COMMENT_TEXT, []), ("Anotado.", [])]
@@ -137,7 +152,7 @@ def test_cancelar_reembolsa_80_50_0_libera_la_fecha_y_avisa(client, life, db, fr
     assert lead.stage == LeadStage.WON
     assert "Canceló el evento" in db.scalar(select(LeadActivity.description).where(LeadActivity.lead_id == lead.id))
     [job] = life["cancel_jobs"]
-    assert job["action"] == "SEND_CANCEL_NOTICE" and job["host"]["phone"] == HOST and job["guests"] == []
+    assert job["action"] == "SEND_CANCEL_NOTICE" and job["host"]["phone"] == HOST and notices(client) == []
     assert ("35,000.00 MXN, el 50 %" in job["host"]["vars"]["detail"]) == (days == 60)
     make_event(db, life["tid"], life["loc"]["id"], days=(life["day"] - TODAY).days, title="Otro cliente")  # la fecha quedó libre
 
@@ -165,7 +180,14 @@ def test_cancelar_es_solo_de_admin_y_pide_motivo(client, life, db, make_user):
     assert client.get(url(life, "closure"), headers=life["host_h"]).status_code == 403
 
 
-def test_b6_cancelar_dos_veces_a_la_vez_da_un_solo_aviso(client, life):
+def test_b6_cancelar_dos_veces_a_la_vez_da_un_solo_aviso(client, life, monkeypatch):
+    barrier, locked = Barrier(2), closure_router._locked
+
+    def together(*args):
+        barrier.wait(10)  # las dos peticiones llegan juntas al candado
+        return locked(*args)
+
+    monkeypatch.setattr(closure_router, "_locked", together)
     with ThreadPoolExecutor(2) as pool:
         replies = [f.result().json() for f in [pool.submit(cancel, client, life) for _ in range(2)]]
     assert sorted(r["replayed"] for r in replies) == [False, True] and len(life["cancel_jobs"]) == 1
@@ -174,10 +196,51 @@ def test_b6_cancelar_dos_veces_a_la_vez_da_un_solo_aviso(client, life):
 
 def test_aviso_a_invitados_solo_con_invitacion_enviada(client, life, db):
     setup_guests(client, life)
-    inv = confirm(client, life, db, LOPEZ)  # solo López tiene sent_at; a Mateo no le salió
-    assert cancel(client, life, notify_guests=True).status_code == 200
-    [guest] = life["cancel_jobs"][0]["guests"]
-    assert (guest["phone"], guest["invitation_id"]) == (LOPEZ, str(inv.id)) and "MXN" not in guest["vars"]["detail"]
+    confirm(client, life, db, LOPEZ)  # solo López tiene sent_at; a Mateo no le salió
+    assert cancel(client, life, notify_guests=True).json()["guest_notices"] == {
+        "enabled": True, "recipients": 1, "sent": 0, "without_quota": 0, "failed": 0}
+    [item] = notices(client)
+    assert item["phone"] == LOPEZ and item["vars"] == {
+        "name": "Familia López", "event": "la boda de Camila y Andrés", "event_date": life["day"].isoformat(), "location": "Salón Gran Imperial",
+        "detail": "Si tienes dudas, escribe al salón."}
+    assert authorize_notice(client, life, item["notice_id"], tenant_id=str(uuid.uuid4())).status_code == 404
+    assert [authorize_notice(client, life, item["notice_id"]).status_code for _ in range(2)] == [200, 403]
+    assert notices(client) == [] and guest_notices(client, life)["sent"] == 1
+
+
+def test_un_aviso_que_no_salio_se_reintenta_y_a10_dice_cuantos_faltan(client, life, db, freeze):
+    """#71: el broker caído, sin cupo o con el módulo apagado no pierde avisos en silencio."""
+    now = at(life["day"] - timedelta(days=60))
+    setup_guests(client, life)
+    confirm(client, life, db, LOPEZ)
+    freeze(now)
+    cancel(client, life, notify_guests=True)
+    [item] = notices(client)
+    tenant = db.get(Tenant, life["tid"])
+    before, tenant.modules = tenant.modules, []
+    db.commit()
+    assert notices(client) == [] and guest_notices(client, life)["enabled"] is False
+    fresh(db, Tenant, life["tid"]).modules = before
+    db.commit()
+    authorize_notice(client, life, item["notice_id"])
+    assert internal(client, f"cancel-notices/{item['notice_id']}/failed", tenant_id=str(life["tid"])).status_code == 200
+    assert notices(client) == []
+    freeze(now + timedelta(minutes=outgoing.RETRY_MINUTES))
+    assert [i["notice_id"] for i in notices(client)] == [item["notice_id"]]
+    fresh(db, Tenant, life["tid"]).max_whatsapp_month = 0
+    db.commit()
+    assert authorize_notice(client, life, item["notice_id"]).status_code == 429
+    assert notices(client) == [] and guest_notices(client, life)["without_quota"] == 1
+
+
+def test_el_aviso_de_cancelacion_no_sale_despues_de_la_fecha(client, life, db, freeze):
+    setup_guests(client, life)
+    confirm(client, life, db, LOPEZ)
+    cancel(client, life, notify_guests=True)
+    freeze(at(life["day"], 23, 59))
+    assert len(notices(client)) == 1
+    freeze(at(life["day"] + timedelta(days=1), 0, 1))
+    assert notices(client) == []
 
 
 def test_si_el_aviso_no_sale_la_cancelacion_queda_y_se_dice(client, life, db, monkeypatch):
@@ -197,7 +260,7 @@ def test_un_toque_viejo_de_un_evento_cancelado_o_cerrado_recibe_su_texto(client,
     guest = {"invitation_id": str(inv.id)}
     codes = {p: internal(client, "authorize-send", tenant_id=str(life["tid"]), kind="GUESTS", guest={**guest, "purpose": p}).status_code
              for p in ("ANSWER", "CANCEL_NOTICE", "PASS", "INVITATION", "SURVEY")}
-    assert codes == {"ANSWER": 200, "CANCEL_NOTICE": 200, "PASS": 403, "INVITATION": 403, "SURVEY": 404}
+    assert codes == {"ANSWER": 200, "CANCEL_NOTICE": 404, "PASS": 403, "INVITATION": 403, "SURVEY": 404}
     assert internal(client, "guests/context", tenant_id=str(life["tid"]), phone=LOPEZ).json() == {"guest": None}
 
 
@@ -216,8 +279,8 @@ def test_b01_y_b03_de_un_evento_terminado_son_de_solo_lectura(client, life, db):
 
 
 # ---------- reembolsos ----------
-def pay(client, life, kind, amount):
-    return client.post(f"/api/v1/quotations/{life['q']}/payments", json={"kind": kind, "amount": amount}, headers=life["h"])
+def pay(client, life, kind, amount, **extra):
+    return client.post(f"/api/v1/quotations/{life['q']}/payments", json={"kind": kind, "amount": amount, **extra}, headers=life["h"])
 
 
 def test_el_reembolso_tiene_tope_y_no_cambia_lo_pagado(client, life, freeze, db):
@@ -227,7 +290,9 @@ def test_el_reembolso_tiene_tope_y_no_cambia_lo_pagado(client, life, freeze, db)
     assert pay(client, life, "FINAL", "100").json()["detail"]["code"] == "EVENT_CANCELLED"  # Q38
     first = pay(client, life, "REFUND", "20000").json()
     assert (first["paid_total"], first["refunded_total"], first["refund_amount"], first["event_status"]) == ("70000.00", "20000.00", "35000.00", "CANCELLED")
-    assert pay(client, life, "REFUND", "15000.01").json()["detail"]["code"] == "REFUND_EXCEEDED"
+    exceeded = pay(client, life, "REFUND", "15000.01").json()["detail"]
+    assert exceeded == {"code": "REFUND_EXCEEDED", "message": "El reembolso excede lo que falta por devolver ($15,000.00 MXN)"}
+    assert pay(client, life, "REFUND", "1", paid_at=(life["day"] - timedelta(days=61)).isoformat()).status_code == 422  # antes de cancelar
     with ThreadPoolExecutor(2) as pool:
         codes = sorted(f.result().status_code for f in [pool.submit(pay, client, life, "REFUND", "15000") for _ in range(2)])
     assert codes == [201, 422]
@@ -317,6 +382,10 @@ def closed(client, life, db, freeze):
     return life
 
 
+def comment(client, life, survey_id, text, **over):
+    return internal(client, "surveys/comment", **{"tenant_id": str(life["tid"]), "phone": LOPEZ, "survey_id": survey_id, "text": text, **over})
+
+
 def due(client):
     return internal(client, "surveys/due").json()["items"]
 
@@ -328,7 +397,7 @@ def survey_tap(client, life, phone, tap_id):
 def test_la_encuesta_sale_una_vez_por_destinatario_y_sus_respuestas_se_ven_en_a10(client, closed, db):
     items = due(client)
     assert [i["phone"] for i in items] == [HOST, LOPEZ]  # Q37: primero el anfitrión; Mateo no confirmó
-    assert items[1]["vars"] == {"name": "Familia López", "event": "Boda Camila & Andrés", "location": "Salón Gran Imperial"}
+    assert items[1]["vars"] == {"name": "Familia López", "event": "la boda de Camila y Andrés", "location": "Salón Gran Imperial"}
     sid = items[1]["survey_id"]
     with ThreadPoolExecutor(2) as pool:  # B7: dos ticks con la misma fila
         codes = sorted(f.result().status_code for f in [pool.submit(authorize_survey, client, closed, sid) for _ in range(2)])
@@ -337,10 +406,11 @@ def test_la_encuesta_sale_una_vez_por_destinatario_y_sus_respuestas_se_ven_en_a1
     for answer in ("salon:5", "banquet:4", "service:2"):
         assert survey_tap(client, closed, LOPEZ, f"enc:{sid}:{answer}").status_code == 200
     assert authorize_survey(client, closed, sid, "ANSWER").status_code == 200
-    comment = lambda text: internal(client, "surveys/comment", tenant_id=str(closed["tid"]), phone=LOPEZ, text=text)  # noqa: E731
-    assert comment("Faltó hielo").json()["message"]["text"].startswith("¡Gracias por tu comentario!")
-    assert comment("Faltó hielo").status_code == 200  # reintento del broker
-    assert comment("otra cosa").status_code == 404
+    assert [comment(client, closed, sid, "ajeno", **bad).status_code for bad in ({"phone": MATEO}, {"tenant_id": str(uuid.uuid4())})] == [404, 404]
+    assert comment(client, closed, sid, "Faltó hielo").json()["message"] == {"text": survey_flow.THANKS_TEXT}
+    assert comment(client, closed, sid, "Faltó hielo").status_code == 200  # reintento del broker
+    assert comment(client, closed, sid, "otra cosa").status_code == 404
+    assert survey_tap(client, closed, LOPEZ, f"enc:{sid}:service:2").json()["message"] == {"text": survey_flow.CHANGED_TEXT}  # ya comentó
     got = client.get(url(closed, "survey"), headers=closed["h"]).json()
     assert (got["recipients"], got["sent"], got["answered"], got["averages"]) == (2, 1, 1, {"salon": 5.0, "banquet": 4.0, "service": 2.0})
     assert got["responses"] == [{"recipient": "Familia López", "is_host": False, "salon": 5, "banquet": 4, "service": 2, "comment": "Faltó hielo"}]
@@ -351,7 +421,20 @@ def test_el_comentario_solo_entra_en_las_24_h(client, closed, freeze):
     for q in survey_flow.QUESTIONS:
         survey_tap(client, closed, HOST, f"enc:{sid}:{q}:5")
     freeze(at(closed["day"] + timedelta(days=2), 10, 2))
-    assert internal(client, "surveys/comment", tenant_id=str(closed["tid"]), phone=HOST, text="tarde").status_code == 404
+    assert comment(client, closed, sid, "tarde", phone=HOST).status_code == 404
+    assert survey_tap(client, closed, HOST, f"enc:{sid}:service:5").json()["message"] == {"text": survey_flow.CHANGED_TEXT}
+
+
+def test_un_texto_a_media_encuesta_es_el_comentario_y_repite_la_pregunta(client, closed):
+    """#72: contestar escribiendo en vez de tocar no crea un lead ni pierde lo que dijo el invitado."""
+    sid = due(client)[1]["survey_id"]
+    assert comment(client, closed, sid, "Todo muy rico").json()["message"]["text"].endswith("¿Cómo calificas el *salón*?")
+    for answer in ("service:5", "banquet:5"):  # en otro orden, "salón" es la que falta
+        reply = survey_tap(client, closed, LOPEZ, f"enc:{sid}:{answer}").json()["message"]
+    assert reply["buttons"][0]["id"] == f"enc:{sid}:salon:5"
+    assert survey_tap(client, closed, LOPEZ, f"enc:{sid}:salon:5").json()["message"] == {"text": survey_flow.CHANGED_TEXT}
+    [answer] = client.get(url(closed, "survey"), headers=closed["h"]).json()["responses"]
+    assert (answer["salon"], answer["comment"]) == (5, "Todo muy rico")
 
 
 def test_q37_sin_cupo_no_se_reintenta_y_a10_lo_cuenta(client, closed, db):
@@ -364,14 +447,59 @@ def test_q37_sin_cupo_no_se_reintenta_y_a10_lo_cuenta(client, closed, db):
     assert (got["sent"], got["without_quota"]) == (1, 1)
 
 
-def test_si_falla_el_proveedor_la_encuesta_vuelve_a_salir_y_a_los_2_dias_ya_no(client, closed, freeze):
-    sid = due(client)[0]["survey_id"]
-    authorize_survey(client, closed, sid)
-    assert sid not in [i["survey_id"] for i in due(client)]
-    internal(client, f"surveys/{sid}/failed", tenant_id=str(closed["tid"]))
-    assert sid in [i["survey_id"] for i in due(client)]
+def test_si_falla_el_proveedor_la_encuesta_se_reintenta_con_tope_y_sin_gastar_cupo(client, closed, db, freeze):
+    """#69: cinco intentos cada vez más separados, y el plan solo paga lo que salió."""
+    now, sid = clock.now_utc(), due(client)[1]["survey_id"]
+    sent = lambda: sid not in [i["survey_id"] for i in due(client)]  # noqa: E731
+    used = lambda: db.scalar(select(func.sum(UsageEvent.quantity)).where(UsageEvent.tenant_id == closed["tid"]))  # noqa: E731
+    start = used()
+    for wait in (10, 20, 40, 80, 160):
+        assert authorize_survey(client, closed, sid).status_code == 200 and sent()
+        assert internal(client, f"surveys/{sid}/failed", tenant_id=str(uuid.uuid4())).status_code == 200 and used() == start + 1  # de otro salón
+        for _ in range(2):  # el broker repite el aviso de falla
+            internal(client, f"surveys/{sid}/failed", tenant_id=str(closed["tid"]))
+        assert used() == start and sent()
+        now += timedelta(minutes=wait)
+        freeze(now)
+        assert sent() is (wait == 160)
+    got = client.get(url(closed, "survey"), headers=closed["h"]).json()
+    assert (got["sent"], got["without_quota"], got["failed"], got["phase"]) == (0, 0, 1, "SENDING")
+
+
+def test_la_encuesta_ya_no_sale_a_los_2_dias(client, closed, freeze):
+    assert due(client)
     freeze(at(closed["day"] + timedelta(days=3), 10, 1))
-    assert due(client) == []
+    assert due(client) == [] and client.get(url(closed, "survey"), headers=closed["h"]).json()["phase"] == "EXPIRED"
+
+
+def test_un_salon_apagado_o_con_muchos_invitados_no_detiene_a_los_demas(client, closed, db, monkeypatch, make_user):
+    """#70: cada salón tiene su tope por vuelta y su turno; el que no tiene el módulo no ocupa lugar."""
+    monkeypatch.setattr(outgoing, "BATCH_PER_TENANT", 2)
+    big, off = [make_user(role=UserRole.ADMIN)[0] for _ in range(2)]
+    db.get(Tenant, off.tenant_id).modules = []
+    day = closed["day"]
+    for user in (big, off):
+        loc = Location(tenant_id=user.tenant_id, name="Otro salón")
+        db.add(loc)
+        db.flush()
+        event = make_event(db, user.tenant_id, str(loc.id), days=(day - TODAY).days - 1, title="Otro")
+        event.status, event.closed_at, event.closure_json, event.survey_due_at = EventStatus.CLOSED, clock.now_utc(), {}, clock.now_utc() - timedelta(hours=20)
+        guests = [Guest(event_id=event.id, first_name=f"G{i}", phone=f"+52815550{i:04}", rsvp_status=RsvpStatus.CONFIRMED) for i in range(5)]
+        db.add_all(guests)
+        db.flush()
+        db.add_all(SurveyResponse(tenant_id=user.tenant_id, event_id=event.id, guest_id=g.id) for g in guests)
+    db.commit()
+    tenants = [i["tenant_id"] for i in due(client)]
+    assert sorted(tenants) == sorted([str(big.tenant_id), str(closed["tid"])] * 2) and tenants[0] != tenants[1]
+
+
+def test_cierre_y_encuesta_por_rol(client, closed, db, make_user):
+    sales = make_user(role=UserRole.SALES, tenant=db.get(Tenant, closed["tid"]))[1]
+    body = {"attendance": 1}
+    for path, payload in (("closure", None), ("survey", None), ("cancellation", None), ("closure/preview", body), ("close", body)):
+        call = lambda h: client.post(url(closed, path), json=payload, headers=h) if payload else client.get(url(closed, path), headers=h)  # noqa: B023, E731
+        assert call(closed["host_h"]).status_code == 403
+        assert call(sales).status_code == (403 if path == "cancellation" else 200)
 
 
 def test_el_anfitrion_que_tambien_es_invitado_recibe_una_sola(client, life, db, freeze):
@@ -394,7 +522,7 @@ def test_p45_borra_telefonos_alergias_y_comentarios_90_dias_despues(client, clos
     sid = due(client)[1]["survey_id"]
     for q in survey_flow.QUESTIONS:
         survey_tap(client, closed, LOPEZ, f"enc:{sid}:{q}:5")
-    internal(client, "surveys/comment", tenant_id=str(closed["tid"]), phone=LOPEZ, text="Gracias")
+    comment(client, closed, sid, "Gracias")
     guest = db.scalar(select(Guest).where(Guest.phone == LOPEZ))
     guest.allergies = "nuez"
     db.commit()
@@ -455,5 +583,6 @@ def test_p45_dos_eventos_que_vencen_juntos_no_se_protegen_entre_si(client, life,
 
 
 def test_las_rutas_internas_piden_firma(client, life):
-    for path in ("surveys/due", "surveys/tap", "surveys/comment", f"surveys/{uuid.uuid4()}/failed", "retention/due", f"retention/{life['eid']}/done"):
+    for path in ("surveys/due", "surveys/tap", "surveys/comment", f"surveys/{uuid.uuid4()}/failed", "cancel-notices/due",
+                 f"cancel-notices/{uuid.uuid4()}/failed", "retention/due", f"retention/{life['eid']}/done"):
         assert client.post(f"/api/v1/internal/whatsapp/{path}", json={}).status_code == 401

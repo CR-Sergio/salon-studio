@@ -21,7 +21,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import ai, clock, modules
+from app import ai, clock, modules, outgoing
 from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
 from app.db import get_db
 from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageKind, User,
@@ -77,9 +77,8 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
         modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
     except HTTPException as e:
         db.rollback()
-        if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and (body.get("guest") or {}).get("purpose") == "SURVEY":
-            from app.routers.survey_tools import skip_survey  # diferido, como arriba
-            skip_survey(db, body["guest"])  # Q37: sin cupo no se reintenta
+        if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and (body.get("guest") or {}).get("purpose") in ("SURVEY", "CANCEL_NOTICE"):
+            outgoing.skip(db, body["guest"])  # Q37: sin cupo no se reintenta
         raise
     modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
     db.commit()

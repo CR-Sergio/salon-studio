@@ -12,15 +12,15 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import activity, clock, event_lifecycle as lifecycle, modules, payments
+from app import activity, clock, event_lifecycle as lifecycle, modules, outgoing, payments
 from app.db import get_db
-from app.models import (DecorationCatalog, Event, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse,
+from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse,
                         Tenant, User)
 from app.pricing import money
 from app.routers import whatsapp
 from app.routers.business_rules import get_rules
 from app.routers.events import _event, _event_out
-from app.routers.survey_tools import expected_recipients
+from app.routers.survey_tools import event_phrase, expected_recipients, survey_phase
 from app.routers.whatsapp import _signed_post
 from app.routers.whatsapp_portal import phone_of
 from app.security import admin_user, crm_user
@@ -69,9 +69,27 @@ def _quote_cancellation(db: Session, event: Event) -> lifecycle.CancellationQuot
     return quote
 
 
+def _invited(event_id: uuid.UUID):
+    """Q13: los invitados a los que sí les salió la invitación."""
+    return select(Guest.id).join(Invitation, Invitation.guest_id == Guest.id).where(
+        Guest.event_id == event_id, Guest.phone.is_not(None), Invitation.sent_at.is_not(None))
+
+
+def _guests_enabled(db: Session, event: Event) -> bool:
+    return Module.WHATSAPP_INVITADOS.value in modules.effective(db.get(Tenant, event.tenant_id))
+
+
+def _guest_notices(db: Session, event: Event) -> dict | None:
+    if not event.notify_guests:
+        return None
+    rows = list(db.scalars(select(CancelNotice).where(CancelNotice.event_id == event.id)))
+    return {"enabled": _guests_enabled(db, event), "recipients": len(rows), **outgoing.counts(rows)}
+
+
 def _cancellation_out(db: Session, event: Event) -> dict:
     return {"days_before": event.cancel_days_before, "refund_percentage": str(event.refund_percentage), "paid_total": str(event.paid_total_at_cancel),
             "refund_amount": str(event.refund_amount), "reason": event.cancel_reason, "notify_guests": event.notify_guests,
+            "guest_notices": _guest_notices(db, event),
             "cancelled_at": event.cancelled_at.isoformat(), "cancelled_by": _name(db, event.cancelled_by)}
 
 
@@ -81,8 +99,7 @@ def get_cancellation(event_id: uuid.UUID, user: User = Depends(admin_user), db: 
     if event.status == EventStatus.CANCELLED:
         return _cancellation_out(db, event)
     quote = _quote_cancellation(db, event)
-    invited = db.scalar(select(func.count()).select_from(Invitation).join(Guest, Guest.id == Invitation.guest_id)
-                        .where(Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_not(None)))
+    invited = db.scalar(select(func.count()).select_from(_invited(event.id).subquery()))
     return {"days_before": quote.days_before, "refund_percentage": str(quote.refund_percentage), "paid_total": str(quote.paid_total),
             "refund_amount": str(quote.refund_amount), "invited_guests": invited}
 
@@ -97,6 +114,8 @@ def cancel_event(event_id: uuid.UUID, body: CancelIn, user: User = Depends(admin
     event.status, event.cancelled_at, event.cancelled_by = EventStatus.CANCELLED, clock.now_utc(), user.id
     event.cancel_reason, event.notify_guests, event.cancel_days_before = body.reason, body.notify_guests, quote.days_before
     event.refund_percentage, event.paid_total_at_cancel, event.refund_amount = quote.refund_percentage, quote.paid_total, quote.refund_amount
+    if body.notify_guests:
+        db.add_all(CancelNotice(tenant_id=event.tenant_id, event_id=event.id, guest_id=g) for g in db.scalars(_invited(event.id)))
     lead = db.get(Lead, q.lead_id)
     activity.log(db, lead, user, "EVENT", f"Canceló el evento del {event.event_date:%d/%m/%Y} ({quote.days_before} días antes): reembolso de "
                                           f"${quote.refund_amount:,.2f} MXN ({_percent(quote.refund_percentage)} % de lo pagado). Motivo: {body.reason}")
@@ -113,25 +132,23 @@ def _percent(value: Decimal) -> str:
 
 
 def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
-    """Un solo trabajo: el anfitrión por el módulo comercial, con monto y porcentaje, y los invitados con invitación enviada
-    por el de invitados. Regresa por qué no le llegó al anfitrión, o None. La cancelación queda guardada en cualquier caso."""
+    """El aviso al anfitrión, con monto y porcentaje, por el módulo comercial; el mismo trabajo despierta al broker para que
+    mande ya los de los invitados (cancel_notices), que si no salen esperan al tick. Regresa por qué no le llegó al anfitrión, o None. La cancelación queda guardada en cualquier caso."""
     tenant = db.get(Tenant, event.tenant_id)
     active = modules.effective(tenant)
     kind = next((k for k, m in whatsapp.MODULE_BY_KIND.items() if m.value in active), None)
     if kind is None:
         return "MODULE_NOT_ENABLED"
-    guests = db.execute(select(Guest, Invitation.id).join(Invitation, Invitation.guest_id == Guest.id).where(
-        Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_not(None)).order_by(Guest.first_name)).all() if event.notify_guests else []
     location = db.get(Location, event.location_id)
-    common = {"event": event.title, "event_date": event.event_date.isoformat(), "location": location.name}
+    hosts = db.scalar(select(EventDetails.host_names).where(EventDetails.event_id == event.id))
     host_detail = (f"Tu reembolso es de ${event.refund_amount:,.2f} MXN, el {_percent(event.refund_percentage)} % de lo pagado."
                    if event.refund_amount else "Según la política de cancelación, no corresponde reembolso.")
     try:
         r = _signed_post("/internal/jobs", {
             "kind": kind, "action": "SEND_CANCEL_NOTICE", "tenant_id": str(event.tenant_id), "event_id": str(event.id), "modules": active,
-            "host": {"phone": phone_of(db, lead), "lead_id": str(lead.id), "vars": {**common, "name": lead.first_name, "detail": host_detail}},
-            "guests": [{"phone": g.phone, "invitation_id": str(inv), "vars": {
-                **common, "name": g.first_name, "detail": "Si tienes dudas, escribe al salón."}} for g, inv in guests]})
+            "host": {"phone": phone_of(db, lead), "lead_id": str(lead.id), "vars": {
+                "name": lead.first_name, "event": event_phrase(event, hosts), "event_date": event.event_date.isoformat(), "location": location.name,
+                "detail": host_detail}}})
     except HTTPException:
         return "BROKER_UNAVAILABLE"
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
@@ -222,10 +239,9 @@ def get_survey(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session 
     surveys = [s for s, _ in rows]
     answered = [s for s in surveys if s.salon or s.banquet or s.service]
     return {
-        "enabled": Module.WHATSAPP_INVITADOS.value in modules.effective(db.get(Tenant, event.tenant_id)),
+        "enabled": _guests_enabled(db, event), "phase": survey_phase(event, clock.now_utc()),
         "due_at": event.survey_due_at.isoformat() if event.survey_due_at else None,
-        "recipients": len(rows) or expected_recipients(db, event), "sent": sum(1 for s in surveys if s.sent_at),
-        "answered": len(answered), "without_quota": sum(1 for s in surveys if s.skipped_at),
+        "recipients": len(rows) or expected_recipients(db, event), "answered": len(answered), **outgoing.counts(surveys),
         "averages": {q: _average([v for s in surveys if (v := getattr(s, q))]) for q in ("salon", "banquet", "service")},
         "responses": [{"recipient": name or "Anfitrión", "is_host": s.guest_id is None, "salon": s.salon, "banquet": s.banquet, "service": s.service,
                        "comment": s.comment} for s, name in rows if s in answered],

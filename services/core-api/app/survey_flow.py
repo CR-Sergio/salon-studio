@@ -10,7 +10,7 @@ from typing import Literal, get_args
 
 Question = Literal["salon", "banquet", "service"]  # las columnas de survey_responses
 QUESTIONS: tuple[Question, ...] = get_args(Question)
-ASK = {"banquet": "¿Y el *banquete*?", "service": "¿Y la *atención* del personal?"}  # "salon" va en la plantilla encuesta_evento
+ASK = {"salon": "¿Cómo calificas el *salón*?", "banquet": "¿Y el *banquete*?", "service": "¿Y la *atención* del personal?"}  # la primera vez, "salon" va en la plantilla encuesta_evento
 SCORES = (("5 · Excelente", "5"), ("4 · Muy bien", "4"), ("1 a 3", "bajo"))
 LOW_SCORES = (("3 · Regular", "3"), ("2 · Malo", "2"), ("1 · Muy malo", "1"))
 LOW_TEXT = "¿Cuál le das?"
@@ -41,10 +41,11 @@ class SurveyRow:
     salon: int | None = None
     banquet: int | None = None
     service: int | None = None
+    asks_comment: bool = True  # falso si ya comentó o pasaron las 24 h del comentario
 
     @property
-    def complete(self) -> bool:
-        return all(getattr(self, q) is not None for q in QUESTIONS)
+    def pending(self) -> Question | None:
+        return next((q for q in QUESTIONS if getattr(self, q) is None), None)
 
 
 def _ask(survey_id: uuid.UUID, question: Question, text: str, options: tuple[tuple[str, str], ...]) -> dict:
@@ -57,7 +58,13 @@ def apply_tap(row: SurveyRow, tap: SurveyTap) -> tuple[SurveyRow, dict]:
     new = replace(row, **{tap.question: tap.value})
     if getattr(row, tap.question) not in (None, tap.value):
         return new, {"text": CHANGED_TEXT}
-    pending = next((q for q in QUESTIONS if getattr(new, q) is None), None)
+    pending = new.pending
     if pending is None:
-        return new, {"text": COMMENT_TEXT}
+        return new, {"text": COMMENT_TEXT if row.asks_comment else CHANGED_TEXT}
     return new, _ask(tap.survey_id, pending, ASK[pending], SCORES)
+
+
+def comment_reply(survey_id: uuid.UUID, row: SurveyRow) -> dict:
+    """Un texto a media encuesta también es comentario: se agradece y se repite la pregunta que falta."""
+    pending = row.pending
+    return {"text": THANKS_TEXT} if pending is None else _ask(survey_id, pending, f"{THANKS_TEXT}\n{ASK[pending]}", SCORES)

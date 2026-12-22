@@ -517,7 +517,25 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     pass_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q25: el pase vigente ya salió
 
 
-class SurveyResponse(Base):  # P-46 · Operativo §2.6 · C05: una fila por destinatario
+class OutgoingMixin:
+    """Un mensaje que manda el tick del broker (app/outgoing.py)."""
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # al autorizar, como las invitaciones (R3b)
+    skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q37: no cupo en el plan; no se reintenta
+    attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")  # fallas del proveedor
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CancelNotice(OutgoingMixin, Base):  # P-42: el aviso de cancelación a cada invitado con invitación enviada
+    __tablename__ = "cancel_notices"
+    __table_args__ = (Index("ix_cancel_notices_pending", "tenant_id", postgresql_where=text("sent_at IS NULL AND skipped_at IS NULL")),)
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    event_id: Mapped[uuid.UUID] = fk("events.id")
+    guest_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("guests.id", ondelete="CASCADE"), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SurveyResponse(OutgoingMixin, Base):  # P-46 · Operativo §2.6 · C05: una fila por destinatario
     __tablename__ = "survey_responses"
     __table_args__ = (
         CheckConstraint("salon BETWEEN 1 AND 5", name="ck_survey_salon"),
@@ -535,8 +553,6 @@ class SurveyResponse(Base):  # P-46 · Operativo §2.6 · C05: una fila por dest
     banquet: Mapped[int | None] = mapped_column(SmallInteger)
     service: Mapped[int | None] = mapped_column(SmallInteger)
     comment: Mapped[str | None] = mapped_column(Text)
-    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # al autorizar, como las invitaciones (R3b)
-    skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q37: no cupo en el plan; no se reintenta
     rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # la tercera calificación
     comment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

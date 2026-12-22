@@ -1,4 +1,5 @@
-"""Sprint 11b · rutas internas firmadas para el tick del broker: encuesta C05 (P-46, Q13, Q37) y borrado P-45 (Q16, Q34-Q36).
+"""Sprint 11b · rutas internas firmadas para el tick del broker: encuesta C05 (P-46, Q13, Q37), avisos de cancelación a
+invitados (P-42) y borrado P-45 (Q16, Q34-Q36).
 
 El core-api decide a quién le toca y guarda; el broker manda la plantilla y borra las conversaciones, que son suyas.
 """
@@ -10,10 +11,10 @@ from sqlalchemy import Date, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
 
-from app import clock, modules, survey_flow
+from app import clock, modules, outgoing, survey_flow
 from app.db import get_db
 from app.event_lifecycle import RETENTION_DAYS
-from app.models import (Event, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
+from app.models import (CancelNotice, Event, EventDetails, EventStatus, EventType, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
 from app.routers.guest_tools import not_found, share_event
 from app.routers.whatsapp import signed_body
 from app.routers.whatsapp_portal import contacts_of, phone_of
@@ -21,8 +22,16 @@ from app.routers.whatsapp_portal import contacts_of, phone_of
 internal = APIRouter(prefix="/api/v1/internal/whatsapp", include_in_schema=False)
 SEND_DAYS = timedelta(days=2)  # §5.4: una encuesta más vieja ya no sale
 COMMENT_HOURS = timedelta(hours=24)
-BATCH = 200
 RETENTION_BATCH = 20
+
+
+EVENT_PHRASE = {EventType.BODA: "la boda", EventType.XV_ANOS: "la fiesta de XV años", EventType.CORPORATIVO: "el evento corporativo",
+                EventType.ANIVERSARIO: "el aniversario"}
+
+
+def event_phrase(event: Event, host_names: str | None) -> str:
+    """C05: "la boda de Camila y Andrés". Sin los datos del evento (P-44) queda su título."""
+    return f"{EVENT_PHRASE.get(event.event_type, 'el evento')} de {host_names}" if host_names else f"el evento «{event.title}»"
 
 
 def _lead_of(db: Session, event: Event) -> Lead:
@@ -39,6 +48,15 @@ def expected_recipients(db: Session, event: Event) -> int:
     return 1 + len(_surveyed_guests(db, event, phone_of(db, _lead_of(db, event))))
 
 
+def survey_phase(event: Event, now) -> str:
+    """Para A10: sin cerrar, programada, saliendo o ya fuera de sus 2 días."""
+    if event.survey_due_at is None:
+        return "UNSCHEDULED"
+    if now < event.survey_due_at:
+        return "SCHEDULED"
+    return "SENDING" if now < event.survey_due_at + SEND_DAYS else "EXPIRED"
+
+
 def _create_due_rows(db: Session, now) -> None:
     has_rows = select(SurveyResponse.id).where(SurveyResponse.event_id == Event.id).exists()
     for event, tenant in db.execute(select(Event, Tenant).join(Tenant, Tenant.id == Event.tenant_id).where(
@@ -52,44 +70,63 @@ def _create_due_rows(db: Session, now) -> None:
     db.commit()
 
 
+def _due(db: Session, model, query, order: tuple, now) -> list:
+    """Filas (mensaje, evento, invitado, datos del evento, recinto) por salir, un salón por turno."""
+    turn = outgoing.due_ids(db, model, query, order, now)
+    return db.execute(select(model, Event, Guest, EventDetails.host_names, Location.name).join(turn, turn.c.id == model.id)
+                      .join(Event, Event.id == model.event_id).join(Location, Location.id == Event.location_id)
+                      .outerjoin(EventDetails, EventDetails.event_id == Event.id).outerjoin(Guest, Guest.id == model.guest_id)
+                      .order_by(turn.c.turn, model.tenant_id)).all()
+
+
 @internal.post("/surveys/due")
 async def surveys_due(request: Request, db: Session = Depends(get_db)):
     """Las encuestas por salir, primero la del anfitrión (Q37). Dos ticks pueden recibir la misma; authorize-send deja salir una."""
     await signed_body(request)
     now = clock.now_utc()
     _create_due_rows(db, now)
-    rows = db.execute(select(SurveyResponse, Event, Location.name, Guest, Tenant).join(Event, Event.id == SurveyResponse.event_id)
-                      .join(Location, Location.id == Event.location_id).join(Tenant, Tenant.id == Event.tenant_id)
-                      .outerjoin(Guest, Guest.id == SurveyResponse.guest_id)
-                      .where(SurveyResponse.sent_at.is_(None), SurveyResponse.skipped_at.is_(None), Event.status == EventStatus.CLOSED,
-                             Event.survey_due_at <= now, Event.survey_due_at > now - SEND_DAYS,
-                             or_(SurveyResponse.guest_id.is_(None), Guest.phone.is_not(None)))
-                      .order_by(SurveyResponse.guest_id.is_not(None), Event.survey_due_at, SurveyResponse.id).limit(BATCH)).all()
+    query = (select(SurveyResponse).join(Event, Event.id == SurveyResponse.event_id).outerjoin(Guest, Guest.id == SurveyResponse.guest_id)
+             .where(Event.status == EventStatus.CLOSED, Event.survey_due_at <= now, Event.survey_due_at > now - SEND_DAYS,
+                    or_(SurveyResponse.guest_id.is_(None), Guest.phone.is_not(None))))
     items = []
-    for survey, event, location, guest, tenant in rows:
-        if Module.WHATSAPP_INVITADOS.value not in modules.effective(tenant):
-            continue
+    for survey, event, guest, hosts, location in _due(db, SurveyResponse, query, (SurveyResponse.guest_id.is_not(None), Event.survey_due_at, SurveyResponse.id), now):
         lead = _lead_of(db, event) if guest is None else None
         items.append({"survey_id": str(survey.id), "tenant_id": str(event.tenant_id), "phone": guest.phone if guest else phone_of(db, lead),
-                      "vars": {"name": guest.first_name if guest else lead.first_name, "event": event.title, "location": location}})
+                      "vars": {"name": guest.first_name if guest else lead.first_name, "event": event_phrase(event, hosts), "location": location}})
     return {"items": items}
 
 
-def skip_survey(db: Session, guest: dict) -> None:
-    """Q37: el cupo del plan no alcanzó; queda marcada para que A10 la cuente y el tick no la repita."""
-    db.execute(update(SurveyResponse).where(SurveyResponse.id == uuid.UUID(str(guest["survey_id"])), SurveyResponse.sent_at.is_(None))
-               .values(skipped_at=clock.now_utc()))
+@internal.post("/cancel-notices/due")
+async def cancel_notices_due(request: Request, db: Session = Depends(get_db)):
+    """P-42: los avisos de cancelación a invitados que faltan. Después de la fecha del evento ya no se mandan."""
+    await signed_body(request)
+    now = clock.now_utc()
+    query = (select(CancelNotice).join(Event, Event.id == CancelNotice.event_id).join(Tenant, Tenant.id == Event.tenant_id)
+             .join(Guest, Guest.id == CancelNotice.guest_id)
+             .where(Event.status == EventStatus.CANCELLED, Event.event_date >= _today(now), Guest.phone.is_not(None)))
+    return {"items": [{"notice_id": str(notice.id), "tenant_id": str(event.tenant_id), "phone": guest.phone,
+                       "vars": {"name": guest.first_name, "event": event_phrase(event, hosts), "event_date": event.event_date.isoformat(),
+                                "location": location, "detail": "Si tienes dudas, escribe al salón."}}
+                      for notice, event, guest, hosts, location in _due(db, CancelNotice, query, (Event.event_date, CancelNotice.id), now)]}
+
+
+async def _failed(db: Session, request: Request, model, row_id: uuid.UUID) -> dict:
+    body = await signed_body(request)
+    row = db.scalar(select(model).where(model.id == row_id, model.tenant_id == uuid.UUID(str(body["tenant_id"]))).with_for_update())
+    if row is not None and getattr(row, "salon", None) is None:  # si ya calificó, sí le llegó
+        outgoing.failed(db, row)
     db.commit()
+    return {"ok": True}
 
 
 @internal.post("/surveys/{survey_id}/failed")
 async def survey_failed(survey_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
-    """El proveedor falló después de autorizar: se borra sent_at y el siguiente tick la vuelve a intentar (como las invitaciones)."""
-    body = await signed_body(request)
-    db.execute(update(SurveyResponse).where(SurveyResponse.id == survey_id, SurveyResponse.tenant_id == uuid.UUID(str(body["tenant_id"])),
-                                            SurveyResponse.rated_at.is_(None)).values(sent_at=None))
-    db.commit()
-    return {"ok": True}
+    return await _failed(db, request, SurveyResponse, survey_id)
+
+
+@internal.post("/cancel-notices/{notice_id}/failed")
+async def cancel_notice_failed(notice_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
+    return await _failed(db, request, CancelNotice, notice_id)
 
 
 def _belongs_to(db: Session, survey: SurveyResponse, event: Event, phone: str) -> bool:
@@ -97,6 +134,22 @@ def _belongs_to(db: Session, survey: SurveyResponse, event: Event, phone: str) -
         return db.scalar(select(Guest.phone).where(Guest.id == survey.guest_id)) == phone
     lead = _lead_of(db, event)
     return phone == lead.phone or phone in {c.phone for c in contacts_of(db, lead)}
+
+
+def _open_survey(db: Session, tenant_id: uuid.UUID, survey_id: uuid.UUID, phone: str) -> SurveyResponse:
+    """La fila bajo candado, solo si es de ese salón y de ese teléfono, con el evento cerrado y sin borrar (P-45)."""
+    survey = db.scalar(select(SurveyResponse).where(SurveyResponse.id == survey_id).with_for_update())
+    if survey is None or survey.tenant_id != tenant_id:
+        raise not_found("Encuesta no encontrada")
+    event = share_event(db, survey.event_id)
+    if event.status != EventStatus.CLOSED or event.guest_data_purged_at or not _belongs_to(db, survey, event, phone):
+        raise not_found("Encuesta no encontrada")
+    return survey
+
+
+def _row(survey: SurveyResponse, now) -> survey_flow.SurveyRow:
+    in_time = survey.rated_at is None or survey.rated_at > now - COMMENT_HOURS
+    return survey_flow.SurveyRow(survey.salon, survey.banquet, survey.service, asks_comment=survey.comment_at is None and in_time)
 
 
 @internal.post("/surveys/tap")
@@ -108,16 +161,11 @@ async def survey_tap(request: Request, db: Session = Depends(get_db)):
         tenant_id = uuid.UUID(str(body["tenant_id"]))
     except (ValueError, KeyError):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Toque inválido")
-    survey = db.scalar(select(SurveyResponse).where(SurveyResponse.id == tap.survey_id).with_for_update())
-    if survey is None or survey.tenant_id != tenant_id:
-        raise not_found("Encuesta no encontrada")
-    event = share_event(db, survey.event_id)
-    if event.status != EventStatus.CLOSED or event.guest_data_purged_at or not _belongs_to(db, survey, event, str(body.get("phone", ""))):
-        raise not_found("Encuesta no encontrada")
-    row = survey_flow.SurveyRow(survey.salon, survey.banquet, survey.service)
+    survey = _open_survey(db, tenant_id, tap.survey_id, str(body.get("phone", "")))
+    row = _row(survey, clock.now_utc())
     new, message = survey_flow.apply_tap(row, tap)
     survey.salon, survey.banquet, survey.service = new.salon, new.banquet, new.service
-    if new.complete and survey.rated_at is None:
+    if new.pending is None and survey.rated_at is None:
         survey.rated_at = clock.now_utc()
     db.commit()
     return {"survey_id": str(survey.id), "message": message}
@@ -125,31 +173,31 @@ async def survey_tap(request: Request, db: Session = Depends(get_db)):
 
 @internal.post("/surveys/comment")
 async def survey_comment(request: Request, db: Session = Depends(get_db)):
-    """El primer texto en las 24 h después de la tercera calificación es el comentario. 404: el broker sigue su ruta (Q9)."""
+    """`{tenant_id, phone, survey_id, text}`: el broker lo manda cuando lo último que escribió el salón fue esa encuesta. Es el
+    comentario si no había otro y no han pasado 24 h de la tercera calificación. 404: el broker sigue su ruta (Q9)."""
     body = await signed_body(request)
     text = str(body.get("text") or "").strip()[:survey_flow.COMMENT_MAX]
-    phone, now = str(body.get("phone", "")), clock.now_utc()
     if not text:
         raise not_found("Sin comentario")
-    candidates = db.scalars(select(SurveyResponse).outerjoin(Guest, Guest.id == SurveyResponse.guest_id).where(
-        or_(Guest.phone == phone, SurveyResponse.guest_id.is_(None)),
-        SurveyResponse.tenant_id == uuid.UUID(str(body["tenant_id"])), SurveyResponse.rated_at > now - COMMENT_HOURS,
-        or_(SurveyResponse.comment_at.is_(None), SurveyResponse.comment == text))  # el mismo texto otra vez: un reintento del broker
-        .order_by(SurveyResponse.rated_at.desc()).with_for_update(of=SurveyResponse))
-    for survey in candidates:
-        event = share_event(db, survey.event_id)
-        if event.guest_data_purged_at is None and _belongs_to(db, survey, event, phone):
-            survey.comment, survey.comment_at = text, now
-            db.commit()
-            return {"survey_id": str(survey.id), "message": {"text": survey_flow.THANKS_TEXT}}
-    raise not_found("Sin encuesta que comentar")
+    survey = _open_survey(db, uuid.UUID(str(body["tenant_id"])), uuid.UUID(str(body["survey_id"])), str(body.get("phone", "")))
+    row = _row(survey, clock.now_utc())
+    if not row.asks_comment and survey.comment != text:  # el mismo texto otra vez: un reintento del broker
+        raise not_found("La encuesta ya no espera comentario")
+    if survey.comment_at is None:
+        survey.comment, survey.comment_at = text, clock.now_utc()
+    db.commit()
+    return {"survey_id": str(survey.id), "message": survey_flow.comment_reply(survey.id, row)}
 
 
 # ---------- P-45 ----------
+def _today(now):
+    """El día de hoy en la zona del salón, para comparar en SQL con events.event_date (pide el join con Tenant)."""
+    return cast(func.timezone(func.coalesce(Tenant.timezone, clock.DEFAULT_TIMEZONE), literal(now)), Date)
+
+
 def _purgeable(now):
     """§4.2: CLOSED o CANCELLED, 90 días después de la fecha del evento en la zona del salón (Q36) y, si se cerró, con la encuesta terminada."""
-    today = cast(func.timezone(func.coalesce(Tenant.timezone, clock.DEFAULT_TIMEZONE), literal(now)), Date)
-    return (Event.guest_data_purged_at.is_(None), Event.event_date + RETENTION_DAYS <= today,
+    return (Event.guest_data_purged_at.is_(None), Event.event_date + RETENTION_DAYS <= _today(now),
             or_(Event.status == EventStatus.CANCELLED,
                 (Event.status == EventStatus.CLOSED) & (Event.survey_due_at + COMMENT_HOURS <= now)))
 

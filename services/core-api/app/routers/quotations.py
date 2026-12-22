@@ -403,7 +403,7 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
         return _register_refund(db, q, event, body, user, body.paid_at or today, payments.refunded_total(registered))
     paid = payments.paid_total(registered)
     if paid + body.amount > q.total:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente ({q.total - paid} MXN)")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente (${q.total - paid:,.2f} MXN)")
     lead = _lead(db, q)
     host_url = None
     with _commit_or_conflict(db):
@@ -438,7 +438,9 @@ def _register_refund(db: Session, q: Quotation, event: Event | None, body: Payme
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_CANCELLED", "message": "El evento está cancelado: solo se registran reembolsos"})
     if refunded + body.amount > event.refund_amount:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
-            "code": "REFUND_EXCEEDED", "message": f"El reembolso excede lo que falta por devolver ({event.refund_amount - refunded} MXN)"})
+            "code": "REFUND_EXCEEDED", "message": f"El reembolso excede lo que falta por devolver (${event.refund_amount - refunded:,.2f} MXN)"})
+    if paid_at < event.cancelled_at.astimezone(clock.tenant_zone(db, q.tenant_id)).date():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El reembolso no puede ser anterior a la cancelación del evento")
     db.add(Payment(tenant_id=q.tenant_id, quotation_id=q.id, kind=PaymentKind.REFUND, amount=body.amount, paid_at=paid_at, notes=body.notes,
                    registered_by=user.id))
     log(db, _lead(db, q), user, "PAYMENT", f"Registró un reembolso de ${body.amount:,.2f} MXN ({q.quote_number})")

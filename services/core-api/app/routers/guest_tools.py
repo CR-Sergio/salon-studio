@@ -10,9 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import clock, guest_flow, passes, storage
+from app import clock, guest_flow, outgoing, passes, storage
 from app.db import get_db
-from app.models import Event, EventDetails, EventStatus, EventTable, Guest, Invitation, Location, RsvpStatus, SurveyResponse
+from app.models import Event, EventDetails, EventStatus, EventTable, Guest, Invitation, Location, RsvpStatus
 from app.routers.whatsapp import signed_body
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
@@ -210,32 +210,35 @@ def _require_allowed(db: Session, event_id: uuid.UUID, purpose: guest_flow.Purpo
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento no acepta este mensaje"})
 
 
-def _authorize_survey(db: Session, tenant_id: uuid.UUID, survey_id: str, purpose: guest_flow.Purpose) -> None:
-    """Una encuesta por destinatario (B7): sent_at se revisa y se escribe bajo FOR UPDATE de la fila."""
+OUTGOING_PURPOSES = {"survey_id": ("SURVEY", "ANSWER"), "notice_id": ("CANCEL_NOTICE",)}
+
+
+def _authorize_outgoing(db: Session, tenant_id: uuid.UUID, key: str, row_id: str, purpose: guest_flow.Purpose) -> None:
+    """Una encuesta y un aviso de cancelación por destinatario (B7): sent_at se revisa y se escribe bajo FOR UPDATE de la fila."""
+    model = outgoing.MODELS[key]
     try:
-        row = db.scalar(select(SurveyResponse).where(SurveyResponse.id == uuid.UUID(str(survey_id))).with_for_update())
+        row = db.scalar(select(model).where(model.id == uuid.UUID(str(row_id))).with_for_update())
     except ValueError:
         row = None
-    if row is None or row.tenant_id != tenant_id or purpose not in ("SURVEY", "ANSWER"):
-        raise not_found("Encuesta no encontrada")
+    if row is None or row.tenant_id != tenant_id or purpose not in OUTGOING_PURPOSES[key]:
+        raise not_found("Mensaje no encontrado")
     _require_allowed(db, row.event_id, purpose)
-    if purpose == "SURVEY":
-        if row.sent_at is not None or row.skipped_at is not None:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "ALREADY_SENT", "message": "La encuesta ya salió"})
-        row.sent_at = clock.now_utc()
+    if purpose != "ANSWER":
+        outgoing.authorize(row)
 
 
 def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
     """authorize-send con kind = GUESTS (§6.2, §8.2): el evento bajo FOR SHARE en cada mensaje (R3); el pase solo si la
     fila sigue CONFIRMED con ese mismo hash (R1); la invitación escribe sent_at al autorizar (R3b). Sin commit.
-    Con `survey_id` en lugar de `invitation_id` es la encuesta o la respuesta a uno de sus toques (C05)."""
+    Con `survey_id` es la encuesta o la respuesta a uno de sus toques (C05); con `notice_id`, el aviso de cancelación (P-42)."""
     purpose = guest.get("purpose")
     if purpose not in get_args(guest_flow.Purpose):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Propósito inválido")
-    if guest.get("survey_id"):
-        return _authorize_survey(db, tenant_id, guest["survey_id"], purpose)
-    if purpose == "SURVEY":
-        raise not_found("Encuesta no encontrada")
+    for key in OUTGOING_PURPOSES:
+        if guest.get(key):
+            return _authorize_outgoing(db, tenant_id, key, guest[key], purpose)
+    if purpose in ("SURVEY", "CANCEL_NOTICE"):
+        raise not_found("Mensaje no encontrado")
     try:
         invitation_id = uuid.UUID(str(guest.get("invitation_id")))
     except ValueError:

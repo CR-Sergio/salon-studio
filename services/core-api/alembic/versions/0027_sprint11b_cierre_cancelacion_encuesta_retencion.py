@@ -3,7 +3,7 @@
 Los eventos que ya existen quedan CONFIRMED. `payment_kind` suma REFUND; esta migración no lo usa (PostgreSQL no deja usar
 un valor nuevo del enum en la transacción que lo agrega).
 El downgrade pierde datos que el esquema 0026 no puede guardar: los eventos CANCELLED (su fecha volvería a estar ocupada),
-los pagos REFUND y las encuestas.
+los pagos REFUND, las encuestas, los avisos de cancelación y los cierres guardados (asistencia y consumos extra).
 
 Revision ID: 0027
 Revises: 0026
@@ -64,6 +64,8 @@ def upgrade() -> None:
         sa.Column('comment', sa.Text()),
         sa.Column('sent_at', TS),
         sa.Column('skipped_at', TS),
+        sa.Column('attempts', sa.SmallInteger(), server_default='0', nullable=False),
+        sa.Column('retry_at', TS),
         sa.Column('rated_at', TS),
         sa.Column('comment_at', TS),
         sa.Column('created_at', TS, server_default=sa.func.now(), nullable=False),
@@ -78,8 +80,25 @@ def upgrade() -> None:
                     postgresql_where=sa.text('guest_id IS NOT NULL'))
     op.create_index('uq_survey_event_host', 'survey_responses', ['event_id'], unique=True, postgresql_where=sa.text('guest_id IS NULL'))
 
+    op.create_table(
+        'cancel_notices',
+        sa.Column('id', sa.UUID(), primary_key=True),
+        sa.Column('tenant_id', sa.UUID(), sa.ForeignKey('tenants.id', ondelete='CASCADE'), nullable=False),
+        sa.Column('event_id', sa.UUID(), sa.ForeignKey('events.id', ondelete='CASCADE'), nullable=False),
+        sa.Column('guest_id', sa.UUID(), sa.ForeignKey('guests.id', ondelete='CASCADE'), nullable=False, unique=True),
+        sa.Column('sent_at', TS),
+        sa.Column('skipped_at', TS),
+        sa.Column('attempts', sa.SmallInteger(), server_default='0', nullable=False),
+        sa.Column('retry_at', TS),
+        sa.Column('created_at', TS, server_default=sa.func.now(), nullable=False),
+    )
+    op.create_index('ix_cancel_notices_event_id', 'cancel_notices', ['event_id'])
+    op.create_index('ix_cancel_notices_pending', 'cancel_notices', ['tenant_id'],
+                    postgresql_where=sa.text('sent_at IS NULL AND skipped_at IS NULL'))
+
 
 def downgrade() -> None:
+    op.drop_table('cancel_notices')
     op.drop_table('survey_responses')
     op.execute("DELETE FROM payments WHERE kind = 'REFUND'")
     op.execute("DELETE FROM events WHERE status = 'CANCELLED'")
