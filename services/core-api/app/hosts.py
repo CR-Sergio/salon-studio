@@ -33,8 +33,14 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si no hay a quién avisar.
     Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
+    host = host_of(db, lead)
+    if host and host.session_version:  # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead
+        log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel (P-43)")
+        return f"{WEB_PUBLIC_URL}/anfitrion"
+    if host and owns_host_account(db, lead, host):  # nunca abrió su enlace, que quizá ya venció
+        return new_invite(db, lead, host.id)
     email = (lead.email or placeholder_email(lead)).lower()
-    existing = db.scalar(select(User).where(User.email.in_([email, placeholder_email(lead)])))
+    existing = db.scalar(select(User).where(User.email == email))
     if existing is None:
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
                     full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
@@ -43,8 +49,6 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
         db.flush()
         log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
         return new_invite(db, lead, user.id)
-    if existing.email == placeholder_email(lead):
-        return None
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
         log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
         # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la

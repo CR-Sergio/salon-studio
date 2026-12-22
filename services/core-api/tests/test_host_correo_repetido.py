@@ -63,3 +63,24 @@ def test_correo_de_empleado_u_otro_salon_deja_nota_y_no_liga(client, db, env, jo
     assert lead["id"] and not db.scalar(select(HostInvite.id).where(HostInvite.lead_id == uuid.UUID(lead["id"])))
     assert db.get(Lead, uuid.UUID(lead["id"])).stage == LeadStage.WON
     assert any("correo" in d and "otro" in d for d in _activity(client, env, lead))
+
+
+@pytest.mark.parametrize("activated", [True, False])
+def test_quien_cancela_y_vuelve_a_contratar_conserva_su_cuenta(client, db, env, jobs, activated):  # noqa: F811
+    """El lead no dio correo: activa su panel con el suyo (o nunca lo abre), cancela y aparta otra fecha (P-42, P-43)."""
+    lead, q = _won(client, db, env, None, "Lucía")
+    link = jobs[-1]["text"].split()[-1]
+    if activated:
+        r = client.post(f"/api/v1/public/host-invites/{link.rsplit('/', 1)[1]}", json={"email": "lucia@correo.example", "password": "contraseña-larga"})
+        assert r.status_code == 200, r.text
+    assert client.post(f"/api/v1/events/{q['event_id']}/cancel", json={"reason": "x"}, headers=env["h_admin"]).status_code == 200
+    q2 = client.post(Q, json={"lead_id": lead["id"]}, headers=env["h"]).json()
+    client.patch(f"{Q}/{q2['id']}", json={"event_date": DAY_2, "location_id": q["location_id"], "guest_count": 100}, headers=env["h"])
+    client.post(f"{Q}/{q2['id']}/items", json={"catalog_item_id": q["items"][0]["catalog_item_id"], "quantity": 1}, headers=env["h"])
+    client.post(f"{Q}/{q2['id']}/send", headers=env["h"])
+    total = client.post(f"{Q}/{q2['id']}/accept", headers=env["h"]).json()["total"]
+    r = client.post(f"{Q}/{q2['id']}/payments", json={"kind": "DEPOSIT", "amount": total}, headers=env["h"]).json()
+    assert r["event_id"] and r["event_id"] != q["event_id"]
+    assert len(db.scalars(select(User).where(User.role == UserRole.HOST)).all()) == 1
+    new_link = jobs[-1]["text"].split()[-1]
+    assert new_link.endswith("/anfitrion") if activated else ("/anfitrion/acceso/" in new_link and new_link != link)
