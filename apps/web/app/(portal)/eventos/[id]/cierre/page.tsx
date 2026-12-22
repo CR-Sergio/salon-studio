@@ -114,7 +114,7 @@ export default function ClosurePage() {
       {error && <p role="alert" className="mt-4 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           {data.cancellation && (
             <section aria-labelledby="cancelado-title" className={CARD}>
               <h2 id="cancelado-title" className="text-card text-error">Evento cancelado</h2>

@@ -208,7 +208,7 @@ export default function GuestsPage() {
             ))}
           </div>
         </div>
-        <div className="overflow-x-auto"><table className="w-full text-left">
+        <div className="relative overflow-x-auto"><table className="w-full text-left">
           <thead className="bg-surface-low text-label uppercase text-on-surface-variant">
             <tr>
               <th className="px-4 py-3">Invitado / teléfono</th><th className="px-4 py-3">Grupo</th><th className="px-4 py-3">Pases</th>

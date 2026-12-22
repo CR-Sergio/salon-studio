@@ -179,6 +179,7 @@ export default function QuotationPage() {
     if (path === "/payments") setPaying(true);
     try {
       setQ(await api<Quotation>(`/quotations/${id}${path}`, { method, body: body ? JSON.stringify(body) : undefined }));
+      setNotice("");
       return true;
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "No se pudo guardar");
@@ -276,7 +277,7 @@ export default function QuotationPage() {
               <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de conceptos</h2>
               <span className="text-on-surface-variant">Precios en pesos mexicanos (MXN)</span>
             </div>
-            <table className="w-full text-left">
+            <div className="overflow-x-auto"><table className="w-full text-left">
               <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
                 <tr><th className="px-6 py-3">Concepto</th><th className="px-3 py-3">Cantidad</th><th className="px-3 py-3 text-right">P. unitario</th><th className="px-6 py-3 text-right">Importe</th><th /></tr>
               </thead>
@@ -291,7 +292,7 @@ export default function QuotationPage() {
                 );
               })}
               {q.items.length === 0 && <tbody><tr><td colSpan={5} className="px-6 py-8 text-center text-on-surface-variant">Agrega conceptos del catálogo para armar la propuesta.</td></tr></tbody>}
-            </table>
+            </table></div>
             {editable && <AddItem catalog={catalog} guests={q.guest_count} onAdd={(catalog_item_id, quantity) => send("/items", "POST", { catalog_item_id, quantity })} />}
             <div className="flex justify-between border-t border-outline/60 px-6 py-4 font-semibold">
               <span>Subtotal (suma de conceptos)</span><span>{cents(q.subtotal)}</span>

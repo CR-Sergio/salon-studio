@@ -51,7 +51,7 @@ export function EventSurveyCard({ eventId, refreshKey }: { eventId: string; refr
                   <li key={i} className="py-3">
                     <p className="font-semibold">{r.is_host ? "Anfitrión" : r.recipient}</p>
                     <p className="text-on-surface-variant">
-                      {(Object.keys(QUESTIONS) as SurveyQuestion[]).filter((q) => r[q]).map((q) => `${QUESTIONS[q]} ${r[q]}`).join(" · ")}
+                      {(Object.keys(QUESTIONS) as SurveyQuestion[]).filter((q) => r[q]).map((q) => `${QUESTIONS[q]} ${r[q]}`).join(" · ") || "Sin calificaciones"}
                     </p>
                     {r.comment && <p className="mt-1 break-words italic">“{r.comment}”</p>}
                   </li>
