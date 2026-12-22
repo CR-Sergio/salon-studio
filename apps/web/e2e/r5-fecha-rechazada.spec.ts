@@ -35,7 +35,9 @@ test("A06: si la fecha se rechaza al dar clic en enviar, la propuesta no sale co
   await date.fill("2025-01-01");
   await page.getByRole("button", { name: /Enviar propuesta/ }).click();
   await expect(date).toHaveValue("2028-05-08");
-  await expect(page.getByRole("status").filter({ hasText: "La fecha del evento ya pasó" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "La fecha del evento ya pasó" }),
+  ).toBeVisible();
   expect((await get(`/quotations/${q.id}`)).status).toBe("DRAFT");
 
   await page.getByRole("button", { name: /Enviar propuesta/ }).click();
