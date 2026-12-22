@@ -65,13 +65,13 @@ def _guest_turn(outs: list[guests_bot.GuestOut], in_human: bool) -> Turn:
 def _decide(row, contact, body: dict, answer) -> Turn | None:
     tenant_id, text, reply_id = str(row.tenant_id), body.get("text"), (body.get("reply") or {}).get("id")
     if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* y enc:* siempre van al flujo del invitado (§4)
-        return _guest_turn(guests_bot.on_tap(tenant_id, contact.phone, reply_id), in_human=True)
+        return _guest_turn(guests_bot.on_tap(tenant_id, contact, reply_id), in_human=True)
     comment = guests_bot.on_survey_comment(contact, text) if text and not reply_id else None
     if comment is not None:
         return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
-    ctx, cancelled = guests_bot.lookup(tenant_id, contact.phone) if text else (None, None)
+    ctx, cancelled = guests_bot.lookup(tenant_id, contact.phone) if text and contact.phone else (None, None)
     if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
         return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx), in_human=False)
     notice = guests_bot.on_cancelled(text, cancelled) if cancelled and not reply_id else None
@@ -81,7 +81,7 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
         outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
     else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
         outs, state, lead_id, handoff = commercial.respond(tenant_id, contact.phone, contact.name, text, reply_id, dict(contact.state or {}),
-                                                           date.today(), answer=answer)
+                                                           date.today(), answer=answer, contact_id=str(contact.id))
     payloads = [outbound_payload(o) for o in outs]
     return Turn([{"payload": p, "kind": p["type"]} for p in payloads], "politica-comercial", "\n---\n".join(o.text for o in outs), handoff, handoff,
                 {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, "mode": "HUMAN" if handoff else contact.mode})

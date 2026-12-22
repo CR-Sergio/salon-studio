@@ -77,8 +77,10 @@ class MetaCloudProvider:
         return {"Authorization": f"Bearer {decrypt(channel.credentials_encrypted)['access_token']}"}
 
     def send(self, channel, to: str, payload: dict) -> str:
+        """`to`: teléfono E.164 o, si el cliente no lo muestra, su identificador (Meta lo pide en `recipient`)."""
+        recipient = {"to": to[1:]} if to.startswith("+") else {"recipient": to}
         r = self.client.post(f"{META_GRAPH_URL}/{channel.phone_number_id}/messages", headers=self._headers(channel),
-                             json={"messaging_product": "whatsapp", "to": to.lstrip("+"), **payload})
+                             json={"messaging_product": "whatsapp", **recipient, **payload})
         r.raise_for_status()  # error de Meta: el worker reintenta y, tras 5, va a la cola de fallidos
         return r.json()["messages"][0]["id"]
 
@@ -148,7 +150,7 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
     # así el bot sabe que el texto que sigue contesta a la encuesta
     survey = {"survey_id": guest["survey_id"], "survey_phase": guest.get("phase", "RATING")} if guest and guest.get("survey_id") else {}
     try:
-        provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
+        provider_id = PROVIDERS[channel.provider].send(channel, contact.phone or contact.wa_user_id, payload)
     except Exception:
         try:
             core_client.send_failed(str(channel.tenant_id), None if kind == "location" else guest)  # el pase es la imagen, no su mapa

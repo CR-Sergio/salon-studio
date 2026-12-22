@@ -18,12 +18,13 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
 export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: User[] }) {
   const { locations } = usePortal();
   const v = (k: keyof Lead) => (lead?.[k] ?? "") as string | number;
+  const phoneless = lead?.phone === null; // llegó por WhatsApp con nombre de usuario
   return (
     <div className="grid grid-cols-2 gap-4">
       <Field label="Nombre o empresa *"><input name="first_name" required maxLength={200} defaultValue={v("first_name")} className={inputCls} /></Field>
       <Field label="Apellido / pareja"><input name="last_name" maxLength={200} defaultValue={v("last_name")} className={inputCls} /></Field>
-      <Field label="Teléfono (WhatsApp) *">
-        <input name="phone" required minLength={7} maxLength={40} type="tel" placeholder="81 1234 5678" defaultValue={v("phone")} className={inputCls} />
+      <Field label={phoneless ? "Teléfono (WhatsApp no lo muestra)" : "Teléfono (WhatsApp) *"}>
+        <input name="phone" required={!phoneless} minLength={7} maxLength={40} type="tel" placeholder="81 1234 5678" defaultValue={v("phone")} className={inputCls} />
       </Field>
       <Field label="Correo"><input name="email" type="email" defaultValue={v("email")} className={inputCls} /></Field>
       <Field label="Tipo de evento">

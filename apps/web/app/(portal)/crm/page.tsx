@@ -63,7 +63,7 @@ export default function CrmPage() {
       (!eventType || l.event_type === eventType) &&
       (!seller || l.assigned_user_id === seller) &&
       (!source || l.source === source) &&
-      (!term || `${l.first_name} ${l.last_name ?? ""} ${l.phone}`.toLowerCase().includes(term)),
+      (!term || `${l.first_name} ${l.last_name ?? ""} ${l.phone ?? ""}`.toLowerCase().includes(term)),
   );
   const pipeline = visible.filter(ACTIVE).reduce((s, l) => s + Number(l.budget ?? 0), 0);
 

@@ -70,7 +70,7 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
   );
 }
 
-export default function LeadConversation({ leadId, leadName, phone, readOnly }: { leadId: string; leadName: string; phone: string; readOnly: boolean }) {
+export default function LeadConversation({ leadId, leadName, phone, readOnly }: { leadId: string; leadName: string; phone: string | null; readOnly: boolean }) {
   const base = `/whatsapp/leads/${leadId}/conversation`;
   const [conv, setConv] = useState<Conversation | null>(null);
   const [error, setError] = useState("");
@@ -119,7 +119,7 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
               {conv?.mode && <span className="rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
             </p>
             <p className="flex items-center gap-1 text-label text-on-surface-variant">
-              <span className="material-symbols-outlined text-sm text-[#25D366]" aria-hidden>chat</span>{phone} · WhatsApp
+              <span className="material-symbols-outlined text-sm text-[#25D366]" aria-hidden>chat</span>{phone ?? "Sin teléfono"} · WhatsApp
             </p>
           </div>
         </div>

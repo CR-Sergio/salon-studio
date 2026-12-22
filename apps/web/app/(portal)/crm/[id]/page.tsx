@@ -275,7 +275,7 @@ export default function LeadPage() {
                 <dl className="divide-y divide-outline/60 border-t border-outline/60">
                   {[
                     ["badge", "Ejecutivo asignado", userName(lead.assigned_user_id) ?? "Sin asignar"],
-                    ["call", "Teléfono (E.164)", lead.phone],
+                    ["call", "Teléfono (E.164)", lead.phone ?? "WhatsApp no lo muestra"],
                     ["mail", "Correo electrónico", lead.email ?? "—"],
                     ["assignment", "Próxima acción", lead.next_action ?? "—"],
                   ].map(([icon, label, value]) => (

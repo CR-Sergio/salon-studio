@@ -128,7 +128,7 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Toque inválido")
     found = db.execute(select(Guest.id, Guest.phone, Event.tenant_id).join(Invitation, Invitation.guest_id == Guest.id)
                        .join(Event, Event.id == Guest.event_id).where(Invitation.id == tap.invitation_id)).first()
-    if found is None or found.tenant_id != tenant_id or found.phone != body.get("phone"):
+    if found is None or found.tenant_id != tenant_id or not found.phone or found.phone != body.get("phone"):
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)

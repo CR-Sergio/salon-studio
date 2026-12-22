@@ -1,7 +1,7 @@
 """Tablas del esquema `whatsapp` (P-46) tal como las crea la migración 0021 del core-api (una sola cadena de
 migraciones). Aquí solo las columnas que usa el broker, sin FKs a `public` (el broker no toca las tablas del SRS)."""
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import (Boolean, Column, DateTime, Index, Integer, MetaData, String, Table, Text, UniqueConstraint, create_engine,
+from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, Index, Integer, MetaData, String, Table, Text, UniqueConstraint, create_engine,
                         func, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
@@ -22,10 +22,12 @@ channels = Table(
     Column("waba_id", String(64)), Column("credentials_encrypted", Text), Column("enabled", Boolean, server_default="false"))
 contacts = Table(
     "wa_contacts", md, Column("id", U, primary_key=True), Column("tenant_id", U, nullable=False), Column("channel_id", U, nullable=False),
-    Column("phone", String(40), nullable=False), Column("name", String(200)), Column("last_inbound_at", DateTime(timezone=True)),
+    Column("phone", String(40)), Column("wa_user_id", String(150)), Column("name", String(200)), Column("last_inbound_at", DateTime(timezone=True)),
     Column("mode", String(10), server_default="BOT", nullable=False), Column("lead_id", U), Column("state", JSONB, server_default="{}", nullable=False),
     _created(),
-    UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"))
+    UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"),
+    UniqueConstraint("channel_id", "wa_user_id", name="uq_wa_contacts_channel_user"),
+    CheckConstraint("phone IS NOT NULL OR wa_user_id IS NOT NULL", name="ck_wa_contacts_identity"))
 messages = Table(
     "wa_messages", md, Column("id", U, primary_key=True), Column("tenant_id", U, nullable=False), Column("channel_id", U, nullable=False),
     Column("contact_id", U, nullable=False), Column("direction", String(3), nullable=False), Column("provider_message_id", String(200)),

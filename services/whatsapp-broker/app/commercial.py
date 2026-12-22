@@ -113,12 +113,12 @@ def figures_ok(text: str, allowed: set[str]) -> bool:
     return all(f"{a:.2f}" in norm for a in amounts)
 
 
-def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: str | None, state: dict, today: date,
-            answer=bot.answer) -> tuple[list[Out], dict, str | None, bool]:
+def respond(tenant_id: str, phone: str | None, name: str | None, text: str, reply_id: str | None, state: dict, today: date,
+            answer=bot.answer, contact_id: str | None = None) -> tuple[list[Out], dict, str | None, bool]:
     """Un turno del bot comercial. Devuelve (mensajes, nuevo estado, lead_id, pasar_a_humano)."""
     state = dict(state)
     args = {} if reply_id else extract(text, today)
-    lead = tools.find_or_create_lead(tenant_id, phone, first_name=name, **args)
+    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **args)
     lead_id, salon = lead["lead_id"], lead.get("tenant", "el salón")
     hello = None if state.get("greeted") else (f"¡Hola{', ' + name.split()[0] if name else ''}! Gracias por escribir a {salon}. "
                                                  "Soy el asistente virtual y te ayudo con disponibilidad, apartado de fecha y dudas.")

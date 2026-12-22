@@ -5,14 +5,18 @@ find_or_create_lead, check_availability, hold_date, book_appointment, estimate_q
 from app import core_client
 
 
-def _call(name: str, tenant_id: str, phone: str | None = None, **args) -> dict:
-    r = core_client._post(f"tools/{name}", {"tenant_id": tenant_id, "phone": phone, "args": args})
+def _call(name: str, tenant_id: str, **args) -> dict:
+    r = core_client._post(f"tools/{name}", {"tenant_id": tenant_id, "phone": None, "args": args})
     r.raise_for_status()  # error del core-api: el worker reintenta y, tras 5, va a la cola de fallidos
     return r.json()
 
 
-def find_or_create_lead(tenant_id: str, phone: str, **args) -> dict:
-    return _call("find-or-create-lead", tenant_id, phone, **args)
+def find_or_create_lead(tenant_id: str, phone: str | None, contact_id: str | None = None, **args) -> dict:
+    """Por teléfono; sin él (cliente con nombre de usuario), por su contacto de WhatsApp."""
+    who = {"phone": phone} if phone else {"phone": None, "contact_id": contact_id}
+    r = core_client._post("tools/find-or-create-lead", {"tenant_id": tenant_id, **who, "args": args})
+    r.raise_for_status()
+    return r.json()
 
 
 def check_availability(tenant_id: str, date: str, guest_count: int | None, lead_id: str) -> dict:

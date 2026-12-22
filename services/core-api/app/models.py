@@ -308,7 +308,7 @@ class Lead(Base):  # SRS §4 LEADS
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     first_name: Mapped[str] = mapped_column(String(200))
-    phone: Mapped[str] = mapped_column(String(40))  # E.164 (DEC)
+    phone: Mapped[str | None] = mapped_column(String(40))  # E.164 (DEC); None si llegó por WhatsApp sin mostrar su teléfono
     stage: Mapped[LeadStage] = mapped_column(Enum(LeadStage, name="lead_stage"), default=LeadStage.NEW, server_default=LeadStage.NEW.value)
     budget: Mapped[Decimal | None] = mapped_column(Money)
     # DEC P-1: campos extra que piden el Kanban (A02), la ficha (A03) y Operativo §2.1
@@ -754,11 +754,14 @@ class WaChannel(Base):  # P-39: un número de WhatsApp de un tenant (SIMULADOR o
 
 class WaContact(Base):  # quien escribe por un canal; ventana de 24 h
     __tablename__ = "wa_contacts"
-    __table_args__ = (UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"), WA)
+    __table_args__ = (UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"),
+                      UniqueConstraint("channel_id", "wa_user_id", name="uq_wa_contacts_channel_user"),
+                      CheckConstraint("phone IS NOT NULL OR wa_user_id IS NOT NULL", name="ck_wa_contacts_identity"), WA)
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     channel_id: Mapped[uuid.UUID] = fk("whatsapp.wa_channels.id")
-    phone: Mapped[str] = mapped_column(String(40))  # E.164
+    phone: Mapped[str | None] = mapped_column(String(40))  # E.164
+    wa_user_id: Mapped[str | None] = mapped_column(String(150))  # BSUID de Meta: quien tiene nombre de usuario puede llegar sin teléfono
     name: Mapped[str | None] = mapped_column(String(200))
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mode: Mapped[str] = mapped_column(String(10), server_default="BOT")  # BOT | HUMAN (guardarrail 5)

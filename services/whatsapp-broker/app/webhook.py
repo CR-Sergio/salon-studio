@@ -18,9 +18,11 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app import identity
 from app.config import CONTACT_MESSAGES_PER_MINUTE, MAX_WEBHOOK_BYTES, WHATSAPP_SIMULATOR
 from app.crypto import decrypt
-from app.db import channels, contacts, engine, messages
+from app.db import channels, engine, messages
+from app.identity import Sender
 
 log = logging.getLogger("broker.webhook")
 OUT_STATUS = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed": "FAILED"}
@@ -35,11 +37,11 @@ _seen: dict[tuple[str, str], deque] = defaultdict(deque)
 _rate_lock = threading.Lock()
 
 
-def _within_rate(channel_id: str, phone: str) -> bool:
+def _within_rate(channel_id: str, sender: str) -> bool:
     """shortcut: contador en memoria del proceso; con varias réplicas del broker, pasarlo a Redis."""
     now = time.monotonic()
     with _rate_lock:
-        q = _seen[(channel_id, phone)]
+        q = _seen[(channel_id, sender)]
         while q and q[0] <= now - 60:
             q.popleft()
         if len(q) >= CONTACT_MESSAGES_PER_MINUTE:
@@ -48,16 +50,44 @@ def _within_rate(channel_id: str, phone: str) -> bool:
         return True
 
 
-def e164(wa_id: str) -> str:
-    """Meta entrega los móviles de México con el "1" que se eliminó en 2019 (52 1 + 10 dígitos)."""
-    digits = re.sub(r"\D", "", wa_id)
+def e164(wa_id: str | None) -> str | None:
+    """Meta entrega los móviles de México con el "1" que se eliminó en 2019 (52 1 + 10 dígitos). None si no hay teléfono."""
+    digits = re.sub(r"\D", "", wa_id or "")
     if digits.startswith("521") and len(digits) == 13:
         digits = "52" + digits[3:]
-    return "+" + digits
+    return f"+{digits}" if digits else None
 
 
-def mask(phone: str) -> str:
-    return f"{phone[:4]}…{phone[-2:]}" if len(phone) > 6 else "…"
+def mask(sender: str) -> str:
+    return f"{sender[:4]}…{sender[-2:]}" if len(sender) > 6 else "…"
+
+
+def _profiles(value: dict) -> dict[str, dict]:
+    """Los `contacts` del webhook por teléfono y por identificador: cada mensaje trae uno, el otro o los dos."""
+    return {key: c for c in value.get("contacts", []) for key in (c.get("wa_id"), c.get("user_id")) if key}
+
+
+def _sender(msg: dict, profile: dict) -> Sender | None:
+    phone, user_id = e164(str(msg.get("from") or profile.get("wa_id") or "")), msg.get("from_user_id") or profile.get("user_id")
+    if not phone and not user_id:
+        return None
+    names = profile.get("profile", {})
+    return Sender(phone, user_id, names.get("name") or names.get("username"))
+
+
+NEW_USER_ID = re.compile(r"changed from (\S+) to (\S+)$")
+
+
+def _changed_user_ids(value: dict) -> list[tuple[str, str]]:
+    """Meta le cambió el identificador a alguien (por ejemplo, al cambiar de número): webhook `user_id_update` o mensaje de sistema."""
+    updates = [u.get("user_id") or {} for u in value.get("user_id_update", [])]
+    pairs = [(u["previous"], u["current"]) for u in updates if u.get("previous") and u.get("current")]
+    for msg in value.get("messages", []):
+        system = msg.get("system") or {}
+        found = NEW_USER_ID.search(str(system.get("body", "")).strip()) if system.get("type") == "user_changed_user_id" else None
+        if found and found.group(2) == system.get("user_id"):
+            pairs.append((found.group(1), found.group(2)))
+    return pairs
 
 
 def _channel_for(payload: dict):
@@ -115,19 +145,26 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                 value = change.get("value", {})
                 if value.get("metadata", {}).get("phone_number_id") != channel.phone_number_id:
                     continue  # un solo canal por firma
-                names = {c.get("wa_id"): c.get("profile", {}).get("name") for c in value.get("contacts", [])}
+                identity.lock(conn, channel)
+                for previous, current in _changed_user_ids(value):
+                    identity.rename(conn, channel, previous, current)
+                profiles = _profiles(value)
                 for msg in value.get("messages", []):
-                    phone, pmid = e164(str(msg.get("from", ""))), str(msg.get("id", ""))[:200] or None
+                    if msg.get("type") == "system":  # aviso de Meta, no lo escribió el cliente
+                        continue
+                    sender = _sender(msg, profiles.get(msg.get("from") or msg.get("from_user_id"), {}))
+                    pmid = str(msg.get("id", ""))[:200] or None
+                    if sender is None:
+                        log.warning("mensaje sin teléfono ni identificador del cliente: se ignora")
+                        continue
                     if pmid and conn.scalar(select(messages.c.id).where(messages.c.channel_id == channel.id,
                                                                         messages.c.provider_message_id == pmid)):
                         continue  # reintento de Meta: ya se guardó y no cuenta para el límite del contacto
-                    if not _within_rate(str(channel.id), phone):
-                        log.warning("contacto %s pasó el límite de mensajes por minuto: se ignora", mask(phone))
+                    key = sender.user_id or sender.phone
+                    if not _within_rate(str(channel.id), key):
+                        log.warning("contacto %s pasó el límite de mensajes por minuto: se ignora", mask(key))
                         continue
-                    upsert = pg_insert(contacts).values(id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, phone=phone,
-                                                        name=(names.get(msg.get("from")) or None), last_inbound_at=now)
-                    contact_id = conn.execute(upsert.on_conflict_do_update(
-                        constraint="uq_wa_contacts_channel_phone", set_={"last_inbound_at": now}).returning(contacts.c.id)).scalar()
+                    contact_id = identity.contact_for(conn, channel, sender, now, replies_to=(msg.get("context") or {}).get("id"))
                     kind, body = _parse(msg)
                     mid = conn.execute(pg_insert(messages).values(
                         id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact_id, direction="IN", sender="CONTACT",
@@ -136,6 +173,10 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                                              index_where=messages.c.provider_message_id.is_not(None)).returning(messages.c.id)).scalar()
                     if mid:
                         new_ids.append(str(mid))
+                if value.get("statuses"):  # aquí Meta junta el teléfono al que se escribió con el identificador de esa persona
+                    for c in value.get("contacts", []):
+                        if e164(c.get("wa_id")) and c.get("user_id"):
+                            identity.find(conn, channel, Sender(e164(c["wa_id"]), c["user_id"]))
                 for st in value.get("statuses", []):
                     status = OUT_STATUS.get(st.get("status"))
                     if status:

@@ -147,7 +147,7 @@ export interface Lead {
   id: string;
   first_name: string;
   last_name: string | null;
-  phone: string;
+  phone: string | null; // null: llegó por WhatsApp con nombre de usuario y Meta no muestra su teléfono
   email: string | null;
   stage: Stage;
   budget: string | null;

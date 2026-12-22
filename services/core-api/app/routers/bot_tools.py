@@ -21,7 +21,7 @@ from app.activity import SystemActor, log
 from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
 from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
-                        Quotation, QuotationStatus, User, UserRole)
+                        Quotation, QuotationStatus, User, UserRole, WaContact)
 from app.phones import to_e164
 from app.pricing import Line, calculate
 from app.routers import quotations as qr
@@ -89,25 +89,44 @@ def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
     return changes
 
 
+def _learn_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> None:
+    """Un cliente que llegó sin teléfono ya lo muestra: se completa en el lead de su conversación."""
+    for lead in db.scalars(select(Lead).join(WaContact, WaContact.lead_id == Lead.id).where(
+            WaContact.tenant_id == tenant_id, WaContact.phone == phone, Lead.phone.is_(None))).all():
+        lead.phone = phone
+        log(db, lead, None, "UPDATED", f"{BOT}: WhatsApp ya muestra su teléfono")
+    db.flush()
+
+
 @internal.post("/find-or-create-lead")
 async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
-    """Op §2.1: el lead se encuentra por teléfono E.164; si no existe, nace en NEW con origen WHATSAPP. Con los
+    """Op §2.1: el lead se encuentra por teléfono E.164 o, si el cliente no lo muestra, por su contacto; si no existe, nace en NEW con origen WHATSAPP. Con los
     datos clave completos (tipo, fecha, invitados y presupuesto) pasa a QUALIFIED (etapa del SRS §4)."""
     body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
-    try:
-        phone = to_e164(body["phone"])
-    except ValueError:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Teléfono inválido")
-    args = body.get("args", {})
-    lead = db.scalar(select(Lead).where(Lead.tenant_id == tenant.id, Lead.phone == phone, Lead.archived_at.is_(None))
-                     .order_by(Lead.created_at.desc()).limit(1))
+    args, contact, phone = body.get("args", {}), None, None
+    if body.get("phone"):
+        try:
+            phone = to_e164(body["phone"])
+        except ValueError:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Teléfono inválido")
+        _learn_phone(db, tenant.id, phone)
+        lead = db.scalar(select(Lead).where(Lead.tenant_id == tenant.id, Lead.phone == phone, Lead.archived_at.is_(None))
+                         .order_by(Lead.created_at.desc()).limit(1))
+    else:
+        contact = db.scalar(select(WaContact).where(WaContact.id == uuid.UUID(str(body.get("contact_id"))), WaContact.tenant_id == tenant.id)
+                            .with_for_update()) if body.get("contact_id") else None
+        if contact is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el teléfono o el contacto")
+        lead = db.scalar(select(Lead).where(Lead.id == contact.lead_id, Lead.archived_at.is_(None)))
     if lead is None:
         lead = Lead(tenant_id=tenant.id, phone=phone, first_name=(args.get("first_name") or "Contacto de WhatsApp")[:200],
                     stage=LeadStage.NEW, source=LeadSource.WHATSAPP)
         db.add(lead)
         db.flush()
-        log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación")
+        log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación" + ("" if phone else "; WhatsApp no muestra su teléfono"))
+    if contact is not None:
+        contact.lead_id = lead.id  # aquí y no solo en el broker: si reintenta, encuentra este lead en vez de crear otro
     changes = _apply(db, lead, args)
     if changes:
         log(db, lead, None, "UPDATED", f"{BOT}: actualizó {', '.join(changes)}")

@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from app import bot, core_client, guest_notes, llm, rag, survey_text
 from app.db import engine, messages
+from app.identity import address
 
 log = logging.getLogger("broker.guests_bot")
 SURVEY_TAP = "enc:"  # C05
@@ -92,24 +93,24 @@ def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
     survey = _open_survey(contact.id)
     if survey is None or not survey_text.is_comment(text, survey[1], contact.mode == "HUMAN"):
         return None
-    if survey_text.for_current_event(text) and lookup(str(contact.tenant_id), contact.phone)[0]:
+    if survey_text.for_current_event(text) and contact.phone and lookup(str(contact.tenant_id), contact.phone)[0]:
         return None
-    r = core_client.surveys("comment", str(contact.tenant_id), phone=contact.phone, survey_id=survey[0], text=text)
+    r = core_client.surveys("comment", str(contact.tenant_id), **address(contact), survey_id=survey[0], text=text)
     if r.status_code == 404:
         return None
     r.raise_for_status()
     return _survey_out(r.json())
 
 
-def on_tap(tenant_id: str, phone: str, reply_id: str) -> list[GuestOut]:
+def on_tap(tenant_id: str, contact, reply_id: str) -> list[GuestOut]:
     if reply_id.startswith(SURVEY_TAP):
-        r = core_client.surveys("tap", tenant_id, phone=phone, tap=reply_id)
+        r = core_client.surveys("tap", tenant_id, **address(contact), tap=reply_id)
         if r.status_code in (404, 422):  # de otro teléfono, de un evento sin cerrar o ya borrado (P-45)
             log.warning("toque de encuesta rechazado por el core-api (%s)", r.status_code)
             return []
         r.raise_for_status()
         return _survey_out(r.json())
-    r = core_client.guests("rsvp", tenant_id, phone=phone, tap=reply_id)
+    r = core_client.guests("rsvp", tenant_id, **address(contact), tap=reply_id)
     if r.status_code in (404, 422):  # botón ajeno o alterado: no hay nada que contestar ni que reintentar
         log.warning("toque de RSVP rechazado por el core-api (%s)", r.status_code)
         return []
