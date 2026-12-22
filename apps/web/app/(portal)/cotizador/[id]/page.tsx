@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
 import {
@@ -59,7 +59,7 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
 }
 
 // Pagos registrados y alta de pago (P-16: lo registra el ejecutivo). Con el evento cancelado solo queda el reembolso (P-42, Q38)
-function Payments({ q, send }: { q: Quotation; send: Send }) {
+function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boolean }) {
   const balance = Number(q.total) - Number(q.paid_total);
   // siguiente parcialidad pendiente según el esquema
   let cumulative = 0;
@@ -114,7 +114,7 @@ function Payments({ q, send }: { q: Quotation; send: Send }) {
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Nota</span>
               <input name="notes" maxLength={500} placeholder="Transferencia, efectivo…" className={inputCls} /></label>
           </div>
-          <button className="h-10 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">Registrar</button>
+          <button disabled={paying} className="h-10 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Registrar</button>
         </form>
       )}
     </div>
@@ -149,6 +149,8 @@ export default function QuotationPage() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const inFlight = useRef(new Set<string>());
+  const [paying, setPaying] = useState(false);
 
   const load = useCallback(() => {
     api<Quotation>(`/quotations/${id}`)
@@ -170,12 +172,20 @@ export default function QuotationPage() {
   const b = q.breakdown;
 
   async function send(path: string, method: string, body?: object) {
+    // PATCH queda fuera: dos ediciones seguidas llevan datos distintos y ninguna se puede descartar
+    const key = `${method} ${path}`;
+    if (inFlight.current.has(key)) return false;
+    if (method !== "PATCH") inFlight.current.add(key);
+    if (path === "/payments") setPaying(true);
     try {
       setQ(await api<Quotation>(`/quotations/${id}${path}`, { method, body: body ? JSON.stringify(body) : undefined }));
       return true;
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "No se pudo guardar");
       return false;
+    } finally {
+      inFlight.current.delete(key);
+      if (path === "/payments") setPaying(false);
     }
   }
 
@@ -348,7 +358,7 @@ export default function QuotationPage() {
                 </li>
               ))}
             </ol>
-            {(q.payments.length > 0 || q.status === "ACCEPTED") && <Payments q={q} send={send} />}
+            {(q.payments.length > 0 || q.status === "ACCEPTED") && <Payments q={q} send={send} paying={paying} />}
           </section>
         </div>
       </div>
