@@ -8,10 +8,10 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock
+from app import clock, payments
 from app.db import get_db
 from app.models import (Appointment, AppointmentStatus, DateHold, Event, HoldStatus, Lead, LeadActivity, Location, Payment,
                         Quotation, User)
@@ -42,8 +42,7 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
 
     events = db.execute(select(Event, Quotation, Lead).join(Quotation, Quotation.id == Event.quotation_id).join(Lead, Lead.id == Quotation.lead_id)
                         .where(Event.tenant_id == tid, Event.event_date.between(first, last))).all()
-    paid = dict(db.execute(select(Payment.quotation_id, func.sum(Payment.amount)).where(
-        Payment.quotation_id.in_([q.id for _, q, _ in events])).group_by(Payment.quotation_id)).all()) if events else {}
+    paid = payments.paid_by_quotation(db, Payment.quotation_id.in_([q.id for _, q, _ in events])) if events else {}
     holds = db.execute(select(DateHold, Lead).join(Lead, Lead.id == DateHold.lead_id).where(
         Lead.archived_at.is_(None), DateHold.tenant_id == tid, DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc(),
         DateHold.hold_date.between(first, last))).all()
@@ -55,7 +54,7 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
 
     for ev, q, lead in events:
         entries.setdefault(ev.location_id, []).append({
-            "kind": "EVENT", "id": str(ev.id), "date": ev.event_date.isoformat(), "title": ev.title,
+            "kind": "EVENT", "id": str(ev.id), "status": ev.status.value, "date": ev.event_date.isoformat(), "title": ev.title,
             "event_type": ev.event_type.value if ev.event_type else None, "guests": ev.max_capacity, "lead_id": str(lead.id),
             "lead_name": _lead_name(lead), "quotation_id": str(q.id), "total": str(q.total), "paid": str(paid.get(q.id, Decimal(0))),
             "executive": names.get(lead.assigned_user_id)})

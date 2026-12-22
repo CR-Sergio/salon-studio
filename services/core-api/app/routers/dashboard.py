@@ -9,12 +9,13 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import clock
+from app import clock, payments
 from app.db import get_db
-from app.models import Event, EventType, Lead, LeadStage, Location, Payment, PaymentKind, Quotation, User
+from app.models import Event, EventStatus, EventType, Lead, LeadStage, Location, Payment, PaymentKind, Quotation, User
 from app.security import crm_user
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard"])
+NOT_CANCELLED = Event.status != EventStatus.CANCELLED  # Q12: un evento cancelado no cuenta
 LABEL = {"SECOND": "2.º pago", "FINAL": "Liquidación"}
 
 
@@ -41,6 +42,12 @@ class PaymentAlert(BaseModel):
     days: int  # días de atraso (overdue) o que faltan
 
 
+class EventToClose(BaseModel):  # Q30: ya pasó su día y nadie lo cerró (sin cierre automático)
+    id: uuid.UUID
+    title: str
+    event_date: date
+
+
 class DashboardOut(BaseModel):
     month: str
     leads_active: int
@@ -54,6 +61,7 @@ class DashboardOut(BaseModel):
     deposits_prev_month: Decimal
     upcoming_events: list[UpcomingEvent]
     payment_alerts: list[PaymentAlert]
+    events_to_close: list[EventToClose]
 
 
 def _month_range(month: str) -> tuple[date, date]:
@@ -94,7 +102,7 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), l
     won, lost = count_stage(LeadStage.WON), count_stage(LeadStage.LOST)
 
     events_month = db.execute(
-        select(Event.event_type, func.count()).where(Event.tenant_id == t, Event.event_date.between(start, end), *at(Event.location_id))
+        select(Event.event_type, func.count()).where(Event.tenant_id == t, NOT_CANCELLED, Event.event_date.between(start, end), *at(Event.location_id))
         .group_by(Event.event_type)
     ).all()
 
@@ -102,17 +110,16 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), l
         Quotation, Quotation.id == Payment.quotation_id).where(
         Payment.tenant_id == t, Payment.kind == PaymentKind.DEPOSIT, Payment.paid_at.between(a, b), *at(Quotation.location_id)))
 
-    paid_by_quote = dict(db.execute(select(Payment.quotation_id, func.sum(Payment.amount)).where(Payment.tenant_id == t)
-                                    .group_by(Payment.quotation_id)).all())
+    paid_by_quote = payments.paid_by_quotation(db, Payment.tenant_id == t)
     rows = db.execute(
         select(Event, Quotation, Location.name).join(Quotation, Quotation.id == Event.quotation_id).join(Location, Location.id == Event.location_id)
-        .where(Event.tenant_id == t, Event.event_date >= today - timedelta(days=60), *at(Event.location_id)).order_by(Event.event_date)
+        .where(Event.tenant_id == t, NOT_CANCELLED, Event.event_date >= today - timedelta(days=60), *at(Event.location_id)).order_by(Event.event_date)
     ).all()
     upcoming, alerts = [], []
     for event, q, location in rows:
         paid = Decimal(paid_by_quote.get(q.id, 0))
         kind, due_amount, due_date = _schedule(q, paid, today)
-        if event.event_date >= today and len(upcoming) < 8:
+        if event.event_date >= today and event.status == EventStatus.CONFIRMED and len(upcoming) < 8:
             label = "Liquidado" if paid >= q.total else ("2.º pago recibido" if kind == "FINAL" else "Anticipo recibido")
             upcoming.append(UpcomingEvent(id=event.id, title=event.title, event_type=event.event_type, event_date=event.event_date,
                                           location=location, guests=event.max_capacity, quotation_id=q.id, quote_number=q.quote_number,
@@ -134,4 +141,7 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), l
         deposits_prev_month=deposits(prev_start, prev_end),
         upcoming_events=upcoming,
         payment_alerts=sorted(alerts, key=lambda a: a.due_date),
+        events_to_close=[EventToClose(id=e.id, title=e.title, event_date=e.event_date) for e in db.scalars(
+            select(Event).where(Event.tenant_id == t, Event.status == EventStatus.CONFIRMED, Event.event_date < today, *at(Event.location_id))
+            .order_by(Event.event_date))],
     )

@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app import ai, clock, modules
 from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
 from app.db import get_db
-from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, Location, Module, Tenant, UsageKind, User,
+from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageKind, User,
                         WaChannel, WaContact, WaMessage, WaTemplate)
 from app.phones import to_e164
 from app.schemas import Phone
@@ -75,8 +75,11 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
             from app.routers.guest_tools import authorize_guest_message  # diferido: guest_tools importa este módulo
             authorize_guest_message(db, tenant.id, body.get("guest") or {})
         modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
-    except HTTPException:
+    except HTTPException as e:
         db.rollback()
+        if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and (body.get("guest") or {}).get("purpose") == "SURVEY":
+            from app.routers.survey_tools import skip_survey  # diferido, como arriba
+            skip_survey(db, body["guest"])  # Q37: sin cupo no se reintenta
         raise
     modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
     db.commit()
@@ -134,7 +137,7 @@ def event_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     today = clock.tenant_today(db, tenant_id)
     rows = db.execute(select(Event, EventDetails, Location).join(EventDetails, EventDetails.event_id == Event.id)
                       .join(Location, Location.id == Event.location_id)
-                      .where(Event.tenant_id == tenant_id, Event.event_date >= today)).all()
+                      .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Event.event_date >= today)).all()
     docs = []
     for ev, d, loc in rows:
         parts = [_s(f"Evento: {ev.title}, el {ev.event_date:%d/%m/%Y}"), _s(f"Anfitriones: {d.host_names}"),

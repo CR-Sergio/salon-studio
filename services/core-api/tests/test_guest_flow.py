@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import guest_flow as gf
-from app.models import LateTap, RsvpStatus
+from app.models import EventStatus, LateTap, RsvpStatus
 
 INV = uuid.UUID("00000000-0000-0000-0000-0000000000aa")
 HASH = "a" * 64  # qr_hash del token determinista sign(evento, invitado)
@@ -21,8 +21,8 @@ MENU = [{"code": "RES", "name": "Medallón de Res al Oporto", "button": "Res"},
         {"code": "VEGANO", "name": "Risotto Silvestre Vegano", "button": "Vegano"},
         {"code": "INFANTIL", "name": "Menú Infantil Especial", "button": "Infantil"}]
 DETAILS = SimpleNamespace(menu_options=MENU, rsvp_deadline=TODAY + timedelta(days=10))
-OPEN = SimpleNamespace()  # Sprint 11: sin events.status todavía (0026), el evento está CONFIRMED
-CANCELLED = SimpleNamespace(status="CANCELLED")
+OPEN = SimpleNamespace(status=EventStatus.CONFIRMED)
+CANCELLED = SimpleNamespace(status=EventStatus.CANCELLED)
 
 
 def row(n: int = 1, status: RsvpStatus = RsvpStatus.PENDING) -> gf.Row:

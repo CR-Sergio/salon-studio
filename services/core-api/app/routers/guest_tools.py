@@ -4,6 +4,7 @@ El broker no escribe en GUESTS ni en INVITATIONS (PLAN_FASE3 §1): solo llama aq
 invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo que decide.
 """
 import uuid
+from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import clock, guest_flow, passes, storage
 from app.db import get_db
-from app.models import Event, EventDetails, EventTable, Guest, Invitation, Location, RsvpStatus
+from app.models import Event, EventDetails, EventStatus, EventTable, Guest, Invitation, Location, RsvpStatus, SurveyResponse
 from app.routers.whatsapp import signed_body
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
@@ -22,14 +23,18 @@ def not_found(what: str = "Invitado no encontrado") -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, what)
 
 
+def share_event(db: Session, event_id: uuid.UUID) -> Event:
+    """FOR SHARE y datos frescos: el estado que se lee es el vigente hasta el commit, aunque la sesión ya tuviera el evento."""
+    return db.scalar(select(Event).where(Event.id == event_id).with_for_update(read=True).execution_options(populate_existing=True))
+
+
 def lock_guest(db: Session, guest_id: uuid.UUID) -> tuple[Guest, Event]:
     """FOR UPDATE sobre el invitado y FOR SHARE sobre el evento (§6.2): un toque a la vez por fila, y una cancelación
     (11b, FOR UPDATE del evento) queda antes o después, nunca en medio."""
     guest = db.scalar(select(Guest).where(Guest.id == guest_id).with_for_update().execution_options(populate_existing=True))
     if guest is None:
         raise not_found()
-    event = db.scalar(select(Event).where(Event.id == guest.event_id).with_for_update(read=True))
-    return guest, event
+    return guest, share_event(db, guest.event_id)
 
 
 def checked_in(guest: Guest) -> bool:
@@ -124,12 +129,11 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
 
 
 def guest_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Guest | None:
-    """Q9: el invitado de un evento que acepta mensajes y todavía no pasa; si son varios, el más próximo."""
+    """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo."""
     today = clock.tenant_today(db, tenant_id)
-    rows = db.execute(select(Guest, Event).join(Event, Event.id == Guest.event_id)
-                      .where(Event.tenant_id == tenant_id, Guest.phone == phone, Event.event_date >= today)
-                      .order_by(Event.event_date, Guest.id)).all()
-    return next((g for g, e in rows if guest_flow.accepts_guest_messages(e)), None)
+    return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id)
+                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Guest.phone == phone, Event.event_date >= today)
+                     .order_by(Event.event_date, Guest.id).limit(1))
 
 
 NOTE_SAVED = {"HIGH_CHAIR": "silla para bebé"}
@@ -201,23 +205,46 @@ async def delivery(invitation_id: uuid.UUID, request: Request, db: Session = Dep
     return {"ok": True}
 
 
+def _require_allowed(db: Session, event_id: uuid.UUID, purpose: guest_flow.Purpose) -> None:
+    if not guest_flow.allows(share_event(db, event_id).status, purpose):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento no acepta este mensaje"})
+
+
+def _authorize_survey(db: Session, tenant_id: uuid.UUID, survey_id: str, purpose: guest_flow.Purpose) -> None:
+    """Una encuesta por destinatario (B7): sent_at se revisa y se escribe bajo FOR UPDATE de la fila."""
+    try:
+        row = db.scalar(select(SurveyResponse).where(SurveyResponse.id == uuid.UUID(str(survey_id))).with_for_update())
+    except ValueError:
+        row = None
+    if row is None or row.tenant_id != tenant_id or purpose not in ("SURVEY", "ANSWER"):
+        raise not_found("Encuesta no encontrada")
+    _require_allowed(db, row.event_id, purpose)
+    if purpose == "SURVEY":
+        if row.sent_at is not None or row.skipped_at is not None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "ALREADY_SENT", "message": "La encuesta ya salió"})
+        row.sent_at = clock.now_utc()
+
+
 def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
     """authorize-send con kind = GUESTS (§6.2, §8.2): el evento bajo FOR SHARE en cada mensaje (R3); el pase solo si la
-    fila sigue CONFIRMED con ese mismo hash (R1); la invitación escribe sent_at al autorizar (R3b). Sin commit."""
+    fila sigue CONFIRMED con ese mismo hash (R1); la invitación escribe sent_at al autorizar (R3b). Sin commit.
+    Con `survey_id` en lugar de `invitation_id` es la encuesta o la respuesta a uno de sus toques (C05)."""
+    purpose = guest.get("purpose")
+    if purpose not in get_args(guest_flow.Purpose):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Propósito inválido")
+    if guest.get("survey_id"):
+        return _authorize_survey(db, tenant_id, guest["survey_id"], purpose)
+    if purpose == "SURVEY":
+        raise not_found("Encuesta no encontrada")
     try:
         invitation_id = uuid.UUID(str(guest.get("invitation_id")))
     except ValueError:
         raise not_found("Invitación no encontrada")
-    purpose = guest.get("purpose")
-    if purpose not in ("INVITATION", "DISHES", "PASS", "ANSWER", "CANCEL_NOTICE", "SURVEY"):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Propósito inválido")
     found = db.execute(select(Invitation.guest_id, Event.id, Event.tenant_id).join(Guest, Guest.id == Invitation.guest_id)
                        .join(Event, Event.id == Guest.event_id).where(Invitation.id == invitation_id)).first()
     if found is None or found.tenant_id != tenant_id:
         raise not_found("Invitación no encontrada")
-    event = db.scalar(select(Event).where(Event.id == found.id).with_for_update(read=True))
-    if purpose != "CANCEL_NOTICE" and not guest_flow.accepts_guest_messages(event):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento ya no acepta mensajes"})
+    _require_allowed(db, found.id, purpose)
     if purpose == "PASS":
         g = db.scalar(select(Guest).where(Guest.id == found.guest_id).with_for_update(read=True))
         current = db.scalar(select(Invitation.qr_code_hash).where(Invitation.id == invitation_id))

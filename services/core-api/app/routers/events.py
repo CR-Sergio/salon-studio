@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import activity, clock, guest_flow, guest_import, modules, passes
 from app.db import get_db
-from app.models import (Event, EventDetails, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
+from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
                         UsageKind, User, UserRole)
 from app.pdf import EVENT_TYPE
 from app.routers.guest_tools import _pass_messages, apply_and_save, checked_in, lock_guest, row_of
@@ -41,14 +41,29 @@ def _event(db: Session, user: User, event_id: uuid.UUID) -> Event:
     return event
 
 
+def _open_event(db: Session, user: User, event_id: uuid.UUID) -> Event:
+    """Para lo que escribe: un evento cerrado o cancelado es de solo lectura (SPRINT11B_DISENO §5.6)."""
+    event = _event(db, user, event_id)
+    _reject_finished(event)
+    return event
+
+
+def _reject_finished(event: Event) -> None:
+    if event.status != EventStatus.CONFIRMED:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_NOT_OPEN", "message": {
+            EventStatus.CLOSED: "El evento ya se cerró: solo se puede consultar",
+            EventStatus.CANCELLED: "El evento está cancelado: solo se puede consultar"}[event.status]})
+
+
 def _event_out(db: Session, event: Event) -> dict:
     loc = db.get(Location, event.location_id)
     return {"id": str(event.id), "title": event.title, "event_type": event.event_type.value if event.event_type else None,
             "event_date": event.event_date.isoformat(), "max_capacity": event.max_capacity, "location": loc.name if loc else None,
-            "status": "CONFIRMED"}  # Q1: CLOSED y CANCELLED llegan con 0026 (11b)
+            "status": event.status.value, "closed_at": event.closed_at.isoformat() if event.closed_at else None,
+            "cancelled_at": event.cancelled_at.isoformat() if event.cancelled_at else None}
 
 
-@router.get("", summary="Eventos confirmados (ADMIN y SALES: todo el salón; HOST: los suyos)")
+@router.get("", summary="Eventos del salón con su estado (ADMIN y SALES: todo el salón; HOST: los suyos)")
 def list_events(user: User = Depends(portal_user), db: Session = Depends(get_db)):
     events = db.scalars(select(Event).where(Event.id.in_(events_visible_to(user))).order_by(Event.event_date))
     return [_event_out(db, e) for e in events]
@@ -71,7 +86,7 @@ def get_details(event_id: uuid.UUID, user: User = Depends(portal_user), db: Sess
 
 @router.put("/{event_id}/details", summary="Guarda EVENT_DETAILS: anfitriones, horario, vestimenta, estacionamiento, platillos y fecha límite")
 def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    event = _event(db, user, event_id)
+    event = _open_event(db, user, event_id)
     if body.rsvp_deadline and body.rsvp_deadline > event.event_date:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "RSVP_DEADLINE_AFTER_EVENT", "message": "La fecha límite no puede ser posterior a la fecha del evento"})
@@ -116,7 +131,7 @@ def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
 @router.post("/{event_id}/guests/import", status_code=status.HTTP_201_CREATED,
              summary="B03: importa el .xlsx (nombre, teléfono, grupo, mesa, pases). Todo o nada (Q6)")
 async def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    event = _event(db, user, event_id)
+    event = _open_event(db, user, event_id)
     data = await file.read(guest_import.MAX_UPLOAD_BYTES + 1)  # el tope se revisa sin leer de más
     existing = set(db.scalars(select(Guest.phone).where(Guest.event_id == event.id, Guest.phone.is_not(None))))
     try:
@@ -160,6 +175,7 @@ def _menu(db: Session, event: Event) -> list[dict]:
 @router.patch("/{event_id}/guests/{guest_id}", summary="B03: corrige grupo, mesa, alergias, silla, pases y reparto (no el RSVP)")
 def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
+    _reject_finished(event)
     sent = body.model_fields_set
     if "party_size" in sent or "menu_counts" in sent:
         invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
@@ -238,6 +254,7 @@ PASS_NOT_SENT = {"NO_PHONE": (409, "La fila no tiene teléfono de WhatsApp"),
 @router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): reenvía el pase de una fila confirmada que quedó sin pase enviado")
 def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
+    _reject_finished(event)
     inv = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
     details = db.get(EventDetails, event.id)
     if guest.rsvp_status != RsvpStatus.CONFIRMED or inv is None or not inv.qr_code_hash or details is None:
@@ -255,16 +272,15 @@ def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(p
 @router.post("/{event_id}/invitations/send", status_code=status.HTTP_202_ACCEPTED,
              summary="B03: manda la plantilla invitacion_evento a las filas que faltan; un lote que no cabe en el cupo se rechaza completo")
 def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db: Session = Depends(get_db), _: User = Depends(guests_module)):
-    event = _event(db, user, event_id)
-    if not guest_flow.accepts_guest_messages(event):
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_NOT_OPEN", "message": "El evento ya no está confirmado"})
+    event = _open_event(db, user, event_id)
     details = db.get(EventDetails, event.id)
     if details is None or not details.host_names or not details.menu_options:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_DETAILS_INCOMPLETE",
                                                        "message": "Completa los datos del evento: anfitriones y platillos"})
     if whatsapp.WHATSAPP_SIMULATOR:  # P-39: en desarrollo el canal simulado (con sus plantillas aprobadas) debe existir
         whatsapp.simulator_channel(db, event.tenant_id)
-    db.execute(select(Event.id).where(Event.id == event.id).with_for_update())
+    event = db.scalar(select(Event).where(Event.id == event.id).with_for_update().execution_options(populate_existing=True))
+    _reject_finished(event)
     pending = db.execute(select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id)
                          .where(Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_(None))
                          .order_by(Guest.first_name).with_for_update(of=Guest)).all()

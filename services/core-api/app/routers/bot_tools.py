@@ -18,9 +18,9 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals
 from app.activity import SystemActor, log
-from app.agenda import active_hold, expire_stale_holds, hours_left
+from app.agenda import active_hold, event_on, expire_stale_holds, hours_left
 from app.db import get_db
-from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
+from app.models import (Appointment, DateHold, DecorationCatalog, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
                         Quotation, QuotationStatus, User, UserRole)
 from app.phones import to_e164
 from app.pricing import Line, calculate
@@ -119,7 +119,7 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
 
 def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None) -> bool:
     expire_stale_holds(db, location.id, day)
-    if db.scalar(select(Event.id).where(Event.location_id == location.id, Event.event_date == day)):
+    if event_on(db, location.id, day):
         return False
     hold = active_hold(db, location.id, day)
     return hold is None or hold.lead_id == lead_id

@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.models import DateHold, Event, HoldStatus, Quotation
+from app.models import DateHold, Event, EventStatus, HoldStatus, Quotation
 
 
 def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
@@ -36,12 +36,18 @@ def hours_left(expires_at: datetime) -> int:
     return max(1, math.ceil((expires_at - clock.now_utc()) / timedelta(hours=1)))
 
 
+def event_on(db: Session, location_id: uuid.UUID, day: date, *where) -> bool:
+    """¿Hay un evento que ocupe recinto y fecha? Uno cancelado ya la liberó (P-42)."""
+    return db.scalar(select(Event.id).where(Event.location_id == location_id, Event.event_date == day,
+                                            Event.status != EventStatus.CANCELLED, *where)) is not None
+
+
 def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uuid.UUID) -> DateHold | None:
     """Comprueba que el lead puede usar recinto + fecha. Devuelve su propio apartado vigente, si lo tiene.
     Candado transaccional por recinto y fecha (se suelta al commit): apartar y registrar el anticipo se serializan."""
     db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"{location_id}:{day.isoformat()}", 0))))
     expire_stale_holds(db, location_id, day)
-    if db.scalar(select(Event.id).where(Event.location_id == location_id, Event.event_date == day)):
+    if event_on(db, location_id, day):
         raise HTTPException(status.HTTP_409_CONFLICT, "El recinto ya tiene un evento confirmado ese día")
     hold = active_hold(db, location_id, day)
     if hold and hold.lead_id != lead_id:
@@ -56,5 +62,4 @@ def taken_by_other(db: Session, q: Quotation) -> bool:
     if not q.location_id or not q.event_date:
         return False
     hold = active_hold(db, q.location_id, q.event_date)
-    return bool(hold and hold.lead_id != q.lead_id) or db.scalar(select(Event.id).where(
-        Event.location_id == q.location_id, Event.event_date == q.event_date, Event.quotation_id != q.id)) is not None
+    return bool(hold and hold.lead_id != q.lead_id) or event_on(db, q.location_id, q.event_date, Event.quotation_id != q.id)

@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric,
-                        String, Text, Time, UniqueConstraint, func, text)
+                        SmallInteger, String, Text, Time, UniqueConstraint, func, text)
 from sqlalchemy import cast
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -157,6 +157,13 @@ class PaymentKind(str, enum.Enum):  # DEC "Diseño del Sprint 4" · Operativo §
     DEPOSIT = "DEPOSIT"  # anticipo
     SECOND = "SECOND"  # 2.º pago
     FINAL = "FINAL"  # liquidación
+    REFUND = "REFUND"  # P-42: reembolso de un evento cancelado; nunca suma a lo pagado (app.payments)
+
+
+class EventStatus(str, enum.Enum):  # Q1 (MrM 21/11/2026) · P-42 · Operativo §2.6
+    CONFIRMED = "CONFIRMED"
+    CLOSED = "CLOSED"
+    CANCELLED = "CANCELLED"
 
 
 class RsvpStatus(str, enum.Enum):  # P-47 · SRS §4 GUESTS.rsvp_status
@@ -394,8 +401,16 @@ def fk_restrict(target: str) -> Mapped:
 
 class Event(Base):  # SRS §4 EVENTS
     __tablename__ = "events"
-    # DEC: un recinto no puede tener dos eventos el mismo día (Operativo §2.1, §2.3)
-    __table_args__ = (UniqueConstraint("location_id", "event_date", name="uq_events_location_date"),)
+    __table_args__ = (
+        # DEC: un recinto no puede tener dos eventos el mismo día (Operativo §2.1, §2.3); cancelar libera la fecha (P-42)
+        Index("uq_events_location_date_active", "location_id", "event_date", unique=True, postgresql_where=text("status <> 'CANCELLED'")),
+        Index("ix_events_retention", "status", "event_date", postgresql_where=text("guest_data_purged_at IS NULL")),
+        Index("ix_events_survey_due", "survey_due_at", postgresql_where=text("status = 'CLOSED'")),
+        CheckConstraint("(status = 'CANCELLED') = (cancelled_at IS NOT NULL)", name="ck_events_cancelled"),
+        CheckConstraint("(status = 'CLOSED') = (closed_at IS NOT NULL AND closure_json IS NOT NULL AND survey_due_at IS NOT NULL)",
+                        name="ck_events_closed"),
+        CheckConstraint("guest_data_purged_at IS NULL OR status <> 'CONFIRMED'", name="ck_events_purged"),
+    )
     id: Mapped[uuid.UUID] = pk()
     quotation_id: Mapped[uuid.UUID] = fk("quotations.id")
     title: Mapped[str] = mapped_column(String(200))
@@ -404,6 +419,24 @@ class Event(Base):  # SRS §4 EVENTS
     max_capacity: Mapped[int | None] = mapped_column(Integer)
     location_id: Mapped[uuid.UUID] = fk_restrict("locations.id")  # DEC
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")  # DEC
+    # Sprint 11b (SPRINT11B_DISENO §4.1)
+    status: Mapped[EventStatus] = mapped_column(Enum(EventStatus, name="event_status"), default=EventStatus.CONFIRMED,
+                                                server_default=EventStatus.CONFIRMED.value)
+    # Cancelación (P-42): las cifras se congelan; el tope del REFUND nunca se recalcula
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancelled_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+    cancel_days_before: Mapped[int | None] = mapped_column(Integer)
+    refund_percentage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    paid_total_at_cancel: Mapped[Decimal | None] = mapped_column(Money)
+    refund_amount: Mapped[Decimal | None] = mapped_column(Money)
+    notify_guests: Mapped[bool | None] = mapped_column(Boolean)
+    # Cierre (Operativo §2.6, Q13, Q14): closure_json es event_lifecycle.Closure
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    closure_json: Mapped[dict | None] = mapped_column(JSONB)
+    survey_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    guest_data_purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # P-45 · Q16
 
 
 class DateHold(Base):  # DEC "Apartado tentativo (48 h)" · Operativo §2.3
@@ -482,6 +515,31 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pass_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q25: el pase vigente ya salió
+
+
+class SurveyResponse(Base):  # P-46 · Operativo §2.6 · C05: una fila por destinatario
+    __tablename__ = "survey_responses"
+    __table_args__ = (
+        CheckConstraint("salon BETWEEN 1 AND 5", name="ck_survey_salon"),
+        CheckConstraint("banquet BETWEEN 1 AND 5", name="ck_survey_banquet"),
+        CheckConstraint("service BETWEEN 1 AND 5", name="ck_survey_service"),
+        CheckConstraint("length(comment) <= 1000", name="ck_survey_comment"),
+        Index("uq_survey_event_guest", "event_id", "guest_id", unique=True, postgresql_where=text("guest_id IS NOT NULL")),
+        Index("uq_survey_event_host", "event_id", unique=True, postgresql_where=text("guest_id IS NULL")),
+    )
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    event_id: Mapped[uuid.UUID] = fk("events.id")
+    guest_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("guests.id", ondelete="CASCADE"), index=True)  # NULL = el anfitrión
+    salon: Mapped[int | None] = mapped_column(SmallInteger)
+    banquet: Mapped[int | None] = mapped_column(SmallInteger)
+    service: Mapped[int | None] = mapped_column(SmallInteger)
+    comment: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # al autorizar, como las invitaciones (R3b)
+    skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q37: no cupo en el plan; no se reintenta
+    rated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # la tercera calificación
+    comment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 Percent = Numeric(5, 2)

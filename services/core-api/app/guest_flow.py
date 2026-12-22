@@ -10,10 +10,11 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal, Mapping
 
-from app.models import LateTap, RsvpStatus
+from app.models import EventStatus, LateTap, RsvpStatus
 
 CLOSED_TEXT = "La fecha para confirmar ya pasó. Escríbele a los anfitriones."  # Q3 (MrM 21/11/2026)
-NOT_OPEN_TEXT = "Este evento fue cancelado; si tienes dudas, escribe al salón"  # Q12 (MrM 21/11/2026)
+NOT_OPEN_TEXT = {EventStatus.CANCELLED: "Este evento fue cancelado; si tienes dudas, escribe al salón",  # Q12 (MrM 21/11/2026)
+                 EventStatus.CLOSED: "Este evento ya terminó. ¡Gracias por acompañarnos!"}  # Q33 (MrM 22/11/2026)
 CHECKED_IN_TEXT = "Alguien de tu grupo ya entró al evento, así que tu respuesta ya no cambia. Tu pase sigue sirviendo para los demás."
 NOTES_TEXT = "Si tienes alguna alergia o necesitas silla para bebé, escríbelo aquí."  # PLAN_FASE3 §4 (MrM 14/11/2026)
 BUTTONS_PER_MESSAGE = 3  # Q4: botones de respuesta, hasta 3 por mensaje (límite de Meta)
@@ -97,10 +98,16 @@ class RsvpOutcome:
     messages: tuple[dict, ...]  # {"text", "buttons"?} o PASS
 
 
-def accepts_guest_messages(event) -> bool:
-    """La guarda que la cancelación necesita (§1, R3). shortcut: events.status llega con 0026 (11b); hasta entonces todo
-    evento está CONFIRMED. El 11b solo cambia esta condición."""
-    return getattr(event, "status", "CONFIRMED") == "CONFIRMED"
+Purpose = Literal["INVITATION", "DISHES", "PASS", "ANSWER", "CANCEL_NOTICE", "SURVEY"]
+ALLOWED: Mapping[EventStatus, frozenset[Purpose]] = {  # la única regla de qué sale según el estado (SPRINT11B_DISENO §3, B1 y B2)
+    EventStatus.CONFIRMED: frozenset({"INVITATION", "DISHES", "PASS", "ANSWER"}),
+    EventStatus.CLOSED: frozenset({"SURVEY", "ANSWER"}),
+    EventStatus.CANCELLED: frozenset({"CANCEL_NOTICE", "ANSWER"}),
+}
+
+
+def allows(status: EventStatus, purpose: Purpose) -> bool:
+    return purpose in ALLOWED[status]
 
 
 def _menu(details) -> list[dict]:
@@ -140,8 +147,8 @@ def apply_tap(r: Row, event, details, tap: RsvpTap, today: date, checked_in: boo
     del token determinista sign(evento, invitado), así que volver a confirmar da el mismo pase (R2b).
     `deadline_applies=False` solo para la acción manual de B03 (Q25)."""
     confirmed = r.rsvp_status == RsvpStatus.CONFIRMED
-    if not accepts_guest_messages(event):
-        return _refused(r, "EVENT_NOT_OPEN", NOT_OPEN_TEXT)
+    if event.status != EventStatus.CONFIRMED:
+        return _refused(r, "EVENT_NOT_OPEN", NOT_OPEN_TEXT[event.status])
     if isinstance(tap, Confirm) and confirmed:  # Q24 y Q20: reenviar el pase no cambia nada
         return RsvpOutcome("RESEND_PASS", None, None, r, (PASS,))
     deadline = details.rsvp_deadline

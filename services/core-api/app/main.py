@@ -11,8 +11,8 @@ from fastapi.openapi.utils import get_openapi
 
 from app import ratelimit
 from app.config import CORS_ORIGINS, JWT_SECRET
-from app.routers import (ai_admin, auth, bot_tools, business_rules, calendar, catalog, dashboard, events, future, guest_tools, leads, locations,
-                         photos, platform, public, quotations, renders, users, whatsapp, whatsapp_portal)
+from app.routers import (ai_admin, auth, bot_tools, business_rules, calendar, catalog, closure, dashboard, events, future, guest_tools, leads, locations,
+                         photos, platform, public, quotations, renders, survey_tools, users, whatsapp, whatsapp_portal)
 
 if len(JWT_SECRET) < 32:
     raise RuntimeError("Falta JWT_SECRET (mínimo 32 caracteres). Ver .env.example")
@@ -48,7 +48,8 @@ async def validation_without_input(request: Request, exc: RequestValidationError
 
 for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
           calendar.router, whatsapp.router, whatsapp.internal, whatsapp.platform, bot_tools.internal, public.router,
-          whatsapp_portal.router, whatsapp_portal.internal, whatsapp_portal.host_router, events.router, guest_tools.internal):
+          whatsapp_portal.router, whatsapp_portal.internal, whatsapp_portal.host_router, events.router, guest_tools.internal,
+          closure.router, survey_tools.internal):
     app.include_router(r)
 
 

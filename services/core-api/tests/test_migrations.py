@@ -85,3 +85,45 @@ def test_0025_rsvp_enum_mesas_del_evento_y_pase_sin_hash():
             assert conn.execute(text("SELECT count(*) FROM invitations WHERE qr_code_hash IS NULL")).scalar() == 1
     finally:
         command.upgrade(cfg, "head")
+
+
+def test_0027_estado_del_evento_y_vuelta_atras_con_cancelados():
+    """SPRINT11B_DISENO §4.1: los eventos de antes quedan CONFIRMED y una fecha cancelada se puede reusar; el downgrade a 0026
+    quita lo que ese esquema no puede guardar (el cancelado, su reembolso) y conserva el evento vigente."""
+    cfg = _cfg()
+    command.downgrade(cfg, "0026")
+    try:
+        with engine.begin() as conn:
+            tid = conn.execute(text("INSERT INTO tenants (id, name) VALUES (gen_random_uuid(), 'T') RETURNING id")).scalar()
+            loc = conn.execute(text("INSERT INTO locations (id, name, tenant_id) VALUES (gen_random_uuid(), 'L', :t) RETURNING id"), {"t": tid}).scalar()
+            lead = conn.execute(text("INSERT INTO leads (id, tenant_id, first_name, phone) VALUES (gen_random_uuid(), :t, 'A', '+528100000000') RETURNING id"),
+                                {"t": tid}).scalar()
+            q = conn.execute(text("INSERT INTO quotations (id, lead_id, quote_number, tenant_id, subtotal, discount_amount, total, status) "
+                                  "VALUES (gen_random_uuid(), :l, 'COT-1', :t, 0, 0, 0, 'ACCEPTED') RETURNING id"), {"l": lead, "t": tid}).scalar()
+            args = {"q": q, "l": loc, "t": tid}
+            insert = "INSERT INTO events (id, quotation_id, title, event_date, location_id, tenant_id) VALUES (gen_random_uuid(), :q, :n, '2027-03-20', :l, :t)"
+            conn.execute(text(insert), {**args, "n": "Viejo"})
+            conn.execute(text("INSERT INTO payments (id, tenant_id, quotation_id, kind, amount, paid_at) VALUES (gen_random_uuid(), :t, :q, 'DEPOSIT', 10, now())"), args)
+        command.upgrade(cfg, "head")
+        with engine.begin() as conn:
+            assert conn.execute(text("SELECT status::text FROM events")).scalar() == "CONFIRMED"
+            conn.execute(text("UPDATE events SET status = 'CANCELLED', cancelled_at = now()"))
+            conn.execute(text(insert), {**args, "n": "Nuevo"})
+            conn.execute(text("INSERT INTO payments (id, tenant_id, quotation_id, kind, amount, paid_at) VALUES (gen_random_uuid(), :t, :q, 'REFUND', 5, now())"), args)
+        command.downgrade(cfg, "0026")
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT title FROM events")).scalars().all() == ["Nuevo"]
+            assert conn.execute(text("SELECT kind::text FROM payments")).scalars().all() == ["DEPOSIT"]
+    finally:
+        command.upgrade(cfg, "head")
+
+
+def test_los_modelos_y_las_migraciones_dicen_lo_mismo_de_events_y_survey_responses():
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from app.models import Base
+    with engine.connect() as conn:
+        ctx = MigrationContext.configure(conn, opts={"include_object": lambda obj, name, kind, reflected, other: (
+            name if kind == "table" else obj.table.name) in ("events", "survey_responses")})
+        assert compare_metadata(ctx, Base.metadata) == []
