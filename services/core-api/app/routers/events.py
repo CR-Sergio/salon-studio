@@ -151,9 +151,9 @@ def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
 
 @router.post("/{event_id}/guests/import", status_code=status.HTTP_201_CREATED,
              summary="B03: importa el .xlsx (nombre, teléfono, grupo, mesa, pases). Todo o nada (Q6)")
-async def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User = Depends(portal_user), db: Session = Depends(get_db)):
+def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _open_event(db, user, event_id)
-    data = await file.read(guest_import.MAX_UPLOAD_BYTES + 1)  # el tope se revisa sin leer de más
+    data = file.file.read(guest_import.MAX_UPLOAD_BYTES + 1)  # el tope se revisa sin leer de más
     existing = set(db.scalars(select(Guest.phone).where(Guest.event_id == event.id, Guest.phone.is_not(None))))
     try:
         rows = guest_import.parse(data, existing)
