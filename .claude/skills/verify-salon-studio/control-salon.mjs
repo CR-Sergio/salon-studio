@@ -217,7 +217,7 @@ function printMessages(msgs) {
     const text = b.text?.body ?? b.text ?? b.interactive?.body?.text ?? b.document?.caption ?? b.image?.caption ?? (tpl || b.location?.name) ?? "";
     const a = b.interactive?.action ?? {};
     const tplButtons = (b.template?.components ?? []).filter((c) => c.type === "button")
-      .map((c, i) => ({ id: c.parameters?.[0]?.payload, title: ["Confirmar asistencia", "No podré asistir"][i] ?? "Responder" }));
+      .map((c, i) => ({ id: c.parameters?.[0]?.payload, title: (b.template.name === "encuesta_evento" ? ["5 · Excelente", "4 · Muy bien", "1 a 3"] : ["Confirmar asistencia", "No podré asistir"])[i] ?? "Responder" }));
     const opts = [...(a.buttons ?? []).map((x) => x.reply), ...(a.sections ?? []).flatMap((s) => s.rows), ...tplButtons].map((o) => `[${o.id} · ${o.title}]`);
     out(`${m.direction === "IN" ? "→" : "←"} ${m.sender ?? ""} ${String(text).replace(/\n+/g, " ⏎ ")} ${opts.join(" ")}`.trim());
   }

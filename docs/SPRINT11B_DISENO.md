@@ -1,6 +1,6 @@
 # Diseño del Sprint 11b · Cierre del evento (A10), encuesta (C05), cancelación (P-42) y retención (P-45)
 
-> **Estado: DISEÑO para revisión de MrM (22/11/2026). Todavía no hay código.**
+> **Estado: aprobado por MrM (22/11/2026) e implementado el 22/12/2026.** La migración quedó como `0027` (este texto dice `0026`). Lo que cambió al programarlo está en `docs/DECISIONES.md`, "Implementación del Sprint 11b".
 > Base: Definición Operativa v1.0 (§2.6, §3.1, §4), SRS v5.0 (§4 EVENTS, GUESTS, INVITATIONS, BUSINESS_RULES), `docs/PLAN_FASE3.md` (§4 C05, §7, §8 A10, §10 Sprint 11, §11, §12 P-42, P-45, P-46) y `docs/DECISIONES.md` (Q1, Q12, Q13, Q14, Q16 y "Decisiones de MrM antes del Sprint 11b").
 > Parte de `docs/SPRINT11_DISENO.md`, que ya bosquejaba el 11b (§1, §5.2, §6.1, §7). **Este documento reemplaza esas partes del 11b**; los cambios están marcados con ⚠ en la sección 9.
 > Lo que los documentos no dicen está en la **sección 10 como pendiente**. El modelo, el prototipo de C05 y los reportes están en `docs/sprint11/`.
