@@ -90,7 +90,11 @@ def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(
     if body.rsvp_deadline and body.rsvp_deadline > event.event_date:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "RSVP_DEADLINE_AFTER_EVENT", "message": "La fecha límite no puede ser posterior a la fecha del evento"})
+    # FOR UPDATE choca con el FOR SHARE de lock_guest: un toque de RSVP queda antes o después del cambio de menú
+    event = db.scalar(select(Event).where(Event.id == event.id).with_for_update().execution_options(populate_existing=True))
+    _reject_finished(event)
     d = db.get(EventDetails, event.id) or EventDetails(event_id=event.id)
+    _reject_dropping_chosen_dishes(db, event, d.menu_options or [], {m.code for m in body.menu_options})
     data = body.model_dump()
     data["menu_options"] = [m.model_dump(exclude_none=True) for m in body.menu_options]
     for k, v in data.items():
@@ -98,6 +102,23 @@ def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(
     db.add(d)
     db.commit()
     return _details_out(d)
+
+
+def _reject_dropping_chosen_dishes(db: Session, event: Event, current: list[dict], kept: set[str]) -> None:
+    """R6 (el reparto suma los pases): no se quita ni se recodifica un platillo que ya eligieron filas confirmadas."""
+    dropped = [m for m in current if m["code"] not in kept]
+    if not dropped:
+        return
+    confirmed = db.scalars(select(Guest.menu_counts).where(Guest.event_id == event.id, Guest.rsvp_status == RsvpStatus.CONFIRMED)).all()
+    in_use = []
+    for m in dropped:
+        people = sum(counts.get(m["code"], 0) for counts in confirmed)
+        if people:
+            chose = "persona confirmada lo eligió" if people == 1 else "personas confirmadas lo eligieron"
+            in_use.append(f"«{m['name']}»: {people} {chose}")
+    if in_use:
+        raise HTTPException(status.HTTP_409_CONFLICT, {
+            "code": "MENU_OPTION_IN_USE", "message": f"No se puede quitar ni cambiar de código. {'; '.join(in_use)}"})
 
 
 # ---------- B03 ----------
