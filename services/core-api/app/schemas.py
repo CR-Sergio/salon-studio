@@ -120,6 +120,12 @@ class StageUpdate(BaseModel):
     stage: LeadStage
 
 
+class LeadEvent(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    status: EventStatus
+
+
 class LeadOut(LeadFields):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -130,6 +136,8 @@ class LeadOut(LeadFields):
     updated_at: datetime
     archived_at: datetime | None
     next_appointment: "AppointmentOut | None" = None
+    event: LeadEvent | None = None  # el vigente o, si no hay, el más reciente (A03, Operativo §2.6)
+    deposit_quotation_id: uuid.UUID | None = None  # aceptada y todavía sin evento: espera anticipo (P-16)
 
 
 class LeadRef(BaseModel):

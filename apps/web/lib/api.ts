@@ -164,6 +164,8 @@ export interface Lead {
   updated_at: string;
   archived_at: string | null;
   next_appointment: Appointment | null;
+  event: { id: string; status: EventStatus } | null; // el vigente o el más reciente
+  deposit_quotation_id: string | null; // aceptada sin evento: espera anticipo
 }
 
 export interface LeadRef {
