@@ -17,9 +17,10 @@ from app import modules, proposals, storage
 from app.activity import log
 from app.db import get_db
 from app.hosts import host_of, new_invite, owns_host_account
-from app.models import AIRenderCache, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaContact, WaMessage
+from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
+from app.routers.leads import latest_events
 from app.routers.quotations import quotation_pdf
 from app.routers.whatsapp import _signed_post, _tenant, signed_body
 from app.security import admin_user, crm_user
@@ -45,6 +46,12 @@ def _lead(db: Session, user: User, lead_id: uuid.UUID) -> Lead:
     if lead is None or lead.tenant_id != user.tenant_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lead no encontrado")
     return lead
+
+
+def _reject_finished(event: Event | None) -> None:
+    if event is not None and event.status != EventStatus.CONFIRMED:
+        state = "está cancelado" if event.status == EventStatus.CANCELLED else "ya se cerró"
+        raise HTTPException(status.HTTP_409_CONFLICT, f"El evento {state}: ya no se manda este mensaje")
 
 
 class SendRenderIn(BaseModel):
@@ -73,6 +80,7 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
     q = db.get(Quotation, quotation_id)
     if q is None or q.tenant_id != user.tenant_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
+    _reject_finished(db.scalar(select(Event).where(Event.quotation_id == q.id)))
     expire_due_quotations(db, q.tenant_id)
     db.refresh(q)
     if q.status not in (QuotationStatus.SENT, QuotationStatus.ACCEPTED):
@@ -189,6 +197,7 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     lead = _lead(db, user, lead_id)
     if lead.stage != LeadStage.WON:
         raise HTTPException(status.HTTP_409_CONFLICT, "El acceso del anfitrión existe cuando el lead está ganado")
+    _reject_finished(latest_events(db, [lead]).get(lead.id))
     host = host_of(db, lead)
     if host is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
