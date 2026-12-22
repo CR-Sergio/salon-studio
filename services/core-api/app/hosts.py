@@ -7,7 +7,7 @@ import logging
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -34,14 +34,20 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     host = host_of(db, lead)
-    if host and host.session_version:  # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead
+    own = bool(host) and owns_host_account(db, lead, host)
+    # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
+    # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
+    if host and host.session_version and (own or (lead.email or host.email).lower() == host.email):
         log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel (P-43)")
         return f"{WEB_PUBLIC_URL}/anfitrion"
-    if host and owns_host_account(db, lead, host):  # nunca abrió su enlace, que quizá ya venció
-        return new_invite(db, lead, host.id)
     email = (lead.email or placeholder_email(lead)).lower()
     existing = db.scalar(select(User).where(User.email == email))
+    if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
+        host.email = email
+        return new_invite(db, lead, host.id)
     if existing is None:
+        if host and not own:  # se le corrigió el correo: el dueño del anterior deja de ver sus eventos
+            db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
                     full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
                     password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
