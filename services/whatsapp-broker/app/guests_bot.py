@@ -14,6 +14,7 @@ import httpx
 from app import bot, core_client, guest_notes, llm, rag
 
 log = logging.getLogger("broker.guests_bot")
+SURVEY_TAP = "enc:"  # C05
 OTHER_TEXT = "¡Gracias! Si tienes una duda del evento, escríbela aquí."  # Q27 (MrM 21/11/2026)
 NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
 OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
@@ -26,7 +27,7 @@ class GuestOut(NamedTuple):
 
 
 def is_tap(reply_id: str | None) -> bool:
-    return bool(reply_id) and reply_id.startswith("rsvp:")
+    return bool(reply_id) and reply_id.startswith(("rsvp:", SURVEY_TAP))
 
 
 def classifier_llm():
@@ -54,7 +55,27 @@ def _payload(m: dict) -> tuple[dict, str]:
     return {"type": "text", "text": {"body": m["text"]}}, "text"
 
 
+def _survey_out(data: dict) -> list[GuestOut]:
+    return [GuestOut(*_payload(data["message"]), {"survey_id": data["survey_id"], "purpose": "ANSWER"})]
+
+
+def on_survey_comment(tenant_id: str, phone: str, text: str) -> list[GuestOut] | None:
+    """El texto que sigue a la tercera calificación es el comentario de la encuesta; None si no toca (sigue la ruta de Q9)."""
+    r = core_client.surveys("comment", tenant_id, phone=phone, text=text)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return _survey_out(r.json())
+
+
 def on_tap(tenant_id: str, phone: str, reply_id: str) -> list[GuestOut]:
+    if reply_id.startswith(SURVEY_TAP):
+        r = core_client.surveys("tap", tenant_id, phone=phone, tap=reply_id)
+        if r.status_code in (404, 422):  # de otro teléfono, de un evento sin cerrar o ya borrado (P-45)
+            log.warning("toque de encuesta rechazado por el core-api (%s)", r.status_code)
+            return []
+        r.raise_for_status()
+        return _survey_out(r.json())
     r = core_client.guests("rsvp", tenant_id, phone=phone, tap=reply_id)
     if r.status_code in (404, 422):  # botón ajeno o alterado: no hay nada que contestar ni que reintentar
         log.warning("toque de RSVP rechazado por el core-api (%s)", r.status_code)

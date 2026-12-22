@@ -55,13 +55,19 @@ def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     text = body.get("text")
     reply_id = (body.get("reply") or {}).get("id")
     t0 = time.perf_counter()
-    if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* siempre van al flujo del invitado (§4)
+    if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* y enc:* siempre van al flujo del invitado (§4)
         outs = guests_bot.on_tap(str(row.tenant_id), contact.phone, reply_id)
         _guest_turn(row, message_id, outs, t0)
         guests_bot.send_all(outs, channel, contact, send)
         _set(message_id, status="DONE")
         return
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
+        _set(message_id, status="DONE")
+        return
+    comment = guests_bot.on_survey_comment(str(row.tenant_id), contact.phone, text) if text and not reply_id else None
+    if comment:
+        _guest_turn(row, message_id, comment, t0)
+        guests_bot.send_all(comment, channel, contact, send)
         _set(message_id, status="DONE")
         return
     ctx = guests_bot.context(str(row.tenant_id), contact.phone) if text else None

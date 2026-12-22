@@ -87,6 +87,8 @@ def fake_core_tools(calls: dict):
     labels = {"event_type": "tipo de evento", "tentative_date": "fecha", "guest_count": "invitados", "budget": "presupuesto"}
 
     def post(path: str, payload: dict) -> httpx.Response:
+        if path == "surveys/comment":  # el texto no es el comentario de una encuesta: sigue la ruta de siempre
+            return httpx.Response(404, json={}, request=httpx.Request("POST", "http://core/" + path))
         name, args = path.split("/", 1)[1], payload.get("args", {})
         calls["tool_calls"].append(name)
         if name == "find-or-create-lead":

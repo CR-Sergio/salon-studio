@@ -17,6 +17,7 @@ os.environ.update({
     "REDIS_URL": f"redis://:{os.environ.get('REDIS_PASSWORD', '')}@127.0.0.1:6379/2",
     "CORE_API_INTERNAL_URL": os.environ.get("E2E_CORE_API_URL", "http://127.0.0.1:8001"),
     "WHATSAPP_SIMULATOR": "1", "E2E_FAKE_LLM": "1", "APP_ENV": "development",
+    "MAINTENANCE_SECONDS": os.environ.get("MAINTENANCE_SECONDS", "3"),  # la encuesta de las recetas sale en segundos
 })
 sys.path.insert(0, str(ROOT))
 

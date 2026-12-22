@@ -166,3 +166,67 @@ def send_guest_invitations(job: dict) -> None:
         with engine.connect() as conn:
             pid = conn.execute(select(messages.c.provider_message_id).where(messages.c.id == mid)).scalar()
         _delivery(tenant_id, item["invitation_id"], "SENT", pid)
+
+
+# ---------- Sprint 11b · aviso de cancelación (P-42) y encuesta (C05) ----------
+def _template(name: str, params: list, payloads: tuple[str, ...] = ()) -> dict:
+    return {"type": "template", "template": {"name": name, "language": {"code": "es_MX"}, "components": [
+        {"type": "body", "parameters": [{"type": "text", "text": str(p)[:1000]} for p in params]},
+        *({"type": "button", "sub_type": "quick_reply", "index": str(i), "parameters": [{"type": "payload", "payload": p}]}
+          for i, p in enumerate(payloads))]}}
+
+
+def cancel_template(v: dict) -> dict:
+    """Plantilla `aviso_cancelacion`: nombre, evento, fecha, recinto y la frase final (reembolso o a quién escribir)."""
+    return _template("aviso_cancelacion", [v["name"], v["event"], _dmy(v["event_date"]), v["location"], v["detail"]])
+
+
+def survey_template(survey_id: str, v: dict) -> dict:
+    """Plantilla `encuesta_evento` con la primera pregunta y sus 3 botones (forma B, Q28)."""
+    return _template("encuesta_evento", [v["name"], v["event"], v["location"]], tuple(f"enc:{survey_id}:salon:{x}" for x in ("5", "4", "bajo")))
+
+
+def send_host_cancel_notice(job: dict) -> str | None:
+    """El anfitrión va por el módulo comercial, como su acceso (P-43). Regresa por qué no salió, para que el portal lo diga."""
+    host = job["host"]
+    try:
+        channel = _channel(job["tenant_id"])
+        with _as_http():
+            send(channel, _contact(channel, str(host["phone"]), host.get("lead_id")), cancel_template(host["vars"]), kind="template")
+    except HTTPException as e:
+        return e.detail.get("code", "NOT_SENT") if isinstance(e.detail, dict) else "NOT_SENT"
+    except Exception as e:  # noqa: BLE001 · falla del proveedor: la cancelación ya quedó guardada
+        log.warning("aviso de cancelación al anfitrión sin enviar: %s", type(e).__name__)
+        return "PROVIDER_ERROR"
+    return None
+
+
+def send_guest_cancel_notices(job: dict) -> None:
+    try:
+        channel = _channel(job["tenant_id"])
+    except HTTPException:
+        log.warning("avisos de cancelación sin canal de WhatsApp activo")
+        return
+    for item in job.get("guests", []):
+        guest = {"invitation_id": item["invitation_id"], "purpose": "CANCEL_NOTICE"}
+        try:
+            send(channel, _contact(channel, str(item["phone"]), None), cancel_template(item["vars"]), kind="template", module="GUESTS", guest=guest)
+        except Exception as e:  # noqa: BLE001 · un aviso que no sale no detiene a los demás
+            log.warning("aviso de cancelación %s sin enviar: %s", item["invitation_id"], type(e).__name__)
+
+
+def send_survey(item: dict) -> None:
+    """authorize-send escribe sent_at (una sola vez). Si el proveedor falla después, se borra y el siguiente tick la repite."""
+    tenant_id, survey_id = item["tenant_id"], item["survey_id"]
+    try:
+        channel = _channel(tenant_id)
+    except HTTPException:
+        return
+    try:
+        send(channel, _contact(channel, str(item["phone"]), None), survey_template(survey_id, item["vars"]), kind="template", module="GUESTS",
+             guest={"survey_id": survey_id, "purpose": "SURVEY"})
+    except (core_client.SendBlocked, TemplateNotApproved) as e:
+        log.warning("encuesta %s sin enviar: %s", survey_id, type(e).__name__)
+    except Exception as e:  # noqa: BLE001 · falla del proveedor
+        log.warning("encuesta %s falló: %s", survey_id, type(e).__name__)
+        core_client.surveys(f"{survey_id}/failed", tenant_id).raise_for_status()

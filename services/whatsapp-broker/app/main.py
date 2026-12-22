@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
-from app import config, core_client, llm, outbound
+from app import config, core_client, llm, maintenance, outbound
 from app.db import channels, engine
 from app import providers
 from app.config import WHATSAPP_SIMULATOR
@@ -51,14 +51,14 @@ state: dict = {}
 async def lifespan(app: FastAPI):
     state["queue"] = RedisQueue()
     stop = threading.Event()
-    worker = None
-    if config.WORKER:
-        worker = threading.Thread(target=run_forever, args=(state["queue"], stop), daemon=True, name="wa-worker")
-        worker.start()
+    threads = [threading.Thread(target=run_forever, args=(state["queue"], stop), daemon=True, name="wa-worker"),
+               threading.Thread(target=maintenance.run_forever, args=(stop,), daemon=True, name="wa-maintenance")] if config.WORKER else []
+    for t in threads:
+        t.start()
     yield
     stop.set()
-    if worker:
-        worker.join(timeout=5)
+    for t in threads:
+        t.join(timeout=5)
 
 
 # security-review Sprint 9: el puerto del broker se publica con el túnel para el webhook; la documentación no se sirve y
@@ -126,6 +126,10 @@ async def internal_job(request: Request, background: BackgroundTasks, x_signatur
     if job.get("action") == "SEND_GUEST_INVITATIONS":  # Sprint 11: lote de invitaciones, después de responder
         background.add_task(outbound.send_guest_invitations, job)
         return JSONResponse({"ok": True, "queued": len(job.get("items", []))}, status_code=202)
+    if job.get("action") == "SEND_CANCEL_NOTICE":  # P-42: el anfitrión ahora (el portal dice si no salió); los invitados, después
+        host_error = await run_in_threadpool(outbound.send_host_cancel_notice, job)
+        background.add_task(outbound.send_guest_cancel_notices, job)
+        return JSONResponse({"ok": True, "host_error": host_error, "queued": len(job.get("guests", []))}, status_code=202)
     if job.get("action") == "SEND_GUEST_PASS":  # Q25: el pase de una fila que el salón confirmó a mano
         return await run_in_threadpool(outbound.send_guest_pass, job)
     return await run_in_threadpool(outbound.run, job)  # Sprint 10: A05, A06, A03 y acceso del anfitrión
