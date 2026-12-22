@@ -458,9 +458,19 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 - **Invitado de un evento cancelado que escribe.** Recibe una respuesta corta ("se canceló la boda de…") y no se crea un prospecto. Lo atiende el bot de ventas, como siempre, si pide cotizar, apartar o hablar con una persona, si habla de un evento propio o si su teléfono ya es de un prospecto. Solo cuenta quien recibió la invitación o ya contestó. Un evento vigente le gana al cancelado. Termina con el borrado de los 90 días, que quita su teléfono (`guest_tools.cancelled_invitation`, `guests_bot.on_cancelled`).
 - **Todo sigue en simulación.** Lo que hay que crear para producción está en `README.md`.
 
-**Antes de conectar Meta (hallazgo del 22/12/2026):** los clientes con nombre de usuario de WhatsApp pueden llegar sin teléfono, solo con un identificador (`from_user_id`). El broker solo conoce teléfonos y los juntaría en un mismo contacto. En simulación no ocurre. Está en `README.md` §9 como bloqueante.
+**Correcciones antes de conectar Meta (MrM, 22/12/2026, "Corregir todo ahora"):**
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Cliente de WhatsApp sin teléfono | Quien usa nombre de usuario puede llegar solo con su identificador de Meta (BSUID, `from_user_id`). Cada identificador es un contacto con su propia conversación y su propio lead, y se le contesta por `recipient`. `LEADS.phone` sigue siendo el atributo del SRS §4, pero acepta quedar vacío solo en estos leads; al crear un lead desde el portal sigue siendo obligatorio. La ficha dice "WhatsApp no lo muestra" y el vendedor puede capturarlo a mano | `app/identity.py` del broker; migración 0028; `test_cliente_sin_telefono.py` de los dos servicios |
+| Cuándo se reconoce a la misma persona | Cuando Meta manda juntos su teléfono y su identificador (en un mensaje o en el estado de un envío), o cuando contesta a un mensaje que se le mandó a su teléfono, como el botón de la invitación. Entonces sus dos conversaciones se juntan. Un teléfono que el cliente solo **escribe** en el chat no se usa para reconocerlo: cualquiera podría escribir el de otra persona y ver su propuesta | `identity.find` |
+| Propuesta con la fecha pasada (#53) | No se acepta ni en B04 ni en A06 (422) y sigue como enviada. B04 lo avisa y quita el botón. El bot contesta y pide otra fecha | `test_b04_fecha_pasada.py`, `test_apartado_fecha_pasada.py` |
+| Importar invitados (#54) | Se leen solo las filas que el archivo trae, sin rellenar los huecos, y fuera del event loop | `test_guest_import_celda_lejana.py` |
+| Presupuesto en el bot (#55) | Coma o punto decimal, centavos y miles. "1,5" sin decir "millones" o "mil" no se adivina: el bot vuelve a preguntar | `commercial.amount`, `test_extract_coma_decimal.py` |
+| Reenviar acceso del anfitrión (#57) | Si el lead ganado no tiene acceso porque su correo era de otro usuario, «Reenviar acceso» lo crea con el correo ya corregido, con las reglas de #22 | `test_host_correo_corregido.py` |
 
 **Pendientes de MrM (22/12/2026), hoy funcionan como se describe:**
 - Evento pasado sin cerrar: el bot trata a ese cliente como si su evento siguiera vigente hasta que alguien lo cierra.
 - RSVP después de un evento sin fecha límite: los botones siguen aceptando la respuesta hasta que se cierra.
+- Cliente sin teléfono: el bot no se lo pide. ¿Debe pedirlo para que el vendedor pueda llamarle?
 - Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).

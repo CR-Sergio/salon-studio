@@ -55,7 +55,7 @@ cloudflared tunnel --url http://localhost:8003
 En la app de Meta, ve a **WhatsApp → Configuration → Webhook**:
 - **Callback URL:** `https://<algo>.trycloudflare.com/api/v1/webhooks/whatsapp`
 - **Verify token:** el mismo del paso 5. Meta llama al GET y el broker responde el `hub.challenge` si coincide.
-- **Suscríbete** a `messages`, que incluye los estados de entrega.
+- **Suscríbete** a `messages`, que incluye los estados de entrega, y a `user_id_update`, que avisa cuando Meta le cambia el identificador a un cliente con nombre de usuario.
 
 ## 4. Prueba de punta a punta
 
