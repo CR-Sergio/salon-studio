@@ -141,7 +141,7 @@ export default function GuestsPage() {
             Datos del evento {details.configured ? `· ${details.host_names}${details.rsvp_deadline ? ` · confirmar antes del ${shortDate(details.rsvp_deadline)}` : ""}` : "(complétalos antes de enviar invitaciones)"}
           </summary>
           <div className="mt-4">
-            <EventDetailsForm key={String(details.configured)} eventId={id} details={details} onSaved={setDetails} />
+            <EventDetailsForm key={String(details.configured)} eventId={id} details={details} onSaved={(d) => { setError(""); setDetails(d); }} />
           </div>
         </details>
       )}

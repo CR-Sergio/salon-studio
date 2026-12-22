@@ -116,9 +116,9 @@ export default function CatalogPage() {
       )}
 
       {visible.length > 0 && (
-        <div className={`grid gap-6 ${selected ? "grid-cols-[1fr_380px]" : ""}`}>
+        <div className={`grid gap-6 ${selected ? "lg:grid-cols-[1fr_380px]" : ""}`}>
           {view === "gallery" ? (
-            <div className={`grid content-start gap-5 ${selected ? "grid-cols-2" : "grid-cols-3"}`}>
+            <div className={`grid content-start gap-5 ${selected ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
               {visible.map((item) => (
                 <article
                   key={item.id}

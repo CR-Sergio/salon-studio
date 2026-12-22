@@ -74,6 +74,12 @@ export function leadPayload(form: HTMLFormElement) {
   ]);
 }
 
+// Solo lo que se cambió en el formulario: mientras estaba abierto, el bot pudo capturar otros datos del mismo lead
+export function leadChanges(form: HTMLFormElement, lead: Lead) {
+  const before = lead as unknown as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(leadPayload(form)).filter(([k, v]) => String(v ?? "") !== String(before[k] ?? "")));
+}
+
 // DEC: aviso (no bloqueo) de posibles duplicados por teléfono
 export function DuplicatesWarning({ duplicates }: { duplicates: LeadRef[] }) {
   if (!duplicates.length) return null;

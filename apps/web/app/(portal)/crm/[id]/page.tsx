@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { DuplicatesWarning, inputCls, LeadFormFields, leadPayload } from "@/components/LeadForm";
+import { DuplicatesWarning, inputCls, leadChanges, LeadFormFields } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
 import LeadConversation from "@/components/LeadConversation";
@@ -130,7 +130,8 @@ export default function LeadPage() {
   async function saveEdit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
-      const saved = await api<LeadWrite>(`/crm/leads/${id}`, { method: "PATCH", body: JSON.stringify(leadPayload(e.currentTarget)) });
+      const saved = await api<LeadWrite>(`/crm/leads/${id}`, { method: "PATCH", body: JSON.stringify(leadChanges(e.currentTarget, lead!)) });
+      setNotice("");
       setDuplicates(saved.possible_duplicates);
       setEditing(false);
       refresh();
