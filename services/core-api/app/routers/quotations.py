@@ -46,7 +46,7 @@ def _get(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False, w
     """`lock`: bloquea la fila hasta el commit, para que dos cambios de estado o pagos simultáneos vayan en fila.
     `write`: el lead archivado solo se consulta (DEC 04/11/2026, borrado de leads = archivado), igual que en leads._editable."""
     query = select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id)
-    q = db.scalar(query.with_for_update() if lock else query)
+    q = db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
     if q is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
     if write:
@@ -58,6 +58,11 @@ def _draft(q: Quotation) -> Quotation:
     if q.status != QuotationStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se edita una cotización en borrador")
     return q
+
+
+def _lock_draft(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
+    get_rules(db, user.tenant_id)  # si faltan las crea con commit: tiene que pasar antes del candado o lo suelta
+    return _draft(_get(db, user, quotation_id, lock=True, write=True))
 
 
 def _items(db: Session, q: Quotation) -> list[QuotationItem]:
@@ -157,7 +162,10 @@ def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_u
 def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _get(db, user, quotation_id)
     if q.status == QuotationStatus.DRAFT:
-        return _save(db, q)  # A07: los borradores se sincronizan con las reglas vigentes
+        get_rules(db, user.tenant_id)
+        q = _get(db, user, quotation_id, lock=True)
+        if q.status == QuotationStatus.DRAFT:
+            return _save(db, q)  # A07: los borradores se sincronizan con las reglas vigentes
     if _expire_if_due(db, q):
         db.commit()
     return _out(db, q, q.breakdown_json)  # fuera de borrador: el desglose que se envió
@@ -165,7 +173,7 @@ def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
 
 @router.post("/{quotation_id}/calculate", response_model=QuotationOut, summary="Recalcula con las reglas vigentes (Operativo §2.2)")
 def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    return _save(db, _draft(_get(db, user, quotation_id, write=True)))
+    return _save(db, _lock_draft(db, user, quotation_id))
 
 
 def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
@@ -179,7 +187,7 @@ def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
 
 @router.patch("/{quotation_id}", response_model=QuotationOut, summary="Cambia fecha, invitados, recinto o cupón")
 def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     data = body.model_dump(exclude_unset=True)
     if "location_id" in data:
         _check_location(db, user, data["location_id"])
@@ -200,7 +208,7 @@ def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User 
 
 @router.post("/{quotation_id}/items", response_model=QuotationOut, status_code=status.HTTP_201_CREATED, summary="Agrega un concepto del catálogo")
 def add_item(quotation_id: uuid.UUID, body: QuotationItemIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     item = db.scalar(select(DecorationCatalog).where(DecorationCatalog.id == body.catalog_item_id, DecorationCatalog.tenant_id == user.tenant_id))
     # Operativo §2.2: "consumiendo el catálogo activo"
     if item is None or item.archived_at is not None or not item.available_in_quoter:
@@ -220,7 +228,7 @@ def _get_item(db: Session, q: Quotation, item_id: uuid.UUID) -> QuotationItem:
 
 @router.patch("/{quotation_id}/items/{item_id}", response_model=QuotationOut, summary="Cambia la cantidad de un concepto")
 def update_item(quotation_id: uuid.UUID, item_id: uuid.UUID, body: QuotationItemUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     _get_item(db, q, item_id).quantity = body.quantity
     db.flush()
     return _save(db, q)
@@ -228,7 +236,7 @@ def update_item(quotation_id: uuid.UUID, item_id: uuid.UUID, body: QuotationItem
 
 @router.delete("/{quotation_id}/items/{item_id}", response_model=QuotationOut, summary="Quita un concepto")
 def delete_item(quotation_id: uuid.UUID, item_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     db.delete(_get_item(db, q, item_id))
     db.flush()
     return _save(db, q)
@@ -303,7 +311,7 @@ def _reject_past_date(db: Session, tenant_id: uuid.UUID, event_date: date | None
 
 @router.post("/{quotation_id}/send", response_model=QuotationOut, summary="Envía la propuesta: congela el desglose y fija la vigencia")
 def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, lock=True, write=True))
+    q = _lock_draft(db, user, quotation_id)
     if not _items(db, q):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
