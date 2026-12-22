@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app import modules, proposals, storage
 from app.activity import log
 from app.db import get_db
-from app.hosts import host_of, new_invite, owns_host_account
+from app.hosts import create_host_access, host_of, new_invite, owns_host_account
 from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
@@ -197,10 +197,20 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     lead = _lead(db, user, lead_id)
     if lead.stage != LeadStage.WON:
         raise HTTPException(status.HTTP_409_CONFLICT, "El acceso del anfitrión existe cuando el lead está ganado")
-    _reject_finished(latest_events(db, [lead]).get(lead.id))
+    event = latest_events(db, [lead]).get(lead.id)
+    _reject_finished(event)
+    db.refresh(lead, with_for_update=True)  # dos clics a la vez no crean dos accesos
     host = host_of(db, lead)
-    if host is None:
+    if host is None and event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
+    if host is None:  # al ganar, su correo era de otro usuario (DEC #22); quizá ya se corrigió
+        url = create_host_access(db, lead)
+        db.commit()
+        if url is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "El correo del lead ya pertenece a otro usuario: pide otro correo al cliente, "
+                                                          "corrígelo en «Editar datos» y vuelve a reenviar el acceso")
+        sent = notify_host(db, lead, url)
+        return {"sent": sent, "url": None if sent else url}
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
     if not owns_host_account(db, lead, host):  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)

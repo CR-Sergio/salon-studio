@@ -3,7 +3,7 @@ import uuid
 
 from sqlalchemy import select
 
-from app.models import HostInvite, User, UserRole
+from app.models import HostInvite, Tenant, User, UserRole
 from tests.test_commercial_flow import env  # noqa: F401
 from tests.test_host_correo_repetido import _activity, _won, jobs  # noqa: F401
 
@@ -36,3 +36,13 @@ def test_si_el_correo_sigue_siendo_de_otro_dice_que_hacer(client, db, env, jobs,
     assert r.status_code == 409 and "otro correo" in r.json()["detail"], r.text
     assert not [j for j in jobs if j.get("template") == "acceso_anfitrion"]
     assert db.scalar(select(HostInvite.id).where(HostInvite.lead_id == uuid.UUID(lead["id"]))) is None
+
+
+def test_corregido_al_correo_de_un_anfitrion_del_salon_se_liga_sin_token(client, db, env, jobs, make_user):  # noqa: F811
+    lead, _ = _won_con_correo_ajeno(client, db, env, make_user)
+    same, h = make_user(role=UserRole.HOST, tenant=db.get(Tenant, uuid.UUID(client.get("/api/v1/auth/me", headers=env["h"]).json()["tenant_id"])))
+    client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": same.email}, headers=env["h"])
+    r = _resend(client, env, lead)
+    assert r.status_code == 200, r.text
+    assert "/acceso/" not in jobs[-1]["text"]  # un enlace con token le daría la cuenta a quien tenga el teléfono del lead (#49)
+    assert len(client.get("/api/v1/events", headers=h).json()) == 1
