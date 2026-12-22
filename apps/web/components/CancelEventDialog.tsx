@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
-import { api, ApiError, type CancellationQuote } from "@/lib/api";
-import { cents } from "@/lib/format";
+import { api, ApiError, type CancelResult, type CancellationQuote } from "@/lib/api";
+import { cents, plural } from "@/lib/format";
 
 // P-42 · Cancelar desde el portal (SPRINT11B_DISENO §5.1; Q12, Q13): el cálculo va antes de confirmar y el servidor lo repite al guardar
-type Props = { eventId: string; title: string; onClose: () => void; onCancelled: (hostNotice: string | null) => void };
+type Props = { eventId: string; title: string; onClose: () => void; onCancelled: (result: CancelResult) => void };
 
 export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -27,8 +27,8 @@ export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Prop
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ host_notice: string | null }>(`/events/${eventId}/cancel`, { method: "POST", body: JSON.stringify({ reason, notify_guests: notify }) });
-      onCancelled(r.host_notice);
+      const r = await api<CancelResult>(`/events/${eventId}/cancel`, { method: "POST", body: JSON.stringify({ reason, notify_guests: notify }) });
+      onCancelled(r);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo cancelar el evento");
       setBusy(false);
@@ -58,7 +58,7 @@ export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Prop
         {!!quote?.invited_guests && (
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
-            <span>Avisar por WhatsApp a las {quote.invited_guests} filas que ya recibieron invitación</span>
+            <span>Avisar por WhatsApp a {plural(quote.invited_guests, "invitado que ya recibió", "invitados que ya recibieron")} invitación</span>
           </label>
         )}
         <p className="rounded-control bg-error-bg p-3 text-error">La cancelación es definitiva: libera la fecha y avisa al anfitrión por WhatsApp con el monto del reembolso.</p>

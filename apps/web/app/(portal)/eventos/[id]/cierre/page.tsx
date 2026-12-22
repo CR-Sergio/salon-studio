@@ -9,13 +9,14 @@ import { EventSurveyCard } from "@/components/EventSurveyCard";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, EVENT_STATUS_CLS, EVENT_STATUS_LABEL, type ClosureResult, type EventClosure } from "@/lib/api";
-import { cents, dateTime, shortDate } from "@/lib/format";
+import { api, ApiError, EVENT_STATUS_CLS, EVENT_STATUS_LABEL, type CloseResult, type ClosureResult, type EventClosure } from "@/lib/api";
+import { cents, dateTime, plural, shortDate } from "@/lib/format";
 
 // Mockup A10 · Cierre del evento (Operativo §2.6, §3.1; SPRINT11B_DISENO §5; Q14, Q30-Q32, Q39). El servidor calcula: la pantalla
 // solo captura. Sin cargo final, CFDI, checklist, daños, firma ni depósito en garantía (Q14, Q31).
 const CARD = "rounded-card border border-outline bg-surface p-6 shadow-card";
 const PREVIEW_MS = 300;
+const by = (name: string | null) => (name ? ` por ${name}` : "");
 
 const HOST_NOTICE_LABEL: Record<string, string> = {
   MODULE_NOT_ENABLED: "el plan no incluye WhatsApp", QUOTA_EXCEEDED: "se llegó al límite de mensajes del plan", NO_CHANNEL: "el salón no tiene WhatsApp activo",
@@ -40,17 +41,21 @@ export default function ClosurePage() {
   }, [id]);
   useEffect(load, [load]);
 
-  const valid = /^\d+$/.test(attendance) && extras.every((x) => Number(x.quantity) > 0);
+  const missing = extras.find((x) => !(Number(x.quantity) > 0));
+  const invalid = attendance && !/^\d+$/.test(attendance) ? "Los asistentes reales van en número entero." : missing ? `Falta la cantidad de ${missing.item.item_name}.` : "";
+  const valid = !!attendance && !invalid;
   const body = JSON.stringify({ attendance: Number(attendance), extras: extras.map((x) => ({ catalog_item_id: x.item.id, quantity: x.quantity })) });
   const canClose = data?.can_close ?? false;
 
   useEffect(() => {
     setPreview(null);
-    if (!canClose || !valid) return;
+    if (!canClose) return;
+    setError("");
+    if (!valid) return;
     let current = true;
     const t = setTimeout(() => {
       api<ClosureResult>(`/events/${id}/closure/preview`, { method: "POST", body })
-        .then((r) => { if (current) { setPreview(r); setError(""); } })
+        .then((r) => { if (current) setPreview(r); })
         .catch((e) => { if (current) setError(e instanceof ApiError ? e.message : "No se pudo calcular el cierre"); });
     }, PREVIEW_MS);
     return () => { current = false; clearTimeout(t); };
@@ -72,8 +77,9 @@ export default function ClosurePage() {
     setBusy(true);
     setError("");
     try {
-      await api(`/events/${id}/close`, { method: "POST", body });
-      setNotice("Evento cerrado.");
+      const r = await api<CloseResult>(`/events/${id}/close`, { method: "POST", body });
+      if (r.replayed) setError(`Este evento ya estaba cerrado${by(r.closed_by)} desde el ${dateTime(r.closed_at)}. Se muestra lo que quedó guardado, no lo que capturaste.`);
+      else setNotice("Evento cerrado.");
       load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudo cerrar el evento");
@@ -83,7 +89,7 @@ export default function ClosurePage() {
   }
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       {confirmDialog}
       <nav aria-label="Ruta" className="flex flex-wrap items-center gap-2 text-on-surface-variant">
         <Link href="/eventos" className="hover:underline">Eventos</Link>
@@ -113,14 +119,15 @@ export default function ClosurePage() {
             <section aria-labelledby="cancelado-title" className={CARD}>
               <h2 id="cancelado-title" className="text-card text-error">Evento cancelado</h2>
               <p className="text-on-surface-variant">
-                {dateTime(data.cancellation.cancelled_at)}{data.cancellation.cancelled_by ? ` · ${data.cancellation.cancelled_by}` : ""} · {data.cancellation.days_before} días antes del evento
+                {dateTime(data.cancellation.cancelled_at)}{data.cancellation.cancelled_by ? ` · ${data.cancellation.cancelled_by}` : ""} · {plural(data.cancellation.days_before, "día", "días")} antes del evento
               </p>
               <dl className="mt-4 grid gap-3 sm:grid-cols-3">
                 <Fact label="Pagado al cancelar" value={cents(data.cancellation.paid_total)} />
                 <Fact label={`Reembolso (${Number(data.cancellation.refund_percentage)} %)`} value={cents(data.cancellation.refund_amount)} />
                 <Fact label="Reembolsado" value={cents(data.refunded_total)} />
               </dl>
-              <p className="mt-4 text-on-surface"><span className="font-semibold">Motivo:</span> {data.cancellation.reason}</p>
+              <p className="mt-4 break-words text-on-surface"><span className="font-semibold">Motivo:</span> {data.cancellation.reason}</p>
+              {data.cancellation.guest_notices && <GuestNotices n={data.cancellation.guest_notices} />}
               {Number(data.refunded_total) < Number(data.cancellation.refund_amount) && (
                 <Link href={`/cotizador/${data.quotation_id}`} className="mt-4 inline-block font-semibold text-gold-ink hover:underline">Registrar el reembolso en la cotización</Link>
               )}
@@ -133,7 +140,7 @@ export default function ClosurePage() {
                 <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-gold" aria-hidden>groups</span>
                 <div>
                   <h2 id="aforo-title" className="text-card text-on-surface">Resumen del Evento &amp; Control de Aforo</h2>
-                  <p className="text-on-surface-variant">{data.confirmed_persons} personas confirmaron por RSVP</p>
+                  <p className="text-on-surface-variant">{plural(data.confirmed_persons, "persona confirmó", "personas confirmaron")} por RSVP</p>
                 </div>
               </div>
               <p className="text-right font-semibold text-on-surface">{event.location}<br /><span className="font-normal text-on-surface-variant">{shortDate(event.event_date)}</span></p>
@@ -184,7 +191,7 @@ export default function ClosurePage() {
               <Row label="Saldo" value={cents(data.balance)} cls={due ? "text-error" : undefined} />
             </dl>
             {due && (
-              <p className="mt-2 text-label text-error">Falta cobrar este saldo. No impide cerrar: se registra en la <Link href={`/cotizador/${data.quotation_id}`} className="underline">cotización</Link>.</p>
+              <p className="mt-2 text-label text-error">Falta cobrar este saldo. {canClose ? "No impide cerrar: se" : "Se"} registra en la <Link href={`/cotizador/${data.quotation_id}`} className="underline">cotización</Link>.</p>
             )}
             {event.status === "CONFIRMED" && (
               <div className="mt-5 space-y-3">
@@ -193,7 +200,7 @@ export default function ClosurePage() {
                   <span className="material-symbols-outlined" aria-hidden>lock</span>Cerrar evento
                 </button>
                 <p className="text-label text-on-surface-variant">
-                  {canClose ? "Captura los asistentes reales para cerrar. El cierre no se puede deshacer." : `Se puede cerrar desde el ${shortDate(event.event_date)}, el día en que se celebra.`}
+                  {canClose ? invalid || (attendance ? "El cierre no se puede deshacer." : "Captura los asistentes reales para cerrar. El cierre no se puede deshacer.") : `Se puede cerrar desde el ${shortDate(event.event_date)}, el día en que se celebra.`}
                 </p>
                 {isAdmin && data.can_cancel && (
                   <button type="button" onClick={() => setCancelling(true)}
@@ -211,14 +218,29 @@ export default function ClosurePage() {
 
       {cancelling && (
         <CancelEventDialog eventId={id} title={event.title} onClose={() => setCancelling(false)}
-          onCancelled={(hostNotice) => {
+          onCancelled={({ replayed, host_notice: hostNotice, cancelled_at, cancelled_by }) => {
             setCancelling(false);
+            load();
+            if (replayed) return setError(`Este evento ya estaba cancelado${by(cancelled_by)} desde el ${dateTime(cancelled_at)}. Se conserva el motivo que se guardó entonces.`);
             setNotice(hostNotice ? "Evento cancelado y fecha liberada." : "Evento cancelado y fecha liberada. El anfitrión recibió el aviso por WhatsApp.");
             if (hostNotice) setError(`El aviso no le llegó al anfitrión por WhatsApp: ${HOST_NOTICE_LABEL[hostNotice] ?? "no se pudo enviar"}. Avísale por otro medio.`);
-            load();
           }} />
       )}
     </main>
+  );
+}
+
+// P-42: el aviso a los invitados sale en el fondo; aquí se ve a cuántos les llegó y por qué faltan
+function GuestNotices({ n }: { n: NonNullable<NonNullable<EventClosure["cancellation"]>["guest_notices"]> }) {
+  const lost = n.without_quota + n.failed;
+  return (
+    <p data-testid="a10-avisos" className={`mt-2 ${lost || !n.enabled ? "text-error" : "text-on-surface"}`}>
+      <span className="font-semibold">Aviso a invitados:</span> {n.sent} de {n.recipients} por WhatsApp.
+      {n.without_quota > 0 && ` ${plural(n.without_quota, "no salió", "no salieron")} por el límite de mensajes del plan.`}
+      {n.failed > 0 && ` ${plural(n.failed, "no salió", "no salieron")} porque WhatsApp no ${n.failed === 1 ? "lo" : "los"} aceptó.`}
+      {!n.enabled && n.sent + lost < n.recipients && " El plan no incluye WhatsApp para invitados."}
+      {(lost > 0 || !n.enabled) && " Avísales por otro medio."}
+    </p>
   );
 }
 

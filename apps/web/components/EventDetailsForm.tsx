@@ -29,7 +29,7 @@ export function EventDetailsForm({ eventId, details, onSaved }: Props) {
       const body = {
         host_names: form.host_names, reception_time: form.reception_time || null, dress_code: form.dress_code || null,
         parking: form.parking || null, rsvp_deadline: form.rsvp_deadline || null,
-        menu_options: form.menu_options.map((m) => ({ code: m.code.trim().toUpperCase(), name: m.name.trim(), button: m.button.trim() })),
+        menu_options: form.menu_options.map((m) => ({ ...m, code: m.code.trim().toUpperCase(), name: m.name.trim(), button: m.button.trim() })),
       };
       const d = await api<EventDetails>(`/events/${eventId}/details`, { method: "PUT", body: JSON.stringify(body) });
       setSaved(true);

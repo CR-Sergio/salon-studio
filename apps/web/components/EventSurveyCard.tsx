@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { api, type EventSurvey, type SurveyQuestion } from "@/lib/api";
-import { dateTime } from "@/lib/format";
+import { dateTime, plural } from "@/lib/format";
 
 // A10 · Encuesta de Satisfacción (Operativo §2.6, P-46, Q28, Q29, Q37). Sin NPS ni enlace externo: se contesta en WhatsApp
 const QUESTIONS: Record<SurveyQuestion, string> = { salon: "Salón", banquet: "Banquete", service: "Servicio" };
 
 function status(s: EventSurvey) {
   if (!s.enabled) return "Tu plan no incluye WhatsApp para invitados: no se envía.";
-  if (!s.due_at) return "Se programa al cerrar el evento.";
+  if (!s.due_at || s.phase === "UNSCHEDULED") return "Se programa al cerrar el evento.";
   if (s.sent) return `Enviada a ${s.sent} de ${s.recipients}.`;
-  return `Programada para el ${dateTime(s.due_at)} por WhatsApp.`;
+  if (s.phase === "SCHEDULED") return `Programada para el ${dateTime(s.due_at)} por WhatsApp.`;
+  if (s.phase === "SENDING") return "Saliendo por WhatsApp.";
+  return `No salió: estaba programada para el ${dateTime(s.due_at)} y se intenta solo por 2 días.`;
 }
 
 export function EventSurveyCard({ eventId, refreshKey }: { eventId: string; refreshKey: string | null }) {
@@ -31,7 +33,8 @@ export function EventSurveyCard({ eventId, refreshKey }: { eventId: string; refr
         <div className="mt-4 space-y-3 text-on-surface">
           <p><strong>Estatus:</strong> {status(s)}</p>
           {s.enabled && <p><strong>Destinatarios:</strong> {s.recipients}, entre el anfitrión y los invitados confirmados.</p>}
-          {s.without_quota > 0 && <p className="text-error"><strong>Sin cupo:</strong> {s.without_quota} no salieron porque se llegó al límite de mensajes del plan.</p>}
+          {s.without_quota > 0 && <p className="text-error"><strong>Sin cupo:</strong> {plural(s.without_quota, "no salió", "no salieron")} porque se llegó al límite de mensajes del plan.</p>}
+          {s.failed > 0 && <p className="text-error"><strong>Con falla:</strong> {plural(s.failed, "no salió", "no salieron")} porque WhatsApp no {s.failed === 1 ? "la" : "las"} aceptó.</p>}
           {s.sent > 0 && <p><strong>Respuestas:</strong> <span data-testid="a10-respuestas">{s.answered}</span></p>}
           {s.answered > 0 && (
             <>

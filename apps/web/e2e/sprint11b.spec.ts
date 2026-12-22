@@ -8,7 +8,7 @@ type Headers = Record<string, string>;
 const salonDay = (plus = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + plus * 86_400_000));
 
 /** Cotización de 100 personas con el anticipo pagado → evento confirmado, por la misma API que usa A06. */
-async function confirmedEvent(page: Page, headers: Headers, day: string) {
+async function confirmedEvent(page: Page, headers: Headers, day: string, place = "Jardín Principal") {
   const post = async (path: string, data: object = {}) => {
     const r = await page.request.post(`${API}/api/v1${path}`, { headers, data });
     expect(r.ok(), `${path}: ${await r.text()}`).toBeTruthy();
@@ -17,7 +17,7 @@ async function confirmedEvent(page: Page, headers: Headers, day: string) {
   const get = async (path: string) => (await page.request.get(`${API}/api/v1${path}`, { headers })).json();
   const phone = `811${uniq()}`;
   const lead = await post("/crm/leads", { first_name: `Cierre ${uniq()}`, phone });
-  const location = (await get("/locations")).find((l: { name: string }) => l.name === "Jardín Principal");
+  const location = (await get("/locations")).find((l: { name: string }) => l.name === place);
   const item = (await get("/catalog/items")).find((c: { item_name: string }) => c.item_name.startsWith("Menú Gala 4 tiempos"));
   const q = await post("/quotations", { lead_id: lead.id });
   expect((await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: day, location_id: location.id, guest_count: 100 } })).ok()).toBeTruthy();
@@ -77,4 +77,46 @@ test("A10: el cierre cobra el excedente y los extras, programa la encuesta y dej
   await page.goto(`/eventos/${ev.id}/invitados`);
   await expect(page.getByRole("note")).toContainText("Evento cerrado");
   await expect(page.getByLabel("Importar Excel (.xlsx)")).toHaveCount(0);
+});
+
+test("A10: si otra persona ya canceló o cerró, se dice y se muestra lo que quedó guardado", async ({ page }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const post = (path: string, data: object) => page.request.post(`${API}/api/v1${path}`, { headers, data });
+
+  const cancelled = await confirmedEvent(page, headers, salonDay(61));
+  await page.goto(`/eventos/${cancelled.id}/cierre`);
+  await page.getByRole("button", { name: "Cancelar evento" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancelar evento" });
+  await dialog.getByLabel("Motivo de la cancelación").fill("Segundo motivo");
+  expect((await post(`/events/${cancelled.id}/cancel`, { reason: "Primer motivo" })).ok()).toBeTruthy();
+  await dialog.getByRole("button", { name: "Cancelar evento" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "ya estaba cancelado" })).toBeVisible();
+  await expect(page.getByText("Primer motivo")).toBeVisible();
+
+  await page.goto(`/cotizador/${cancelled.quotation}`);
+  await expect(page.getByRole("link", { name: /Evento cancelado/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enviar por WhatsApp" })).toHaveCount(0);
+
+  const closed = await confirmedEvent(page, headers, salonDay(), "Salón Gran Imperial"); // hoy, Jardín Principal ya tiene el evento de la prueba anterior
+  await page.goto(`/eventos/${closed.id}/cierre`);
+  await page.getByLabel("Asistentes reales").fill("90");
+  await expect(page.getByTestId("a10-total")).toBeVisible();
+  expect((await post(`/events/${closed.id}/close`, { attendance: 80 })).ok()).toBeTruthy();
+  await page.getByRole("button", { name: "Cerrar evento" }).click();
+  await page.getByRole("alertdialog", { name: "Cerrar evento" }).getByRole("button", { name: "Cerrar evento" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "ya estaba cerrado" })).toBeVisible();
+  await expect(page.getByText("80", { exact: true })).toBeVisible();
+});
+
+test("El portal cabe en un teléfono: el menú se abre desde la barra y nada se sale de la pantalla", async ({ page }) => {
+  await loginAs(page, SALES);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/eventos");
+  await expect(page.getByRole("heading", { name: "Eventos", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Calendario" })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Abrir menú" }).click();
+  await page.getByRole("link", { name: "Calendario" }).click();
+  await expect(page).toHaveURL(/calendario/);
+  await expect(page.getByRole("link", { name: "Calendario" })).toBeHidden();
 });

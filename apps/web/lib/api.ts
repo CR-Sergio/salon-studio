@@ -36,7 +36,7 @@ const FIELD_LABEL: Record<string, string> = {
   first_name: "nombre", last_name: "apellido", phone: "teléfono", email: "correo", budget: "presupuesto",
   guest_count: "invitados", tentative_date: "fecha tentativa", score: "puntuación", password: "contraseña",
   item_name: "nombre", unit_price: "precio", sku: "SKU", texture_sample_url: "URL de la foto", lat: "latitud", lng: "longitud",
-  scheduled_at: "fecha y hora", title: "título", amount: "monto", kind: "tipo de pago", paid_at: "fecha de pago",
+  scheduled_at: "fecha y hora", title: "título", amount: "monto", kind: "tipo de pago", paid_at: "fecha de pago", attendance: "asistentes reales", quantity: "cantidad", reason: "motivo",
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -632,7 +632,16 @@ export interface ClosureResult {
   confirmed_persons: number;
 }
 export interface CancellationQuote { days_before: number; refund_percentage: string; paid_total: string; refund_amount: string; invited_guests?: number }
-export interface Cancellation extends CancellationQuote { reason: string; notify_guests: boolean; cancelled_at: string; cancelled_by: string | null }
+export interface SendCounts { sent: number; without_quota: number; failed: number }
+export interface Cancellation extends CancellationQuote {
+  reason: string;
+  notify_guests: boolean;
+  guest_notices: ({ enabled: boolean; recipients: number } & SendCounts) | null;
+  cancelled_at: string;
+  cancelled_by: string | null;
+}
+export type CancelResult = Cancellation & { replayed: boolean; host_notice: string | null };
+export interface CloseResult { closed_at: string; closed_by: string | null; replayed: boolean }
 export interface EventClosure {
   event: EventSummary;
   quotation_id: string;
@@ -656,13 +665,12 @@ export interface EventClosure {
   survey_due_at: string | null;
 }
 export type SurveyQuestion = "salon" | "banquet" | "service";
-export interface EventSurvey {
+export interface EventSurvey extends SendCounts {
   enabled: boolean;
+  phase: "UNSCHEDULED" | "SCHEDULED" | "SENDING" | "EXPIRED";
   due_at: string | null;
   recipients: number;
-  sent: number;
   answered: number;
-  without_quota: number;
   averages: Record<SurveyQuestion, number | null>;
   responses: ({ recipient: string; is_host: boolean; comment: string | null } & Record<SurveyQuestion, number | null>)[];
 }

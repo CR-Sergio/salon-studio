@@ -187,10 +187,10 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           </>
         )}
 
-        <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
+        {!p.event_cancelled && <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
           <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>account_balance</span>{p.payment.title}</h2>
           <p className="mt-2 text-on-surface-variant">{p.payment.text}</p>
-        </section>
+        </section>}
       </div>
 
       {deposit && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && (
