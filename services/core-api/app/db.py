@@ -3,7 +3,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.config import DATABASE_URL
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, hide_parameters=True)  # los errores no llevan al log teléfonos, alergias ni motivos
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 

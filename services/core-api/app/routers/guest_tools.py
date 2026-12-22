@@ -210,6 +210,14 @@ def _require_allowed(db: Session, event_id: uuid.UUID, purpose: guest_flow.Purpo
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento no acepta este mensaje"})
 
 
+def unmark_sent(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
+    """La invitación o el pase no salió: sin su marca, B03 la vuelve a enviar y B01 ofrece "Reenviar pase" (Q25)."""
+    column = {"INVITATION": "sent_at", "PASS": "pass_sent_at"}.get(guest.get("purpose", ""))
+    if column:
+        own = select(Guest.id).join(Event, Event.id == Guest.event_id).where(Event.tenant_id == tenant_id)
+        db.execute(update(Invitation).where(Invitation.id == uuid.UUID(str(guest["invitation_id"])), Invitation.guest_id.in_(own)).values({column: None}))
+
+
 OUTGOING_PURPOSES = {"survey_id": ("SURVEY", "ANSWER"), "notice_id": ("CANCEL_NOTICE",)}
 
 

@@ -117,8 +117,8 @@ def lead_conversation(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Se
     if not contacts:
         return {"mode": None, "messages": []}
     rows = db.scalars(select(WaMessage).where(WaMessage.contact_id.in_([c.id for c in contacts]))
-                      .order_by(WaMessage.created_at, WaMessage.id).limit(300))
-    rows = list(rows)
+                      .order_by(WaMessage.created_at.desc(), WaMessage.id.desc()).limit(300))
+    rows = list(rows)[::-1]  # los 300 más recientes, en orden
     names = dict(db.execute(select(User.id, User.full_name).where(User.id.in_({m.agent_user_id for m in rows if m.agent_user_id}))).all())
     return {"mode": contacts[0].mode, "contact_name": contacts[0].name,
             "messages": [{"id": str(m.id), "direction": m.direction, "sender": m.sender, "agent_name": names.get(m.agent_user_id),

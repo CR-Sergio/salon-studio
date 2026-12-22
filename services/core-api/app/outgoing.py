@@ -38,6 +38,8 @@ def authorize(row: Outgoing) -> None:
     """Con la fila bajo FOR UPDATE (B7). Sin commit: authorize-send guarda junto con el consumo."""
     if row.sent_at is not None or row.skipped_at is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "ALREADY_SENT", "message": "El mensaje ya salió"})
+    if row.attempts >= MAX_ATTEMPTS or (row.retry_at and row.retry_at > clock.now_utc()):  # otro envío con una lista vieja
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "RETRY_LATER", "message": "El mensaje falló y todavía no toca reintentarlo"})
     row.sent_at = clock.now_utc()
 
 
@@ -49,9 +51,16 @@ def skip(db: Session, guest: dict) -> None:
             db.commit()
 
 
-def failed(db: Session, row: Outgoing) -> None:
+def is_outgoing(guest: dict) -> bool:
+    return guest.get("purpose") in ("SURVEY", "CANCEL_NOTICE")
+
+
+def failed(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
     """El proveedor falló después de autorizar. Repetirlo no cambia nada: sin `sent_at` ya se devolvió."""
-    if row.sent_at is None:
+    key = "survey_id" if guest["purpose"] == "SURVEY" else "notice_id"
+    model = MODELS[key]
+    row = db.scalar(select(model).where(model.id == uuid.UUID(str(guest[key])), model.tenant_id == tenant_id).with_for_update())
+    if row is None or row.sent_at is None:
         return
     row.sent_at, row.attempts = None, row.attempts + 1
     row.retry_at = clock.now_utc() + timedelta(minutes=RETRY_MINUTES * 2 ** (row.attempts - 1))

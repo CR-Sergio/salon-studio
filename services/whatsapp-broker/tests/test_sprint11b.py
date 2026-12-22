@@ -7,7 +7,7 @@ import httpx
 import pytest
 from sqlalchemy import insert, select, update
 
-from app import core_client, maintenance, outbound, providers
+from app import bot, core_client, guests_bot, maintenance, outbound, providers
 from app.db import bot_turns, contacts, engine, messages, templates
 from tests.conftest import make_channel
 from tests.test_sprint11 import PHONE, guest_core, say
@@ -15,6 +15,11 @@ from tests.test_sprint11 import PHONE, guest_core, say
 SURVEY, NOTICE = str(uuid.uuid4()), str(uuid.uuid4())
 VARS = {"name": "Familia López", "event": "Boda Camila & Andrés", "location": "Salón Gran Imperial"}
 CANCEL = {**VARS, "event_date": "2027-03-20", "detail": "Si tienes dudas, escribe al salón."}
+
+
+ASKED = {"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY}  # ya calificó y se le pidió el comentario
+SENT = {"template": {"name": "encuesta_evento"}, "survey_id": SURVEY}  # todavía no toca ningún botón
+OLD = datetime.now(timezone.utc) - timedelta(hours=25)
 
 
 @pytest.fixture
@@ -32,7 +37,7 @@ def surveys_core(monkeypatch, comment=404, tenant_id=None):
     base, seen = core_client._post, []
 
     def post(path, body):
-        if not path.startswith(("surveys/", "retention/", "cancel-notices/")):
+        if not path.startswith(("surveys/", "retention/", "cancel-notices/", "send-failed")):
             return base(path, body)
         seen.append((path, body))
         code, data = 200, {"ok": True}
@@ -108,7 +113,7 @@ def asked(channel, contact_id, body, **values):
 def test_el_texto_que_contesta_a_la_encuesta_es_el_comentario(client, core, monkeypatch, queue, salon, mode):
     guest_core(core, monkeypatch, guest=False)
     seen = surveys_core(monkeypatch, comment=200)
-    say(client, salon, queue, reply={"id": f"enc:{SURVEY}:service:5", "title": "5 · Excelente"})
+    asked(salon, open_contact(salon), ASKED)
     with engine.begin() as conn:
         conn.execute(update(contacts).values(mode=mode))
     say(client, salon, queue, "Faltó hielo en la barra")
@@ -116,17 +121,63 @@ def test_el_texto_que_contesta_a_la_encuesta_es_el_comentario(client, core, monk
     assert outs(salon)[-1]["text"]["body"] == "¡Gracias por tu comentario!"
 
 
-@pytest.mark.parametrize("last,text", [
-    ({"text": {"body": "¿Alguien tiene alergia?"}}, "Soy alérgico a la nuez"),  # lo último fue de otro flujo o de un vendedor
-    ({"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY}, "Quiero hablar con un asesor"),
-    ({"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY}, "Quiero cotizar una boda"),
+@pytest.mark.parametrize("last,text,guest,extra", [
+    ({"text": {"body": "¿Alguien tiene alergia?"}}, "Soy alérgico a la nuez", False, {}),  # lo último fue de otro flujo o de un vendedor
+    (ASKED, "Quiero hablar con un asesor", False, {}),
+    (ASKED, "asesor", False, {}),
+    (ASKED, "Quiero cotizar una boda", False, {}),
+    (ASKED, "Los XV de mi hija son el 28 de agosto 2027, ¿tienen libre?", False, {}),
+    (ASKED, "Soy alérgica a los mariscos", True, {}),  # es invitada de otro evento vigente
+    (ASKED, "¿Cuál es mi mesa?", True, {}),
+    (ASKED, "Todo muy rico", False, {"created_at": OLD}),
+    (SENT, "Todo muy rico", False, {"created_at": OLD}),
+    (SENT, "Hola, quiero informes para una boda de 200 personas en junio", False, {}),
+    (SENT, "¿Tienen disponible el 20 de marzo 2027?", False, {}),
+    (SENT, "El 21 de agosto 2027, unos 90 invitados", False, {}),  # la encuesta llegó a media venta
+    (SENT, "¿A qué hora es la recepción?", True, {}),
 ])
-def test_un_texto_que_no_contesta_a_la_encuesta_sigue_su_ruta(client, core, monkeypatch, queue, salon, last, text):
+def test_un_texto_que_no_contesta_a_la_encuesta_sigue_su_ruta(client, core, monkeypatch, queue, salon, last, text, guest, extra):
+    guest_core(core, monkeypatch, guest=guest)
+    monkeypatch.setattr(guests_bot, "classifier_llm", lambda: None)
+    monkeypatch.setattr(guests_bot.bot, "answer", lambda *a, **k: bot.Answer("A las 19:00", "-", "-", False, [], 0))
+    seen = surveys_core(monkeypatch, comment=200)
+    asked(salon, open_contact(salon), last, **extra)
+    say(client, salon, queue, text)
+    assert seen == [] and len(outs(salon)) > 1
+
+
+@pytest.mark.parametrize("last,text", [
+    (SENT, "Todo muy rico"),
+    (ASKED, "El asesor fue muy amable, pero la música estaba muy alta"),
+    (ASKED, "Al momento de apartar nos prometieron valet y no hubo"),
+    (ASKED, "¿Por qué no había hielo?"),
+    (ASKED, "Quisiera agradecer a la persona que nos atendió"),
+])
+def test_un_comentario_que_solo_menciona_al_asesor_o_pregunta_si_se_guarda(client, core, monkeypatch, queue, salon, last, text):
     guest_core(core, monkeypatch, guest=False)
     seen = surveys_core(monkeypatch, comment=200)
     asked(salon, open_contact(salon), last)
     say(client, salon, queue, text)
-    assert seen == [] and len(outs(salon)) > 1
+    assert [(p, b["text"]) for p, b in seen] == [("surveys/comment", text)]
+
+
+def test_la_encuesta_sin_contestar_no_interrumpe_a_un_vendedor(client, core, monkeypatch, queue, salon):
+    guest_core(core, monkeypatch, guest=False)
+    seen = surveys_core(monkeypatch, comment=200)
+    asked(salon, open_contact(salon), SENT)
+    with engine.begin() as conn:
+        conn.execute(update(contacts).values(mode="HUMAN"))
+    say(client, salon, queue, "Sí, perfecto")
+    assert seen == [] and len(outs(salon)) == 1
+
+
+def test_lo_que_el_proveedor_rechaza_se_devuelve_al_cupo(core, monkeypatch, salon):
+    guest_core(core, monkeypatch)
+    seen = surveys_core(monkeypatch)
+    monkeypatch.setattr(providers.PROVIDERS["SIMULATOR"], "send", lambda *a: (_ for _ in ()).throw(httpx.ConnectError("sin red")))
+    job = {"tenant_id": str(salon["tenant_id"]), "host": {"phone": PHONE, "vars": CANCEL}}
+    assert outbound.send_host_cancel_notice(job) == "PROVIDER_ERROR"
+    assert [(p, b.get("guest")) for p, b in seen] == [("send-failed", None)]
 
 
 def test_si_el_proveedor_falla_la_encuesta_queda_para_el_siguiente_tick(core, monkeypatch, salon):
@@ -134,7 +185,7 @@ def test_si_el_proveedor_falla_la_encuesta_queda_para_el_siguiente_tick(core, mo
     seen = surveys_core(monkeypatch)
     monkeypatch.setattr(providers.PROVIDERS["SIMULATOR"], "send", lambda *a: (_ for _ in ()).throw(httpx.ConnectError("sin red")))
     outbound.send_survey({"survey_id": SURVEY, "tenant_id": str(salon["tenant_id"]), "phone": PHONE, "vars": VARS})
-    assert [p for p, _ in seen] == [f"surveys/{SURVEY}/failed"]
+    assert [(p, b["guest"]) for p, b in seen] == [("send-failed", {"survey_id": SURVEY, "purpose": "SURVEY"})]
     core["blocked"] = "QUOTA_EXCEEDED"  # sin cupo el core-api ya la marcó (Q37): no se regresa
     outbound.send_survey({"survey_id": SURVEY, "tenant_id": str(salon["tenant_id"]), "phone": PHONE, "vars": VARS})
     assert len(seen) == 1
@@ -158,7 +209,7 @@ def test_el_aviso_de_cancelacion_va_al_anfitrion_y_a_los_invitados(client, core,
     assert state["authorize"] == [("COMMERCIAL", None), ("GUESTS", {"notice_id": NOTICE, "purpose": "CANCEL_NOTICE"})]
     monkeypatch.setattr(providers.PROVIDERS["SIMULATOR"], "send", lambda *a: (_ for _ in ()).throw(httpx.ConnectError("sin red")))
     maintenance.send_cancel_notices()
-    assert seen[-1][0] == f"cancel-notices/{NOTICE}/failed"
+    assert (seen[-1][0], seen[-1][1]["guest"]) == ("send-failed", {"notice_id": NOTICE, "purpose": "CANCEL_NOTICE"})
 
 
 def test_si_no_le_llega_al_anfitrion_el_portal_se_entera(client, core, monkeypatch, salon):

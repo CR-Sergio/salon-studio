@@ -237,7 +237,7 @@ def get_survey(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session 
     rows = db.execute(select(SurveyResponse, Guest.first_name).outerjoin(Guest, Guest.id == SurveyResponse.guest_id)
                       .where(SurveyResponse.event_id == event.id).order_by(SurveyResponse.guest_id.is_not(None), Guest.first_name)).all()
     surveys = [s for s, _ in rows]
-    answered = [s for s in surveys if s.salon or s.banquet or s.service]
+    answered = [s for s in surveys if s.salon or s.banquet or s.service or s.comment]
     return {
         "enabled": _guests_enabled(db, event), "phase": survey_phase(event, clock.now_utc()),
         "due_at": event.survey_due_at.isoformat() if event.survey_due_at else None,

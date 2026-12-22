@@ -201,27 +201,24 @@ def send_host_cancel_notice(job: dict) -> str | None:
     return None
 
 
-def _send_outgoing(item: dict, key: str, purpose: str, path: str, payload: dict) -> None:
-    """Un mensaje del tick (core-api app/outgoing.py). authorize-send escribe sent_at una sola vez; si el proveedor falla
-    después, el core-api lo borra, devuelve el cupo y lo vuelve a dar más tarde. Lo no autorizado no se regresa."""
+def _send_outgoing(item: dict, key: str, purpose: str, payload: dict) -> None:
+    """Un mensaje del tick (core-api app/outgoing.py). authorize-send escribe sent_at una sola vez; si el proveedor falla,
+    `send` avisa y el core-api lo vuelve a dar más tarde."""
     tenant_id, row_id = item["tenant_id"], item[key]
     try:
         channel = _channel(tenant_id)
     except HTTPException:
-        log.warning("%s %s sin canal de WhatsApp activo", path, row_id)
+        log.warning("%s %s sin canal de WhatsApp activo", purpose, row_id)
         return
     try:
         send(channel, _contact(channel, str(item["phone"]), None), payload, kind="template", module="GUESTS", guest={key: row_id, "purpose": purpose})
-    except (core_client.SendBlocked, TemplateNotApproved) as e:
-        log.warning("%s %s sin enviar: %s", path, row_id, type(e).__name__)
-    except Exception as e:  # noqa: BLE001 · falla del proveedor
-        log.warning("%s %s falló: %s", path, row_id, type(e).__name__)
-        core_client.outgoing_failed(path, row_id, tenant_id)
+    except Exception as e:  # noqa: BLE001 · uno que no sale no detiene a los demás
+        log.warning("%s %s sin enviar: %s", purpose, row_id, type(e).__name__)
 
 
 def send_guest_cancel_notice(item: dict) -> None:
-    _send_outgoing(item, "notice_id", "CANCEL_NOTICE", "cancel-notices", cancel_template(item["vars"]))
+    _send_outgoing(item, "notice_id", "CANCEL_NOTICE", cancel_template(item["vars"]))
 
 
 def send_survey(item: dict) -> None:
-    _send_outgoing(item, "survey_id", "SURVEY", "surveys", survey_template(item["survey_id"], item["vars"]))
+    _send_outgoing(item, "survey_id", "SURVEY", survey_template(item["survey_id"], item["vars"]))

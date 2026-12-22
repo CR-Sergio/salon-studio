@@ -8,6 +8,7 @@ Qué bot contesta (Q9): los toques rsvp:* siempre aquí; el texto, si el número
 import logging
 import re
 import uuid
+from datetime import date, datetime, timedelta, timezone
 from typing import NamedTuple
 
 import httpx
@@ -18,7 +19,7 @@ from app.db import engine, messages
 
 log = logging.getLogger("broker.guests_bot")
 SURVEY_TAP = "enc:"  # C05
-SALES = re.compile(r"\b(?:cotizar(?:me|nos)?|cot[ií]z[ae](?:me|nos)?|apartar)\b", re.IGNORECASE)
+COMMENT_WINDOW = timedelta(hours=24)
 OTHER_TEXT = "¡Gracias! Si tienes una duda del evento, escríbela aquí."  # Q27 (MrM 21/11/2026)
 NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
 OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
@@ -63,21 +64,36 @@ def _survey_out(data: dict) -> list[GuestOut]:
     return [GuestOut(*_payload(data["message"]), {"survey_id": data["survey_id"], "purpose": "ANSWER"})]
 
 
-def _open_survey(contact_id: uuid.UUID) -> str | None:
-    """La encuesta que el contacto está contestando: solo si lo último que le escribió el salón fue de ella."""
+def _open_survey(contact_id: uuid.UUID) -> tuple[str, bool] | None:
+    """(encuesta, ya pidió el comentario) si lo último que el salón le escribió a ese contacto fue de ella, hace menos de 24 h."""
     with engine.connect() as conn:
-        body = conn.execute(select(messages.c.body).where(messages.c.contact_id == contact_id, messages.c.direction == "OUT")
-                            .order_by(messages.c.created_at.desc()).limit(1)).scalar()
-    return (body or {}).get("survey_id")
+        last = conn.execute(select(messages.c.body, messages.c.created_at).where(messages.c.contact_id == contact_id, messages.c.direction == "OUT")
+                            .order_by(messages.c.created_at.desc()).limit(1)).first()
+    if last is None or not last.body.get("survey_id") or datetime.now(timezone.utc) - last.created_at > COMMENT_WINDOW:
+        return None
+    return last.body["survey_id"], "text" in last.body  # las preguntas llevan botones; el texto solo pide el comentario
+
+
+def _is_comment(contact, text: str, asked: bool) -> bool:
+    """Ante la duda gana la ruta de siempre: una venta o una alergia perdida cuesta más que un comentario."""
+    if commercial.REQUEST.search(text):
+        return False
+    if not asked and (contact.mode == "HUMAN" or "?" in text or commercial.SALES.search(text) or commercial.ASESOR.search(text)):
+        return False
+    data = commercial.extract(text, date.today())
+    if data if not asked else "tentative_date" in data or "budget" in data:
+        return False
+    note = guest_notes.keywords(text)
+    return note.kind == guest_notes.NoteKind.OTHER or context(str(contact.tenant_id), contact.phone) is None
 
 
 def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
-    """C05 · el texto que contesta a la encuesta es su comentario, también si un vendedor tomó la conversación. None si no
-    toca o si pide cotizar o a una persona: sigue la ruta de Q9."""
-    survey_id = _open_survey(contact.id)
-    if survey_id is None or commercial.ASESOR.search(text) or SALES.search(text):
+    """C05 · el texto que contesta a la encuesta es su comentario, también si un vendedor tomó la conversación después de
+    que se lo pidieron. None si trae una venta, pide a una persona o es una alergia o duda de su evento vigente (Q9)."""
+    survey = _open_survey(contact.id)
+    if survey is None or not _is_comment(contact, text, survey[1]):
         return None
-    r = core_client.surveys("comment", str(contact.tenant_id), phone=contact.phone, survey_id=survey_id, text=text)
+    r = core_client.surveys("comment", str(contact.tenant_id), phone=contact.phone, survey_id=survey[0], text=text)
     if r.status_code == 404:
         return None
     r.raise_for_status()

@@ -60,6 +60,10 @@ def authorize_notice(client, life, notice_id, **over):
                                                  "guest": {"notice_id": notice_id, "purpose": "CANCEL_NOTICE"}, **over})
 
 
+def send_failed(client, tenant_id, **guest):
+    return internal(client, "send-failed", tenant_id=str(tenant_id), kind="GUESTS", **({"guest": guest} if guest else {}))
+
+
 def guest_notices(client, life):
     return client.get(url(life, "cancellation"), headers=life["h"]).json()["guest_notices"]
 
@@ -194,7 +198,7 @@ def test_b6_cancelar_dos_veces_a_la_vez_da_un_solo_aviso(client, life, monkeypat
     assert replies[0]["refund_amount"] == replies[1]["refund_amount"]
 
 
-def test_aviso_a_invitados_solo_con_invitacion_enviada(client, life, db):
+def test_aviso_a_invitados_solo_con_invitacion_enviada(client, life, db, make_user):
     setup_guests(client, life)
     confirm(client, life, db, LOPEZ)  # solo López tiene sent_at; a Mateo no le salió
     assert cancel(client, life, notify_guests=True).json()["guest_notices"] == {
@@ -203,9 +207,31 @@ def test_aviso_a_invitados_solo_con_invitacion_enviada(client, life, db):
     assert item["phone"] == LOPEZ and item["vars"] == {
         "name": "Familia López", "event": "la boda de Camila y Andrés", "event_date": life["day"].isoformat(), "location": "Salón Gran Imperial",
         "detail": "Si tienes dudas, escribe al salón."}
-    assert authorize_notice(client, life, item["notice_id"], tenant_id=str(uuid.uuid4())).status_code == 404
+    assert authorize_notice(client, life, item["notice_id"], tenant_id=str(make_user(role=UserRole.ADMIN)[0].tenant_id)).status_code == 404
+    assert authorize_notice(client, life, item["notice_id"], guest={"notice_id": item["notice_id"], "purpose": "PASS"}).status_code == 404
     assert [authorize_notice(client, life, item["notice_id"]).status_code for _ in range(2)] == [200, 403]
     assert notices(client) == [] and guest_notices(client, life)["sent"] == 1
+
+
+def test_sin_pedirlo_no_se_avisa_a_los_invitados(client, life, db):
+    setup_guests(client, life)
+    confirm(client, life, db, LOPEZ)
+    assert cancel(client, life, notify_guests=False).json()["guest_notices"] is None and notices(client) == []
+
+
+def test_un_pase_o_una_invitacion_que_whatsapp_rechaza_no_queda_como_enviado(client, life, db):
+    setup_guests(client, life)
+    inv = confirm(client, life, db, LOPEZ)
+    used = lambda: db.scalar(select(func.sum(UsageEvent.quantity)).where(UsageEvent.tenant_id == life["tid"]))  # noqa: E731
+    before, guest = used(), {"invitation_id": str(inv.id), "purpose": "PASS", "qr_code_hash": fresh(db, Invitation, inv.id).qr_code_hash}
+    assert internal(client, "authorize-send", tenant_id=str(life["tid"]), kind="GUESTS", guest=guest).status_code == 200
+    summary = lambda: client.get(url(life, "rsvp-summary"), headers=life["h"]).json()["without_pass"]  # noqa: E731
+    assert summary() == [] and used() == before + 1
+    db.commit()
+    assert send_failed(client, life["tid"], **guest).status_code == 200
+    assert len(summary()) == 1 and used() == before
+    send_failed(client, life["tid"], invitation_id=str(inv.id), purpose="INVITATION")
+    assert fresh(db, Invitation, inv.id).sent_at is None
 
 
 def test_un_aviso_que_no_salio_se_reintenta_y_a10_dice_cuantos_faltan(client, life, db, freeze):
@@ -223,7 +249,7 @@ def test_un_aviso_que_no_salio_se_reintenta_y_a10_dice_cuantos_faltan(client, li
     fresh(db, Tenant, life["tid"]).modules = before
     db.commit()
     authorize_notice(client, life, item["notice_id"])
-    assert internal(client, f"cancel-notices/{item['notice_id']}/failed", tenant_id=str(life["tid"])).status_code == 200
+    assert send_failed(client, life["tid"], notice_id=item["notice_id"], purpose="CANCEL_NOTICE").status_code == 200
     assert notices(client) == []
     freeze(now + timedelta(minutes=outgoing.RETRY_MINUTES))
     assert [i["notice_id"] for i in notices(client)] == [item["notice_id"]]
@@ -429,6 +455,8 @@ def test_un_texto_a_media_encuesta_es_el_comentario_y_repite_la_pregunta(client,
     """#72: contestar escribiendo en vez de tocar no crea un lead ni pierde lo que dijo el invitado."""
     sid = due(client)[1]["survey_id"]
     assert comment(client, closed, sid, "Todo muy rico").json()["message"]["text"].endswith("¿Cómo calificas el *salón*?")
+    seen = client.get(url(closed, "survey"), headers=closed["h"]).json()
+    assert (seen["answered"], [r["comment"] for r in seen["responses"]]) == (1, ["Todo muy rico"])  # A10 lo muestra aunque no califique
     for answer in ("service:5", "banquet:5"):  # en otro orden, "salón" es la que falta
         reply = survey_tap(client, closed, LOPEZ, f"enc:{sid}:{answer}").json()["message"]
     assert reply["buttons"][0]["id"] == f"enc:{sid}:salon:5"
@@ -447,18 +475,19 @@ def test_q37_sin_cupo_no_se_reintenta_y_a10_lo_cuenta(client, closed, db):
     assert (got["sent"], got["without_quota"]) == (1, 1)
 
 
-def test_si_falla_el_proveedor_la_encuesta_se_reintenta_con_tope_y_sin_gastar_cupo(client, closed, db, freeze):
+def test_si_falla_el_proveedor_la_encuesta_se_reintenta_con_tope_y_sin_gastar_cupo(client, closed, db, freeze, make_user):
     """#69: cinco intentos cada vez más separados, y el plan solo paga lo que salió."""
     now, sid = clock.now_utc(), due(client)[1]["survey_id"]
     sent = lambda: sid not in [i["survey_id"] for i in due(client)]  # noqa: E731
     used = lambda: db.scalar(select(func.sum(UsageEvent.quantity)).where(UsageEvent.tenant_id == closed["tid"]))  # noqa: E731
-    start = used()
+    start, other = used(), make_user(role=UserRole.ADMIN)[0]
     for wait in (10, 20, 40, 80, 160):
         assert authorize_survey(client, closed, sid).status_code == 200 and sent()
-        assert internal(client, f"surveys/{sid}/failed", tenant_id=str(uuid.uuid4())).status_code == 200 and used() == start + 1  # de otro salón
+        assert send_failed(client, other.tenant_id, survey_id=sid, purpose="SURVEY").status_code == 200 and used() == start + 1  # de otro salón
         for _ in range(2):  # el broker repite el aviso de falla
-            internal(client, f"surveys/{sid}/failed", tenant_id=str(closed["tid"]))
+            send_failed(client, closed["tid"], survey_id=sid, purpose="SURVEY")
         assert used() == start and sent()
+        assert authorize_survey(client, closed, sid).json()["detail"]["code"] == "RETRY_LATER"  # otro envío con una lista vieja
         now += timedelta(minutes=wait)
         freeze(now)
         assert sent() is (wait == 160)
@@ -583,6 +612,6 @@ def test_p45_dos_eventos_que_vencen_juntos_no_se_protegen_entre_si(client, life,
 
 
 def test_las_rutas_internas_piden_firma(client, life):
-    for path in ("surveys/due", "surveys/tap", "surveys/comment", f"surveys/{uuid.uuid4()}/failed", "cancel-notices/due",
-                 f"cancel-notices/{uuid.uuid4()}/failed", "retention/due", f"retention/{life['eid']}/done"):
+    for path in ("surveys/due", "surveys/tap", "surveys/comment", "cancel-notices/due", "send-failed",
+                 "retention/due", f"retention/{life['eid']}/done"):
         assert client.post(f"/api/v1/internal/whatsapp/{path}", json={}).status_code == 401

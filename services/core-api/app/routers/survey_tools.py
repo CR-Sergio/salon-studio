@@ -110,25 +110,6 @@ async def cancel_notices_due(request: Request, db: Session = Depends(get_db)):
                       for notice, event, guest, hosts, location in _due(db, CancelNotice, query, (Event.event_date, CancelNotice.id), now)]}
 
 
-async def _failed(db: Session, request: Request, model, row_id: uuid.UUID) -> dict:
-    body = await signed_body(request)
-    row = db.scalar(select(model).where(model.id == row_id, model.tenant_id == uuid.UUID(str(body["tenant_id"]))).with_for_update())
-    if row is not None and getattr(row, "salon", None) is None:  # si ya calificó, sí le llegó
-        outgoing.failed(db, row)
-    db.commit()
-    return {"ok": True}
-
-
-@internal.post("/surveys/{survey_id}/failed")
-async def survey_failed(survey_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
-    return await _failed(db, request, SurveyResponse, survey_id)
-
-
-@internal.post("/cancel-notices/{notice_id}/failed")
-async def cancel_notice_failed(notice_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
-    return await _failed(db, request, CancelNotice, notice_id)
-
-
 def _belongs_to(db: Session, survey: SurveyResponse, event: Event, phone: str) -> bool:
     if survey.guest_id is not None:
         return db.scalar(select(Guest.phone).where(Guest.id == survey.guest_id)) == phone
@@ -173,8 +154,8 @@ async def survey_tap(request: Request, db: Session = Depends(get_db)):
 
 @internal.post("/surveys/comment")
 async def survey_comment(request: Request, db: Session = Depends(get_db)):
-    """`{tenant_id, phone, survey_id, text}`: el broker lo manda cuando lo último que escribió el salón fue esa encuesta. Es el
-    comentario si no había otro y no han pasado 24 h de la tercera calificación. 404: el broker sigue su ruta (Q9)."""
+    """`{tenant_id, phone, survey_id, text}`: el broker decide si el texto contesta a la encuesta (guests_bot). Es el comentario
+    si no había otro y no han pasado 24 h de la tercera calificación. 404: el broker sigue su ruta (Q9)."""
     body = await signed_body(request)
     text = str(body.get("text") or "").strip()[:survey_flow.COMMENT_MAX]
     if not text:

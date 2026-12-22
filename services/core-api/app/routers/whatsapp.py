@@ -85,6 +85,21 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+@internal.post("/send-failed")
+async def send_failed(request: Request, db: Session = Depends(get_db)):
+    """El proveedor no aceptó un mensaje ya autorizado: se devuelve al cupo del plan y se borra su marca de enviado."""
+    body = await signed_body(request)
+    tenant, guest = _tenant(db, body["tenant_id"]), body.get("guest") or {}
+    if outgoing.is_outgoing(guest):
+        outgoing.failed(db, tenant.id, guest)
+    else:
+        from app.routers.guest_tools import unmark_sent  # diferido, como arriba
+        unmark_sent(db, tenant.id, guest)
+        modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=-1)
+    db.commit()
+    return {"ok": True}
+
+
 def _s(text: str) -> str:
     """Una sola puntuación final ("Monterrey, N.L." + "." no da "N.L..", MrM 14/11/2026)."""
     text = text.strip()
@@ -272,7 +287,7 @@ def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: Us
     contact = db.scalar(select(WaContact).where(WaContact.channel_id == channel.id, WaContact.phone == phone))
     if contact is None:
         return {"mode": "BOT", "messages": []}
-    rows = list(db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at, WaMessage.id).limit(200)))
+    rows = list(db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at.desc(), WaMessage.id.desc()).limit(200)))[::-1]
     raw = _simulator_raw([m.provider_message_id for m in rows if m.direction == "OUT" and MASKED in json.dumps(m.body, ensure_ascii=False)])
     return {"mode": contact.mode, "messages": [{"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": raw.get(m.provider_message_id, m.body),
                                                  "sender": m.sender, "status": m.status, "created_at": m.created_at.isoformat()} for m in rows]}
