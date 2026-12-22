@@ -26,6 +26,7 @@ from app.identity import Sender
 
 log = logging.getLogger("broker.webhook")
 OUT_STATUS = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed": "FAILED"}
+PASSED = {"SENT": ("DELIVERED", "READ"), "DELIVERED": ("READ",)}  # Meta no garantiza el orden: un aviso atrasado no retrocede el mensaje
 
 
 class Rejected(Exception):
@@ -181,7 +182,8 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                     status = OUT_STATUS.get(st.get("status"))
                     if status:
                         conn.execute(update(messages).where(messages.c.channel_id == channel.id, messages.c.direction == "OUT",
-                                                            messages.c.provider_message_id == st.get("id")).values(status=status))
+                                                            messages.c.provider_message_id == st.get("id"),
+                                                            messages.c.status.not_in(PASSED.get(status, ()))).values(status=status))
     return new_ids
 
 

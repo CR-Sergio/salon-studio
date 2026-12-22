@@ -1,7 +1,7 @@
 """Tablas del esquema `whatsapp` (P-46) tal como las crea la migración 0021 del core-api (una sola cadena de
 migraciones). Aquí solo las columnas que usa el broker, sin FKs a `public` (el broker no toca las tablas del SRS)."""
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, Index, Integer, MetaData, String, Table, Text, UniqueConstraint, create_engine,
+from sqlalchemy import (Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, MetaData, String, Table, Text, UniqueConstraint, create_engine,
                         func, text)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
@@ -30,7 +30,7 @@ contacts = Table(
     CheckConstraint("phone IS NOT NULL OR wa_user_id IS NOT NULL", name="ck_wa_contacts_identity"))
 messages = Table(
     "wa_messages", md, Column("id", U, primary_key=True), Column("tenant_id", U, nullable=False), Column("channel_id", U, nullable=False),
-    Column("contact_id", U, nullable=False), Column("direction", String(3), nullable=False), Column("provider_message_id", String(200)),
+    Column("contact_id", U, ForeignKey("whatsapp.wa_contacts.id"), nullable=False), Column("direction", String(3), nullable=False), Column("provider_message_id", String(200)),
     Column("kind", String(20), nullable=False), Column("sender", String(7), nullable=False), Column("agent_user_id", U),
     Column("body", JSONB, nullable=False), Column("status", String(12), nullable=False),
     Column("attempts", Integer, server_default="0", nullable=False), Column("last_error", String(500)), _created(),

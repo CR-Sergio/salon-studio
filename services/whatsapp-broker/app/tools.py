@@ -11,10 +11,11 @@ def _call(name: str, tenant_id: str, **args) -> dict:
     return r.json()
 
 
-def find_or_create_lead(tenant_id: str, phone: str | None, contact_id: str | None = None, **args) -> dict:
-    """Por teléfono; sin él (cliente con nombre de usuario), por su contacto de WhatsApp."""
+def find_or_create_lead(tenant_id: str, phone: str | None, contact_id: str | None = None, merged_lead_id: str | None = None, **args) -> dict:
+    """Por teléfono; sin él (cliente con nombre de usuario), por su contacto de WhatsApp. `merged_lead_id`: el lead que sobró al juntar sus conversaciones."""
     who = {"phone": phone} if phone else {"phone": None, "contact_id": contact_id}
-    r = core_client._post("tools/find-or-create-lead", {"tenant_id": tenant_id, **who, "args": args})
+    r = core_client._post("tools/find-or-create-lead", {"tenant_id": tenant_id, **who, "args": args,
+                                                         **({"merged_lead_id": merged_lead_id} if merged_lead_id else {})})
     r.raise_for_status()
     return r.json()
 

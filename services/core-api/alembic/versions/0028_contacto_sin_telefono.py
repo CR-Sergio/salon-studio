@@ -24,6 +24,7 @@ def upgrade() -> None:
     op.create_check_constraint('ck_wa_contacts_identity', 'wa_contacts', 'phone IS NOT NULL OR wa_user_id IS NOT NULL', schema='whatsapp')
     op.alter_column('leads', 'phone', existing_type=sa.String(40), nullable=True)
     op.execute("UPDATE leads SET phone = NULL WHERE phone = ''")  # los que dejó un downgrade
+    op.execute("UPDATE whatsapp.wa_contacts SET wa_user_id = phone, phone = NULL WHERE phone ~ '^[A-Z]{2}[.]'")
 
 
 def downgrade() -> None:

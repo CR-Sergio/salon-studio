@@ -8,12 +8,12 @@ import logging
 import threading
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import NamedTuple
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
 
-from app import bot, commercial, core_client, guests_bot
+from app import bot, commercial, core_client, guests_bot, identity
 from app.config import MAX_ATTEMPTS
 from app.db import bot_turns, channels, contacts, engine, messages
 from app.providers import TemplateNotApproved, WindowClosed, send
@@ -84,16 +84,30 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
                                                            date.today(), answer=answer, contact_id=str(contact.id))
     payloads = [outbound_payload(o) for o in outs]
     return Turn([{"payload": p, "kind": p["type"]} for p in payloads], "politica-comercial", "\n---\n".join(o.text for o in outs), handoff, handoff,
-                {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, "mode": "HUMAN" if handoff else contact.mode})
+                {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, **({"mode": "HUMAN"} if handoff else {})})
 
 
-def _save_turn(row, body: dict, turn: Turn, t0: float) -> dict:
+def _changes(loaded, now, turn: Turn) -> dict:
+    """Lo que el turno cambia del contacto, sobre lo que otros cambiaron mientras el bot pensaba (se juntó con otra conversación)."""
+    new = dict(turn.contact)
+    base, mine = loaded.state or {}, new["state"]
+    new["state"] = {k: v for k, v in now.state.items() if k not in base or k in mine} | {k: v for k, v in mine.items() if k not in base or base[k] != v}
+    if now.lead_id not in (None, loaded.lead_id):
+        del new["lead_id"]
+    return new
+
+
+def _save_turn(row, contact, body: dict, turn: Turn, t0: float) -> dict | None:
+    """Guarda lo decidido. None si un vendedor tomó la conversación mientras el bot pensaba: ya no se le contesta."""
     body = {**body, "outs": turn.outs, "sent": 0, "in_human": turn.in_human}
     with engine.begin() as conn:
         conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=row.id, model=turn.model, device="-", retrieved=[],
                                               answer=turn.answer[:20000], handoff=turn.handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
-        if turn.contact:
-            conn.execute(update(contacts).where(contacts.c.id == row.contact_id).values(**turn.contact))
+        now = identity.current(conn, contact)
+        if now and turn.contact:
+            conn.execute(update(contacts).where(contacts.c.id == now.id).values(**_changes(contact, now, turn)))
+        if now and now.mode == "HUMAN" and not turn.in_human:
+            return None
         conn.execute(update(messages).where(messages.c.id == row.id).values(body=body))
     return body
 
@@ -108,7 +122,10 @@ def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
         if turn is None:
             _finish(message_id, "DONE")
             return
-        body = _save_turn(row, body, turn, t0)
+        body = _save_turn(row, contact, body, turn, t0)
+        if body is None:
+            _finish(message_id, "DONE")
+            return
     elif row.mode == "HUMAN" and not body["in_human"]:  # un vendedor la tomó entre el intento y el reintento
         _finish(message_id, "DONE")
         return
@@ -140,15 +157,37 @@ def process(queue, message_id: str, answer=bot.answer) -> None:
             queue.push(message_id, delay=2 ** attempts)
 
 
+RECOVER_AFTER = timedelta(minutes=2)  # más que cualquier respuesta del bot
+RECOVER_EVERY_SECONDS = 60
+
+
+def recover(queue) -> None:
+    """Vuelve a encolar lo guardado que nadie atiende: Redis falló al recibirlo, o la base falló a media respuesta.
+    shortcut: supone un solo worker; con varios, uno que tarde más de RECOVER_AFTER se repetiría."""
+    with engine.connect() as conn:
+        lost = conn.execute(select(messages.c.id).where(messages.c.direction == "IN", messages.c.status == "QUEUED",
+                                                        messages.c.created_at < func.now() - RECOVER_AFTER)
+                            .order_by(messages.c.created_at).limit(500)).scalars().all()
+    for message_id in lost:
+        queue.ensure(str(message_id))
+
+
 def run_forever(queue, stop: threading.Event) -> None:
+    next_recover = 0.0
     while not stop.is_set():
         try:
+            if time.monotonic() >= next_recover:
+                next_recover = time.monotonic() + RECOVER_EVERY_SECONDS
+                recover(queue)
             due = queue.pop_due()
         except Exception:  # noqa: BLE001 · Redis caído: se espera y se vuelve a intentar
             log.exception("no se pudo leer la cola")
             due = []
         for message_id in due:
-            process(queue, message_id)
+            try:
+                process(queue, message_id)
+            except Exception:  # noqa: BLE001 · la base o Redis fallaron al anotar el error: el hilo sigue y `recover` lo recoge
+                log.exception("mensaje %s sin terminar", message_id)
         stop.wait(0.5 if not due else 0)
 
 

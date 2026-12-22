@@ -1,11 +1,14 @@
 """P-43 · con el correo corregido, «Reenviar acceso» crea el acceso que no se pudo crear al ganar (issue #57; DEC #22)."""
+import threading
 import uuid
 
+import pytest
 from sqlalchemy import select
 
 from app.models import HostInvite, Tenant, User, UserRole
+from app.security import create_token
 from tests.test_commercial_flow import env  # noqa: F401
-from tests.test_host_correo_repetido import _activity, _won, jobs  # noqa: F401
+from tests.test_host_correo_repetido import DAY_2, _won, jobs  # noqa: F401
 
 
 def _resend(client, env, lead, h="h_admin"):  # noqa: F811
@@ -46,3 +49,57 @@ def test_corregido_al_correo_de_un_anfitrion_del_salon_se_liga_sin_token(client,
     assert r.status_code == 200, r.text
     assert "/acceso/" not in jobs[-1]["text"]  # un enlace con token le daría la cuenta a quien tenga el teléfono del lead (#49)
     assert len(client.get("/api/v1/events", headers=h).json()) == 1
+
+
+def _invited(lead_id, db):
+    return db.scalar(select(User).join(HostInvite, HostInvite.user_id == User.id).where(HostInvite.lead_id == uuid.UUID(lead_id))
+                     .order_by(HostInvite.created_at.desc()).limit(1))
+
+
+def test_corregir_el_correo_antes_de_activar_cambia_la_cuenta(client, db, env, jobs):  # noqa: F811
+    lead, _ = _won(client, db, env, "mal@example.com", "Dora")
+    client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": "bien@example.com"}, headers=env["h"])
+    assert _resend(client, env, lead).status_code == 200
+    token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
+    assert client.post(f"/api/v1/public/host-invites/{token}", json={"password": "contraseña-larga"}).json()["email"] == "bien@example.com"
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_un_lead_ligado_por_error_a_otra_cuenta_recibe_la_suya(client, db, env, jobs, active):  # noqa: F811
+    first, _ = _won(client, db, env, "tres@example.com", "Ana")
+    if active:
+        token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
+        client.post(f"/api/v1/public/host-invites/{token}", json={"password": "contraseña-larga"})
+    lead, _ = _won(client, db, env, "tres@example.com", "Beto", DAY_2)
+    assert _resend(client, env, lead).status_code == 409  # mientras lleve ese correo sigue ligado (#49)
+    client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": "beto@example.com"}, headers=env["h"])
+    r = _resend(client, env, lead)
+    assert r.status_code == 200, r.text
+    ana, beto = _invited(first["id"], db), _invited(lead["id"], db)
+    assert (ana.email, beto.email) == ("tres@example.com", "beto@example.com")
+    seen = [client.get("/api/v1/events", headers={"Authorization": f"Bearer {create_token(u)}"}).json() for u in (ana, beto)]
+    assert [len(s) for s in seen] == [1, 1] and seen[0] != seen[1]
+
+
+def test_corregido_a_un_correo_ajeno_no_se_reenvia_al_anterior(client, db, env, jobs, make_user):  # noqa: F811
+    other, _ = make_user(role=UserRole.HOST)
+    lead, _ = _won(client, db, env, "dora@example.com", "Dora")
+    sent = len(jobs)
+    client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": other.email}, headers=env["h"])
+    r = _resend(client, env, lead)
+    assert r.status_code == 409 and "otro correo" in r.json()["detail"] and len(jobs) == sent
+    assert _invited(lead["id"], db).email == "dora@example.com"
+
+
+def test_dos_clics_a_la_vez_crean_un_solo_acceso(client, db, env, jobs, make_user):  # noqa: F811
+    lead, _ = _won_con_correo_ajeno(client, db, env, make_user)
+    client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": "clic@example.com"}, headers=env["h"])
+    got = []
+    clicks = [threading.Thread(target=lambda: got.append(_resend(client, env, lead).status_code)) for _ in range(4)]
+    for t in clicks:
+        t.start()
+    for t in clicks:
+        t.join()
+    assert got == [200] * 4
+    live = select(HostInvite).where(HostInvite.lead_id == uuid.UUID(lead["id"]), HostInvite.used_at.is_(None))
+    assert len(db.scalars(live).all()) == 1 and db.query(User).filter(User.email == "clic@example.com").count() == 1

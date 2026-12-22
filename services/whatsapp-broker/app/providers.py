@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy import and_, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import core_client
+from app import core_client, identity
 from app.config import META_GRAPH_URL, REDIS_URL, WHATSAPP_SIMULATOR, WINDOW_HOURS
 from app.crypto import decrypt
 from app.db import engine, messages, templates
@@ -150,7 +150,7 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
     # así el bot sabe que el texto que sigue contesta a la encuesta
     survey = {"survey_id": guest["survey_id"], "survey_phase": guest.get("phase", "RATING")} if guest and guest.get("survey_id") else {}
     try:
-        provider_id = PROVIDERS[channel.provider].send(channel, contact.phone or contact.wa_user_id, payload)
+        provider_id = PROVIDERS[channel.provider].send(channel, identity.address_for(contact), payload)
     except Exception:
         try:
             core_client.send_failed(str(channel.tenant_id), None if kind == "location" else guest)  # el pase es la imagen, no su mapa
@@ -159,7 +159,8 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
         raise
     mid = uuid.uuid4()
     with engine.begin() as conn:
-        conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="OUT",
+        owner = identity.current(conn, contact) or contact  # su conversación pudo juntarse con otra durante el envío
+        conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=owner.id, direction="OUT",
                                              provider_message_id=provider_id, kind=kind, body={**redact(payload), **survey}, status="SENT",
                                              sender="AGENT" if agent_user_id else "BOT", agent_user_id=agent_user_id))
     return mid

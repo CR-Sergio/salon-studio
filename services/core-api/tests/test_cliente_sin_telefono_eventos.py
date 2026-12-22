@@ -70,3 +70,5 @@ def test_0028_ida_y_vuelta_con_un_cliente_sin_telefono(client, life, db):  # noq
         command.upgrade(cfg, "head")
     with engine.connect() as conn:
         assert conn.execute(select(Lead.phone).where(Lead.id == life["lead_id"])).scalar() is None
+        [contact] = conn.execute(text("SELECT phone, wa_user_id FROM whatsapp.wa_contacts")).all()
+        assert tuple(contact) == (None, "MX.1")

@@ -98,6 +98,38 @@ def _learn_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> None:
     db.flush()
 
 
+def _lead_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Lead | None:
+    """El lead de la conversación de ese teléfono, aunque el vendedor le haya capturado otro número. Con ese lead ya ganado o perdido
+    (cliente que vuelve), o sin conversación todavía, el más nuevo que tenga el teléfono."""
+    mine = db.scalar(select(Lead).join(WaContact, WaContact.lead_id == Lead.id).where(
+        WaContact.tenant_id == tenant_id, WaContact.phone == phone, Lead.tenant_id == tenant_id, Lead.archived_at.is_(None))
+        .order_by(WaContact.last_inbound_at.desc().nulls_last()).limit(1))
+    if mine and mine.stage not in (LeadStage.WON, LeadStage.LOST):
+        return mine
+    newest = db.scalar(select(Lead).where(Lead.tenant_id == tenant_id, Lead.phone == phone, Lead.archived_at.is_(None))
+                       .order_by(Lead.created_at.desc()).limit(1))
+    return newest or mine
+
+
+def _absorb(db: Session, tenant_id: uuid.UUID, lead: Lead | None, extra_id: str, phone: str | None) -> Lead | None:
+    """WhatsApp mostró que dos conversaciones eran de la misma persona y cada una tenía su lead. Sigue `lead`, con los datos que solo
+    traía el otro; el otro queda con una nota y el salón decide si lo archiva."""
+    extra = db.get(Lead, uuid.UUID(extra_id))
+    if extra is None or extra.tenant_id != tenant_id or extra.archived_at is not None or extra is lead:
+        return lead
+    if lead is None:
+        extra.phone = extra.phone or phone
+        return extra
+    if not has_current_event(db, lead):
+        for field in ("event_type", "guest_count", "tentative_date", "budget"):
+            if getattr(lead, field) is None:
+                setattr(lead, field, getattr(extra, field))
+    names = [" ".join(filter(None, (x.first_name, x.last_name))) for x in (lead, extra)]
+    log(db, lead, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[1]}»; sus dos conversaciones quedaron aquí")
+    log(db, extra, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[0]}», donde sigue su conversación; este se puede archivar")
+    return lead
+
+
 @internal.post("/find-or-create-lead")
 async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
     """Op §2.1: el lead se encuentra por teléfono E.164 o, si el cliente no lo muestra, por su contacto; si no existe, nace en NEW con origen WHATSAPP. Con los
@@ -111,14 +143,15 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
         except ValueError:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Teléfono inválido")
         _learn_phone(db, tenant.id, phone)
-        lead = db.scalar(select(Lead).where(Lead.tenant_id == tenant.id, Lead.phone == phone, Lead.archived_at.is_(None))
-                         .order_by(Lead.created_at.desc()).limit(1))
+        lead = _lead_by_phone(db, tenant.id, phone)
     else:
         contact = db.scalar(select(WaContact).where(WaContact.id == uuid.UUID(str(body.get("contact_id"))), WaContact.tenant_id == tenant.id)
                             .with_for_update()) if body.get("contact_id") else None
         if contact is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el teléfono o el contacto")
         lead = db.scalar(select(Lead).where(Lead.id == contact.lead_id, Lead.archived_at.is_(None)))
+    if body.get("merged_lead_id"):
+        lead = _absorb(db, tenant.id, lead, body["merged_lead_id"], phone)
     if lead is None:
         lead = Lead(tenant_id=tenant.id, phone=phone, first_name=(args.get("first_name") or "Contacto de WhatsApp")[:200],
                     stage=LeadStage.NEW, source=LeadSource.WHATSAPP)
@@ -154,8 +187,8 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
     day = date.fromisoformat(args["date"])
     guests = args.get("guest_count")
     lead_id = uuid.UUID(args["lead_id"]) if args.get("lead_id") else None
-    locations = [loc for loc in db.scalars(select(Location).where(Location.tenant_id == tenant.id).order_by(Location.name))
-                 if not guests or not loc.banquet_capacity or loc.banquet_capacity >= guests]
+    every = db.scalars(select(Location).where(Location.tenant_id == tenant.id).order_by(Location.name)).all()
+    locations = [loc for loc in every if not guests or not loc.banquet_capacity or loc.banquet_capacity >= guests]
     free = [{"location_id": str(loc.id), "name": loc.name, "banquet_capacity": loc.banquet_capacity}
             for loc in locations if _free(db, loc, day, lead_id)]
     alternatives: list[str] = []
@@ -169,7 +202,8 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
     own = next((h for loc in locations if (h := active_hold(db, loc.id, day)) and h.lead_id == lead_id), None) if lead_id else None
     hold_hours = hours_left(own.expires_at) if own else get_rules(db, tenant.id).tentative_hold_hours
     db.commit()  # apartados vencidos marcados
-    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours}
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours,
+            "max_capacity": None if locations else max((loc.banquet_capacity for loc in every), default=None)}
 
 
 def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:
@@ -310,7 +344,8 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
     db.commit()
     return {"ok": True, "quotation_id": str(q.id), "folio": q.quote_number, "total": str(q.total),
             "valid_until": q.valid_until.isoformat() if q.valid_until else None, "proposal_url": proposals.public_url(q.id),
-            "event_status": event_status.value if event_status else None}
+            "event_status": event_status.value if event_status else None,
+            "date_passed": q.status == QuotationStatus.SENT and qr.date_passed(db, tenant.id, q.event_date)}
 
 
 @internal.post("/handoff")

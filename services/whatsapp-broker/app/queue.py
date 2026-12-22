@@ -16,6 +16,10 @@ class RedisQueue:
     def push(self, message_id: str, delay: float = 0) -> None:
         self.r.zadd(QUEUE, {message_id: time.time() + delay})
 
+    def ensure(self, message_id: str) -> None:
+        """Lo encola solo si no estaba: no adelanta un reintento que ya espera."""
+        self.r.zadd(QUEUE, {message_id: time.time()}, nx=True)
+
     def pop_due(self, limit: int = 10) -> list[str]:
         due = self.r.zrangebyscore(QUEUE, 0, time.time(), start=0, num=limit)
         # ZREM devuelve 1 solo para quien lo saca: con varios workers, cada mensaje lo procesa uno
@@ -32,6 +36,9 @@ class MemoryQueue:
 
     def push(self, message_id: str, delay: float = 0) -> None:
         self.items[message_id] = time.time() + delay
+
+    def ensure(self, message_id: str) -> None:
+        self.items.setdefault(message_id, time.time())
 
     def pop_due(self, limit: int = 10) -> list[str]:
         due = [m for m, at in sorted(self.items.items(), key=lambda kv: kv[1]) if at <= time.time()][:limit]

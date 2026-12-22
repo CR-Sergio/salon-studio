@@ -17,11 +17,11 @@ from app import modules, proposals, storage
 from app.activity import log
 from app.db import get_db
 from app.hosts import create_host_access, host_of, new_invite, owns_host_account
-from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaContact, WaMessage
+from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
-from app.routers.leads import latest_events
-from app.routers.quotations import quotation_pdf
+from app.routers.leads import _editable, latest_events
+from app.routers.quotations import _reject_past_date, quotation_pdf
 from app.routers.whatsapp import _signed_post, _tenant, signed_body
 from app.security import admin_user, crm_user
 
@@ -85,7 +85,9 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
     db.refresh(q)
     if q.status not in (QuotationStatus.SENT, QuotationStatus.ACCEPTED):
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero envía la propuesta (congela el desglose) y luego mándala por WhatsApp")
-    lead = _lead(db, user, q.lead_id)
+    lead = _editable(_lead(db, user, q.lead_id))
+    if q.status == QuotationStatus.SENT:  # ya no se podría aceptar en B04 (#53)
+        _reject_past_date(db, q.tenant_id, q.event_date)
     caption = f"Tu propuesta {q.quote_number}. Puedes verla y aceptarla en línea aquí: {proposals.public_url(q.id)}"
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_DOCUMENT",
                    {**address_of(db, lead), "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
@@ -111,9 +113,12 @@ def phone_of(db: Session, lead: Lead) -> str | None:
 
 
 def address_of(db: Session, lead: Lead) -> dict:
-    """A dónde le escribe el broker: `{phone}` o `{contact_id}` si su conversación llegó sin teléfono."""
+    """A dónde le escribe el broker: `{phone}` o `{contact_id}` si su conversación llegó sin teléfono. Su identificador solo sirve en el
+    número del salón al que escribió: si ese ya no está activo, el teléfono que capturó el vendedor."""
     contacts = contacts_of(db, lead)
     if contacts and contacts[0].phone is None:
+        if lead.phone and not db.get(WaChannel, contacts[0].channel_id).enabled:
+            return {"phone": lead.phone}
         return {"contact_id": str(contacts[0].id)}
     return {"phone": contacts[0].phone if contacts else lead.phone}
 
@@ -211,7 +216,10 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     host = host_of(db, lead)
     if host is None and event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
-    if host is None:  # al ganar, su correo era de otro usuario (DEC #22); quizá ya se corrigió
+    own = host is not None and owns_host_account(db, lead, host)
+    corrected = host is not None and lead.email and lead.email.lower() != host.email and not (own and host.session_version)
+    # sin acceso porque su correo era de otro usuario (DEC #22), o con el correo corregido antes de activar o de una liga por error
+    if host is None or corrected:
         url = create_host_access(db, lead)
         db.commit()
         if url is None:
@@ -221,7 +229,7 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
         return {"sent": sent, "url": None if sent else url}
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
-    if not owns_host_account(db, lead, host):  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
+    if not own:  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Este evento está ligado a la cuenta de anfitrión de otro lead; reenvía el acceso desde ese lead")
     url = new_invite(db, lead, host.id)

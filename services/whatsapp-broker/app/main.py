@@ -102,7 +102,10 @@ async def webhook(request: Request, x_hub_signature_256: str | None = Header(def
     except Rejected as e:
         raise HTTPException(e.status, e.detail)
     for message_id in new_ids:
-        state["queue"].push(message_id)
+        try:
+            state["queue"].push(message_id)
+        except Exception:  # noqa: BLE001 · Redis caído: ya está guardado y el worker lo recoge (worker.recover)
+            log.exception("no se pudo encolar el mensaje %s", message_id)
     return {"ok": True}
 
 
