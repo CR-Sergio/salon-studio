@@ -20,7 +20,10 @@ type Interactive = { action?: { buttons?: Button[]; sections?: { rows: { id: str
 type TemplateComponent = { type: string; parameters?: { type: string; text?: string; payload?: string }[] };
 type Template = { name?: string; components?: TemplateComponent[] };
 // Sprint 11 · C02: los títulos de los botones de la plantilla invitacion_evento viven en Meta; el simulador los pinta igual
-const TEMPLATE_BUTTONS: Record<string, string[]> = { invitacion_evento: ["Confirmar asistencia", "No podré asistir"] };
+const TEMPLATE_BUTTONS: Record<string, string[]> = {
+  invitacion_evento: ["Confirmar asistencia", "No podré asistir"],
+  encuesta_evento: ["5 · Excelente", "4 · Muy bien", "1 a 3"], // C05, Q28
+};
 
 // Botones de respuesta o filas de una lista (Sprint 10b: si un título no cabe en 20 caracteres, el bot manda lista)
 function options(m: Msg): { id: string; title: string; label: string }[] {
@@ -50,6 +53,20 @@ function passText(t: Template): string {
 ${caption}` : ""}`;
 }
 
+const bodyParams = (t: Template) => (t.components?.[0]?.parameters ?? []).map((p) => p.text ?? "");
+
+// C05 (Q28): encuesta_evento con nombre, evento y recinto
+function surveyText(t: Template): string {
+  const [name, event, place] = bodyParams(t);
+  return `¡Gracias por celebrar con nosotros, ${name}! Fue un gusto recibirlos en ${event} en ${place}. ¿Cómo calificas el *salón*?`;
+}
+
+// P-42: aviso_cancelacion con nombre, evento, fecha, recinto y la frase final
+function cancelText(t: Template): string {
+  const [name, event, day, place, detail] = bodyParams(t);
+  return `Hola ${name}. Te avisamos que ${event}, del ${day} en ${place}, se canceló. ${detail}`;
+}
+
 function botText(m: Msg): string {
   const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: Template;
     location?: { name?: string; address?: string };
@@ -62,6 +79,8 @@ ${b.image.caption}` : ""}`;
 ${b.location.address}` : ""}`;
   if (b.template?.name === "invitacion_evento") return invitationText(b.template);
   if (b.template?.name === "pase_listo") return passText(b.template);
+  if (b.template?.name === "encuesta_evento") return surveyText(b.template);
+  if (b.template?.name === "aviso_cancelacion") return cancelText(b.template);
   return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? `Plantilla «${b.template.name}»` : "");
 }
 

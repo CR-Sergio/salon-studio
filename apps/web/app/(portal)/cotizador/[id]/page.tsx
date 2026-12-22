@@ -7,7 +7,7 @@ import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, CATEGORY_LABEL, download, EVENT_TYPE_LABEL, leadName, PAYMENT_KIND_LABEL, QUOTATION_STATUS_LABEL,
-  type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type PaymentKind, type Quotation, type QuotationItem,
+  type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type InstallmentKind, type Quotation, type QuotationItem,
 } from "@/lib/api";
 
 type Send = (path: string, method: string, body?: object) => Promise<boolean>;
@@ -28,6 +28,15 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
       </button>
     )
   );
+  if (q.event_id && q.event_status !== "CONFIRMED") {
+    const cancelled = q.event_status === "CANCELLED";
+    return (
+      <p className={`mt-4 flex items-center gap-2 rounded-control p-3 font-semibold ${cancelled ? "bg-error-bg text-error" : "bg-success-bg text-success"}`}>
+        <span className="material-symbols-outlined" aria-hidden>{cancelled ? "event_busy" : "lock"}</span>
+        <Link href={`/eventos/${q.event_id}/cierre`} className="hover:underline">{cancelled ? "Evento cancelado: la fecha quedó libre" : "Evento cerrado"}</Link>
+      </p>
+    );
+  }
   if (q.event_id) {
     return (
       <p className="mt-4 flex items-center gap-2 rounded-control bg-success-bg p-3 font-semibold text-success">
@@ -49,47 +58,58 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
   );
 }
 
-// Pagos registrados y alta de pago (P-16: lo registra el ejecutivo)
+// Pagos registrados y alta de pago (P-16: lo registra el ejecutivo). Con el evento cancelado solo queda el reembolso (P-42, Q38)
 function Payments({ q, send }: { q: Quotation; send: Send }) {
   const balance = Number(q.total) - Number(q.paid_total);
   // siguiente parcialidad pendiente según el esquema
   let cumulative = 0;
-  const nextKind = (q.breakdown.payments.find((p) => (cumulative += Number(p.amount)) > Number(q.paid_total) + 0.004)?.kind ?? "FINAL") as PaymentKind;
-  const nextAmount = Math.min(cumulative - Number(q.paid_total), balance).toFixed(2);
-  const [kind, setKind] = useState<PaymentKind>(nextKind);
+  const nextKind = (q.breakdown.payments.find((p) => (cumulative += Number(p.amount)) > Number(q.paid_total) + 0.004)?.kind ?? "FINAL") as InstallmentKind;
+  const cancelled = q.event_status === "CANCELLED";
+  const toRefund = Number(q.refund_amount ?? 0) - Number(q.refunded_total);
+  const nextAmount = (cancelled ? toRefund : Math.min(cumulative - Number(q.paid_total), balance)).toFixed(2);
+  const [kind, setKind] = useState<InstallmentKind>(nextKind);
   const [amount, setAmount] = useState(nextAmount);
   useEffect(() => { setKind(nextKind); setAmount(nextAmount); }, [nextKind, nextAmount]);
 
   return (
     <div className="mt-5 border-t border-outline/60 pt-4">
       <p className="flex justify-between font-semibold"><span>Pagado</span><span>{cents(q.paid_total)}</span></p>
-      <p className="flex justify-between text-on-surface-variant"><span>Saldo</span><span>{cents(balance)}</span></p>
+      {cancelled ? (
+        <>
+          <p className="flex justify-between text-on-surface-variant"><span>Reembolso por la cancelación</span><span>{cents(q.refund_amount)}</span></p>
+          <p className="flex justify-between text-on-surface-variant"><span>Por reembolsar</span><span>{cents(toRefund)}</span></p>
+        </>
+      ) : (
+        <p className="flex justify-between text-on-surface-variant"><span>Saldo</span><span>{cents(balance)}</span></p>
+      )}
       <ul className="mt-3 space-y-1">
         {q.payments.map((p) => (
           <li key={p.id} className="flex justify-between text-label">
-            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-semibold">{cents(p.amount)}</span>
+            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-semibold">{p.kind === "REFUND" ? "−" : ""}{cents(p.amount)}</span>
           </li>
         ))}
       </ul>
-      {q.status === "ACCEPTED" && balance > 0 && (
+      {(cancelled ? toRefund > 0 : q.status === "ACCEPTED" && balance > 0) && (
         <form
           className="mt-4 space-y-2 rounded-card bg-surface-low p-3"
-          aria-label="Registrar pago"
+          aria-label={cancelled ? "Registrar reembolso" : "Registrar pago"}
           onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            await send("/payments", "POST", { kind, amount, paid_at: String(f.get("paid_at")) || null, notes: String(f.get("notes")).trim() || null });
+            await send("/payments", "POST", { kind: cancelled ? "REFUND" : kind, amount, paid_at: String(f.get("paid_at")) || null, notes: String(f.get("notes")).trim() || null });
           }}
         >
-          <p className="font-semibold">{q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
+          <p className="font-semibold">{cancelled ? "Registrar reembolso" : q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
           <div className="grid grid-cols-2 gap-2">
-            <label className="space-y-1"><span className="text-label text-on-surface-variant">Tipo</span>
-              <select value={kind} onChange={(e) => setKind(e.target.value as PaymentKind)} className={inputCls}>
-                {Object.entries(PAYMENT_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select></label>
+            {!cancelled && (
+              <label className="space-y-1"><span className="text-label text-on-surface-variant">Tipo</span>
+                <select value={kind} onChange={(e) => setKind(e.target.value as InstallmentKind)} className={inputCls}>
+                  {Object.entries(PAYMENT_KIND_LABEL).filter(([k]) => k !== "REFUND").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select></label>
+            )}
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Monto (MXN)</span>
               <input type="number" min={0.01} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} /></label>
-            <label className="space-y-1"><span className="text-label text-on-surface-variant">Fecha de pago</span>
+            <label className="space-y-1"><span className="text-label text-on-surface-variant">{cancelled ? "Fecha del reembolso" : "Fecha de pago"}</span>
               <input name="paid_at" type="date" defaultValue={localToday()} className={inputCls} /></label>
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Nota</span>
               <input name="notes" maxLength={500} placeholder="Transferencia, efectivo…" className={inputCls} /></label>

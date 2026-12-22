@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, ApiError, EVENT_TYPE_LABEL, type EventSummary } from "@/lib/api";
+import { api, ApiError, EVENT_STATUS_CLS, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, type EventSummary } from "@/lib/api";
+import { usePortal } from "@/components/PortalContext";
 import { shortDate } from "@/lib/format";
 
 // Sprint 11 · eventos confirmados (SPRINT11_DISENO §6.1 GET /events). ADMIN y SALES ven el salón; el anfitrión, los suyos.
 export default function EventsPage() {
+  const { user } = usePortal();
   const [events, setEvents] = useState<EventSummary[] | null>(null);
   const [error, setError] = useState("");
 
@@ -24,19 +26,27 @@ export default function EventsPage() {
       <ul className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {events?.map((e) => (
           <li key={e.id} className="rounded-card border border-outline bg-surface p-5 shadow-card">
-            <p className="text-label uppercase text-gold-ink">{e.event_type ? EVENT_TYPE_LABEL[e.event_type] : "Evento"}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-label uppercase text-gold-ink">{e.event_type ? EVENT_TYPE_LABEL[e.event_type] : "Evento"}</p>
+              <span className={`rounded-full px-3 py-0.5 text-label ${EVENT_STATUS_CLS[e.status]}`}>{EVENT_STATUS_LABEL[e.status]}</span>
+            </div>
             <h2 className="mt-1 font-display text-xl text-on-surface">{e.title}</h2>
             <p className="mt-1 flex items-center gap-1 text-on-surface-variant">
               <span className="material-symbols-outlined text-base" aria-hidden>apartment</span>
               {e.location} · {shortDate(e.event_date)}
             </p>
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <Link href={`/eventos/${e.id}`} className="rounded-control bg-navy px-3 py-2 font-semibold text-white hover:opacity-90">
                 Panel del evento
               </Link>
               <Link href={`/eventos/${e.id}/invitados`} className="rounded-control border border-outline px-3 py-2 font-semibold text-on-surface hover:bg-surface-low">
                 Invitados
               </Link>
+              {user.role !== "HOST" && (
+                <Link href={`/eventos/${e.id}/cierre`} className="rounded-control border border-outline px-3 py-2 font-semibold text-on-surface hover:bg-surface-low">
+                  Cierre
+                </Link>
+              )}
             </div>
           </li>
         ))}

@@ -3,9 +3,10 @@
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EventDetailsForm } from "@/components/EventDetailsForm";
+import { EventFinished } from "@/components/EventFinished";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, type EventDetails, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
+import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, type EventDetails, type EventSummary, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
 // B03 · Lista de invitados y RSVP (Op §2.4; SPRINT11_DISENO §6.1). Importa el .xlsx (nombre, teléfono, grupo, mesa y pases;
@@ -27,6 +28,7 @@ export default function GuestsPage() {
   const { hasModule } = usePortal();
   const [guests, setGuests] = useState<GuestRow[]>([]);
   const [details, setDetails] = useState<EventDetails | null>(null);
+  const [event, setEvent] = useState<EventSummary | null>(null);
   const [importErrors, setImportErrors] = useState<ImportErrorRow[]>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -43,9 +45,11 @@ export default function GuestsPage() {
 
   useEffect(() => {
     load();
+    api<EventSummary[]>("/events").then((all) => setEvent(all.find((e) => e.id === id) ?? null)).catch(() => undefined);
     api<EventDetails>(`/events/${id}/details`).then(setDetails).catch((e) => setError(e instanceof ApiError ? e.message : "Evento no encontrado"));
   }, [id, load]);
 
+  const open = event?.status === "CONFIRMED";
   const people = (s?: RsvpStatus) => guests.filter((g) => !s || g.rsvp_status === s).reduce((a, g) => a + g.party_size, 0);
   const groups = useMemo(() => [...new Set(guests.map((g) => g.group_name).filter(Boolean))] as string[], [guests]);
   const menu = details?.menu_options ?? [];
@@ -100,7 +104,7 @@ export default function GuestsPage() {
           <h1 className="font-display text-4xl text-on-surface">Lista de Invitados &amp; RSVP</h1>
           <p className="max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
         </div>
-        <div className="flex gap-3">
+        {open && <div className="flex gap-3">
           <label className={`flex cursor-pointer items-center gap-2 rounded-control border border-outline bg-surface px-4 py-2 font-semibold text-on-surface shadow-card hover:bg-surface-low ${busy ? "pointer-events-none opacity-60" : ""}`}>
             <span className="material-symbols-outlined" aria-hidden>upload_file</span>
             Importar Excel (.xlsx)
@@ -114,8 +118,9 @@ export default function GuestsPage() {
               Enviar invitaciones por WhatsApp
             </button>
           )}
-        </div>
+        </div>}
       </div>
+      {event && <EventFinished event={event} />}
 
       {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
@@ -130,7 +135,7 @@ export default function GuestsPage() {
         </section>
       )}
 
-      {details && (
+      {details && open && (
         <details open={!details.configured} className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <summary className="cursor-pointer text-card text-on-surface">
             Datos del evento {details.configured ? `· ${details.host_names}${details.rsvp_deadline ? ` · confirmar antes del ${shortDate(details.rsvp_deadline)}` : ""}` : "(complétalos antes de enviar invitaciones)"}
@@ -237,9 +242,11 @@ export default function GuestsPage() {
                   {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
                 </td>
                 <td className="px-4 py-3">
-                  <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
-                    <span className="material-symbols-outlined" aria-hidden>edit</span>
-                  </button>
+                  {open && (
+                    <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
+                      <span className="material-symbols-outlined" aria-hidden>edit</span>
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

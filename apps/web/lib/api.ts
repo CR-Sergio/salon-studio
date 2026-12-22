@@ -321,8 +321,9 @@ export interface QuotationItem {
 }
 
 type Amount = { percentage: string; amount: string };
-export type PaymentKind = "DEPOSIT" | "SECOND" | "FINAL";
-export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = { DEPOSIT: "Anticipo", SECOND: "2.º pago", FINAL: "Liquidación" };
+export type InstallmentKind = "DEPOSIT" | "SECOND" | "FINAL";
+export type PaymentKind = InstallmentKind | "REFUND"; // P-42
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = { DEPOSIT: "Anticipo", SECOND: "2.º pago", FINAL: "Liquidación", REFUND: "Reembolso" };
 
 export interface Payment {
   id: string;
@@ -343,6 +344,9 @@ export interface Quotation extends QuotationSummary {
   payments: Payment[];
   paid_total: string;
   event_id: string | null;
+  event_status: EventStatus | null;
+  refunded_total: string;
+  refund_amount: string | null; // congelado al cancelar (P-42)
   hold_expires_at: string | null;
   // salida de app/pricing.py (core-api)
   breakdown: {
@@ -355,7 +359,7 @@ export interface Quotation extends QuotationSummary {
     tax: Amount & { base: string };
     total: string;
     // due_adjusted: el plazo ya había pasado; vence al aceptar y due_label lo dice (Sprint 10b)
-    payments: { kind: "DEPOSIT" | "SECOND" | "FINAL"; percentage: string; amount: string; due_date: string | null; due_adjusted: boolean; due_label?: string | null }[];
+    payments: { kind: InstallmentKind; percentage: string; amount: string; due_date: string | null; due_adjusted: boolean; due_label?: string | null }[];
     tolerance: { percentage: string; guests: number; extra_guest_price: string };
   };
 }
@@ -395,6 +399,7 @@ export interface Dashboard {
     event_title: string; quotation_id: string; quote_number: string; installment: string; amount_due: string;
     due_date: string; overdue: boolean; days: number;
   }[];
+  events_to_close: { id: string; title: string; event_date: string }[];
 }
 
 // Fotos base por zona · SRS §4 LOCATION_PHOTOS + DEC P-27/P-28 · Plan Fase 2 Sprint 5 · A09
@@ -538,6 +543,13 @@ export interface RenderImpact {
   not_in_quoter: string[];
 }
 
+// Sprint 11b · ciclo del evento (Q12, Q30)
+export type EventStatus = "CONFIRMED" | "CLOSED" | "CANCELLED";
+export const EVENT_STATUS_LABEL: Record<EventStatus, string> = { CONFIRMED: "Confirmado", CLOSED: "Cerrado", CANCELLED: "Cancelado" };
+export const EVENT_STATUS_CLS: Record<EventStatus, string> = {
+  CONFIRMED: "bg-gold-soft text-gold-ink", CLOSED: "bg-success-bg text-success", CANCELLED: "bg-error-bg text-error",
+};
+
 // Sprint 11 · eventos e invitados (SPRINT11_DISENO §6.1, P-44, P-47, Q3, Q5)
 export type RsvpStatus = "PENDING" | "CONFIRMED" | "DECLINED";
 export const RSVP_LABEL: Record<RsvpStatus, string> = { PENDING: "Pendiente", CONFIRMED: "Confirmado", DECLINED: "No asiste" };
@@ -552,7 +564,9 @@ export interface EventSummary {
   event_date: string;
   max_capacity: number | null;
   location: string | null;
-  status: "CONFIRMED";
+  status: EventStatus;
+  closed_at: string | null;
+  cancelled_at: string | null;
 }
 export interface MenuOption { code: string; name: string; button: string; description?: string | null }
 export interface EventDetails {
@@ -598,3 +612,55 @@ export interface RsvpSummary {
 export const PASS_NOT_SENT_LABEL: Record<string, string> = {
   NO_PHONE: "la fila no tiene teléfono", QUOTA_EXCEEDED: "se llegó al límite de mensajes del plan", NO_CHANNEL: "el salón no tiene WhatsApp activo",
 };
+
+// Sprint 11b · A10 cierre, cancelación y encuesta (SPRINT11B_DISENO §5)
+export interface ClosureLine { catalog_item_id: string | null; name: string; charge_unit: ChargeUnit; quantity: string; unit_price: string; total: string }
+export interface ClosureResult {
+  attendance: number;
+  contracted: number | null;
+  tolerance_guests: number;
+  threshold: number | null;
+  excess_guests: number;
+  extra_guest_price: string;
+  lines: ClosureLine[];
+  subtotal: string;
+  tax_percentage: string;
+  tax: string;
+  total: string;
+  confirmed_persons: number;
+}
+export interface CancellationQuote { days_before: number; refund_percentage: string; paid_total: string; refund_amount: string; invited_guests?: number }
+export interface Cancellation extends CancellationQuote { reason: string; notify_guests: boolean; cancelled_at: string; cancelled_by: string | null }
+export interface EventClosure {
+  event: EventSummary;
+  quotation_id: string;
+  quote_number: string;
+  contracted: number | null;
+  tolerance_guests: number;
+  threshold: number | null;
+  extra_guest_price: string;
+  tax_percentage: string;
+  confirmed_persons: number;
+  total: string;
+  paid_total: string;
+  balance: string;
+  refunded_total: string;
+  can_close: boolean;
+  can_cancel: boolean;
+  cancellation: Cancellation | null;
+  closure: ClosureResult | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  survey_due_at: string | null;
+}
+export type SurveyQuestion = "salon" | "banquet" | "service";
+export interface EventSurvey {
+  enabled: boolean;
+  due_at: string | null;
+  recipients: number;
+  sent: number;
+  answered: number;
+  without_quota: number;
+  averages: Record<SurveyQuestion, number | null>;
+  responses: ({ recipient: string; is_host: boolean; comment: string | null } & Record<SurveyQuestion, number | null>)[];
+}

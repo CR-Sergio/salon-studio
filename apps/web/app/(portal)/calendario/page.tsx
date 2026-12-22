@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, EVENT_TYPE_LABEL, type EventType } from "@/lib/api";
+import { api, EVENT_TYPE_LABEL, type EventStatus, type EventType } from "@/lib/api";
 import { cents, localToday } from "@/lib/format";
 
 // Mockup A04 · Calendario (PLAN_FASE3 §8, Sprint 9). Datos del documento: eventos confirmados, apartados de 48 h y
 // citas. Sin "Bloqueado / Mantenimiento" ni "Extender 24 h": no están en los documentos (registrado en DECISIONES).
 type Entry = {
-  kind: "EVENT" | "HOLD" | "APPOINTMENT"; id: string; date: string; title?: string; time?: string; lead_id: string; lead_name: string;
+  kind: "EVENT" | "HOLD" | "APPOINTMENT"; id: string; status?: EventStatus; date: string; title?: string; time?: string; lead_id: string; lead_name: string;
   event_type?: EventType | null; guests?: number | null; quotation_id?: string | null; total?: string | null; paid?: string;
   deposit_required?: string | null; deposit_percentage?: string; expires_at?: string; executive?: string | null;
 };
@@ -37,11 +37,12 @@ const hoursLeft = (expires: string) => Math.max(0, Math.ceil((new Date(expires).
 
 function Chip({ e, onClick }: { e: Entry; onClick: () => void }) {
   const label = e.kind === "APPOINTMENT" ? `Cita ${e.time}` : e.kind === "EVENT" ? e.title : e.lead_name;
-  const style = e.kind === "EVENT" ? "bg-navy text-white" : e.kind === "HOLD" ? "bg-gold-soft text-gold-ink" : "border border-outline bg-surface text-on-surface";
+  const style = e.status === "CANCELLED" ? "border border-error/40 bg-surface text-error line-through" : e.kind === "EVENT" ? "bg-navy text-white" : e.kind === "HOLD" ? "bg-gold-soft text-gold-ink" : "border border-outline bg-surface text-on-surface";
   return (
-    <button type="button" onClick={onClick} title={label ?? ""}
+    <button type="button" onClick={onClick} title={e.status === "CANCELLED" ? `Cancelado: ${label}` : (label ?? "")}
       className={`flex w-full items-center gap-1 truncate rounded-control px-1.5 py-1 text-left text-label shadow-card ${style}`}>
-      {e.kind === "EVENT" && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-bg" aria-hidden />}
+      {e.kind === "EVENT" && e.status !== "CANCELLED" && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-bg" aria-hidden />}
+      {e.status === "CANCELLED" && <span className="sr-only">Cancelado: </span>}
       <span className="truncate">{label}</span>
     </button>
   );
@@ -97,6 +98,7 @@ export default function CalendarPage() {
       <dt className="text-label uppercase tracking-wider">Leyenda:</dt>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full bg-gold-soft" aria-hidden />Apartado tentativo (con límite 48 h)</dd>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full bg-navy" aria-hidden />Confirmado (anticipo pagado)</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full border border-error/40 bg-surface" aria-hidden /><span className="line-through">Cancelado</span> (no ocupa la fecha)</dd>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full border border-outline bg-surface" aria-hidden />Cita con cliente</dd>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full border border-outline" aria-hidden />Disponible para cotizar</dd>
     </dl>
@@ -212,8 +214,8 @@ export default function CalendarPage() {
           {data.locations.map((loc) => {
             const entries = loc.entries.filter((e) => e.date === selected);
             const hold = entries.find((e) => e.kind === "HOLD");
-            const event = entries.find((e) => e.kind === "EVENT");
-            const status = event ? ["Confirmado", "bg-navy text-white"] : hold ? ["Apartado tentativo", "bg-gold-soft text-gold-ink"] : ["Disponible", "bg-success-bg text-success"];
+            const event = entries.find((e) => e.kind === "EVENT" && e.status !== "CANCELLED");
+            const status = event ? [event.status === "CLOSED" ? "Cerrado" : "Confirmado", "bg-navy text-white"] : hold ? ["Apartado tentativo", "bg-gold-soft text-gold-ink"] : ["Disponible", "bg-success-bg text-success"];
             const main = event ?? hold;
             return (
               <article key={loc.id} aria-label={loc.name} className={`space-y-3 rounded-card bg-surface p-5 shadow-card ${hold && !event ? "border-2 border-gold-soft" : "border border-outline"}`}>
@@ -269,9 +271,15 @@ export default function CalendarPage() {
                         </button>
                       </>
                     )}
-                    {event && <p className="rounded-control bg-surface-low p-3"><strong>{event.title}</strong><br />Pagado: {cents(event.paid)} de {cents(event.total)}</p>}
+                    {event && <p className="rounded-control bg-surface-low p-3"><strong><Link href={`/eventos/${event.id}`} className="hover:underline">{event.title}</Link></strong><br />Pagado: {cents(event.paid)} de {cents(event.total)}</p>}
                   </div>
                 )}
+                {entries.filter((e) => e.status === "CANCELLED").map((c) => (
+                  <p key={c.id} className="flex items-center gap-2 text-error">
+                    <span className="material-symbols-outlined text-base" aria-hidden>event_busy</span>
+                    <span>Cancelado: <Link href={`/eventos/${c.id}/cierre`} className="line-through">{c.title}</Link></span>
+                  </p>
+                ))}
                 {entries.filter((e) => e.kind === "APPOINTMENT").map((a) => (
                   <p key={a.id} className="flex items-center gap-2 text-on-surface-variant"><span className="material-symbols-outlined text-base" aria-hidden>event</span>{a.time} · {a.title} · {a.lead_name}</p>
                 ))}
