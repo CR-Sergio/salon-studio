@@ -98,13 +98,15 @@ docker compose exec ollama ollama pull qwen3.5:4b
 docker compose exec ollama ollama pull qwen3.5:2b
 ```
 
+En `docker-compose.yml`, `ollama` pide una GPU NVIDIA. En un servidor sin GPU hay que quitarle el bloque `deploy`.
+
 El `reranker` mejora las respuestas y es opcional. Para usarlo, descarga `bge-reranker-v2-m3-Q8_0.gguf` (repositorio `gpustack/bge-reranker-v2-m3-GGUF` de Hugging Face) en `datos/modelos/` y corre `docker compose --profile llm up -d reranker`.
 
 ## 6. GPU para la vista previa con IA
 
 La meta es menos de 4 segundos por imagen. Se elige en `/plataforma/ia`:
 - **Local:** una tarjeta NVIDIA de 24 GB o más en el servidor, con NVIDIA Container Toolkit. Los modelos se descargan solos la primera vez.
-- **Nube (RunPod):** cuenta con saldo, API key, imagen publicada en un registro y Endpoint ID. Paso a paso: [`docs/GUIA_GPU_NUBE.md`](docs/GUIA_GPU_NUBE.md). El código está hecho, pero nunca se ha probado con una cuenta real.
+- **Nube (RunPod):** cuenta con saldo, API key, imagen publicada en un registro y Endpoint ID. Paso a paso: [`docs/GUIA_GPU_NUBE.md`](docs/GUIA_GPU_NUBE.md). El código está hecho, pero nunca se ha probado con una cuenta real. El servicio `ai-pipeline` debe seguir corriendo en tu servidor, porque es el que habla con RunPod; en un servidor sin GPU también hay que quitarle el bloque `deploy`.
 
 Cada insumo del catálogo necesita además [su propia foto](docs/GUIA_FOTOS_CATALOGO.md).
 
@@ -124,7 +126,8 @@ Van en el `.env` del servidor, **nunca en git ni en un chat**. Las claves de pro
 | `COOKIE_SECURE` | `1` |
 | `TRUSTED_PROXIES` | La IP desde la que la web se conecta a la API |
 | `DATABASE_URL`, `REDIS_URL` | Las conexiones de §3 |
-| `JWT_SECRET`, `INTERNAL_SECRET` | Dos claves distintas: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `WHATSAPP_BROKER_URL`, `AI_PIPELINE_URL` (API); `CORE_API_INTERNAL_URL` (API y broker); `OLLAMA_URL`, `RERANKER_URL` (broker) | Las direcciones internas entre servicios. `docker-compose.yml` ya las trae |
+| `JWT_SECRET`, `INTERNAL_SECRET` | Dos claves distintas. `INTERNAL_SECRET` y `AI_CREDENTIALS_KEY` deben ser iguales en la API, el broker y el pipeline de IA: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `REDIS_PASSWORD` | Otra clave, con el mismo comando |
 | `AI_CREDENTIALS_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
 | `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_PIPELINE_ENDPOINT` | La dirección del proveedor S3 |

@@ -304,6 +304,17 @@ def test_el_invitado_de_un_evento_cancelado_se_reconoce_si_no_es_un_lead(client,
     db.commit()
     assert ask() is None  # sin el módulo no se le puede contestar
     tenant.modules = before
+    other = make_user()[0].tenant_id
+    db.add(Lead(tenant_id=other, first_name="En otro salón", phone=LOPEZ))
+    db.commit()
+    row = fresh(db, Invitation, inv.id)
+    guest = fresh(db, Guest, row.guest_id)
+    guest.rsvp_status, sent, row.sent_at = RsvpStatus.PENDING, row.sent_at, None
+    db.commit()
+    assert ask() is None  # la invitación nunca le llegó
+    row.sent_at = sent
+    db.commit()
+    assert ask() is not None
     db.add(Lead(tenant_id=life["tid"], first_name="Familia López", phone=LOPEZ))
     db.commit()
     assert ask() is None  # ya es prospecto: lo atiende el bot de ventas

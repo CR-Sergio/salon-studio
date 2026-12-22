@@ -155,7 +155,8 @@ def cancelled_invitation(db: Session, tenant_id: uuid.UUID, phone: str) -> dict 
                | select(WaContact.id).where(WaContact.tenant_id == tenant_id, WaContact.phone == phone, WaContact.lead_id.is_not(None)).exists())
     row = db.execute(select(Invitation.id, Event, EventDetails.host_names).join(Guest, Guest.id == Invitation.guest_id).join(Event, Event.id == Guest.event_id)
                      .outerjoin(EventDetails, EventDetails.event_id == Event.id)
-                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CANCELLED, Guest.phone == phone, ~is_lead)
+                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CANCELLED, Guest.phone == phone, ~is_lead,
+                            Invitation.sent_at.is_not(None) | (Guest.rsvp_status != RsvpStatus.PENDING))  # Q13: sabía que estaba invitado
                      .order_by(Event.cancelled_at.desc(), Guest.id).limit(1)).first()
     return None if row is None else {"invitation_id": str(row.id), "event": event_phrase(row.Event, row.host_names)}
 
