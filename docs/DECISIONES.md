@@ -453,9 +453,14 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 
 **Pendiente antes de producción:** dar de alta en Meta `encuesta_evento` (3 variables y 3 botones) y `aviso_cancelacion` (5 variables), con el orden de `services/whatsapp-broker/app/outbound.py`.
 
+**Decisiones de MrM (22/12/2026):**
+- **Encuesta de eventos viejos.** Si el evento se cierra más de 7 días después de celebrarse (días del calendario del salón), la encuesta C05 no se manda. A10 lo dice antes y después de cerrar. `survey_due_at` se sigue guardando porque la base lo exige en un evento cerrado (`event_lifecycle.survey_too_late`).
+- **Invitado de un evento cancelado que escribe.** Recibe una respuesta corta ("se canceló la boda de…") y no se crea un prospecto. Lo atiende el bot de ventas, como siempre, si pide cotizar, apartar o hablar con una persona, o si su teléfono ya es de un prospecto. Un evento vigente le gana al cancelado. Termina con el borrado de los 90 días, que quita su teléfono (`guest_tools.cancelled_invitation`, `guests_bot.on_cancelled`).
+- **Todo sigue en simulación.** Lo que hay que crear para producción está en `README.md`.
+
+**Antes de conectar Meta (hallazgo del 22/12/2026):** los clientes con nombre de usuario de WhatsApp pueden llegar sin teléfono, solo con un identificador (`from_user_id`). El broker solo conoce teléfonos y los juntaría en un mismo contacto. En simulación no ocurre. Está en `README.md` §9 como bloqueante.
+
 **Pendientes de MrM (22/12/2026), hoy funcionan como se describe:**
-- Encuesta de eventos viejos: al cerrar uno que pasó hace meses, la encuesta sale igual a las 10:00 del día siguiente. ¿Se pone un tope de días?
-- Invitado de un evento cancelado que escribe: lo atiende el bot de ventas y queda como lead.
 - Evento pasado sin cerrar: el bot trata a ese cliente como si su evento siguiera vigente hasta que alguien lo cierra.
 - RSVP después de un evento sin fecha límite: los botones siguen aceptando la respuesta hasta que se cierra.
 - Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).

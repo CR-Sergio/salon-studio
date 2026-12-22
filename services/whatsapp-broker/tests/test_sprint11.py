@@ -17,7 +17,7 @@ INV = str(uuid.uuid4())
 EVENT, OTHER_EVENT, LOCATION = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
 
 
-def guest_core(core, monkeypatch, guest=True, table=8):
+def guest_core(core, monkeypatch, guest=True, table=8, cancelled=None):
     """El core-api de invitados en memoria: contexto, RSVP de 2 toques, notas y entregas."""
     base = core_client._post
     state = {"rsvp": [], "notes": [], "delivery": [], "authorize": [], "status": "PENDING"}
@@ -25,7 +25,7 @@ def guest_core(core, monkeypatch, guest=True, table=8):
 
     def post(path: str, body: dict) -> httpx.Response:
         if path == "guests/context":
-            data = {"guest": None} if not guest else {
+            data = {"guest": None, "cancelled": cancelled} if not guest else {
                 "invitation_id": INV,
                 "guest": {"id": "g1", "first_name": "Familia López", "table_number": table, "rsvp_status": state["status"], "party_size": 4},
                 "event": {"id": EVENT, "title": "Boda Camila & Andrés", "event_date": "2027-03-20", "event_type": "BODA"},

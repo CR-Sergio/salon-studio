@@ -21,6 +21,8 @@ log = logging.getLogger("broker.guests_bot")
 SURVEY_TAP = "enc:"  # C05
 COMMENT_WINDOW = timedelta(hours=24)
 OTHER_TEXT = "¡Gracias! Si tienes una duda del evento, escríbela aquí."  # Q27 (MrM 21/11/2026)
+CANCELLED_TEXT = ("Te confirmamos que se canceló {event}. Si tienes dudas, contacta a los anfitriones. "
+                  "Si quieres cotizar tu propio evento, escribe «cotizar».")
 NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
 OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
 
@@ -40,12 +42,20 @@ def classifier_llm():
     return llm.provider()
 
 
-def context(tenant_id: str, phone: str) -> dict | None:
-    """Invitado, evento, datos y recinto (Q9: el evento vigente más próximo). None si no es invitado."""
+def lookup(tenant_id: str, phone: str) -> tuple[dict | None, dict | None]:
+    """(evento vigente más próximo con su invitado, datos y recinto (Q9); evento cancelado al que estaba invitado)."""
     r = core_client.guests("context", tenant_id, phone=phone)
     r.raise_for_status()
     data = r.json()
-    return data if data.get("guest") and data.get("invitation_id") else None  # sin invitación no es invitado todavía
+    current = data if data.get("guest") and data.get("invitation_id") else None  # sin invitación no es invitado todavía
+    return current, data.get("cancelled")
+
+
+def on_cancelled(text: str, cancelled: dict) -> list[GuestOut] | None:
+    """MrM 22/12/2026: respuesta corta, sin crear un prospecto. None si pide algo de ventas o a una persona."""
+    if survey_text.wants_sales(text):
+        return None
+    return [_text(CANCELLED_TEXT.format(event=cancelled["event"]), cancelled["invitation_id"])]
 
 
 def _payload(m: dict) -> tuple[dict, str]:
@@ -82,7 +92,7 @@ def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
     survey = _open_survey(contact.id)
     if survey is None or not survey_text.is_comment(text, survey[1], contact.mode == "HUMAN"):
         return None
-    if survey_text.for_current_event(text) and context(str(contact.tenant_id), contact.phone):
+    if survey_text.for_current_event(text) and lookup(str(contact.tenant_id), contact.phone)[0]:
         return None
     r = core_client.surveys("comment", str(contact.tenant_id), phone=contact.phone, survey_id=survey[0], text=text)
     if r.status_code == 404:

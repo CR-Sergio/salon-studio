@@ -663,11 +663,12 @@ export interface EventClosure {
   closed_at: string | null;
   closed_by: string | null;
   survey_due_at: string | null;
+  sends_survey: boolean;
 }
 export type SurveyQuestion = "salon" | "banquet" | "service";
 export interface EventSurvey extends SendCounts {
   enabled: boolean;
-  phase: "UNSCHEDULED" | "SCHEDULED" | "SENDING" | "EXPIRED";
+  phase: "TOO_LATE" | "UNSCHEDULED" | "SCHEDULED" | "SENDING" | "EXPIRED";
   due_at: string | null;
   recipients: number;
   answered: number;

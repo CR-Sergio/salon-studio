@@ -49,6 +49,11 @@ def for_current_event(text: str) -> bool:
     return any(p.search(plain) for p in (_QUESTION, _HIGH_CHAIR, guest_notes.ALLERGY))
 
 
+def wants_sales(text: str) -> bool:
+    """Pide cotizar, apartar o hablar con una persona."""
+    return bool(REQUEST.search(text) or SALES.search(text) or commercial.ASESOR.search(text)) or _sales_data(text)
+
+
 def is_comment(text: str, phase: Phase, human: bool) -> bool:
     """Con el comentario pedido solo lo pierde una petición clara de ventas. En las otras fases nadie lo pidió: ante la duda,
     la ruta de siempre."""
