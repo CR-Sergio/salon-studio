@@ -15,7 +15,7 @@ _GLUE = (r"(?:\s+(?:me|nos|a|con|en|para|por favor|porfa|dar(?:me|nos)?|pasar(?:
          r"|festejar|organizar|pedir|saber|conocer|tener|ver|solicitar|un|una|unos|el|la|los|las|mis?|sus?|m[aá]s|otr[ao]|de|ah[ií]|aqu[ií]|con ustedes))*\s+")
 _CONTACT = r"(?:hablar|platicar|comunicar\w*|contactar\w*|marcar(?:me|nos)?|llamar(?:me|nos)?|asesora?|ejecutiv[oa]|gerente)"
 _QUOTE = r"(?:cotizar\w*|cotizaci[oó]n\w*|info|informes|informaci[oó]n|precios?|costos?|paquetes?)"
-_BOOK = r"(?:apartar\w*|reservar\w*|rentar\w*|contratar\w*|agendar\w*|cita|sal[oó]n|jard[ií]n)"
+_BOOK = r"(?:apartar\w*|reservar\w*|rentar\w*|contratar\w*|agendar\w*|cita|(?:sal[oó]n|jard[ií]n)(?!\s+m[aá]s))"
 _PARTY = r"(?:boda|xv|quince\w*|fiesta|evento|bautizo|aniversario|graduaci[oó]n|cumplea[ñn]os|posada)"
 # Pide algo de ventas o a una persona. "podrían mejorar los precios" o "al apartar nos prometieron valet" solo lo mencionan:
 # entre el verbo y lo que pide no cabe otra cosa, y "podrían contratar más meseros" no lo pide para sí
@@ -29,8 +29,8 @@ REQUEST = re.compile(
 SALES = re.compile(r"\b(?:cotiza\w*|informes|precios?|cu[aá]nto (?:cuesta|vale|sale)|costos?|disponib\w+|tienen (?:libre|fecha|lugar)|apartar\w*|reservar\w*|rentar\w*|contratar\w*)\b",
                    re.IGNORECASE)
 # Después de las gracias solo se suma lo que claramente sigue la conversación: lo demás recibe respuesta en su ruta
-_FOLLOW_UP = re.compile(r"^\W*(?:(?:muchas|mil|much[ií]simas)?\s*gracias|ok(?:ay)?|vale|va|sale|perfecto|igualmente|saludos|de nada|bendiciones"
-                        r"|pero|y|e|ah|tambi[eé]n|adem[aá]s|solo|s[oó]lo|otra cosa|por cierto)\b|^\W*$", re.IGNORECASE)
+_FOLLOW_UP = re.compile(r"^\W*(?:(?:muchas|mil|much[ií]simas)?\s*gracias|ok(?:ay)?|vale|va|sale|perfecto|igualmente|saludos|de nada|bendiciones)\b(?:\W+\w+){0,2}\W*$"
+                        r"|^\W*(?:pero|y|e|ah|tambi[eé]n|adem[aá]s|solo|s[oó]lo|otra cosa|por cierto)\b|^\W*$", re.IGNORECASE)
 _QUESTION = re.compile(r"[?¿]|^\W*(?:a que hora|donde|cuando|cual(?:es)?)\b")
 _HIGH_CHAIR = re.compile(r"\b(?:bebe|periquera)\b")
 _ANSWER_WORDS = {"tentative_date": 6, "budget": 3}  # "el 12 de junio de 2027" contesta al bot de ventas; en una frase larga es parte de lo que cuentan

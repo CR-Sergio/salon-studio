@@ -10,7 +10,7 @@ COMMENTS = [
     "Queremos agradecer a Carlos por atender y contactarnos siempre", "Todo bien pero el 12 de diciembre nos cambiaron el menú sin avisar",
     "Nos cobraron $3,500 de más y el 12 de diciembre nos cambiaron el menú sin avisar", "Quiero agradecer la fiesta tan bonita",
     "Podrían dar más información a los invitados", "Quisiera que hubiera más meseros", "Nos llamaron tarde",
-    "Quiero felicitarlos por la boda de mi hija", "Quiero ver más opciones veganas",
+    "Quiero felicitarlos por la boda de mi hija", "Quiero ver más opciones veganas", "Me gustaría el salón más iluminado",
 ]
 FOLLOW_UPS = ["Gracias", "Muchas gracias a ustedes", "👍", "ok", "pero el DJ llegó una hora tarde", "También faltó hielo"]
 ONLY_IF_ASKED = [  # menciona ventas, a un asesor o pregunta: sin haber pedido el comentario, gana la ruta de siempre
@@ -68,5 +68,6 @@ def test_lo_que_va_al_evento_vigente_del_invitado(text, wins):
     assert for_current_event(text) is wins
 
 
-def test_despues_de_las_gracias_un_tema_nuevo_recibe_respuesta():
-    assert not is_comment("Oigan, olvidé mi bolsa en el salón", "DONE", human=False)
+@pytest.mark.parametrize("text", ["Oigan, olvidé mi bolsa en el salón", "Gracias, necesito mi factura", "Perfecto, tienen fechas en mayo", "Va, y para mi hermana unos XV en mayo"])
+def test_despues_de_las_gracias_un_tema_nuevo_recibe_respuesta(text):
+    assert not is_comment(text, "DONE", human=False)

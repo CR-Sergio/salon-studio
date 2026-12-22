@@ -143,3 +143,11 @@ def test_el_enlace_nuevo_lleva_el_correo_corregido(client, db, env, jobs):  # no
     lead, q = _won(client, db, env, "tresmal@example.com", "Tres")
     _again(client, env, lead, q, email="tresbien@example.com")
     assert "/anfitrion/acceso/" in jobs[-1]["text"] and _hosts(db) == ["tresbien@example.com"]
+
+
+def test_quien_no_activo_y_cambia_al_correo_de_otro_anfitrion_queda_en_esa_cuenta(client, db, env, jobs, make_user):  # noqa: F811
+    tenant = db.get(Tenant, db.scalar(select(User.tenant_id).where(User.role == UserRole.ADMIN)))
+    carla = make_user(role=UserRole.HOST, tenant=tenant)[0].email
+    lead, q = _won(client, db, env, "ana@example.com", "Ana")  # nunca abre su enlace
+    r = _again(client, env, lead, q, email=carla)
+    assert r["event_id"] in _events_seen(client, db, carla)
