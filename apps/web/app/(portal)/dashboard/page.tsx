@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePortal } from "@/components/PortalContext";
 import { api, EVENT_TYPE_LABEL, type Dashboard, type EventType } from "@/lib/api";
-import { localToday, money, shortDate } from "@/lib/format";
+import { localToday, money, salonHour, shortDate } from "@/lib/format";
 
 // Mockup A01 · Dashboard · definiciones en DEC "Diseño del Sprint 4"
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -32,7 +32,7 @@ export default function DashboardPage() {
   }, [month, activeLocationId]);
   const venue = locations.find((l) => l.id === activeLocationId)?.name;
 
-  const hour = new Date().getHours();
+  const hour = salonHour();
   const greeting = hour < 12 ? "Buenos días" : hour < 19 ? "Buenas tardes" : "Buenas noches";
   const [y, m] = month.split("-").map(Number);
   const monthLabel = `${MONTHS[m - 1][0].toUpperCase()}${MONTHS[m - 1].slice(1)} ${y}`;
@@ -103,7 +103,7 @@ export default function DashboardPage() {
             <section className="col-span-12 overflow-hidden rounded-card border border-outline bg-surface shadow-card xl:col-span-8" aria-label="Próximos eventos">
               <div className="border-b border-outline/60 px-6 py-4">
                 <h2 className="text-xl font-bold">Próximos eventos <span className="ml-2 rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_events.length} confirmados</span></h2>
-                <p className="text-on-surface-variant">Eventos con anticipo cubierto (Operativo §2.3).</p>
+                <p className="text-on-surface-variant">Eventos con anticipo cubierto.</p>
               </div>
               <ul className="divide-y divide-outline/60">
                 {data.upcoming_events.map((e) => {

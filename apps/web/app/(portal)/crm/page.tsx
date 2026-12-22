@@ -71,7 +71,7 @@ export default function CrmPage() {
     if (lead.stage === stage) return;
     if (stage === "WON") {
       // DEC P-6 · Operativo §2.3
-      setNotice("Un lead pasa a Ganado al registrar su anticipo (Sprint 4), no arrastrándolo.");
+      setNotice("Un lead pasa a Ganado al registrar su anticipo, no arrastrándolo.");
       return;
     }
     const previous = leads;
@@ -266,7 +266,7 @@ function LeadCard(props: {
 
   return (
     <article
-      draggable
+      draggable={lead.stage !== "WON"}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = "move";
         props.onDragStart();
@@ -337,19 +337,21 @@ function LeadCard(props: {
             <span className="line-clamp-2">Próx: {lead.next_action}</span>
           </div>
         )}
-        {/* Alternativa al arrastre para teclado y lectores de pantalla */}
-        <select
-          aria-label={`Mover ${name} a otra etapa`}
-          value={lead.stage}
-          onChange={(e) => props.onMove(e.target.value as Stage)}
-          className="mt-1 h-8 rounded-control border border-outline bg-surface px-2 text-label opacity-0 transition focus:opacity-100 group-hover:opacity-100"
-        >
-          {STAGES.map((s) => (
-            <option key={s.id} value={s.id} disabled={s.id === "WON" && lead.stage !== "WON"}>
-              Mover a: {s.label}
-            </option>
-          ))}
-        </select>
+        {/* Alternativa al arrastre para teclado y lectores de pantalla; un lead Ganado no sale de Ganado */}
+        {lead.stage !== "WON" && (
+          <select
+            aria-label={`Mover ${name} a otra etapa`}
+            value={lead.stage}
+            onChange={(e) => props.onMove(e.target.value as Stage)}
+            className="mt-1 h-8 rounded-control border border-outline bg-surface px-2 text-label opacity-0 transition focus:opacity-100 group-hover:opacity-100"
+          >
+            {STAGES.map((s) => (
+              <option key={s.id} value={s.id} disabled={s.id === "WON"}>
+                Mover a: {s.label}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
     </article>
   );

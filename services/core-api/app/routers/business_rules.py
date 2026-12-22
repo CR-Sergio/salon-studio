@@ -5,10 +5,11 @@ Operativo §1.1: el Administrador configura las políticas; el Ejecutivo las con
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import clock
 from app.db import get_db
 from app.models import BusinessRules, Coupon, Quotation, QuotationStatus, User
 from app.pricing import LEGAL_HOLIDAYS, default_rules, holidays_for, legal_holidays
@@ -35,7 +36,14 @@ def get_rules(db: Session, tenant_id: uuid.UUID, lock: bool = False) -> Business
     return rules
 
 
+def expire_due_quotations(db: Session, tenant_id: uuid.UUID) -> None:
+    """Operativo §2.2: las propuestas SENT fuera de vigencia pasan a EXPIRED antes de listarlas, contar cupones o mandarlas."""
+    db.execute(update(Quotation).where(Quotation.tenant_id == tenant_id, Quotation.status == QuotationStatus.SENT,
+                                       Quotation.valid_until < clock.tenant_today(db, tenant_id)).values(status=QuotationStatus.EXPIRED))
+
+
 def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID | None = None) -> int:
+    expire_due_quotations(db, db.scalar(select(Coupon.tenant_id).where(Coupon.id == coupon_id)))
     query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(COUNTED_STATUSES))
     if exclude_quotation:
         query = query.where(Quotation.id != exclude_quotation)

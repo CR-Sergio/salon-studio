@@ -405,3 +405,22 @@ Los mockups no coinciden y los documentos no lo dicen:
   - Q34: P-45 borra también las alergias y los comentarios de la encuesta. El nombre del invitado se conserva.
   - Q36: en un evento cancelado, los 90 días de P-45 cuentan desde la fecha del evento, como dice P-45.
   - Q29 a Q33, Q35 y Q37 a Q40: aprobadas como están propuestas en el §10.
+
+## Bucle agéntico de refinamiento (21/12/2026) · pedido por MrM
+- **Qué es:** 6 cazadores de errores en paralelo (Opus, pstack, de punta a punta en la app real) → un issue de GitHub por error confirmado → un `fixer` por issue → un cazador nuevo audita lo integrado → si encuentra errores, otra ronda.
+- **Criterio de salida:** termina cuando una re-auditoría no confirma ningún error nuevo de severidad media o alta, o al llegar a 3 rondas; lo que quede abierto se reporta a MrM con su issue.
+- **Límites de los agentes que escriben código** (metodología de pstack/poteto: worker.md y el playbook Bug fix): están en `.claude/agents/fixer.md` y los hace cumplir `scripts/agent-scope.sh`. Un issue por fixer; prueba que falla en el primer commit y arreglo después; nunca editar una prueba existente; hasta 250 líneas de código; sin tocar el SRS, la Definición Operativa, `CLAUDE.md`, `.claude/`, `scripts/`, CI, mockups, dependencias ni migraciones existentes; una decisión que los documentos no toman queda como *pendiente* y el fixer se detiene; zona roja pasa por el agente `reviewer` antes de integrar.
+- **Ramas:** los fixers trabajan en worktrees aislados; el líder integra sus commits en la rama de la sesión y abre un PR por ronda que cierra sus issues.
+- **Reglas que tomaron los fixers de la ronda 1 (para revisión de MrM; extienden, no contradicen):**
+  - #3: un lead archivado no avanza su cotización (409), salvo los cobros de una cotización que ya tiene evento confirmado: el 2.º pago y la liquidación siguen.
+  - #9: no se cotiza, envía ni confirma con anticipo un evento con fecha pasada en la zona del salón (422); hoy sí se acepta. El seed calcula sus fechas desde hoy.
+  - #10: al enviar, un cupón desactivado, vencido o sin usos da 422 y la cotización sigue en borrador; no se quita en silencio.
+  - #17: una invitación ya enviada no se vuelve a autorizar (403 `ALREADY_SENT`, sin consumo de cupo).
+  - #19: apartar otra fecha libera los apartados ACTIVE anteriores del mismo lead, con nota en la bitácora.
+  - #28: una foto tan alargada que al limitarla a 4096 px el lado corto queda bajo 1024 px se rechaza (422).
+  - #24: más de 5000 filas en la importación de invitados da 422 `FILE_TOO_LARGE` (todo o nada).
+  - #49: «Reenviar acceso» solo emite un enlace con token para el lead dueño de la cuenta de anfitrión (el de su primera invitación o el de su correo provisional); en un lead ligado por #22 responde 409.
+- **Pendientes para MrM:** congelar la política de cancelación al enviar la cotización (hoy B04 y el PDF muestran la vigente, #12); un lead sin correo cuyo cliente activa el acceso con el correo de una cuenta que ya existe recibe 409 (ligarlo sin comprobar que es dueño de esa cuenta sería tomar una cuenta ajena; #22); si un borrador debe heredar la fecha tentativa ya pasada del lead (hoy la hereda y se rechaza al enviar o apartar, #41).
+- **Decisiones de MrM (21/12/2026, tarjetas del hilo del bucle):**
+  - #25: los anfitriones (HOST) no cuentan en el límite de usuarios del plan; solo el personal (ADMIN y SALES).
+  - #22: cliente que repite con el mismo correo. Si ese correo ya es HOST del mismo salón, el lead nuevo se liga a esa cuenta y se le avisa (ve los dos eventos con una sola cuenta). Si el correo es de un empleado o de un anfitrión de otro salón, queda una nota en la bitácora del lead y se le pide otro correo.

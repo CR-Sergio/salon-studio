@@ -72,6 +72,9 @@ def get_details(event_id: uuid.UUID, user: User = Depends(portal_user), db: Sess
 @router.put("/{event_id}/details", summary="Guarda EVENT_DETAILS: anfitriones, horario, vestimenta, estacionamiento, platillos y fecha límite")
 def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _event(db, user, event_id)
+    if body.rsvp_deadline and body.rsvp_deadline > event.event_date:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
+            "code": "RSVP_DEADLINE_AFTER_EVENT", "message": "La fecha límite no puede ser posterior a la fecha del evento"})
     d = db.get(EventDetails, event.id) or EventDetails(event_id=event.id)
     data = body.model_dump()
     data["menu_options"] = [m.model_dump(exclude_none=True) for m in body.menu_options]
@@ -261,6 +264,7 @@ def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db:
                                                        "message": "Completa los datos del evento: anfitriones y platillos"})
     if whatsapp.WHATSAPP_SIMULATOR:  # P-39: en desarrollo el canal simulado (con sus plantillas aprobadas) debe existir
         whatsapp.simulator_channel(db, event.tenant_id)
+    db.execute(select(Event.id).where(Event.id == event.id).with_for_update())
     pending = db.execute(select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id)
                          .where(Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_(None))
                          .order_by(Guest.first_name).with_for_update(of=Guest)).all()

@@ -90,6 +90,7 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 ## Reglas que ya se cumplen solas (no las repitas a mano)
 | Regla | La hace cumplir |
 |---|---|
+| Un fixer arregla un solo issue: prueba nueva primero, sin editar pruebas existentes, ≤ 250 líneas, sin tocar el esqueleto, dependencias ni migraciones existentes | `scripts/agent-scope.sh` (límites en `.claude/agents/fixer.md`) |
 | CI corre el camino de la VM (sin Docker, `check.sh fast`) y el de Docker (`check.sh full`) | `.github/workflows/ci.yml`; que `main` lo exija depende de la protección de rama en GitHub |
 | Todos prueban con las mismas versiones de Python | `services/*/requirements-dev.lock`, que instala `setup.sh`; `scripts/lock.sh --check` en CI |
 | El agente no abre `.env` ni hace force-push o push a `main` en sus formas comunes (es una lista de patrones, no un candado) | `permissions.deny` en `.claude/settings.json` |

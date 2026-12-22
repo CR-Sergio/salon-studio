@@ -45,11 +45,11 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
     paid = dict(db.execute(select(Payment.quotation_id, func.sum(Payment.amount)).where(
         Payment.quotation_id.in_([q.id for _, q, _ in events])).group_by(Payment.quotation_id)).all()) if events else {}
     holds = db.execute(select(DateHold, Lead).join(Lead, Lead.id == DateHold.lead_id).where(
-        DateHold.tenant_id == tid, DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc(),
+        Lead.archived_at.is_(None), DateHold.tenant_id == tid, DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc(),
         DateHold.hold_date.between(first, last))).all()
     start = datetime.combine(first, time.min, tzinfo=tz)
     appts = db.execute(select(Appointment, Lead).join(Lead, Lead.id == Appointment.lead_id).where(
-        Appointment.tenant_id == tid, Appointment.location_id.is_not(None), Appointment.status == AppointmentStatus.SCHEDULED,
+        Lead.archived_at.is_(None), Appointment.tenant_id == tid, Appointment.location_id.is_not(None), Appointment.status.in_([AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED]),
         Appointment.scheduled_at >= start, Appointment.scheduled_at < start + timedelta(days=(last - first).days + 1))).all()
     names = _users(db, {lead.assigned_user_id for *_, lead in events} | {lead.assigned_user_id for _, lead in holds})
 

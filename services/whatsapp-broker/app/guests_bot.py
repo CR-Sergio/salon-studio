@@ -16,7 +16,7 @@ from app import bot, core_client, guest_notes, llm, rag
 log = logging.getLogger("broker.guests_bot")
 OTHER_TEXT = "¡Gracias! Si tienes una duda del evento, escríbela aquí."  # Q27 (MrM 21/11/2026)
 NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
-TABLE = re.compile(r"\bmesa\b", re.IGNORECASE)
+OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
 
 
 class GuestOut(NamedTuple):
@@ -84,7 +84,7 @@ def _text(text: str, invitation_id: str | None) -> GuestOut:
 
 def on_text(tenant_id: str, phone: str, text: str, ctx: dict, answer=None) -> list[GuestOut]:
     inv = ctx["invitation_id"]
-    if TABLE.search(text) and "?" in text or re.match(r"^\s*¿?\s*(en )?qu[eé] mesa", text, re.IGNORECASE):
+    if OWN_TABLE.search(text):
         return [_text(table_answer(ctx), inv)]
     model = classifier_llm()
     c = guest_notes.classify(text, model, busy=model is not None and core_client.gpu_busy())

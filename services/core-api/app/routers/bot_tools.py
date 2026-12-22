@@ -18,14 +18,14 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals
 from app.activity import SystemActor, log
-from app.agenda import active_hold, expire_stale_holds
+from app.agenda import active_hold, expire_stale_holds, hours_left
 from app.db import get_db
-from app.models import (Appointment, DecorationCatalog, Event, EventType, Lead, LeadSource, LeadStage, Location, Quotation,
-                        QuotationStatus, User, UserRole)
+from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
+                        Quotation, QuotationStatus, User, UserRole)
 from app.phones import to_e164
 from app.pricing import Line, calculate
 from app.routers import quotations as qr
-from app.routers.business_rules import get_rules
+from app.routers.business_rules import expire_due_quotations, get_rules
 from app.routers.whatsapp import _tenant, signed_body
 from app.schemas import QuotationCreate, QuotationUpdate
 
@@ -60,7 +60,9 @@ def _lead_out(lead: Lead) -> dict:
 
 def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
     """Solo datos válidos; un valor raro se ignora (el bot vuelve a preguntar)."""
-    changes = []
+    changes: list[str] = []
+    if lead.stage == LeadStage.WON:
+        return changes
     if args.get("event_type") in EventType.__members__ and lead.event_type is None:
         lead.event_type = EventType[args["event_type"]]
         changes.append("tipo de evento")
@@ -144,15 +146,17 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
                     alternatives.append(d.isoformat())
             if len(alternatives) >= 3:
                 break
+    own = next((h for loc in locations if (h := active_hold(db, loc.id, day)) and h.lead_id == lead_id), None) if lead_id else None
+    hold_hours = hours_left(own.expires_at) if own else get_rules(db, tenant.id).tentative_hold_hours
     db.commit()  # apartados vencidos marcados
-    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3]}
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours}
 
 
 def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:
     """La cotización en borrador del lead para esa fecha y recinto (la crea si no hay)."""
     q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.DRAFT, QuotationStatus.SENT]))
                   .order_by(Quotation.created_at.desc()).limit(1))
-    if q is None:
+    if q is None or (q.status == QuotationStatus.SENT and (q.event_date != day or q.location_id != location_id)):
         q = db.get(Quotation, qr.create_quotation(QuotationCreate(lead_id=lead.id), actor, db).id)
     if q.status == QuotationStatus.DRAFT and (q.event_date != day or q.location_id != location_id):
         qr.update_quotation(q.id, QuotationUpdate(event_date=day, location_id=location_id, guest_count=lead.guest_count), actor, db)
@@ -169,6 +173,8 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     location = db.get(Location, uuid.UUID(args["location_id"]))
     if location is None or location.tenant_id != tenant.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Recinto no encontrado")
+    if lead.stage == LeadStage.WON:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El evento de este cliente ya está confirmado")
     actor = _actor(db, tenant.id, lead)
     day = date.fromisoformat(args["date"])
     q = _draft_quote(db, lead, actor, day, location.id)
@@ -177,7 +183,8 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
     lead.preferred_location_id = location.id
     db.commit()
     return {"location": location.name, "date": day.isoformat(), "expires_at": hold.expires_at.isoformat() if hold else None,
-            "quotation_id": str(q.id), "stage": lead.stage.value}
+            "quotation_id": str(q.id), "stage": lead.stage.value,
+            "hold_hours": hours_left(hold.expires_at) if hold else get_rules(db, tenant.id).tentative_hold_hours}
 
 
 @internal.post("/book-appointment")
@@ -269,8 +276,13 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
     body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     lead = _lead(db, tenant.id, body.get("args", {})["lead_id"])
-    q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
-                  .order_by(Quotation.sent_at.desc()).limit(1))
+    expire_due_quotations(db, tenant.id)
+    sendable = select(Quotation).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
+    current = db.scalar(select(DateHold).where(DateHold.lead_id == lead.id, DateHold.status == HoldStatus.ACTIVE,
+                                               DateHold.expires_at >= clock.now_utc()).order_by(DateHold.created_at.desc()).limit(1))
+    if current:
+        sendable = sendable.where(Quotation.event_date == current.hold_date, Quotation.location_id == current.location_id)
+    q = db.scalar(sendable.order_by(Quotation.sent_at.desc()).limit(1))
     if q is None:
         return {"ok": False, "message": "El ejecutivo todavía no envía una cotización"}
     log(db, lead, None, "QUOTATION", f"{BOT}: mandó la cotización {q.quote_number} por WhatsApp")

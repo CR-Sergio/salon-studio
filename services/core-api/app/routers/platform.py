@@ -87,11 +87,16 @@ class TenantAdminOut(Limits):
     usage_month: dict[str, int]
 
 
+def _staff_count(db: Session, t: Tenant) -> int:
+    # DECISIONES.md (bucle #25): el límite del plan cuenta al personal; los anfitriones (HOST) no
+    return db.scalar(select(func.count()).select_from(User).where(User.tenant_id == t.id, User.role.in_((UserRole.ADMIN, UserRole.SALES))))
+
+
 def _out(db: Session, t: Tenant) -> TenantAdminOut:
     return TenantAdminOut(
         id=t.id, name=t.name, timezone=t.timezone, modules=modules.contracted(t), ai_provider_override=t.ai_provider_override,
         max_renders_month=t.max_renders_month, max_users=t.max_users, max_locations=t.max_locations, max_whatsapp_month=t.max_whatsapp_month,
-        users=db.scalar(select(func.count()).select_from(User).where(User.tenant_id == t.id)),
+        users=_staff_count(db, t),
         locations=db.scalar(select(func.count()).select_from(Location).where(Location.tenant_id == t.id)),
         usage_month={k.value: modules.usage_this_month(db, t, k) for k in UsageKind},
     )
@@ -106,8 +111,7 @@ def _tenant(db: Session, tenant_id: uuid.UUID) -> Tenant:
 
 def _create_user(db: Session, t: Tenant, body: UserIn) -> User:
     modules.lock_tenant(db, t.id)  # cuenta y alta en fila (límite del plan)
-    count = db.scalar(select(func.count()).select_from(User).where(User.tenant_id == t.id))
-    modules.check_count_limit(count, t.max_users, "usuarios")
+    modules.check_count_limit(_staff_count(db, t), t.max_users, "usuarios")
     user = User(tenant_id=t.id, email=body.email.lower(), full_name=body.full_name, role=body.role, password_hash=hash_password(body.password))
     db.add(user)
     try:

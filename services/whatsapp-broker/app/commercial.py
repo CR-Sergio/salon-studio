@@ -63,15 +63,19 @@ def extract(text: str, today: date) -> dict:
                 d = None
     if d:
         args["tentative_date"] = d.isoformat()
-    m = re.search(r"presupuesto\D{0,25}?(\d[\d,.]*)\s*(mil|k|millon(?:es)?)?", t) or re.search(r"\$\s?(\d[\d,.]*)\s*(mil|k)?", t)
+    m = re.search(r"presupuesto\D{0,25}?(\d[\d,.]*)\s*(millon(?:es)?\b|mil\b|k\b)?", t) or re.search(r"\$\s?(\d[\d,.]*)\s*(mil|k)?", t)
     if m:
-        value = float(m.group(1).replace(",", "")) if m.group(1).replace(",", "").replace(".", "", 1).isdigit() else None
+        raw = m.group(1)
+        if not m.group(2) and re.fullmatch(r"\d{1,3}(?:\.\d{3})+", raw):
+            raw = raw.replace(".", "")
+        raw = raw.replace(",", "")
+        value = float(raw) if raw.replace(".", "", 1).isdigit() else None
         if value:
             mult = {"mil": 1000, "k": 1000}.get(m.group(2) or "", 1_000_000 if (m.group(2) or "").startswith("millon") else 1)
             args["budget"] = int(value * mult)
-    m = re.search(r"(\d{2,4})\s*(?:personas|invitados|pax|gente)", t) or re.search(r"\bunos?\s+(\d{2,4})\b", t)
-    if m and 10 <= int(m.group(1)) <= 5000:
-        args["guest_count"] = int(m.group(1))
+    m = re.search(r"\b(\d{1,2}[,.]\d{3}|\d{2,4})\s*(?:personas|invitados|pax|gente)", t) or re.search(r"\bunos?\s+(\d{2,4})\b", t)
+    if m and 10 <= int(re.sub(r"[,.]", "", m.group(1))) <= 5000:
+        args["guest_count"] = int(re.sub(r"[,.]", "", m.group(1)))
     return args
 
 
@@ -116,11 +120,18 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
     if reply_id and reply_id.startswith("hold:"):
         offer = state.get("offer") or {}
         location_id = reply_id.split(":", 1)[1]
-        if offer.get("date") and location_id in offer.get("locations", {}):
-            held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
+        if not (offer.get("date") and location_id in offer.get("locations", {})):
+            return done([Out("Esa opción ya no está vigente. Si quieres apartar una fecha, dime cuál te interesa (por ejemplo: 27 de marzo 2027).")])
+        if lead.get("stage") == "WON":
             state.pop("offer", None)
-            return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por 48 horas sin costo. "
-                             "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
+            return done([Out("Tu fecha ya está confirmada. Si necesitas algo más de tu evento, escríbenos aquí y tu asesor te atiende.")])
+        held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
+        state.pop("offer", None)
+        if held is None:
+            return done([Out(f"Lo siento, {offer['locations'][location_id]} ya no está disponible el {long_date(offer['date'])}. "
+                             "¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
+        return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por {held.get('hold_hours', 48)} horas sin costo. "
+                         "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
     if reply_id == "otra_fecha":
         state.pop("offer", None)
         return done([Out("Claro. ¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
@@ -143,6 +154,8 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
                 return done([Out(bot.QUOTE)], handoff=True)
             return done([Out(reply)])
         sent = tools.send_quotation(tenant_id, lead_id)
+        if sent.get("ok") and lead.get("stage") == "WON":
+            return done([Out(f"Tu propuesta {sent['folio']} ya fue aceptada; puedes consultarla aquí: {sent['proposal_url']}")])
         if sent.get("ok"):
             return done([Out(f"Tu propuesta {sent['folio']} ya está lista; puedes verla y aceptarla en línea aquí: {sent['proposal_url']}")])
         return done([Out(bot.QUOTE)])
@@ -163,7 +176,7 @@ def respond(tenant_id: str, phone: str, name: str | None, text: str, reply_id: s
             places = " y ".join(f["name"] for f in free)
             verb = "está disponible" if len(free) == 1 else "están disponibles"
             text_out = (f"¡Buenas noticias! El {long_date(avail['date'])} {places} {verb} para tu recepción de "
-                        f"{lead.get('guest_count') or 'tus'} invitados. Te lo aparto 48 h sin costo mientras preparamos tu propuesta.")
+                        f"{lead.get('guest_count') or 'tus'} invitados. Te lo aparto {avail.get('hold_hours', 48)} h sin costo mientras preparamos tu propuesta.")
             buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"} for f in free) + \
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])

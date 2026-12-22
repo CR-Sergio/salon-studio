@@ -8,7 +8,7 @@ import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
-import { dateTime, money, shortDate } from "@/lib/format";
+import { cents, dateTime, salonYear, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
 const TABS = [
@@ -100,7 +100,7 @@ export default function RulesPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-bold">Esquema de pagos predeterminado</h2>
-                  <p className="text-on-surface-variant">Anticipo, segundo pago y liquidación (Operativo §3.1).</p>
+                  <p className="text-on-surface-variant">Anticipo, segundo pago y liquidación.</p>
                 </div>
                 <span className={`rounded-full px-3 py-1 font-semibold ${sum === 100 ? "bg-success-bg text-success" : "bg-error-bg text-error"}`}>
                   Suma total: {sum}% de la cotización
@@ -115,7 +115,7 @@ export default function RulesPage() {
                 <div className="space-y-3 rounded-card border border-outline p-5">
                   <p className="text-label uppercase tracking-wider text-on-surface-variant">Paso 1 · Anticipo · al aceptar</p>
                   {num(rules.deposit_percentage, (v) => set("deposit_percentage", v), "Porcentaje", "%")}
-                  <p className="text-label text-on-surface-variant">Bloquea la fecha en definitiva (Operativo §2.3).</p>
+                  <p className="text-label text-on-surface-variant">Bloquea la fecha en definitiva.</p>
                 </div>
                 <div className="space-y-3 rounded-card border border-outline p-5">
                   <p className="text-label uppercase tracking-wider text-on-surface-variant">Paso 2 · Segundo pago</p>
@@ -132,12 +132,12 @@ export default function RulesPage() {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <section className={card} aria-label="Apartado tentativo">
                 <h2 className="text-xl font-bold">Apartado tentativo</h2>
-                <p className="mb-4 text-on-surface-variant">Tiempo que un lead puede reservar una fecha sin anticipo (DEC). Se aplica en el Sprint 4.</p>
+                <p className="mb-4 text-on-surface-variant">Tiempo que un lead puede reservar una fecha sin anticipo.</p>
                 {num(rules.tentative_hold_hours, (v) => set("tentative_hold_hours", Number(v)), "Mantener la fecha apartada", "horas")}
               </section>
               <section className={card} aria-label="Vigencia de cotización">
                 <h2 className="text-xl font-bold">Vigencia de cotización</h2>
-                <p className="mb-4 text-on-surface-variant">Días que se garantizan los precios de una propuesta (Operativo §2.2).</p>
+                <p className="mb-4 text-on-surface-variant">Días que se garantizan los precios de una propuesta.</p>
                 {num(rules.quote_validity_days, (v) => set("quote_validity_days", Number(v)), "Días de validez", "días")}
               </section>
             </div>
@@ -147,7 +147,7 @@ export default function RulesPage() {
         {tab === "cancelacion" && (
           <section className={card} aria-label="Política de cancelación">
             <h2 className="text-xl font-bold">Política de cancelación</h2>
-            <p className="mb-4 text-on-surface-variant">Reembolso según los días de anticipación con que se cancela (Operativo §3.1). Se usa el primer tramo que se cumple.</p>
+            <p className="mb-4 text-on-surface-variant">Reembolso según los días de anticipación con que se cancela. Se usa el primer tramo que se cumple.</p>
             <Tiers
               rows={rules.cancellation_policy_json.map((t) => [t.min_days_before, t.refund_percentage])}
               labels={["Desde (días antes del evento)", "Reembolso (%)"]}
@@ -161,7 +161,7 @@ export default function RulesPage() {
           <>
             <section className={card} aria-label="Descuentos por volumen">
               <h2 className="text-xl font-bold">Descuentos por volumen de invitados</h2>
-              <p className="mb-4 text-on-surface-variant">Se aplica el tramo más alto alcanzado (Operativo §2.2). No se acumula con un cupón: gana el mayor (P-13).</p>
+              <p className="mb-4 text-on-surface-variant">Se aplica el tramo más alto alcanzado. No se acumula con un cupón: gana el mayor.</p>
               <Tiers
                 rows={rules.volume_discount_tiers.map((t) => [t.min_guests, t.discount_percentage])}
                 labels={["Desde (invitados)", "Descuento (%)"]}
@@ -194,7 +194,7 @@ export default function RulesPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <section className={card} aria-label="Aforo">
               <h2 className="text-xl font-bold">Tolerancia de aforo</h2>
-              <p className="mb-4 text-on-surface-variant">Invitados de cortesía sin costo y cobro por persona excedente (Operativo §3.1).</p>
+              <p className="mb-4 text-on-surface-variant">Invitados de cortesía sin costo y cobro por persona excedente.</p>
               <div className="grid grid-cols-2 gap-4">
                 {num(rules.guest_tolerance_percentage, (v) => set("guest_tolerance_percentage", v), "Tolerancia", "%", "0.01")}
                 {num(rules.extra_guest_price, (v) => set("extra_guest_price", v), "Costo por persona excedente", "MXN", "0.01")}
@@ -208,12 +208,12 @@ export default function RulesPage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <section className={card} aria-label="Impuestos">
               <h2 className="text-xl font-bold">IVA</h2>
-              <p className="mb-4 text-on-surface-variant">Se desglosa en la cotización sobre el subtotal neto (P-11).</p>
+              <p className="mb-4 text-on-surface-variant">Se desglosa en la cotización sobre el subtotal neto.</p>
               {num(rules.tax_percentage, (v) => set("tax_percentage", v), "Tasa de IVA", "%", "0.01")}
             </section>
             <section className={card} aria-label="Recargo por fecha festiva">
               <h2 className="text-xl font-bold">Recargo por fecha festiva</h2>
-              <p className="mb-4 text-on-surface-variant">Se aplica a la renta del recinto en días festivos (Operativo §2.2).</p>
+              <p className="mb-4 text-on-surface-variant">Se aplica a la renta del recinto en días festivos.</p>
               {num(rules.holiday_surcharge_percentage, (v) => set("holiday_surcharge_percentage", v), "Recargo", "%", "0.01")}
             </section>
             <Holidays
@@ -277,7 +277,7 @@ function Tiers({ rows, labels, onChange, blank }: {
 
 // DEC 05/11/2026: festivos de ley calculados por año (la API los da) + fechas propias del salón y exclusiones
 function Holidays({ custom, excluded, onChange }: { custom: string[]; excluded: string[]; onChange: (custom: string[], excluded: string[]) => void }) {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(salonYear());
   const [legal, setLegal] = useState<{ date: string; name: string; key: string }[]>([]);
   const [next, setNext] = useState("");
   const [yearly, setYearly] = useState(true);
@@ -370,12 +370,12 @@ function OvertimeItems() {
   return (
     <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Horas extra">
       <h2 className="text-xl font-bold">Horas extra y penalizaciones</h2>
-      <p className="mb-4 text-on-surface-variant">Viven en el catálogo como insumos por hora (Operativo §3.1) y se agregan a la cotización como cualquier concepto.</p>
+      <p className="mb-4 text-on-surface-variant">Viven en el catálogo como insumos por hora y se agregan a la cotización como cualquier concepto.</p>
       <ul className="divide-y divide-outline/60">
         {overtime.map((i) => (
           <li key={i.id} className="flex items-center justify-between py-2">
             <span>{i.item_name}</span>
-            <span className="font-semibold">{money(i.unit_price)} <span className="text-label font-medium text-on-surface-variant">{CHARGE_UNIT_LABEL[i.charge_unit]}</span></span>
+            <span className="font-semibold">{cents(i.unit_price)} <span className="text-label font-medium text-on-surface-variant">{CHARGE_UNIT_LABEL[i.charge_unit]}</span></span>
           </li>
         ))}
         {overtime.length === 0 && <li className="py-2 text-on-surface-variant">Aún no hay insumos por hora en el catálogo.</li>}
@@ -427,7 +427,7 @@ function Coupons({ isAdmin, onError }: { isAdmin: boolean; onError: (m: string) 
         <h2 className="text-xl font-bold">Cupones</h2>
         <span className="rounded-full bg-gold-soft px-3 py-0.5 text-label text-gold-ink">{coupons.filter((c) => c.active).length} activos</span>
       </div>
-      <p className="mb-4 text-on-surface-variant">Código promocional en la cotización (Operativo §2.2). No acumulables entre sí ni con el volumen.</p>
+      <p className="mb-4 text-on-surface-variant">Código promocional en la cotización. No acumulables entre sí ni con el volumen.</p>
       <ul className="space-y-2">
         {coupons.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-outline/70 p-3">

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, EVENT_TYPE_LABEL, type EventType } from "@/lib/api";
-import { localToday, money } from "@/lib/format";
+import { cents, localToday } from "@/lib/format";
 
 // Mockup A04 · Calendario (PLAN_FASE3 §8, Sprint 9). Datos del documento: eventos confirmados, apartados de 48 h y
 // citas. Sin "Bloqueado / Mantenimiento" ni "Extender 24 h": no están en los documentos (registrado en DECISIONES).
@@ -243,8 +243,8 @@ export default function CalendarPage() {
                           {Number(hold.total ?? 0) > 0 ? (
                             <div className="rounded-control border border-outline p-3">
                               <p className="text-label text-on-surface-variant">Anticipo requerido ({Number(hold.deposit_percentage)}%)</p>
-                              <p className="text-card text-gold">{money(hold.deposit_required)}</p>
-                              <p className="text-label text-on-surface-variant">Sobre total de {money(hold.total)}</p>
+                              <p className="text-card text-gold">{cents(hold.deposit_required)}</p>
+                              <p className="text-label text-on-surface-variant">Sobre total de {cents(hold.total)}</p>
                             </div>
                           ) : (
                             <div className="space-y-2 rounded-control border border-outline p-3">
@@ -269,7 +269,7 @@ export default function CalendarPage() {
                         </button>
                       </>
                     )}
-                    {event && <p className="rounded-control bg-surface-low p-3"><strong>{event.title}</strong><br />Pagado: {money(event.paid)} de {money(event.total)}</p>}
+                    {event && <p className="rounded-control bg-surface-low p-3"><strong>{event.title}</strong><br />Pagado: {cents(event.paid)} de {cents(event.total)}</p>}
                   </div>
                 )}
                 {entries.filter((e) => e.kind === "APPOINTMENT").map((a) => (

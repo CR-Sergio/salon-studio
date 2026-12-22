@@ -5,7 +5,7 @@ import { inputCls } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import { api, CATEGORY_LABEL, CHARGE_UNIT_LABEL, type CatalogCategory, type CatalogItem } from "@/lib/api";
-import { money } from "@/lib/format";
+import { cents } from "@/lib/format";
 
 // Mockup A08 · Catálogo · SRS §4 DECORATION_CATALOG, §6 Fase 1 "catálogo de banquetes/servicios" · DEC P-7, P-8
 const CATEGORY_ICON: Record<CatalogCategory, string> = {
@@ -135,7 +135,7 @@ export default function CatalogPage() {
                       <div className="flex items-baseline justify-between rounded-control bg-surface-low px-3 py-2">
                         <span className="text-on-surface-variant">Inversión unitaria</span>
                         <span>
-                          <strong className="text-card">{money(item.unit_price)}</strong>{" "}
+                          <strong className="text-card">{cents(item.unit_price)}</strong>{" "}
                           <span className="text-label text-on-surface-variant">{CHARGE_UNIT_LABEL[item.charge_unit]}</span>
                         </span>
                       </div>
@@ -172,7 +172,7 @@ export default function CatalogPage() {
                         <button type="button" onClick={() => setSelectedId(item.id)} className="font-semibold hover:text-gold hover:underline">{item.item_name}</button>
                       </td>
                       <td className="px-4 py-3">{CATEGORY_LABEL[item.category]}</td>
-                      <td className="px-4 py-3 text-right font-semibold">{money(item.unit_price)}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{cents(item.unit_price)}</td>
                       <td className="px-4 py-3">{CHARGE_UNIT_LABEL[item.charge_unit]}</td>
                       <td className="px-4 py-3">
                         <Toggle checked={item.available_in_quoter} disabled={!isAdmin} label={`Disponible en cotizador: ${item.item_name}`} onChange={() => toggleAvailable(item)} />
@@ -207,7 +207,7 @@ export default function CatalogPage() {
                 <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-outline bg-outline">
                   <div className="bg-surface-low p-3">
                     <dt className="text-label text-on-surface-variant">Precio</dt>
-                    <dd className="text-xl font-bold">{money(selected.unit_price)}</dd>
+                    <dd className="text-xl font-bold">{cents(selected.unit_price)}</dd>
                   </div>
                   <div className="bg-surface-low p-3">
                     <dt className="text-label text-on-surface-variant">Unidad de cobro</dt>

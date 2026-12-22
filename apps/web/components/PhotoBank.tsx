@@ -5,6 +5,7 @@ import { inputCls } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import { AREA_LABEL, CLASS_LABEL, api, type AreaType, type LocationPhoto, type MaskClass } from "@/lib/api";
+import { photoSizeError } from "@/lib/photo-size";
 
 // A09 · "Fotos base para ambientación con IA" (Plan Fase 2, Sprint 5; SRS §2.3 pasos 1 y 2).
 // Protegido por AMBIENTACION_IA (DEC 06/11/2026). El pre-proceso corre en segundo plano: la pantalla
@@ -293,10 +294,17 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setBusy(true);
     setError("");
+    const body = new FormData(e.currentTarget);
+    const file = body.get("file");
+    const tooBig = file instanceof File ? photoSizeError(file.size) : null;
+    if (tooBig) {
+      setError(tooBig);
+      return;
+    }
+    setBusy(true);
     try {
-      await api(`/locations/${locationId}/photos`, { method: "POST", body: new FormData(e.currentTarget) });
+      await api(`/locations/${locationId}/photos`, { method: "POST", body });
       form.current?.reset();
       onUploaded();
     } catch (err) {
@@ -328,7 +336,7 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
           <input name="file" type="file" required accept={ACCEPT} className="block w-full text-label file:mr-2 file:rounded-control file:border-0 file:bg-surface-high file:px-3 file:py-1.5" />
         </label>
         <p className="text-label font-normal text-on-surface-variant">
-          Foto de la zona <strong>vacía o con distribución base</strong> (SRS §2.1): por ejemplo, las mesas con su mantel liso y las sillas
+          Foto de la zona <strong>vacía o con distribución base</strong>: por ejemplo, las mesas con su mantel liso y las sillas
           puestas, sin vajilla ni centros de mesa; la pista despejada; la entrada sin arreglos. JPEG, PNG, WebP o HEIC; máx. 25 MB;
           lado corto de al menos 1024 px.
         </p>

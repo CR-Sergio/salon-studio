@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.activity import log
 from app.db import get_db
-from app.models import Appointment, AppointmentStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, User
+from app.models import Appointment, AppointmentStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, User, UserRole
 from app.schemas import (
     ActivityOut,
     AppointmentIn,
@@ -88,9 +88,13 @@ def _with_duplicates(db: Session, lead: Lead) -> LeadWriteOut:
 
 
 def _check_refs(db: Session, user: User, data: dict) -> None:
-    """Las referencias (responsable, recinto) deben ser del mismo tenant."""
+    """Las referencias deben ser del mismo tenant; el responsable, personal del CRM (ADMIN o SALES)."""
     if data.get("assigned_user_id") and not db.scalar(
-        select(User.id).where(User.id == data["assigned_user_id"], User.tenant_id == user.tenant_id)
+        select(User.id).where(
+            User.id == data["assigned_user_id"],
+            User.tenant_id == user.tenant_id,
+            User.role.in_((UserRole.ADMIN, UserRole.SALES)),
+        )
     ):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El responsable no existe en este tenant")
     for key in ("preferred_location_id", "location_id"):
@@ -195,6 +199,9 @@ def archive_lead(lead_id: uuid.UUID, user: User = Depends(admin_user), db: Sessi
 
 
 # ---------- Citas (APPOINTMENTS) · Operativo §2.1 "Agendamiento de cita" · A03 ----------
+_APPOINTMENT_STATUS_ES = {"SCHEDULED": "Programada", "CONFIRMED": "Confirmada", "DONE": "Realizada", "CANCELLED": "Cancelada"}
+
+
 def _when(db: Session, appt: Appointment) -> str:
     return appt.scheduled_at.astimezone(clock.tenant_zone(db, appt.tenant_id)).strftime("%d/%m/%Y %H:%M")
 
@@ -237,7 +244,7 @@ def update_appointment(
         setattr(appt, key, value)
     db.flush()
     db.refresh(appt)
-    log(db, lead, user, "APPOINTMENT", f"Actualizó la cita «{appt.title}» ({appt.status.value}, {_when(db, appt)})")
+    log(db, lead, user, "APPOINTMENT", f"Actualizó la cita «{appt.title}» ({_APPOINTMENT_STATUS_ES[appt.status.value]}, {_when(db, appt)})")
     db.commit()
     return appt
 

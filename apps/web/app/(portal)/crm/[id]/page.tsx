@@ -248,14 +248,14 @@ export default function LeadPage() {
                     <p className="flex justify-between font-bold">
                       Calificación del lead <span className="text-gold">{lead.score ?? "—"} / 100</span>
                     </p>
-                    <p className="text-label font-medium text-on-surface-variant">Puntuación manual; el cálculo automático llega cuando se definan sus criterios (DEC P-5).</p>
+                    <p className="text-label font-medium text-on-surface-variant">Puntuación manual; el cálculo automático llega cuando se definan sus criterios.</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   {tile("Fecha tentativa", lead.tentative_date ? shortDate(lead.tentative_date) : "Sin definir")}
                   {tile("Invitados", lead.guest_count !== null ? `${lead.guest_count} invitados` : "Sin definir")}
                 </div>
-                {tile("Recinto preferido", locationName(lead.preferred_location_id) ?? "Sin definir", "La disponibilidad de la fecha se valida al apartarla (Sprint 4)")}
+                {tile("Recinto preferido", locationName(lead.preferred_location_id) ?? "Sin definir", "La disponibilidad de la fecha se valida al apartarla")}
                 <div className="grid grid-cols-2 gap-4">
                   {tile("Presupuesto estimado", lead.budget ? <span className="text-gold">{money(lead.budget)}</span> : "Sin definir")}
                   {tile(
@@ -300,7 +300,7 @@ export default function LeadPage() {
           <section className={`${card} p-5`} aria-label="Montajes de catálogo seleccionados">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_library</span>Montajes de catálogo seleccionados</h2>
             {selectedItems.length === 0 ? (
-              <p className="mt-3 text-on-surface-variant">Sin selección de ambientación todavía (preferencias del lead, SRS §5).</p>
+              <p className="mt-3 text-on-surface-variant">Sin selección de ambientación todavía (preferencias del lead).</p>
             ) : (
               <ul className="mt-3 space-y-2">
                 {selectedItems.map((it) => (

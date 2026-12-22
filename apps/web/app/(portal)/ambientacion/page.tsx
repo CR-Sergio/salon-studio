@@ -217,12 +217,12 @@ function Ambiance() {
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={saveCombination} disabled={!lead || !photo || !ids.length}
-            title={lead ? "Guarda la combinación en el lead (P-19)" : "Elige una cotización para guardar en su lead"}
+            title={lead ? "Guarda la combinación en el lead" : "Elige una cotización para guardar en su lead"}
             className="flex h-12 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>save</span>Guardar combinación
           </button>
           <button type="button" onClick={attach} disabled={!done || !quotationId || quotation?.status !== "DRAFT"}
-            title={quotationId ? "Adjunta el render a la cotización formal (SRS §2.4)" : "Elige una cotización en borrador"}
+            title={quotationId ? "Adjunta el render a la cotización formal" : "Elige una cotización en borrador"}
             className="flex h-12 items-center gap-2 rounded-control bg-navy px-4 font-semibold text-white hover:bg-navy/90 disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>attach_file</span>Adjuntar a cotización
           </button>

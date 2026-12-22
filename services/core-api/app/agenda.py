@@ -5,11 +5,12 @@ Notas aprobadas del Sprint 4 (PLAN_FASE1):
 - Validación cruzada: no se aparta una fecha con EVENT, ni se crea un EVENT sobre un apartado ACTIVE de otro lead.
 - Un evento por recinto por día (índice único en EVENTS).
 """
+import math
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -30,8 +31,15 @@ def active_hold(db: Session, location_id: uuid.UUID, day: date) -> DateHold | No
                                             DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc()))
 
 
+def hours_left(expires_at: datetime) -> int:
+    """Horas completas que le quedan a un apartado, redondeadas hacia arriba (Operativo §3.1)."""
+    return max(1, math.ceil((expires_at - clock.now_utc()) / timedelta(hours=1)))
+
+
 def ensure_date_free(db: Session, location_id: uuid.UUID, day: date, lead_id: uuid.UUID) -> DateHold | None:
-    """Comprueba que el lead puede usar recinto + fecha. Devuelve su propio apartado vigente, si lo tiene."""
+    """Comprueba que el lead puede usar recinto + fecha. Devuelve su propio apartado vigente, si lo tiene.
+    Candado transaccional por recinto y fecha (se suelta al commit): apartar y registrar el anticipo se serializan."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"{location_id}:{day.isoformat()}", 0))))
     expire_stale_holds(db, location_id, day)
     if db.scalar(select(Event.id).where(Event.location_id == location_id, Event.event_date == day)):
         raise HTTPException(status.HTTP_409_CONFLICT, "El recinto ya tiene un evento confirmado ese día")

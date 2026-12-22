@@ -25,7 +25,7 @@ test("el administrador da de alta, edita, desactiva y archiva un insumo", async 
   // queda seleccionado en el panel de detalle
   const detail = page.getByRole("complementary", { name: "Detalle del insumo" });
   await expect(detail.getByRole("heading", { name })).toBeVisible();
-  await expect(detail).toContainText("$39 MXN"); // 38.50 redondeado en pantalla
+  await expect(detail).toContainText("$38.50 MXN");
 
   // SKU repetido: 409 con mensaje claro
   await page.getByRole("button", { name: "Nuevo insumo" }).click();
@@ -43,7 +43,7 @@ test("el administrador da de alta, edita, desactiva y archiva un insumo", async 
   await detail.getByRole("button", { name: "Editar insumo" }).click();
   await dialog.getByLabel("Precio unitario (MXN) *").fill("45");
   await dialog.getByRole("button", { name: "Guardar" }).click();
-  await expect(detail).toContainText("$45 MXN");
+  await expect(detail).toContainText("$45.00 MXN");
 
   // filtro por categoría y vista tabla
   await page.getByRole("button", { name: /^Vajilla y cristalería/ }).click();

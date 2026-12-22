@@ -30,17 +30,32 @@ def token_hash(token: str) -> str:
 
 
 def create_host_access(db: Session, lead: Lead) -> str | None:
-    """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si ya tenía usuario."""
+    """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si no hay a quién avisar.
+    Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
+    Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     email = (lead.email or placeholder_email(lead)).lower()
-    if db.scalar(select(User.id).where(User.email.in_([email, placeholder_email(lead)]))):
+    existing = db.scalar(select(User).where(User.email.in_([email, placeholder_email(lead)])))
+    if existing is None:
+        user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
+                    full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
+                    password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
+        db.add(user)
+        db.flush()
+        log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
+        return new_invite(db, lead, user.id)
+    if existing.email == placeholder_email(lead):
         return None
-    user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
-                full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
-                password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
-    db.add(user)
-    db.flush()
-    log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
-    return new_invite(db, lead, user.id)
+    if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
+        log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
+        # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la
+        # cuenta; si aún no la activa, la invitación pendiente del primer lead sigue sirviendo.
+        now = clock.now_utc()
+        db.add(HostInvite(tenant_id=lead.tenant_id, user_id=existing.id, lead_id=lead.id,
+                          token_hash=token_hash(secrets.token_urlsafe(32)), expires_at=now, used_at=now))
+        return f"{WEB_PUBLIC_URL}/anfitrion"
+    log(db, lead, None, "HOST", "El correo del lead ya pertenece a otro usuario: no se creó el acceso del anfitrión; "
+                                "pide otro correo al cliente (P-43)")
+    return None
 
 
 def new_invite(db: Session, lead: Lead, user_id) -> str:
@@ -62,3 +77,9 @@ def host_of(db: Session, lead: Lead) -> User | None:
         uid = db.scalar(select(User.id).where(User.tenant_id == lead.tenant_id, User.role == UserRole.HOST,
                                               User.email == placeholder_email(lead)))
     return db.get(User, uid) if uid else None
+
+
+def owns_host_account(db: Session, lead: Lead, host: User) -> bool:
+    """La cuenta es del lead cuya invitación la creó; un lead ligado después (cliente que repite, #22) no lo es."""
+    first = db.scalar(select(HostInvite.lead_id).where(HostInvite.user_id == host.id).order_by(HostInvite.created_at).limit(1))
+    return first == lead.id or host.email == placeholder_email(lead)

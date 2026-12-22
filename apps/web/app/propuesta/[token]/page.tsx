@@ -17,7 +17,8 @@ interface Proposal {
     holiday_surcharge: Amount & { applies: boolean; name: string | null }; tax: Amount; total: string;
     payments: { kind: PaymentKind; percentage: string; amount: string; due_date: string | null; due_label?: string | null }[];
   };
-  accepted_at: string | null; hold_expires_at: string | null; event_confirmed: boolean; date_held_by_other: boolean;
+  accepted_at: string | null; hold_expires_at: string | null; hold_hours: number; event_confirmed: boolean; date_held_by_other: boolean;
+  cancellation_policy: { min_days_before: number; refund_percentage: string | number }[];
   renders: string[]; payment: { provider: string; title: string; text: string };
 }
 
@@ -127,7 +128,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de la Propuesta</h2>
-            <span className="text-label font-normal text-on-surface-variant">{groups.length} secciones</span>
+            <span className="text-label font-normal text-on-surface-variant">{groups.length} {groups.length === 1 ? "sección" : "secciones"}</span>
           </div>
           <div className="mt-3 space-y-2">
             {groups.map(([cat, items], n) => (
@@ -157,6 +158,18 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 
         <Payments p={p} />
 
+        <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
+          <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>event_busy</span>Política de cancelación</h2>
+          <ul className="mt-3 space-y-1">
+            {p.cancellation_policy.map((t) => (
+              <li key={t.min_days_before} className="flex justify-between gap-3 text-on-surface-variant">
+                <span>Desde {t.min_days_before} días antes del evento</span>
+                <span className="text-on-surface">{pct(String(t.refund_percentage))} de reembolso</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         {p.status === "SENT" && !p.date_held_by_other && (
           <>
             <label className="flex items-start gap-3 rounded-card border border-outline bg-surface p-4 shadow-card">
@@ -169,7 +182,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
               <span className="material-symbols-outlined" aria-hidden>lock</span>{sending ? "Aceptando…" : "Aceptar propuesta y apartar la fecha"}
             </button>
             <p className="flex items-center justify-center gap-1 rounded-control bg-gold-soft/30 px-3 py-2 text-center text-label font-normal text-gold-ink">
-              <span className="material-symbols-outlined text-sm" aria-hidden>lock_clock</span>Tu fecha queda apartada 48 h y se confirma al registrar tu anticipo.
+              <span className="material-symbols-outlined text-sm" aria-hidden>lock_clock</span>Tu fecha queda apartada {p.hold_hours} h y se confirma al registrar tu anticipo.
             </p>
           </>
         )}

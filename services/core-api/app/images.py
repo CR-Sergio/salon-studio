@@ -33,6 +33,7 @@ def normalize(data: bytes) -> tuple[bytes, tuple[int, int]]:
         raise PhotoError("La foto pesa más de 25 MB")
     try:
         img = Image.open(io.BytesIO(data))  # solo lee el encabezado: todavía no hay pixeles en memoria
+        original = img.size
         if img.format not in ALLOWED:
             raise PhotoError("Formato no aceptado: usa JPEG, PNG, WebP o HEIC")
         if img.width * img.height > MAX_PIXELS:  # tope explícito, sin depender de filtros de avisos globales
@@ -47,6 +48,8 @@ def normalize(data: bytes) -> tuple[bytes, tuple[int, int]]:
         raise PhotoError("El archivo no es una imagen válida")
     img = img.convert("RGB")
     img.thumbnail((MAX_LONG_SIDE, MAX_LONG_SIDE), Image.Resampling.LANCZOS)
+    if min(img.size) < MIN_SHORT_SIDE:
+        raise PhotoError(f"La foto es muy alargada ({original[0]}×{original[1]}); al reducirla a {MAX_LONG_SIDE} px de largo, el lado corto quedaría bajo {MIN_SHORT_SIDE} px")
     out = io.BytesIO()
     img.save(out, "JPEG", quality=92, optimize=True)  # sin exif=: el archivo nuevo no lleva metadatos
     return out.getvalue(), img.size

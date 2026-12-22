@@ -11,11 +11,12 @@ from sqlalchemy.orm import Session
 
 from app import clock, proposals, ratelimit, storage
 from app.activity import log
-from app.agenda import taken_by_other
+from app.agenda import hours_left, taken_by_other
 from app.db import get_db
 from app.hosts import token_hash
 from app.models import AIRenderCache, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
 from app.routers import quotations as qr
+from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
 from app.security import check_password_length, hash_password
 
@@ -58,8 +59,10 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
             "items": [{"name": i.item_name, "category": i.category.value, "quantity": str(i.quantity), "unit_price": str(i.unit_price),
                        "total": str(i.line_total)} for i in out.items],
             "breakdown": out.breakdown, "accepted_at": out.accepted_at, "hold_expires_at": out.hold_expires_at,
+            "hold_hours": hours_left(out.hold_expires_at) if out.hold_expires_at else get_rules(db, q.tenant_id).tentative_hold_hours,
             "event_confirmed": out.event_id is not None, "date_held_by_other": out.date_held_by_other,
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
+            "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
             "payment": proposals.PAYMENT_PROVIDER.instructions(tenant.name)}
 
 
@@ -90,7 +93,13 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
             log(db, lead, actor, "HOLD", f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
             db.commit()
         elif not qr._event(db, q):
-            qr.hold_date(q.id, actor, db)  # mismo apartado de 48 h de la Fase 1
+            try:
+                qr.hold_date(q.id, actor, db)  # mismo apartado de 48 h de la Fase 1
+            except HTTPException as lost:  # otro lo tomó en este instante: la aceptación queda, como arriba
+                if lost.status_code != status.HTTP_409_CONFLICT:
+                    raise
+                log(db, lead, actor, "HOLD", f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
+                db.commit()
     db.refresh(q)
     return _proposal_out(db, q)
 

@@ -278,7 +278,7 @@ function Metrics({ data }: { data: AiOverview }) {
     <section className="mt-6 rounded-card border border-outline bg-surface p-5 shadow-card">
       <h2 className="text-card">Tiempos reales por proveedor</h2>
       <p className="text-on-surface-variant">
-        Meta del render de vista previa (Operativo §4): p95 menor a {sec(target)}. Queda <strong>pendiente</strong> hasta medirla con renders reales en un proveedor capaz.
+        Meta del render de vista previa: p95 menor a {sec(target)}. Queda <strong>pendiente</strong> hasta medirla con renders reales en un proveedor capaz.
       </p>
       {data.metrics.length === 0 ? <p className="mt-3 text-on-surface-variant">Aún no hay trabajos terminados.</p> : (
         <table className="mt-3 w-full text-left tabular-nums">
@@ -341,7 +341,7 @@ function Benchmark({ active, onDone }: { active: AiProvider; onDone: () => void 
         <div role="status" className="mt-4 space-y-1">
           <p className="tabular-nums">{r.n} corridas · p50 {sec(r.p50_ms)} · p95 {sec(r.p95_ms)}</p>
           {r.render_available === false ? (
-            <p className="text-on-surface-variant">Se midió el pre-proceso de fotos ({r.stage}): el render llega en el Sprint 6. La meta de render menor a {sec(r.target_ms)} sigue pendiente.</p>
+            <p className="text-on-surface-variant">Se midió el pre-proceso de fotos ({r.stage}): el render aún no está disponible. La meta de render menor a {sec(r.target_ms)} sigue pendiente.</p>
           ) : (
             <p className={r.meets_target ? "text-success" : "text-error"}>{r.meets_target ? "Cumple" : "No cumple"} la meta: p95 menor a {sec(r.target_ms)}.</p>
           )}
