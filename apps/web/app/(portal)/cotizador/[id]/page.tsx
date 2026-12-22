@@ -151,6 +151,8 @@ export default function QuotationPage() {
   const [notice, setNotice] = useState("");
   const inFlight = useRef(new Set<string>());
   const [paying, setPaying] = useState(false);
+  const edits = useRef<Promise<boolean>>(Promise.resolve(true));
+  const [rejected, setRejected] = useState(0);
 
   const load = useCallback(() => {
     api<Quotation>(`/quotations/${id}`)
@@ -171,15 +173,42 @@ export default function QuotationPage() {
   const editable = q.status === "DRAFT";
   const b = q.breakdown;
 
+  function edit(body: object, path = "") {
+    const all = Promise.all([edits.current, send(path, "PATCH", body)]).then((oks) => oks.every(Boolean));
+    edits.current = all;
+    all.then((ok) => {
+      if (edits.current === all) edits.current = Promise.resolve(true);
+      if (!ok) setRejected((n) => n + 1); // el campo vuelve al valor guardado
+    });
+  }
+
+  // La propuesta congela lo guardado: si la edición que va en camino se rechaza, primero se corrige
+  async function sendProposal() {
+    if (await edits.current) await send("/send", "POST");
+  }
+
+  async function sendByWhatsApp() {
+    if (inFlight.current.has("whatsapp")) return;
+    inFlight.current.add("whatsapp");
+    try {
+      await api(`/whatsapp/quotations/${id}/send`, { method: "POST" });
+      setNotice("Cotización enviada por WhatsApp.");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "No se pudo enviar");
+    } finally {
+      inFlight.current.delete("whatsapp");
+    }
+  }
+
   async function send(path: string, method: string, body?: object) {
     // PATCH queda fuera: dos ediciones seguidas llevan datos distintos y ninguna se puede descartar
     const key = `${method} ${path}`;
     if (inFlight.current.has(key)) return false;
     if (method !== "PATCH") inFlight.current.add(key);
     if (path === "/payments") setPaying(true);
+    setNotice("");
     try {
       setQ(await api<Quotation>(`/quotations/${id}${path}`, { method, body: body ? JSON.stringify(body) : undefined }));
-      setNotice("");
       return true;
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "No se pudo guardar");
@@ -217,22 +246,22 @@ export default function QuotationPage() {
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>event</span>
                 <span className="text-on-surface-variant">Fecha:</span>
-                <input type="date" aria-label="Fecha del evento" defaultValue={q.event_date ?? ""} key={`d${q.event_date}`}
-                  onBlur={(e) => e.target.value !== (q.event_date ?? "") && send("", "PATCH", { event_date: e.target.value || null })}
+                <input type="date" aria-label="Fecha del evento" defaultValue={q.event_date ?? ""} key={`d${q.event_date}-${rejected}`}
+                  onBlur={(e) => e.target.value !== (q.event_date ?? "") && edit({ event_date: e.target.value || null })}
                   className="h-8 bg-transparent font-semibold focus:outline-none" />
               </label>
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>groups</span>
                 <span className="text-on-surface-variant">Aforo:</span>
-                <input type="number" min={0} aria-label="Invitados" defaultValue={q.guest_count ?? ""} key={`g${q.guest_count}`}
-                  onBlur={(e) => e.target.value !== String(q.guest_count ?? "") && send("", "PATCH", { guest_count: e.target.value === "" ? null : Number(e.target.value) })}
+                <input type="number" min={0} aria-label="Invitados" defaultValue={q.guest_count ?? ""} key={`g${q.guest_count}-${rejected}`}
+                  onBlur={(e) => e.target.value !== String(q.guest_count ?? "") && edit({ guest_count: e.target.value === "" ? null : Number(e.target.value) })}
                   className="h-8 w-20 bg-transparent font-semibold focus:outline-none" />
                 <span className="text-on-surface-variant">invitados</span>
               </label>
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>apartment</span>
                 <span className="text-on-surface-variant">Recinto:</span>
-                <select aria-label="Recinto" value={q.location_id ?? ""} onChange={(e) => send("", "PATCH", { location_id: e.target.value || null })} className="h-8 bg-transparent font-semibold focus:outline-none">
+                <select aria-label="Recinto" value={q.location_id ?? ""} onChange={(e) => edit({ location_id: e.target.value || null })} className="h-8 bg-transparent font-semibold focus:outline-none">
                   <option value="">Sin definir</option>
                   {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
@@ -248,8 +277,7 @@ export default function QuotationPage() {
             </button>
             {(q.status === "SENT" || q.status === "ACCEPTED") && (!q.event_status || q.event_status === "CONFIRMED") && (
               <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea (B04)"
-                onClick={() => api(`/whatsapp/quotations/${id}/send`, { method: "POST" })
-                  .then(() => setNotice("Cotización enviada por WhatsApp.")).catch((e) => setNotice(e.message))}
+                onClick={sendByWhatsApp}
                 className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white hover:opacity-90">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
               </button>
@@ -260,7 +288,7 @@ export default function QuotationPage() {
               </Link>
             )}
             {editable && (
-              <button type="button" onClick={() => send("/send", "POST")} title="Congela los precios y fija la vigencia"
+              <button type="button" onClick={sendProposal} title="Congela los precios y fija la vigencia"
                 className="flex h-12 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar propuesta al cliente
               </button>
@@ -287,7 +315,7 @@ export default function QuotationPage() {
                 return (
                   <tbody key={s.title}>
                     <tr className="border-t border-outline/60 bg-background"><td colSpan={5} className="px-6 py-2 text-label uppercase tracking-wider text-gold">{si + 1}. {s.title}</td></tr>
-                    {rows.map((i) => <ItemRow key={i.id} item={i} editable={editable} onQty={(v) => send(`/items/${i.id}`, "PATCH", { quantity: v })} onDelete={() => send(`/items/${i.id}`, "DELETE")} />)}
+                    {rows.map((i) => <ItemRow key={`${i.id}-${rejected}`} item={i} editable={editable} onQty={(v) => edit({ quantity: v }, `/items/${i.id}`)} onDelete={() => send(`/items/${i.id}`, "DELETE")} />)}
                   </tbody>
                 );
               })}

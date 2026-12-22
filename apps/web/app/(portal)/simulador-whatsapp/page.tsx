@@ -5,6 +5,7 @@ import { usePortal } from "@/components/PortalContext";
 import { inputCls } from "@/components/LeadForm";
 import { api, ApiError } from "@/lib/api";
 import { longDate, time } from "@/lib/format";
+import { templateText, type Template } from "@/lib/whatsapp-templates";
 
 // P-39 · Simulador de WhatsApp (solo desarrollo, demos y Playwright; nunca en producción).
 // El teléfono reproduce las burbujas de los mockups C01-C05 (los colores del teléfono son los de WhatsApp, como en
@@ -17,8 +18,6 @@ const POLL_MS = 1500;
 
 type Interactive = { action?: { buttons?: Button[]; sections?: { rows: { id: string; title: string; description?: string }[] }[] } };
 
-type TemplateComponent = { type: string; parameters?: { type: string; text?: string; payload?: string }[] };
-type Template = { name?: string; components?: TemplateComponent[] };
 // Sprint 11 · C02: los títulos de los botones de la plantilla invitacion_evento viven en Meta; el simulador los pinta igual
 const TEMPLATE_BUTTONS: Record<string, string[]> = {
   invitacion_evento: ["Confirmar asistencia", "No podré asistir"],
@@ -38,35 +37,6 @@ function options(m: Msg): { id: string; title: string; label: string }[] {
   return (a?.sections ?? []).flatMap((s) => s.rows).map((r) => ({ id: r.id, title: r.title, label: r.description ? `${r.description} ${r.title}` : r.title }));
 }
 
-// C02: la plantilla invitacion_evento con sus 6 variables (anfitriones, tipo, fecha, recinto, fecha límite, pases)
-function invitationText(t: Template): string {
-  const [hosts, kind, day, place, deadline, passes] = (t.components?.[0]?.parameters ?? []).map((p) => p.text ?? "");
-  return `💌 ${hosts} te invitan a su ${kind.toLowerCase()} el ${day} en ${place}.
-Pases asignados: ${passes}.
-Confirma antes de: ${deadline}.`;
-}
-
-// Q25: la plantilla pase_listo trae la imagen del pase en el encabezado y su leyenda en el cuerpo
-function passText(t: Template): string {
-  const caption = t.components?.find((c) => c.type === "body")?.parameters?.[0]?.text;
-  return `🖼️ Pase${caption ? `
-${caption}` : ""}`;
-}
-
-const bodyParams = (t: Template) => (t.components?.[0]?.parameters ?? []).map((p) => p.text ?? "");
-
-// C05 (Q28): encuesta_evento con nombre, evento y recinto
-function surveyText(t: Template): string {
-  const [name, event, place] = bodyParams(t);
-  return `¡Gracias por celebrar con nosotros, ${name}! Fue un gusto recibirlos en ${event} en ${place}. ¿Cómo calificas el *salón*?`;
-}
-
-// P-42: aviso_cancelacion con nombre, evento, fecha, recinto y la frase final
-function cancelText(t: Template): string {
-  const [name, event, day, place, detail] = bodyParams(t);
-  return `Hola ${name}. Te avisamos que ${event}, del ${day} en ${place}, se canceló. ${detail}`;
-}
-
 function botText(m: Msg): string {
   const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: Template;
     location?: { name?: string; address?: string };
@@ -77,11 +47,7 @@ ${b.document.caption}` : ""}`;
 ${b.image.caption}` : ""}`;
   if (b.location) return `📍 ${b.location.name ?? "Ubicación"}${b.location.address ? `
 ${b.location.address}` : ""}`;
-  if (b.template?.name === "invitacion_evento") return invitationText(b.template);
-  if (b.template?.name === "pase_listo") return passText(b.template);
-  if (b.template?.name === "encuesta_evento") return surveyText(b.template);
-  if (b.template?.name === "aviso_cancelacion") return cancelText(b.template);
-  return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? `Plantilla «${b.template.name}»` : "");
+  return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? templateText(b.template) : "");
 }
 
 export default function SimulatorPage() {

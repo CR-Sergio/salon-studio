@@ -178,7 +178,7 @@ export default function LeadPage() {
             </span>
           )}
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {isAdmin && !archived && (
             <button type="button" onClick={archive} className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low">
               <span className="material-symbols-outlined" aria-hidden>archive</span>
@@ -214,7 +214,7 @@ export default function LeadPage() {
 
       <div className="mt-6 grid grid-cols-12 gap-6">
         {/* Columna A: expediente comercial */}
-        <div className="col-span-12 space-y-6 xl:col-span-5">
+        <div className="col-span-12 min-w-0 space-y-6 xl:col-span-5">
           <section className={card} aria-label="Expediente">
             <div className="flex flex-wrap items-center gap-2 border-b border-outline/60 bg-surface-low px-5 py-3">
               {lead.event_type && <span className="rounded px-2 py-0.5 text-label bg-gold-soft/40 text-gold-ink">{EVENT_TYPE_LABEL[lead.event_type]}</span>}
