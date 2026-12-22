@@ -67,8 +67,29 @@ En la app de Meta, ve a **WhatsApp → Configuration → Webhook**:
 
 ## 5. Plantillas
 
-- Las plantillas del sistema (`invitacion_evento`, `recordatorio_cita`, `cotizacion_lista`, `pase_listo`, `encuesta_evento` y `aviso_cancelacion`) se mandan a aprobación en **WhatsApp Manager → Message templates**. El texto exacto viene en el Sprint 9.
-- La aprobación puede tardar de minutos a días; mientras tanto, el SIMULADOR permite seguir.
+Se crean en **WhatsApp Manager → Message templates**, con idioma **Spanish (MEX), `es_MX`** y el nombre exacto. La aprobación puede tardar de minutos a días; mientras tanto, el simulador permite seguir.
+
+El orden de las variables y de los botones es fijo, porque lo llena `services/whatsapp-broker/app/outbound.py`. **Los textos son una propuesta**: se pueden cambiar sin tocar el código si las variables quedan en el mismo orden. Meta puede pedir ajustes o cambiar la categoría.
+
+| Nombre | Categoría | Variables, en orden | Botones de respuesta rápida, en orden |
+|---|---|---|---|
+| `invitacion_evento` | Utility | 1 anfitriones, 2 tipo de evento, 3 fecha, 4 recinto, 5 fecha límite, 6 pases | "Confirmar asistencia", "No podré asistir" |
+| `pase_listo` | Utility | Encabezado: **imagen**. Cuerpo: 1 leyenda del pase (nombre, pases, platillos y mesa) | — |
+| `acceso_anfitrion` | Utility | 1 mensaje completo con el enlace al panel | — |
+| `aviso_cancelacion` | Utility | 1 nombre, 2 evento ("la boda de Camila y Andrés"), 3 fecha, 4 recinto, 5 frase del reembolso o de contacto | — |
+| `encuesta_evento` | Marketing | 1 nombre, 2 evento, 3 recinto | "5 · Excelente", "4 · Muy bien", "1 a 3" |
+
+Textos propuestos:
+
+- **`invitacion_evento`:** "¡Hola! {{1}} te invitan a su evento ({{2}}) el {{3}} en {{4}}. Confirma antes de: {{5}}. Tu invitación incluye {{6}} pases. ¿Nos acompañas?"
+- **`pase_listo`:** "Tu pase para el evento está listo: {{1}}. Muestra el código QR en la entrada."
+- **`acceso_anfitrion`:** "Hola, tenemos noticias de tu evento. {{1}} Si no reconoces este mensaje, ignóralo."
+- **`aviso_cancelacion`:** "Hola, {{1}}. Te avisamos que se canceló {{2}}, programado para el {{3}} en {{4}}. {{5}} Gracias por tu comprensión."
+- **`encuesta_evento`:** "¡Gracias por celebrar con nosotros, {{1}}! Fue un gusto recibirlos en {{2}} en {{3}}. ¿Cómo calificas el salón?"
+
+`recordatorio_cita` y `cotizacion_lista` están previstas en el plan, pero la app todavía no las manda: no hace falta crearlas.
+
+Cuando Meta las apruebe, pulsa **"Probar conexión"** en `/plataforma` para que la app lo sepa.
 
 ## 6. Seguridad
 
