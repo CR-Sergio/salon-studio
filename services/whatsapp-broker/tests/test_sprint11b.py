@@ -204,6 +204,47 @@ def test_un_reintento_no_repite_el_toque_ni_lo_que_ya_salio(client, core, monkey
     assert [b.get("guest") for p, b in seen if p == "send-failed"] == [None, None]  # devuelve el cupo sin borrar "pase enviado"
 
 
+@pytest.mark.parametrize("retries,status", [(1, "DONE"), (5, "DEAD")])
+def test_si_un_vendedor_toma_la_conversacion_el_reintento_calla_y_no_quedan_enlaces_guardados(client, core, monkeypatch, queue, salon, retries, status):
+    guest_core(core, monkeypatch, guest=False)
+    surveys_core(monkeypatch)
+    monkeypatch.setattr(bot, "answer", lambda *a, **k: bot.Answer("Sí", "-", "-", False, [], 0))
+    went = flaky(monkeypatch, set(range(1, 6)))
+    say(client, salon, queue, "Hola, busco salón")
+    assert incoming().status == "QUEUED" and incoming().body["outs"]
+    if status == "DONE":
+        with engine.begin() as conn:
+            conn.execute(update(contacts).values(mode="HUMAN"))
+    for _ in range(retries):
+        worker.process(queue, str(incoming().id))
+    assert went == [] and incoming().status == status and incoming().body == {"text": "Hola, busco salón"}
+
+
+def test_el_pase_manual_sale_aunque_falle_su_ubicacion(client, core, monkeypatch, queue, salon):
+    guest_core(core, monkeypatch)
+    surveys_core(monkeypatch)
+    say(client, salon, queue, "Hola")  # abre la ventana de 24 h
+    went = flaky(monkeypatch, {2})
+    pas = [{"image": {"url": "https://s3/x.png", "caption": "Pase"}}, {"location": {"latitude": 1, "longitude": 2, "name": "Salón"}}]
+    job = {"tenant_id": str(salon["tenant_id"]), "phone": PHONE, "invitation_id": INV, "qr_code_hash": "h", "messages": pas}
+    assert outbound.send_guest_pass(job) == {"ok": True} and went == ["image"]
+
+
+def test_p45_un_evento_que_falla_no_detiene_a_los_demas(core, monkeypatch):
+    done, bad, good = [], str(uuid.uuid4()), str(uuid.uuid4())
+    events = [{"event_id": e, "tenant_id": str(uuid.uuid4()), "phones": [], "cutoff": "2027-01-01T00:00:00+00:00"} for e in (bad, good)]
+
+    def core_api(path):
+        if bad in path:
+            raise httpx.ConnectError("x")
+        done.append(path)
+        return {"events": events}
+
+    monkeypatch.setattr(core_client, "maintenance", core_api)
+    maintenance.purge()
+    assert done == ["retention/due", f"retention/{good}/done"]
+
+
 def test_un_reintento_no_repite_la_alergia(client, core, monkeypatch, queue, salon):
     state = guest_core(core, monkeypatch)
     surveys_core(monkeypatch)

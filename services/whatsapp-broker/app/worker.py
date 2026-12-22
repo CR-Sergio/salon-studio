@@ -38,6 +38,14 @@ def _set(message_id: uuid.UUID, **values) -> None:
         conn.execute(update(messages).where(messages.c.id == message_id).values(**values))
 
 
+def _finish(message_id: uuid.UUID, status: str, **values) -> None:
+    """Ya no hay reintentos: lo que quedaba por enviar (enlaces firmados, pases) no se guarda en el mensaje."""
+    body = messages.c.body
+    for key in ("outs", "sent", "in_human"):
+        body = body - key
+    _set(message_id, status=status, body=body, **values)
+
+
 class Turn(NamedTuple):
     """Lo que el bot decidió contestar. Se guarda antes de enviar: un reintento sigue donde se quedó y no vuelve a aplicar
     el toque, la nota ni el comentario."""
@@ -45,37 +53,39 @@ class Turn(NamedTuple):
     model: str
     answer: str
     handoff: bool = False
+    in_human: bool = False  # se manda aunque un vendedor tenga la conversación: toques, comentario y el propio paso a asesor
     contact: dict | None = None  # lo que cambia en wa_contacts
 
 
-def _guest_turn(outs: list[guests_bot.GuestOut]) -> Turn:
-    return Turn([o._asdict() for o in outs], "bot-invitados", "\n---\n".join(json.dumps(o.payload, ensure_ascii=False)[:2000] for o in outs))
+def _guest_turn(outs: list[guests_bot.GuestOut], in_human: bool) -> Turn:
+    return Turn([o._asdict() for o in outs], "bot-invitados", "\n---\n".join(json.dumps(o.payload, ensure_ascii=False)[:2000] for o in outs),
+                in_human=in_human)
 
 
 def _decide(row, contact, body: dict, answer) -> Turn | None:
     tenant_id, text, reply_id = str(row.tenant_id), body.get("text"), (body.get("reply") or {}).get("id")
     if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* y enc:* siempre van al flujo del invitado (§4)
-        return _guest_turn(guests_bot.on_tap(tenant_id, contact.phone, reply_id))
+        return _guest_turn(guests_bot.on_tap(tenant_id, contact.phone, reply_id), in_human=True)
     comment = guests_bot.on_survey_comment(contact, text) if text and not reply_id else None
     if comment is not None:
-        return _guest_turn(comment)
+        return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
     ctx = guests_bot.context(tenant_id, contact.phone) if text else None
     if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
-        return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx))
+        return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx), in_human=False)
     if not text:
         outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
     else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
         outs, state, lead_id, handoff = commercial.respond(tenant_id, contact.phone, contact.name, text, reply_id, dict(contact.state or {}),
                                                            date.today(), answer=answer)
     payloads = [outbound_payload(o) for o in outs]
-    return Turn([{"payload": p, "kind": p["type"]} for p in payloads], "politica-comercial", "\n---\n".join(o.text for o in outs), handoff,
+    return Turn([{"payload": p, "kind": p["type"]} for p in payloads], "politica-comercial", "\n---\n".join(o.text for o in outs), handoff, handoff,
                 {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, "mode": "HUMAN" if handoff else contact.mode})
 
 
 def _save_turn(row, body: dict, turn: Turn, t0: float) -> dict:
-    body = {**body, "outs": turn.outs, "sent": 0}
+    body = {**body, "outs": turn.outs, "sent": 0, "in_human": turn.in_human}
     with engine.begin() as conn:
         conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=row.id, model=turn.model, device="-", retrieved=[],
                                               answer=turn.answer[:20000], handoff=turn.handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
@@ -93,14 +103,17 @@ def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     if "outs" not in body:
         turn = _decide(row, contact, body, answer)
         if turn is None:
-            _set(message_id, status="DONE")
+            _finish(message_id, "DONE")
             return
         body = _save_turn(row, body, turn, t0)
+    elif row.mode == "HUMAN" and not body["in_human"]:  # un vendedor la tomó entre el intento y el reintento
+        _finish(message_id, "DONE")
+        return
     for i, out in enumerate(body["outs"][body["sent"]:], start=body["sent"] + 1):
         guest = {"module": "GUESTS", "guest": out["guest"]} if out.get("guest") else {}
         send(channel, contact, out["payload"], kind=out["kind"], **guest)
         _set(message_id, body={**body, "sent": i})
-    _set(message_id, status="DONE", body={k: v for k, v in body.items() if k not in ("outs", "sent")})
+    _finish(message_id, "DONE")
 
 
 def process(queue, message_id: str, answer=bot.answer) -> None:
@@ -108,7 +121,7 @@ def process(queue, message_id: str, answer=bot.answer) -> None:
     try:
         handle(mid, answer)
     except (core_client.SendBlocked, WindowClosed, TemplateNotApproved) as e:
-        _set(mid, status="SKIPPED", last_error=f"{type(e).__name__}: {e}"[:500])
+        _finish(mid, "SKIPPED", last_error=f"{type(e).__name__}: {e}"[:500])
     except Exception as e:  # noqa: BLE001 · cualquier otra falla se reintenta y no se pierde el mensaje
         with engine.begin() as conn:
             attempts = conn.execute(update(messages).where(messages.c.id == mid).values(attempts=messages.c.attempts + 1,
@@ -117,7 +130,7 @@ def process(queue, message_id: str, answer=bot.answer) -> None:
         if attempts is None:
             return
         if attempts >= MAX_ATTEMPTS:
-            _set(mid, status="DEAD")
+            _finish(mid, "DEAD")
             queue.dead(message_id)
             log.error("mensaje %s a la cola de fallidos tras %s intentos", message_id, attempts)
         else:

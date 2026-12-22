@@ -9,23 +9,36 @@ COMMENTS = [
     "Quiero felicitar a los meseros, la información fue clara", "Quisiera que la próxima atiendan más rápido las mesas",
     "Queremos agradecer a Carlos por atender y contactarnos siempre", "Todo bien pero el 12 de diciembre nos cambiaron el menú sin avisar",
     "Nos cobraron $3,500 de más y el 12 de diciembre nos cambiaron el menú sin avisar", "Quiero agradecer la fiesta tan bonita",
+    "Podrían dar más información a los invitados", "Quisiera que hubiera más meseros", "Nos llamaron tarde",
+    "Quiero felicitarlos por la boda de mi hija", "Quiero ver más opciones veganas",
 ]
+FOLLOW_UPS = ["Gracias", "Muchas gracias a ustedes", "👍", "ok", "pero el DJ llegó una hora tarde", "También faltó hielo"]
 ONLY_IF_ASKED = [  # menciona ventas, a un asesor o pregunta: sin haber pedido el comentario, gana la ruta de siempre
     "Podrían mejorar los precios de la barra", "Quiero decirles que los precios de la barra se me hicieron caros", "El asesor fue muy amable",
     "Al momento de apartar nos prometieron valet y no hubo", "¿Por qué no había hielo?",
+    "Nos gustaría que los precios de las bebidas bajaran", "Podrían contratar más meseros",
 ]
 SALES = [
     "asesor", "asesor por favor", "Informes por favor", "Pásame con un asesor", "Quiero hablar con alguien, un asesor", "Quiero hablar con un asesor",
     "Me pueden marcar?", "Me puedes cotizar unos XV años?", "Necesito una cotización", "Quiero apartarlo", "Quiero reservar otra fecha", "Quiero más información",
     "Hola, me interesa rentar el salón", "Quiero hacer una fiesta con ustedes", "Quiero hacer los XV de mi hija con ustedes", "Me pueden pasar los precios",
     "¿Cuánto cuesta una boda para 150 personas?", "¿Tienen disponible en mayo?", "Los XV de mi hija son el 28 de agosto 2027, ¿tienen libre?",
-    "Hola, quiero informes para una boda de 200 personas en junio",
+    "Hola, quiero informes para una boda de 200 personas en junio", "Hola buenas tardes, busco salón para unos XV", "Quiero agendar una cita",
+    "Estoy interesada en el salón para el bautizo de mi hijo", "Me interesa el salón", "info porfa", "Nos gustaría hacer ahí la boda de mi hija",
+    "cuanto cuesta para 150 personas", "Que me marque un asesor", "Mándame la cotización porfa", "precio para 100 personas", "Me pasas el costo porfa",
+    "tienen fechas disponibles en mayo", "que precio tiene el salon para una boda", "Necesito hablar con el gerente", "Cotización para 200 personas",
+    "Quiero festejar ahí el cumpleaños de mi mamá", "Quisiera ver el salón otra vez para la boda de mi hermana", "Quiero rentar el jardín para diciembre",
 ]
 
 
 @pytest.mark.parametrize("text", COMMENTS)
-def test_un_comentario_lo_es_en_cualquier_fase(text):
-    assert [is_comment(text, phase, human=False) for phase in ("RATING", "COMMENT", "DONE")] == [True] * 3
+def test_un_comentario_lo_es_mientras_la_encuesta_lo_espera(text):
+    assert [is_comment(text, phase, human=False) for phase in ("RATING", "COMMENT")] == [True] * 2
+
+
+@pytest.mark.parametrize("text", FOLLOW_UPS)
+def test_lo_que_sigue_a_las_gracias_se_suma_y_no_abre_un_lead(text):
+    assert is_comment(text, "DONE", human=False)
 
 
 @pytest.mark.parametrize("text", ONLY_IF_ASKED)
@@ -53,3 +66,7 @@ def test_con_un_vendedor_en_la_conversacion_solo_cuenta_si_se_pidio():
 ])
 def test_lo_que_va_al_evento_vigente_del_invitado(text, wins):
     assert for_current_event(text) is wins
+
+
+def test_despues_de_las_gracias_un_tema_nuevo_recibe_respuesta():
+    assert not is_comment("Oigan, olvidé mi bolsa en el salón", "DONE", human=False)

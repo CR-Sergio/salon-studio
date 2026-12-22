@@ -42,15 +42,18 @@ def forget(tenant_id: str, phone: str, cutoff: datetime) -> None:
 
 
 def purge() -> None:
-    for event in core_client.maintenance("retention/due")["events"]:
+    def purge_event(event: dict) -> None:
         for phone in event["phones"]:
             forget(event["tenant_id"], phone, datetime.fromisoformat(event["cutoff"]))
         core_client.maintenance(f"retention/{event['event_id']}/done")
 
+    for event in core_client.maintenance("retention/due")["events"]:
+        attempt(purge_event, event)  # el más viejo, si falla, no detiene a los de otros salones
 
-def attempt(step) -> None:
+
+def attempt(step, *args) -> None:
     try:
-        step()
+        step(*args)
     except Exception as e:  # noqa: BLE001 · el core-api o la base no responden: el siguiente tick empieza de nuevo
         log.warning("mantenimiento %s: %s", step.__name__, type(e).__name__)
 
