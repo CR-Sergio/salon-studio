@@ -452,3 +452,10 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 | A10 frente al mockup | No se construye "Generar cargo final y enviar al cliente", CFDI, checklist, daños, firma, depósito en garantía ni re-contacto (Q14, Q31). "Cancelar evento" no está en el mockup: viene de P-42 | — |
 
 **Pendiente antes de producción:** dar de alta en Meta `encuesta_evento` (3 variables y 3 botones) y `aviso_cancelacion` (5 variables), con el orden de `services/whatsapp-broker/app/outbound.py`.
+
+**Pendientes de MrM (22/12/2026), hoy funcionan como se describe:**
+- Encuesta de eventos viejos: al cerrar uno que pasó hace meses, la encuesta sale igual a las 10:00 del día siguiente. ¿Se pone un tope de días?
+- Invitado de un evento cancelado que escribe: lo atiende el bot de ventas y queda como lead.
+- Evento pasado sin cerrar: el bot trata a ese cliente como si su evento siguiera vigente hasta que alguien lo cierra.
+- RSVP después de un evento sin fecha límite: los botones siguen aceptando la respuesta hasta que se cierra.
+- Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).
