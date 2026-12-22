@@ -7,13 +7,19 @@ Qué bot contesta (Q9): los toques rsvp:* siempre aquí; el texto, si el número
 """
 import logging
 import re
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
 import httpx
+from sqlalchemy import select
 
-from app import bot, core_client, guest_notes, llm, rag
+from app import bot, core_client, guest_notes, llm, rag, survey_text
+from app.db import engine, messages
 
 log = logging.getLogger("broker.guests_bot")
+SURVEY_TAP = "enc:"  # C05
+COMMENT_WINDOW = timedelta(hours=24)
 OTHER_TEXT = "¡Gracias! Si tienes una duda del evento, escríbela aquí."  # Q27 (MrM 21/11/2026)
 NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
 OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
@@ -26,7 +32,7 @@ class GuestOut(NamedTuple):
 
 
 def is_tap(reply_id: str | None) -> bool:
-    return bool(reply_id) and reply_id.startswith("rsvp:")
+    return bool(reply_id) and reply_id.startswith(("rsvp:", SURVEY_TAP))
 
 
 def classifier_llm():
@@ -54,7 +60,45 @@ def _payload(m: dict) -> tuple[dict, str]:
     return {"type": "text", "text": {"body": m["text"]}}, "text"
 
 
+def _survey_out(data: dict) -> list[GuestOut]:
+    if data["message"] is None:  # se sumó a un comentario que ya se agradeció
+        return []
+    return [GuestOut(*_payload(data["message"]), {"survey_id": data["survey_id"], "purpose": "ANSWER", "phase": data["phase"]})]
+
+
+def _open_survey(contact_id: uuid.UUID) -> tuple[str, survey_text.Phase] | None:
+    """(encuesta, fase) si lo último que el salón le escribió a ese contacto fue de ella, hace menos de 24 h."""
+    with engine.connect() as conn:
+        last = conn.execute(select(messages.c.body, messages.c.created_at).where(messages.c.contact_id == contact_id, messages.c.direction == "OUT")
+                            .order_by(messages.c.created_at.desc()).limit(1)).first()
+    if last is None or not last.body.get("survey_id") or datetime.now(timezone.utc) - last.created_at > COMMENT_WINDOW:
+        return None
+    return last.body["survey_id"], last.body["survey_phase"]
+
+
+def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
+    """C05 · el texto que contesta a la encuesta es su comentario, también si un vendedor tomó la conversación después de
+    que se lo pidieron. None si sigue la ruta de siempre (Q9)."""
+    survey = _open_survey(contact.id)
+    if survey is None or not survey_text.is_comment(text, survey[1], contact.mode == "HUMAN"):
+        return None
+    if survey_text.for_current_event(text) and context(str(contact.tenant_id), contact.phone):
+        return None
+    r = core_client.surveys("comment", str(contact.tenant_id), phone=contact.phone, survey_id=survey[0], text=text)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return _survey_out(r.json())
+
+
 def on_tap(tenant_id: str, phone: str, reply_id: str) -> list[GuestOut]:
+    if reply_id.startswith(SURVEY_TAP):
+        r = core_client.surveys("tap", tenant_id, phone=phone, tap=reply_id)
+        if r.status_code in (404, 422):  # de otro teléfono, de un evento sin cerrar o ya borrado (P-45)
+            log.warning("toque de encuesta rechazado por el core-api (%s)", r.status_code)
+            return []
+        r.raise_for_status()
+        return _survey_out(r.json())
     r = core_client.guests("rsvp", tenant_id, phone=phone, tap=reply_id)
     if r.status_code in (404, 422):  # botón ajeno o alterado: no hay nada que contestar ni que reintentar
         log.warning("toque de RSVP rechazado por el core-api (%s)", r.status_code)
@@ -97,11 +141,6 @@ def on_text(tenant_id: str, phone: str, text: str, ctx: dict, answer=None) -> li
         r.raise_for_status()
         return [_text(guest_notes.reply(r.json()["saved"]), inv)]
     return [_text(OTHER_TEXT, inv)]
-
-
-def send_all(outs: list[GuestOut], channel, contact, send) -> None:
-    for o in outs:
-        send(channel, contact, o.payload, kind=o.kind, module="GUESTS", guest=o.guest)
 
 
 def is_network_error(e: Exception) -> bool:

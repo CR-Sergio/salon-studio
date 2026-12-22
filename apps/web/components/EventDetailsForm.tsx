@@ -29,7 +29,7 @@ export function EventDetailsForm({ eventId, details, onSaved }: Props) {
       const body = {
         host_names: form.host_names, reception_time: form.reception_time || null, dress_code: form.dress_code || null,
         parking: form.parking || null, rsvp_deadline: form.rsvp_deadline || null,
-        menu_options: form.menu_options.map((m) => ({ code: m.code.trim().toUpperCase(), name: m.name.trim(), button: m.button.trim() })),
+        menu_options: form.menu_options.map((m) => ({ ...m, code: m.code.trim().toUpperCase(), name: m.name.trim(), button: m.button.trim() })),
       };
       const d = await api<EventDetails>(`/events/${eventId}/details`, { method: "PUT", body: JSON.stringify(body) });
       setSaved(true);
@@ -68,16 +68,16 @@ export function EventDetailsForm({ eventId, details, onSaved }: Props) {
       <fieldset className="space-y-2">
         <legend className="text-label text-on-surface-variant">Platillos del banquete (el botón de WhatsApp lleva hasta 20 caracteres)</legend>
         {form.menu_options.map((m, i) => (
-          <div key={i} className="grid grid-cols-[120px_1fr_180px_auto] items-center gap-2">
+          <div key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[120px_1fr_180px_auto]">
             <input aria-label={`Código del platillo ${i + 1}`} required pattern="[A-Za-z0-9_]{1,20}" placeholder="RES" value={m.code}
               onChange={(e) => setDish(i, { code: e.target.value.toUpperCase() })} className={inputCls} />
             <input aria-label={`Nombre del platillo ${i + 1}`} required maxLength={60} placeholder="Medallón de Res al Oporto" value={m.name}
-              onChange={(e) => setDish(i, { name: e.target.value })} className={inputCls} />
+              onChange={(e) => setDish(i, { name: e.target.value })} className={`${inputCls} max-sm:col-span-2`} />
             <input aria-label={`Botón del platillo ${i + 1}`} required maxLength={20} placeholder="Res" value={m.button}
-              onChange={(e) => setDish(i, { button: e.target.value })} className={inputCls} />
+              onChange={(e) => setDish(i, { button: e.target.value })} className={`${inputCls} max-sm:col-span-2`} />
             <button type="button" aria-label={`Quitar el platillo ${i + 1}`} disabled={form.menu_options.length === 1}
               onClick={() => setForm({ ...form, menu_options: form.menu_options.filter((_, j) => j !== i) })}
-              className="rounded-control p-2 text-on-surface-variant hover:bg-surface-low disabled:opacity-40">
+              className="rounded-control p-2 text-on-surface-variant hover:bg-surface-low disabled:opacity-40 max-sm:col-start-2 max-sm:row-start-1">
               <span className="material-symbols-outlined" aria-hidden>delete</span>
             </button>
           </div>

@@ -99,6 +99,22 @@ export default function DashboardPage() {
               "/cotizador")}
           </div>
 
+          {data.events_to_close.length > 0 && (
+            <section aria-label="Eventos por cerrar" className="mt-6 rounded-card border border-gold-soft bg-gold-soft/30 p-5">
+              <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>lock_clock</span>Eventos por cerrar</h2>
+              <p className="text-on-surface-variant">Ya pasó su fecha. Captura la asistencia y los consumos extra para cerrarlos.</p>
+              <ul className="mt-3 flex flex-wrap gap-3">
+                {data.events_to_close.map((e) => (
+                  <li key={e.id}>
+                    <Link href={`/eventos/${e.id}/cierre`} className="block rounded-control border border-outline bg-surface px-3 py-2 font-semibold hover:bg-surface-low">
+                      {e.title} · {shortDate(e.event_date)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <div className="mt-6 grid grid-cols-12 gap-6">
             <section className="col-span-12 overflow-hidden rounded-card border border-outline bg-surface shadow-card xl:col-span-8" aria-label="Próximos eventos">
               <div className="border-b border-outline/60 px-6 py-4">

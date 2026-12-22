@@ -3,10 +3,11 @@
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EventDetailsForm } from "@/components/EventDetailsForm";
+import { EventFinished } from "@/components/EventFinished";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, type EventDetails, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
-import { shortDate } from "@/lib/format";
+import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, type EventDetails, type EventSummary, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
+import { plural, shortDate } from "@/lib/format";
 
 // B03 · Lista de invitados y RSVP (Op §2.4; SPRINT11_DISENO §6.1). Importa el .xlsx (nombre, teléfono, grupo, mesa y pases;
 // todo o nada, Q6) y manda las invitaciones por WhatsApp (un lote que no cabe en el cupo se rechaza completo, Q7).
@@ -27,6 +28,7 @@ export default function GuestsPage() {
   const { hasModule } = usePortal();
   const [guests, setGuests] = useState<GuestRow[]>([]);
   const [details, setDetails] = useState<EventDetails | null>(null);
+  const [event, setEvent] = useState<EventSummary | null>(null);
   const [importErrors, setImportErrors] = useState<ImportErrorRow[]>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -43,9 +45,11 @@ export default function GuestsPage() {
 
   useEffect(() => {
     load();
+    api<EventSummary[]>("/events").then((all) => setEvent(all.find((e) => e.id === id) ?? null)).catch(() => undefined);
     api<EventDetails>(`/events/${id}/details`).then(setDetails).catch((e) => setError(e instanceof ApiError ? e.message : "Evento no encontrado"));
   }, [id, load]);
 
+  const open = event?.status === "CONFIRMED";
   const people = (s?: RsvpStatus) => guests.filter((g) => !s || g.rsvp_status === s).reduce((a, g) => a + g.party_size, 0);
   const groups = useMemo(() => [...new Set(guests.map((g) => g.group_name).filter(Boolean))] as string[], [guests]);
   const menu = details?.menu_options ?? [];
@@ -64,7 +68,7 @@ export default function GuestsPage() {
     body.append("file", file);
     try {
       const r = await api<{ imported: number }>(`/events/${id}/guests/import`, { method: "POST", body });
-      setNotice(`Se importaron ${r.imported} filas.`);
+      setNotice(`Se ${r.imported === 1 ? "importó" : "importaron"} ${plural(r.imported, "fila", "filas")}.`);
       load();
     } catch (e) {
       const errors = (e instanceof ApiError && (e.detail as { errors?: ImportErrorRow[] })?.errors) || [];
@@ -81,7 +85,7 @@ export default function GuestsPage() {
     setNotice("");
     try {
       const r = await api<{ queued: number }>(`/events/${id}/invitations/send`, { method: "POST" });
-      setNotice(r.queued ? `Se están enviando ${r.queued} invitaciones por WhatsApp.` : "Todas las filas ya recibieron su invitación.");
+      setNotice(r.queued ? `Se ${r.queued === 1 ? "está" : "están"} enviando ${plural(r.queued, "invitación", "invitaciones")} por WhatsApp.` : "Todas las filas ya recibieron su invitación.");
       setTimeout(load, 2000);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudieron enviar las invitaciones");
@@ -94,13 +98,13 @@ export default function GuestsPage() {
     `rounded-full border px-3 py-1 text-label ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
 
   return (
-    <main className="flex-1 space-y-6 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 space-y-6 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl text-on-surface">Lista de Invitados &amp; RSVP</h1>
           <p className="max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
         </div>
-        <div className="flex gap-3">
+        {open && <div className="flex flex-wrap gap-3">
           <label className={`flex cursor-pointer items-center gap-2 rounded-control border border-outline bg-surface px-4 py-2 font-semibold text-on-surface shadow-card hover:bg-surface-low ${busy ? "pointer-events-none opacity-60" : ""}`}>
             <span className="material-symbols-outlined" aria-hidden>upload_file</span>
             Importar Excel (.xlsx)
@@ -114,8 +118,9 @@ export default function GuestsPage() {
               Enviar invitaciones por WhatsApp
             </button>
           )}
-        </div>
+        </div>}
       </div>
+      {event && <EventFinished event={event} />}
 
       {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
@@ -130,7 +135,7 @@ export default function GuestsPage() {
         </section>
       )}
 
-      {details && (
+      {details && open && (
         <details open={!details.configured} className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <summary className="cursor-pointer text-card text-on-surface">
             Datos del evento {details.configured ? `· ${details.host_names}${details.rsvp_deadline ? ` · confirmar antes del ${shortDate(details.rsvp_deadline)}` : ""}` : "(complétalos antes de enviar invitaciones)"}
@@ -144,7 +149,7 @@ export default function GuestsPage() {
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section aria-labelledby="estatus-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <h2 id="estatus-title" className="text-card text-on-surface">Estatus general de confirmación</h2>
-          <div className="mt-4 grid grid-cols-4 gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {([["Total invitados", people(), "bg-surface-low text-on-surface"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
               ["Pendientes", people("PENDING"), "bg-[#FFF8E6] text-gold-ink"], ["No asistirán", people("DECLINED"), "bg-surface-low text-on-surface-variant"]] as const)
               .map(([label, n, cls]) => (
@@ -172,13 +177,13 @@ export default function GuestsPage() {
       <section aria-label="Invitados" className="rounded-card border border-outline bg-surface shadow-card">
         <div className="space-y-3 border-b border-outline p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="relative min-w-72 flex-1">
+            <label className="relative min-w-0 flex-1 basis-72">
               <span className="sr-only">Buscar invitado</span>
               <span className="material-symbols-outlined absolute left-3 top-2 text-on-surface-variant" aria-hidden>search</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre, familia, teléfono o mesa…"
                 className="h-10 w-full rounded-control border border-outline bg-background pl-10 pr-3" />
             </label>
-            <div role="group" aria-label="Estado RSVP" className="flex gap-1">
+            <div role="group" aria-label="Estado RSVP" className="flex flex-wrap gap-1">
               {(["", "CONFIRMED", "PENDING", "DECLINED"] as const).map((s) => (
                 <button key={s || "todos"} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={chip(status === s)}>
                   {s ? RSVP_LABEL[s] : "Todos"} ({guests.filter((g) => !s || g.rsvp_status === s).length})
@@ -203,7 +208,7 @@ export default function GuestsPage() {
             ))}
           </div>
         </div>
-        <table className="w-full text-left">
+        <div className="relative overflow-x-auto"><table className="w-full text-left">
           <thead className="bg-surface-low text-label uppercase text-on-surface-variant">
             <tr>
               <th className="px-4 py-3">Invitado / teléfono</th><th className="px-4 py-3">Grupo</th><th className="px-4 py-3">Pases</th>
@@ -237,15 +242,17 @@ export default function GuestsPage() {
                   {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
                 </td>
                 <td className="px-4 py-3">
-                  <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
-                    <span className="material-symbols-outlined" aria-hidden>edit</span>
-                  </button>
+                  {open && (
+                    <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
+                      <span className="material-symbols-outlined" aria-hidden>edit</span>
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
-        <p className="p-4 text-on-surface-variant">Mostrando {shown.length} de {guests.length} filas ({people()} personas)</p>
+        </table></div>
+        <p className="p-4 text-on-surface-variant">Mostrando {shown.length} de {plural(guests.length, "fila", "filas")} ({people()} personas)</p>
       </section>
 
       <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)}

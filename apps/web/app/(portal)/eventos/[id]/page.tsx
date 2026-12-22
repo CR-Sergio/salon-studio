@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { EventFinished } from "@/components/EventFinished";
+import { usePortal } from "@/components/PortalContext";
 import { api, ApiError, LATE_TAP_LABEL, type RsvpSummary } from "@/lib/api";
-import { dateTime, shortDate } from "@/lib/format";
+import { plural, dateTime, shortDate } from "@/lib/format";
 
 // B01 · Panel del anfitrión (Op §3.3; SPRINT11_DISENO §6.5). Cuenta PERSONAS (suma de pases, Q5). "Sin recargar" con una
 // consulta cada 5 s (atajo del diseño; con muchos anfitriones a la vez, pasar a SSE).
@@ -15,6 +17,7 @@ const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100)
 
 export default function EventPanelPage() {
   const { id } = useParams<{ id: string }>();
+  const { user } = usePortal();
   const [s, setS] = useState<RsvpSummary | null>(null);
   const [error, setError] = useState("");
   const [resent, setResent] = useState<Record<string, string>>({}); // Q25: resultado de "Reenviar pase" por fila
@@ -44,34 +47,38 @@ export default function EventPanelPage() {
 
   if (!s) return <main className="flex-1 px-8 pt-6 text-on-surface-variant">{error || "Cargando…"}</main>;
   const { people, event } = s;
+  const open = event.status === "CONFIRMED";
   const chosen = s.dishes.reduce((a, d) => a + d.count, 0);
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="mx-auto max-w-2xl space-y-5">
+        <EventFinished event={event} />
         <section className="overflow-hidden rounded-card bg-navy text-white shadow-card">
           <div className="px-6 pb-5 pt-6">
-            <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
-              <span className="material-symbols-outlined text-sm" aria-hidden>favorite</span>En planeación activa
-            </span>
+            {open && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
+                <span className="material-symbols-outlined text-sm" aria-hidden>favorite</span>{event.days_left < 0 ? "Evento realizado" : "En planeación activa"}
+              </span>
+            )}
             <p className="mt-4 flex items-center gap-1 text-white/80">
               <span className="material-symbols-outlined text-base" aria-hidden>apartment</span>
               {event.location} · {shortDate(event.event_date)}
             </p>
             <h1 className="font-display text-3xl">{event.title}</h1>
           </div>
-          <div className="flex items-center justify-between bg-surface px-6 py-4 text-on-surface">
+          {open && <div className="flex items-center justify-between bg-surface px-6 py-4 text-on-surface">
             <div className="flex items-center gap-3">
               <span className="grid h-11 w-11 place-items-center rounded-full bg-navy text-white">
                 <span className="material-symbols-outlined" aria-hidden>hourglass_top</span>
               </span>
               <div>
-                <p className="text-on-surface-variant">Faltan para el gran día</p>
-                <p className="font-display text-2xl">{event.days_left} días</p>
+                <p className="text-on-surface-variant">{event.days_left > 0 ? "Faltan para el gran día" : event.days_left === 0 ? "El gran día" : "El gran día fue hace"}</p>
+                <p className="font-display text-2xl">{event.days_left === 0 ? "es hoy" : plural(Math.abs(event.days_left), "día", "días")}</p>
               </div>
             </div>
             <span className="rounded-full border border-outline px-3 py-1 text-label text-gold-ink">{shortDate(event.event_date)}</span>
-          </div>
+          </div>}
         </section>
 
         <section aria-labelledby="rsvp-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
@@ -102,7 +109,7 @@ export default function EventPanelPage() {
           <div className="mt-4 rounded-card bg-surface-low p-4">
             <p className="flex justify-between text-label uppercase text-on-surface">
               <span>Elección de menú banquete</span>
-              <span className="normal-case text-on-surface-variant">{chosen} elecciones</span>
+              <span className="normal-case text-on-surface-variant">{plural(chosen, "elección", "elecciones")}</span>
             </p>
             <ul className="mt-3 space-y-3">
               {s.dishes.map((d, i) => (
@@ -125,7 +132,7 @@ export default function EventPanelPage() {
           <dl className="mt-4 grid grid-cols-2 gap-3 text-on-surface">
             <div className="rounded-control border border-outline p-3">
               <dt className="text-label text-on-surface-variant">Invitaciones enviadas</dt>
-              <dd className="font-semibold">{s.invitations.sent} de {s.invitations.rows} filas</dd>
+              <dd className="font-semibold">{s.invitations.sent} de {plural(s.invitations.rows, "fila", "filas")}</dd>
             </div>
             <div className="rounded-control border border-outline p-3">
               <dt className="text-label text-on-surface-variant">Personas sin mesa</dt>
@@ -142,7 +149,7 @@ export default function EventPanelPage() {
           </dl>
         </section>
 
-        {s.without_pass.length > 0 && (
+        {open && s.without_pass.length > 0 && (
           <section aria-labelledby="sin-pase-title" className="rounded-card border border-error/30 bg-error-bg p-5 shadow-card">
             <h2 id="sin-pase-title" className="text-card text-error">Sin pase enviado</h2>
             <p className="text-on-surface-variant">Estas filas están confirmadas, pero su pase no salió por WhatsApp (sin teléfono o sin cupo del plan).</p>
@@ -190,6 +197,15 @@ export default function EventPanelPage() {
               <span className="text-on-surface-variant">Lista y código QR</span>
             </span>
           </Link>
+          {user.role !== "HOST" && (
+            <Link href={`/eventos/${id}/cierre`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
+              <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>lock</span>
+              <span>
+                <span className="block font-semibold text-on-surface">Cierre del evento</span>
+                <span className="text-on-surface-variant">Asistencia, consumos extra, encuesta y cancelación</span>
+              </span>
+            </Link>
+          )}
         </section>
       </div>
     </main>

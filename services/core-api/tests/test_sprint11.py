@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app import ai, guest_flow, modules, passes
 from app.clock import DEFAULT_TIMEZONE, now_utc, today_in
-from app.models import (Event, EventTable, Guest, HostInvite, Invitation, Lead, LeadActivity, LeadStage, Quotation, QuotationStatus, RsvpStatus, Tenant,
+from app.models import (Event, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, LeadActivity, LeadStage, Quotation, QuotationStatus, RsvpStatus, Tenant,
                         UsageEvent, UsageKind, User, UserRole)
 from app.routers import events as events_router
 from app.routers import whatsapp
@@ -298,11 +298,12 @@ def test_r3b_sent_at_se_escribe_al_autorizar_la_invitacion(client, env, db):
     assert db.scalar(select(UsageEvent.quantity).where(UsageEvent.tenant_id == env["tid"])) == 1
 
 
-def test_r3_un_evento_que_no_acepta_mensajes_no_autoriza_nada(client, env, db, monkeypatch):
+def test_r3_un_evento_que_no_acepta_mensajes_no_autoriza_nada(client, env, db):
     """R3 · camino de §8.3: Enviar → el ADMIN cancela → sale la invitación. La autorización revisa el evento en cada mensaje."""
     setup_guests(client, env)
     inv = send_all(client, env, db)[LOPEZ]
-    monkeypatch.setattr(guest_flow, "accepts_guest_messages", lambda event: False)  # lo que hará la cancelación del 11b
+    env["ev"].status, env["ev"].cancelled_at = EventStatus.CANCELLED, now_utc()
+    db.commit()
     r = authorize(client, env, inv.id, "INVITATION")
     assert (r.status_code, r.json()["detail"]["code"]) == (403, "EVENT_NOT_OPEN")
     assert invitation_of(db, str(inv.guest_id)).sent_at is None

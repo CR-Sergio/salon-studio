@@ -63,3 +63,91 @@ def test_correo_de_empleado_u_otro_salon_deja_nota_y_no_liga(client, db, env, jo
     assert lead["id"] and not db.scalar(select(HostInvite.id).where(HostInvite.lead_id == uuid.UUID(lead["id"])))
     assert db.get(Lead, uuid.UUID(lead["id"])).stage == LeadStage.WON
     assert any("correo" in d and "otro" in d for d in _activity(client, env, lead))
+
+
+def _again(client, env, lead, q, **patch):  # noqa: F811
+    """Cancela, corrige el correo si viene, y aparta otra vez."""
+    assert client.post(f"/api/v1/events/{q['event_id']}/cancel", json={"reason": "x"}, headers=env["h_admin"]).status_code == 200
+    if patch:
+        assert client.patch(f"/api/v1/crm/leads/{lead['id']}", json=patch, headers=env["h"]).status_code == 200
+    q2 = client.post(Q, json={"lead_id": lead["id"]}, headers=env["h"]).json()
+    client.patch(f"{Q}/{q2['id']}", json={"event_date": DAY_2, "location_id": q["location_id"], "guest_count": 100}, headers=env["h"])
+    client.post(f"{Q}/{q2['id']}/items", json={"catalog_item_id": q["items"][0]["catalog_item_id"], "quantity": 1}, headers=env["h"])
+    client.post(f"{Q}/{q2['id']}/send", headers=env["h"])
+    total = client.post(f"{Q}/{q2['id']}/accept", headers=env["h"]).json()["total"]
+    r = client.post(f"{Q}/{q2['id']}/payments", json={"kind": "DEPOSIT", "amount": total}, headers=env["h"]).json()
+    assert r["event_id"] and r["event_id"] != q["event_id"]
+    return r
+
+
+def _activate(client, link, email):
+    r = client.post(f"/api/v1/public/host-invites/{link.rsplit('/', 1)[1]}", json={"email": email, "password": "contraseña-larga"})
+    assert r.status_code == 200, r.text
+
+
+def _hosts(db):
+    db.expire_all()
+    return sorted(db.scalars(select(User.email).where(User.role == UserRole.HOST)))
+
+
+@pytest.mark.parametrize("activated", [True, False])
+def test_quien_cancela_y_vuelve_a_contratar_conserva_su_cuenta(client, db, env, jobs, activated):  # noqa: F811
+    """El lead no dio correo: activa su panel con el suyo (o nunca lo abre), cancela y aparta otra fecha (P-42, P-43)."""
+    lead, q = _won(client, db, env, None, "Lucía")
+    link = jobs[-1]["text"].split()[-1]
+    if activated:
+        _activate(client, link, "lucia@correo.example")
+    _again(client, env, lead, q)
+    assert len(_hosts(db)) == 1
+    new_link = jobs[-1]["text"].split()[-1]
+    assert new_link.endswith("/anfitrion") if activated else ("/anfitrion/acceso/" in new_link and new_link != link)
+
+
+def test_un_lead_ligado_a_otra_cuenta_nunca_recibe_su_token(client, db, env, jobs):  # noqa: F811
+    _won(client, db, env, "repetido@example.com", "Camila")  # sin activar
+    lead, q = _won(client, db, env, "repetido@example.com", "Camila Dos", DAY_2)
+    _again(client, env, lead, q)
+    assert jobs[-1]["text"].split()[-1].endswith("/anfitrion") and _hosts(db) == ["repetido@example.com"]
+
+
+def _events_seen(client, db, email):
+    from app.security import create_token
+    user = db.scalar(select(User).where(User.email == email))
+    return [e["id"] for e in client.get("/api/v1/events", headers={"Authorization": f"Bearer {create_token(user)}"}).json()]
+
+
+@pytest.mark.parametrize("new_email", ["nuevo", "otro anfitrión", "empleado"])
+def test_con_el_correo_corregido_el_dueno_anterior_deja_de_ver_sus_eventos(client, db, env, jobs, make_user, new_email):  # noqa: F811
+    tenant = db.get(Tenant, db.scalar(select(User.tenant_id).where(User.role == UserRole.ADMIN)))
+    _, ana = _won(client, db, env, "ana@example.com", "Ana")
+    _activate(client, jobs[-1]["text"].split()[-1], "ana@example.com")
+    lead, q = _won(client, db, env, "ana@example.com", "Beto", DAY_2)  # capturado con el correo de Ana
+    email = {"nuevo": lambda: "beto@example.com", "otro anfitrión": lambda: make_user(role=UserRole.HOST, tenant=tenant)[0].email,
+             "empleado": lambda: make_user(role=UserRole.SALES, tenant=tenant)[0].email}[new_email]()
+    r = _again(client, env, lead, q, email=email)
+    assert _events_seen(client, db, "ana@example.com") == [ana["event_id"]]
+    if new_email == "nuevo":
+        assert "/anfitrion/acceso/" in jobs[-1]["text"]
+    if new_email == "otro anfitrión":
+        assert r["event_id"] in _events_seen(client, db, email)
+
+
+def test_quien_ya_activo_su_cuenta_la_conserva_aunque_cambie_su_correo_en_el_lead(client, db, env, jobs):  # noqa: F811
+    lead, q = _won(client, db, env, "ana@example.com", "Ana")
+    _activate(client, jobs[-1]["text"].split()[-1], "ana@example.com")
+    _again(client, env, lead, q, email="ana.nueva@example.com")
+    assert jobs[-1]["text"].split()[-1].endswith("/anfitrion") and _hosts(db) == ["ana@example.com"]
+
+
+def test_el_enlace_nuevo_lleva_el_correo_corregido(client, db, env, jobs):  # noqa: F811
+    lead, q = _won(client, db, env, "tresmal@example.com", "Tres")
+    _again(client, env, lead, q, email="tresbien@example.com")
+    assert "/anfitrion/acceso/" in jobs[-1]["text"] and _hosts(db) == ["tresbien@example.com"]
+
+
+def test_quien_no_activo_y_cambia_al_correo_de_otro_anfitrion_queda_en_esa_cuenta(client, db, env, jobs, make_user):  # noqa: F811
+    tenant = db.get(Tenant, db.scalar(select(User.tenant_id).where(User.role == UserRole.ADMIN)))
+    carla = make_user(role=UserRole.HOST, tenant=tenant)[0].email
+    lead, q = _won(client, db, env, "ana@example.com", "Ana")  # nunca abre su enlace
+    r = _again(client, env, lead, q, email=carla)
+    assert r["event_id"] in _events_seen(client, db, carla)

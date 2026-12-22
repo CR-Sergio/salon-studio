@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 from app import guest_flow as gf
 from app import passes
-from app.models import RsvpStatus, Tenant
+from app.models import EventStatus, RsvpStatus, Tenant
 
 EVENT, OTHER_EVENT, GUEST = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 MENU = SimpleNamespace(menu_options=[{"code": "RES", "name": "Res", "button": "Res"}], rsvp_deadline=None)
@@ -87,8 +87,8 @@ def test_pase_de_un_invitado_que_declino_se_rechaza_sin_red(key, offline):
     private, public = key
     token = passes.sign(private, EVENT, GUEST)
     row = gf.Row(RsvpStatus.PENDING, 4, {}, None, None)
-    confirmed = gf.apply_tap(row, SimpleNamespace(), MENU, gf.PickDish(GUEST, "RES"), None, False, passes.qr_hash(token)).row
-    declined = gf.apply_tap(confirmed, SimpleNamespace(), MENU, gf.Decline(GUEST), None, False, passes.qr_hash(token)).row
+    confirmed = gf.apply_tap(row, SimpleNamespace(status=EventStatus.CONFIRMED), MENU, gf.PickDish(GUEST, "RES"), None, False, passes.qr_hash(token)).row
+    declined = gf.apply_tap(confirmed, SimpleNamespace(status=EventStatus.CONFIRMED), MENU, gf.Decline(GUEST), None, False, passes.qr_hash(token)).row
     rows = [{"qr_code_hash": r.qr_code_hash, "name": "Familia López", "party_size": r.party_size, "table": None, "menu_counts": r.menu_counts}
             for r in (declined,) if r.rsvp_status == RsvpStatus.CONFIRMED]
     assert passes.verify(public, token, EVENT) == GUEST  # la firma sola no basta

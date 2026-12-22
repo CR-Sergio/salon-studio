@@ -14,7 +14,7 @@ from app.activity import log
 from app.agenda import hours_left, taken_by_other
 from app.db import get_db
 from app.hosts import token_hash
-from app.models import AIRenderCache, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
+from app.models import AIRenderCache, EventStatus, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
 from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
@@ -60,7 +60,8 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
                        "total": str(i.line_total)} for i in out.items],
             "breakdown": out.breakdown, "accepted_at": out.accepted_at, "hold_expires_at": out.hold_expires_at,
             "hold_hours": hours_left(out.hold_expires_at) if out.hold_expires_at else get_rules(db, q.tenant_id).tentative_hold_hours,
-            "event_confirmed": out.event_id is not None, "date_held_by_other": out.date_held_by_other,
+            "event_confirmed": out.event_id is not None and out.event_status != EventStatus.CANCELLED,
+            "event_cancelled": out.event_status == EventStatus.CANCELLED, "date_held_by_other": out.date_held_by_other,
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
             "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
             "payment": proposals.PAYMENT_PROVIDER.instructions(tenant.name)}

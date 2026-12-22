@@ -12,13 +12,17 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.activity import log
 from app.db import get_db
-from app.models import Appointment, AppointmentStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, User, UserRole
+from app.models import (
+    Appointment, AppointmentStatus, Event, EventStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, Quotation,
+    QuotationStatus, User, UserRole,
+)
 from app.schemas import (
     ActivityOut,
     AppointmentIn,
     AppointmentOut,
     AppointmentUpdate,
     LeadCreate,
+    LeadEvent,
     LeadFields,
     LeadOut,
     LeadUpdate,
@@ -77,9 +81,37 @@ def _next_appointments(db: Session, leads: list[Lead]) -> dict[uuid.UUID, Appoin
     return {a.lead_id: a for a in rows}  # orden descendente: la más próxima queda al final y gana
 
 
+def latest_events(db: Session, leads: list[Lead]) -> dict[uuid.UUID, Event]:
+    """El evento confirmado de cada lead o, si no tiene, el último que se canceló o cerró."""
+    rows = db.execute(
+        select(Quotation.lead_id, Event)
+        .join(Event, Event.quotation_id == Quotation.id)
+        .where(Quotation.lead_id.in_([lead.id for lead in leads]))
+        .order_by(Event.status == EventStatus.CONFIRMED, Quotation.accepted_at.asc().nulls_first())
+    ).all()
+    return dict(rows)
+
+
+def _deposit_quotations(db: Session, leads: list[Lead]) -> dict[uuid.UUID, uuid.UUID]:
+    rows = db.execute(
+        select(Quotation.lead_id, Quotation.id)
+        .outerjoin(Event, Event.quotation_id == Quotation.id)
+        .where(Quotation.lead_id.in_([lead.id for lead in leads]), Quotation.status == QuotationStatus.ACCEPTED, Event.id.is_(None))
+        .order_by(Quotation.accepted_at)
+    ).all()
+    return dict(rows)
+
+
 def _out(db: Session, leads: list[Lead], model=LeadOut) -> list:
     nxt = _next_appointments(db, leads)
-    return [model.model_validate(lead).model_copy(update={"next_appointment": nxt.get(lead.id)}) for lead in leads]
+    events, deposits = latest_events(db, leads), _deposit_quotations(db, leads)
+    return [
+        model.model_validate(lead).model_copy(update={
+            "next_appointment": nxt.get(lead.id), "deposit_quotation_id": deposits.get(lead.id),
+            "event": LeadEvent.model_validate(events[lead.id]) if lead.id in events else None,
+        })
+        for lead in leads
+    ]
 
 
 def _with_duplicates(db: Session, lead: Lead) -> LeadWriteOut:

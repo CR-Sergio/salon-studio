@@ -5,14 +5,17 @@ import { ROLE_LABEL, session } from "@/lib/api";
 import { usePortal } from "./PortalContext";
 
 // IDENTIDAD_VISUAL.md · barra superior: recinto, buscador, + Nuevo lead, notificaciones, ayuda y usuario
-export function Topbar() {
+export function Topbar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const router = useRouter();
   const { user, openNewLead: onNewLead, locations, activeLocationId, setActiveLocationId } = usePortal();
   const initials = user.full_name.split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-outline/60 bg-surface px-8 shadow-card">
-      <div className={`flex items-center gap-6 ${user.role === "HOST" ? "invisible" : ""}`}>
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between border-b border-outline/60 bg-surface px-4 shadow-card md:px-8">
+      <button type="button" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu} className="rounded-control p-2 text-on-surface md:hidden">
+        <span className="material-symbols-outlined" aria-hidden>menu</span>
+      </button>
+      <div className={`hidden items-center gap-6 md:flex ${user.role === "HOST" ? "invisible" : ""}`}>
         {/* Recinto activo (DEC Sprint 2): filtra el Kanban por recinto preferido del lead */}
         <label className="relative flex items-center gap-2 rounded-control border border-outline bg-surface-low py-1.5 pl-3 pr-8 hover:border-on-surface-variant">
           <span className="material-symbols-outlined icon-fill text-gold" aria-hidden>location_city</span>
@@ -52,11 +55,11 @@ export function Topbar() {
           <span className="material-symbols-outlined text-base" aria-hidden>add</span>
           Nuevo lead
         </button>}
-        <div className="mx-1 h-5 w-px bg-outline" />
-        <button type="button" disabled title="Notificaciones (próximamente)" aria-label="Notificaciones" className="rounded-control p-2 text-on-surface-variant">
+        <div className="mx-1 hidden h-5 w-px bg-outline md:block" />
+        <button type="button" disabled title="Notificaciones (próximamente)" aria-label="Notificaciones" className="hidden rounded-control p-2 text-on-surface-variant md:block">
           <span className="material-symbols-outlined text-xl" aria-hidden>notifications</span>
         </button>
-        <button type="button" disabled title="Ayuda (próximamente)" aria-label="Ayuda" className="rounded-control p-2 text-on-surface-variant">
+        <button type="button" disabled title="Ayuda (próximamente)" aria-label="Ayuda" className="hidden rounded-control p-2 text-on-surface-variant md:block">
           <span className="material-symbols-outlined text-xl" aria-hidden>help_outline</span>
         </button>
         <div className="flex items-center gap-2.5 pl-2">

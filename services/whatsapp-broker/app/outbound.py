@@ -8,6 +8,7 @@ import logging
 import uuid
 from contextlib import contextmanager
 
+import httpx
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -116,7 +117,12 @@ def send_guest_pass(job: dict) -> dict:
         outs = [(pass_template(p["image"]), "template") for p, kind in outs if kind == "image"]
     with _as_http():
         for payload, kind in outs:
-            send(channel, contact, payload, kind=kind, module="GUESTS", guest=guest)
+            try:
+                send(channel, contact, payload, kind=kind, module="GUESTS", guest=guest)
+            except httpx.HTTPError as e:
+                if kind != "location":
+                    raise
+                log.warning("el pase salió sin su ubicación: %s", type(e).__name__)
     return {"ok": True}
 
 
@@ -166,3 +172,59 @@ def send_guest_invitations(job: dict) -> None:
         with engine.connect() as conn:
             pid = conn.execute(select(messages.c.provider_message_id).where(messages.c.id == mid)).scalar()
         _delivery(tenant_id, item["invitation_id"], "SENT", pid)
+
+
+# ---------- Sprint 11b · aviso de cancelación (P-42) y encuesta (C05) ----------
+def _template(name: str, params: list, payloads: tuple[str, ...] = ()) -> dict:
+    return {"type": "template", "template": {"name": name, "language": {"code": "es_MX"}, "components": [
+        {"type": "body", "parameters": [{"type": "text", "text": str(p)[:1000]} for p in params]},
+        *({"type": "button", "sub_type": "quick_reply", "index": str(i), "parameters": [{"type": "payload", "payload": p}]}
+          for i, p in enumerate(payloads))]}}
+
+
+def cancel_template(v: dict) -> dict:
+    """Plantilla `aviso_cancelacion`: nombre, evento, fecha, recinto y la frase final (reembolso o a quién escribir)."""
+    return _template("aviso_cancelacion", [v["name"], v["event"], _dmy(v["event_date"]), v["location"], v["detail"]])
+
+
+def survey_template(survey_id: str, v: dict) -> dict:
+    """Plantilla `encuesta_evento` con la primera pregunta y sus 3 botones (forma B, Q28)."""
+    return _template("encuesta_evento", [v["name"], v["event"], v["location"]], tuple(f"enc:{survey_id}:salon:{x}" for x in ("5", "4", "bajo")))
+
+
+def send_host_cancel_notice(job: dict) -> str | None:
+    """El anfitrión va por el módulo comercial, como su acceso (P-43). Regresa por qué no salió, para que el portal lo diga."""
+    host = job["host"]
+    try:
+        channel = _channel(job["tenant_id"])
+        with _as_http():
+            send(channel, _contact(channel, str(host["phone"]), host.get("lead_id")), cancel_template(host["vars"]), kind="template")
+    except HTTPException as e:
+        return e.detail.get("code", "NOT_SENT") if isinstance(e.detail, dict) else "NOT_SENT"
+    except Exception as e:  # noqa: BLE001 · falla del proveedor: la cancelación ya quedó guardada
+        log.warning("aviso de cancelación al anfitrión sin enviar: %s", type(e).__name__)
+        return "PROVIDER_ERROR"
+    return None
+
+
+def _send_outgoing(item: dict, key: str, purpose: str, payload: dict) -> None:
+    """Un mensaje del tick (core-api app/outgoing.py). authorize-send escribe sent_at una sola vez; si el proveedor falla,
+    `send` avisa y el core-api lo vuelve a dar más tarde."""
+    tenant_id, row_id = item["tenant_id"], item[key]
+    try:
+        channel = _channel(tenant_id)
+    except HTTPException:
+        log.warning("%s %s sin canal de WhatsApp activo", purpose, row_id)
+        return
+    try:
+        send(channel, _contact(channel, str(item["phone"]), None), payload, kind="template", module="GUESTS", guest={key: row_id, "purpose": purpose})
+    except Exception as e:  # noqa: BLE001 · uno que no sale no detiene a los demás
+        log.warning("%s %s sin enviar: %s", purpose, row_id, type(e).__name__)
+
+
+def send_guest_cancel_notice(item: dict) -> None:
+    _send_outgoing(item, "notice_id", "CANCEL_NOTICE", cancel_template(item["vars"]))
+
+
+def send_survey(item: dict) -> None:
+    _send_outgoing(item, "survey_id", "SURVEY", survey_template(item["survey_id"], item["vars"]))

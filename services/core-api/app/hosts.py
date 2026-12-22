@@ -7,7 +7,7 @@ import logging
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -33,8 +33,20 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si no hay a quién avisar.
     Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
+    host = host_of(db, lead)
+    own = bool(host) and owns_host_account(db, lead, host)
+    # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
+    # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
+    if host and host.session_version and (own or (lead.email or host.email).lower() == host.email):
+        log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel (P-43)")
+        return f"{WEB_PUBLIC_URL}/anfitrion"
     email = (lead.email or placeholder_email(lead)).lower()
-    existing = db.scalar(select(User).where(User.email.in_([email, placeholder_email(lead)])))
+    existing = db.scalar(select(User).where(User.email == email))
+    if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
+        host.email = email
+        return new_invite(db, lead, host.id)
+    if host and not own and existing != host:  # se le corrigió el correo: el dueño del anterior deja de ver sus eventos
+        db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
     if existing is None:
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
                     full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
@@ -43,8 +55,6 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
         db.flush()
         log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
         return new_invite(db, lead, user.id)
-    if existing.email == placeholder_email(lead):
-        return None
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
         log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
         # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la

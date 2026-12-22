@@ -21,10 +21,10 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import ai, clock, modules
+from app import ai, clock, modules, outgoing
 from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
 from app.db import get_db
-from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, Location, Module, Tenant, UsageKind, User,
+from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageKind, User,
                         WaChannel, WaContact, WaMessage, WaTemplate)
 from app.phones import to_e164
 from app.schemas import Phone
@@ -75,10 +75,27 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
             from app.routers.guest_tools import authorize_guest_message  # diferido: guest_tools importa este módulo
             authorize_guest_message(db, tenant.id, body.get("guest") or {})
         modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
-    except HTTPException:
+    except HTTPException as e:
         db.rollback()
+        if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and (body.get("guest") or {}).get("purpose") in ("SURVEY", "CANCEL_NOTICE"):
+            outgoing.skip(db, body["guest"])  # Q37: sin cupo no se reintenta
         raise
     modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
+    db.commit()
+    return {"ok": True}
+
+
+@internal.post("/send-failed")
+async def send_failed(request: Request, db: Session = Depends(get_db)):
+    """El proveedor no aceptó un mensaje ya autorizado: se devuelve al cupo del plan y se borra su marca de enviado."""
+    body = await signed_body(request)
+    tenant, guest = _tenant(db, body["tenant_id"]), body.get("guest") or {}
+    if outgoing.is_outgoing(guest):
+        outgoing.failed(db, tenant.id, guest)
+    else:
+        from app.routers.guest_tools import unmark_sent  # diferido, como arriba
+        unmark_sent(db, tenant.id, guest)
+        modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=-1)
     db.commit()
     return {"ok": True}
 
@@ -134,7 +151,7 @@ def event_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     today = clock.tenant_today(db, tenant_id)
     rows = db.execute(select(Event, EventDetails, Location).join(EventDetails, EventDetails.event_id == Event.id)
                       .join(Location, Location.id == Event.location_id)
-                      .where(Event.tenant_id == tenant_id, Event.event_date >= today)).all()
+                      .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Event.event_date >= today)).all()
     docs = []
     for ev, d, loc in rows:
         parts = [_s(f"Evento: {ev.title}, el {ev.event_date:%d/%m/%Y}"), _s(f"Anfitriones: {d.host_names}"),
@@ -270,7 +287,7 @@ def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: Us
     contact = db.scalar(select(WaContact).where(WaContact.channel_id == channel.id, WaContact.phone == phone))
     if contact is None:
         return {"mode": "BOT", "messages": []}
-    rows = list(db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at, WaMessage.id).limit(200)))
+    rows = list(db.scalars(select(WaMessage).where(WaMessage.contact_id == contact.id).order_by(WaMessage.created_at.desc(), WaMessage.id.desc()).limit(200)))[::-1]
     raw = _simulator_raw([m.provider_message_id for m in rows if m.direction == "OUT" and MASKED in json.dumps(m.body, ensure_ascii=False)])
     return {"mode": contact.mode, "messages": [{"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": raw.get(m.provider_message_id, m.body),
                                                  "sender": m.sender, "status": m.status, "created_at": m.created_at.isoformat()} for m in rows]}

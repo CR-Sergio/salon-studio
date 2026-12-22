@@ -59,7 +59,7 @@ export default function QuotationsPage() {
       {quotes === null && !error && <p className="mt-6 text-on-surface-variant">Cargando cotizaciones…</p>}
       {quotes?.length === 0 && <p className="mt-6 rounded-card border border-dashed border-outline bg-surface p-10 text-center">Aún no hay cotizaciones.</p>}
       {!!quotes?.length && (
-        <div className="mt-6 overflow-hidden rounded-card border border-outline bg-surface shadow-card">
+        <div className="mt-6 overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
           <table className="w-full text-left">
             <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
               <tr>

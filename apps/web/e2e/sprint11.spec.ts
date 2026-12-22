@@ -13,10 +13,11 @@ const MENU = [
   { code: "VEGANO", name: "Risotto Silvestre Vegano", button: "Vegano" },
   { code: "INFANTIL", name: "Menú Infantil Especial", button: "Infantil" },
 ];
-type Ev = { id: string; title: string; event_date: string };
+type Ev = { id: string; title: string; event_date: string; status: string };
 
 async function events(page: Page, headers: Record<string, string>): Promise<Ev[]> {
-  return (await page.request.get(`${API}/api/v1/events`, { headers })).json();
+  const all: Ev[] = await (await page.request.get(`${API}/api/v1/events`, { headers })).json();
+  return all.filter((e) => e.status === "CONFIRMED"); // otras pruebas cancelan y cierran los suyos
 }
 
 async function details(page: Page, headers: Record<string, string>, ev: Ev) {

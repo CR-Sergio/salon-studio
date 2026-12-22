@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, mod
 
 from app.models import (
     RenderLevel,
-    AppointmentStatus, CatalogCategory, ChargeUnit, EventType, LeadSource, LeadStage, LightingPreset, PaymentKind, QuotationStatus, UserRole,
+    AppointmentStatus, CatalogCategory, ChargeUnit, EventStatus, EventType, LeadSource, LeadStage, LightingPreset, PaymentKind, QuotationStatus, UserRole,
 )
 from app.phones import to_e164
 
@@ -120,6 +120,12 @@ class StageUpdate(BaseModel):
     stage: LeadStage
 
 
+class LeadEvent(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    status: EventStatus
+
+
 class LeadOut(LeadFields):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -130,6 +136,8 @@ class LeadOut(LeadFields):
     updated_at: datetime
     archived_at: datetime | None
     next_appointment: "AppointmentOut | None" = None
+    event: LeadEvent | None = None  # el vigente o, si no hay, el más reciente (A03, Operativo §2.6)
+    deposit_quotation_id: uuid.UUID | None = None  # aceptada y todavía sin evento: espera anticipo (P-16)
 
 
 class LeadRef(BaseModel):
@@ -429,8 +437,12 @@ class QuotationOut(QuotationSummary):
     sent_at: datetime | None = None
     accepted_at: datetime | None = None
     payments: list[PaymentOut] = []
-    paid_total: Decimal = Decimal("0.00")
+    paid_total: Decimal = Decimal("0.00")  # sin REFUND
     event_id: uuid.UUID | None = None
+    # Sprint 11b (P-42): con el evento cancelado, lo reembolsado y su tope
+    event_status: EventStatus | None = None
+    refunded_total: Decimal = Decimal("0.00")
+    refund_amount: Decimal | None = None
     hold_expires_at: datetime | None = None  # apartado vigente de este lead
 
 

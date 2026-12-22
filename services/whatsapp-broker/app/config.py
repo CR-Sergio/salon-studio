@@ -31,6 +31,8 @@ RERANK_MIN = float(os.environ.get("RERANK_MIN", "-6.1"))  # calibrado con eval/r
 # Sprint 10: LOCAL/NUBE se elige en "Procesamiento IA" (core-api); el broker lo relee cada 30 s
 LLM_CONFIG_TTL_S = 30
 
+MAINTENANCE_SECONDS = float(os.environ.get("MAINTENANCE_SECONDS", "300"))  # Sprint 11b: encuestas por salir y borrado P-45
+
 MAX_WEBHOOK_BYTES = 256 * 1024
 MAX_ATTEMPTS = 5
 CONTACT_MESSAGES_PER_MINUTE = 10  # security-review Sprint 9: un número no quema la cuota ni la GPU del salón

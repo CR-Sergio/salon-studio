@@ -16,13 +16,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import clock, modules, ratelimit, storage
+from app import clock, modules, payments, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
 from app.agenda import active_hold, ensure_date_free, taken_by_other
 from app.db import get_db
 from app.models import (
-    AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, HoldStatus, Lead, LeadStage, Location, Module, Payment, Quotation, QuotationItem,
+    AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, EventStatus, HoldStatus, Lead, LeadStage, Location, Module, Payment, PaymentKind, Quotation, QuotationItem,
     QuotationStatus, Tenant, User,
 )
 from app.pdf import quotation_html, to_pdf
@@ -46,7 +46,7 @@ def _get(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False, w
     """`lock`: bloquea la fila hasta el commit, para que dos cambios de estado o pagos simultáneos vayan en fila.
     `write`: el lead archivado solo se consulta (DEC 04/11/2026, borrado de leads = archivado), igual que en leads._editable."""
     query = select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id)
-    q = db.scalar(query.with_for_update() if lock else query)
+    q = db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
     if q is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
     if write:
@@ -58,6 +58,11 @@ def _draft(q: Quotation) -> Quotation:
     if q.status != QuotationStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se edita una cotización en borrador")
     return q
+
+
+def _lock_draft(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
+    get_rules(db, user.tenant_id)  # si faltan las crea con commit: tiene que pasar antes del candado o lo suelta
+    return _draft(_get(db, user, quotation_id, lock=True, write=True))
 
 
 def _items(db: Session, q: Quotation) -> list[QuotationItem]:
@@ -82,10 +87,6 @@ def _recalculate(db: Session, q: Quotation) -> dict:
     return result
 
 
-def _payments(db: Session, q: Quotation) -> list[Payment]:
-    return list(db.scalars(select(Payment).where(Payment.quotation_id == q.id).order_by(Payment.paid_at, Payment.created_at)))
-
-
 def _event(db: Session, q: Quotation) -> Event | None:
     return db.scalar(select(Event).where(Event.quotation_id == q.id))
 
@@ -94,14 +95,15 @@ def _out(db: Session, q: Quotation, breakdown: dict) -> QuotationOut:
     coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
     items = [QuotationItemOut.model_validate(i) for i in _items(db, q)]
     summary = QuotationSummary.model_validate(q).model_dump(exclude={"date_held_by_other"})
-    payments = _payments(db, q)
+    paid = payments.of_quotation(db, q.id)
     event = _event(db, q)
     hold = active_hold(db, q.location_id, q.event_date) if q.location_id and q.event_date and not event else None
     return QuotationOut(
         **summary, coupon_code=coupon.code if coupon else None, surcharge_amount=q.surcharge_amount, tax_amount=q.tax_amount,
         items=items, breakdown=breakdown, sent_at=q.sent_at, accepted_at=q.accepted_at,
-        payments=[PaymentOut.model_validate(p) for p in payments], paid_total=sum((p.amount for p in payments), Decimal("0.00")),
-        event_id=event.id if event else None,
+        payments=[PaymentOut.model_validate(p) for p in paid], paid_total=payments.paid_total(paid),
+        event_id=event.id if event else None, event_status=event.status if event else None,
+        refunded_total=payments.refunded_total(paid), refund_amount=event.refund_amount if event else None,
         hold_expires_at=hold.expires_at if hold and hold.lead_id == q.lead_id else None,
         date_held_by_other=not event and taken_by_other(db, q),
     )
@@ -160,7 +162,10 @@ def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_u
 def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _get(db, user, quotation_id)
     if q.status == QuotationStatus.DRAFT:
-        return _save(db, q)  # A07: los borradores se sincronizan con las reglas vigentes
+        get_rules(db, user.tenant_id)
+        q = _get(db, user, quotation_id, lock=True)
+        if q.status == QuotationStatus.DRAFT:
+            return _save(db, q)  # A07: los borradores se sincronizan con las reglas vigentes
     if _expire_if_due(db, q):
         db.commit()
     return _out(db, q, q.breakdown_json)  # fuera de borrador: el desglose que se envió
@@ -168,7 +173,7 @@ def get_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
 
 @router.post("/{quotation_id}/calculate", response_model=QuotationOut, summary="Recalcula con las reglas vigentes (Operativo §2.2)")
 def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    return _save(db, _draft(_get(db, user, quotation_id, write=True)))
+    return _save(db, _lock_draft(db, user, quotation_id))
 
 
 def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
@@ -182,7 +187,7 @@ def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
 
 @router.patch("/{quotation_id}", response_model=QuotationOut, summary="Cambia fecha, invitados, recinto o cupón")
 def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     data = body.model_dump(exclude_unset=True)
     if "location_id" in data:
         _check_location(db, user, data["location_id"])
@@ -203,7 +208,7 @@ def update_quotation(quotation_id: uuid.UUID, body: QuotationUpdate, user: User 
 
 @router.post("/{quotation_id}/items", response_model=QuotationOut, status_code=status.HTTP_201_CREATED, summary="Agrega un concepto del catálogo")
 def add_item(quotation_id: uuid.UUID, body: QuotationItemIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     item = db.scalar(select(DecorationCatalog).where(DecorationCatalog.id == body.catalog_item_id, DecorationCatalog.tenant_id == user.tenant_id))
     # Operativo §2.2: "consumiendo el catálogo activo"
     if item is None or item.archived_at is not None or not item.available_in_quoter:
@@ -223,7 +228,7 @@ def _get_item(db: Session, q: Quotation, item_id: uuid.UUID) -> QuotationItem:
 
 @router.patch("/{quotation_id}/items/{item_id}", response_model=QuotationOut, summary="Cambia la cantidad de un concepto")
 def update_item(quotation_id: uuid.UUID, item_id: uuid.UUID, body: QuotationItemUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     _get_item(db, q, item_id).quantity = body.quantity
     db.flush()
     return _save(db, q)
@@ -231,7 +236,7 @@ def update_item(quotation_id: uuid.UUID, item_id: uuid.UUID, body: QuotationItem
 
 @router.delete("/{quotation_id}/items/{item_id}", response_model=QuotationOut, summary="Quita un concepto")
 def delete_item(quotation_id: uuid.UUID, item_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, write=True))
+    q = _lock_draft(db, user, quotation_id)
     db.delete(_get_item(db, q, item_id))
     db.flush()
     return _save(db, q)
@@ -306,7 +311,7 @@ def _reject_past_date(db: Session, tenant_id: uuid.UUID, event_date: date | None
 
 @router.post("/{quotation_id}/send", response_model=QuotationOut, summary="Envía la propuesta: congela el desglose y fija la vigencia")
 def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    q = _draft(_get(db, user, quotation_id, lock=True, write=True))
+    q = _lock_draft(db, user, quotation_id)
     if not _items(db, q):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
@@ -376,25 +381,29 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
 
 @router.get("/{quotation_id}/payments", response_model=list[PaymentOut], summary="Pagos registrados")
 def list_payments(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    return _payments(db, _get(db, user, quotation_id))
+    return payments.of_quotation(db, _get(db, user, quotation_id).id)
 
 
 @router.post("/{quotation_id}/payments", response_model=QuotationOut, status_code=status.HTTP_201_CREATED,
              summary="Registra un pago (P-16). Al cubrir el anticipo se confirma el evento y el lead pasa a WON (Operativo §2.3)")
 def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q = _get(db, user, quotation_id, lock=True)  # pagos de la misma cotización en fila: no se pasa del total
-    if _event(db, q) is None:
+    event = _event(db, q)
+    if event is None:
         _reject_archived(db, q)  # con el evento confirmado los cobros siguen aunque archiven el lead
     if q.status != QuotationStatus.ACCEPTED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero registra que el cliente aceptó la propuesta")
-    if _event(db, q) is None:
+    if event is None:
         _reject_past_date(db, q.tenant_id, q.event_date)
     today = clock.tenant_today(db, q.tenant_id)
     if body.paid_at and body.paid_at > today:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La fecha de pago no puede estar en el futuro")
-    paid = sum((p.amount for p in _payments(db, q)), Decimal("0.00"))
+    registered = payments.of_quotation(db, q.id)
+    if body.kind == PaymentKind.REFUND or (event and event.status == EventStatus.CANCELLED):
+        return _register_refund(db, q, event, body, user, body.paid_at or today, payments.refunded_total(registered))
+    paid = payments.paid_total(registered)
     if paid + body.amount > q.total:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente ({q.total - paid} MXN)")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente (${q.total - paid:,.2f} MXN)")
     lead = _lead(db, q)
     host_url = None
     with _commit_or_conflict(db):
@@ -403,7 +412,7 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
         log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
 
         deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
-        if _event(db, q) is None and paid + body.amount >= deposit:
+        if event is None and paid + body.amount >= deposit:
             # Operativo §2.3: el anticipo bloquea la fecha en definitiva → EVENT, apartado CONVERTED, lead WON
             own_hold = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
             db.add(Event(quotation_id=q.id, tenant_id=q.tenant_id, location_id=q.location_id, event_date=q.event_date,
@@ -416,6 +425,26 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     if host_url:
         from app.routers.whatsapp_portal import notify_host  # diferido: whatsapp_portal importa este módulo
         notify_host(db, lead, host_url)
+    db.refresh(q)
+    return _out(db, q, q.breakdown_json)
+
+
+def _register_refund(db: Session, q: Quotation, event: Event | None, body: PaymentIn, user: User, paid_at: date, refunded: Decimal) -> QuotationOut:
+    """P-42: el reembolso lo marca quien lo hizo, solo con el evento cancelado y hasta el monto que se congeló al cancelar.
+    Con el evento cancelado no entra ningún otro pago (Q38). El candado de la cotización ya lo tomó `register_payment`."""
+    if event is None or event.status != EventStatus.CANCELLED:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_NOT_CANCELLED", "message": "Un reembolso solo se registra con el evento cancelado"})
+    if body.kind != PaymentKind.REFUND:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_CANCELLED", "message": "El evento está cancelado: solo se registran reembolsos"})
+    if refunded + body.amount > event.refund_amount:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
+            "code": "REFUND_EXCEEDED", "message": f"El reembolso excede lo que falta por devolver (${event.refund_amount - refunded:,.2f} MXN)"})
+    if paid_at < event.cancelled_at.astimezone(clock.tenant_zone(db, q.tenant_id)).date():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El reembolso no puede ser anterior a la cancelación del evento")
+    db.add(Payment(tenant_id=q.tenant_id, quotation_id=q.id, kind=PaymentKind.REFUND, amount=body.amount, paid_at=paid_at, notes=body.notes,
+                   registered_by=user.id))
+    log(db, _lead(db, q), user, "PAYMENT", f"Registró un reembolso de ${body.amount:,.2f} MXN ({q.quote_number})")
+    db.commit()
     db.refresh(q)
     return _out(db, q, q.breakdown_json)
 

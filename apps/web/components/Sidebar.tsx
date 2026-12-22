@@ -35,11 +35,16 @@ const SECTIONS: { title: string; items: Item[] }[] = [
 // El anfitrión (HOST) solo ve sus eventos: B01 y B03 (Operativo §1.1; el CRM es de ADMIN y SALES)
 const HOST_SECTIONS = [{ title: "Mi evento", items: [{ label: "Mis eventos", icon: "celebration", href: "/eventos" } as Item] }];
 
-export function Sidebar({ onNewLead, hasModule, isHost }: { onNewLead: () => void; hasModule: (m: Module) => boolean; isHost: boolean }) {
+// En el teléfono (md hacia abajo) el menú se abre desde la barra superior: el anfitrión entra desde el enlace de WhatsApp (P-43)
+type SidebarProps = { onNewLead: () => void; hasModule: (m: Module) => boolean; isHost: boolean; open: boolean; onClose: () => void };
+
+export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const sections = isHost ? HOST_SECTIONS : SECTIONS;
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 flex w-sidebar flex-col bg-navy">
+    <>
+    {open && <button type="button" aria-label="Cerrar menú" onClick={onClose} className="fixed inset-0 z-30 bg-navy/50 md:hidden" />}
+    <aside id="menu" className={`fixed inset-y-0 left-0 z-30 w-sidebar flex-col overflow-y-auto bg-navy md:flex ${open ? "flex" : "hidden"}`}>
       <div className="flex flex-col gap-4 px-4 py-5">
         <div className="border-b border-white/10 px-2 pb-4">
           <Brand />
@@ -102,5 +107,6 @@ export function Sidebar({ onNewLead, hasModule, isHost }: { onNewLead: () => voi
         ))}
       </div>
     </aside>
+    </>
   );
 }

@@ -12,13 +12,16 @@ export const shortDate = (iso: string) => {
   return `${d}/${m}/${y}`;
 };
 
+// "1 día", "3 días"
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function sinceLabel(iso: string, now = Date.now()) {
   const days = Math.floor((now - new Date(iso).getTime()) / 86_400_000);
   if (days <= 0) {
     const min = Math.floor((now - new Date(iso).getTime()) / 60_000);
     return min < 60 ? `Hace ${Math.max(min, 1)} min` : "Hoy";
   }
-  return days === 1 ? "1 día" : `${days} días`;
+  return plural(days, "día", "días");
 }
 
 // "Mariana Garza" → "Mariana G." (como en el mockup A02)

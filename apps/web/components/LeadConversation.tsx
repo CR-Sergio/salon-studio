@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { time } from "@/lib/format";
+import { templateText } from "@/lib/whatsapp-templates";
 
 type Sender = "CONTACT" | "BOT" | "AGENT";
 interface WaMsg { id: string; direction: "IN" | "OUT"; sender: Sender; agent_name: string | null; kind: string; body: Record<string, any>; status: string; created_at: string }
@@ -20,7 +21,8 @@ function messageText(m: WaMsg): string {
   if (b.interactive?.body?.text) return b.interactive.body.text;
   if (b.image) return b.image.caption || "Imagen";
   if (b.document) return `${b.document.filename}${b.document.caption ? ` · ${b.document.caption}` : ""}`;
-  if (b.template) return b.template.components?.[0]?.parameters?.[0]?.text ?? `Plantilla ${b.template.name}`;
+  if (b.location) return b.location.name ?? "Ubicación";
+  if (b.template) return templateText(b.template);
   return "Mensaje no compatible";
 }
 

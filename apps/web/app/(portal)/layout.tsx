@@ -19,6 +19,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const [locations, setLocations] = useState<Location[]>([]);
   const [activeLocationId, setActive] = useState("");
   const [newLead, setNewLead] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const reloadLocations = useCallback(() => {
     api<Location[]>("/locations").then(setLocations).catch(() => setLocations([]));
@@ -34,9 +35,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         if (me.role === "PLATFORM_OWNER") return router.replace("/plataforma");
         setSalonTimeZone(me.tenant?.timezone); // antes de pintar: las pantallas formatean en la zona del salón
         setUser(me);
+        if (me.role !== "HOST") reloadLocations(); // los recintos son del salón: al anfitrión le contesta 403
       })
       .catch(() => router.replace("/login"));
-    reloadLocations();
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");
   }, [router, reloadLocations]);
 
@@ -44,6 +45,8 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     setActive(id);
     localStorage.setItem(LOCATION_KEY, id);
   };
+
+  useEffect(() => setMenuOpen(false), [pathname]);
 
   const isHost = user?.role === "HOST";
   useEffect(() => {
@@ -66,9 +69,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
 
   return (
     <PortalContext.Provider value={portal}>
-      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} isHost={isHost} />
-      <div className="ml-sidebar flex h-screen flex-col overflow-hidden">
-        <Topbar />
+      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} isHost={isHost} open={menuOpen} onClose={() => setMenuOpen(false)} />
+      <div className="flex h-screen flex-col overflow-hidden md:ml-sidebar">
+        <Topbar menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
         {children}
       </div>
       <NewLeadDialog open={newLead} onClose={() => setNewLead(false)} />

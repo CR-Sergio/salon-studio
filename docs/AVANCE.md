@@ -12,6 +12,16 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 ## Roadmap · sin sprint asignado
 - **Búsqueda global** (barra superior): sigue deshabilitada ("próximamente"). Queda en el roadmap y no entra en el Sprint 11 (DECISIONES, 21/11/2026). Mientras tanto se busca con "Buscar prospecto" del CRM y el buscador del catálogo.
 
+## Fase 3 · Sprint 11b · Cierre A10, encuesta C05, cancelación y borrado a 90 días (22/12/2026) · espera la revisión de MrM
+Con este sprint queda implementado todo el alcance de la Fase 3 (PLAN_FASE3 §10). Decisiones: DECISIONES, "Implementación del Sprint 11b".
+
+Verificado en la app real (`verify-salon-studio`, base recién sembrada):
+- **Cancelación:** evento a 60 días con $133,966.08 pagados → 50 %, $66,983.04. El aviso llegó al WhatsApp simulado del anfitrión, el calendario muestra la fecha disponible y el reembolso se registró en A06.
+- **Cierre:** 100 contratados, 105 con tolerancia, 108 asistentes → 3 excedentes ($3,450.00) más 2 h de barra libre ($9,600.00) e IVA = $15,138.00.
+- **Encuesta:** programada a las 10:00 del día siguiente; el anfitrión y un invitado confirmado la contestaron por WhatsApp y sus calificaciones y comentarios se ven en A10.
+- **Borrado:** con la fecha 95 días atrás se borraron los teléfonos, el comentario y la conversación del invitado; quedaron los nombres y las calificaciones. El borrado de alergias lo cubre pytest.
+- Capturas: `docs/capturas/sprint11b/`.
+
 ## Fase 3 · Sprint 10 · Bot comercial, A03 Conversación, envíos y B04 (20/11/2026) · en curso
 
 ### Render con y sin 5 conversaciones del bot (GTX 1660, 6 GB, mismo equipo)

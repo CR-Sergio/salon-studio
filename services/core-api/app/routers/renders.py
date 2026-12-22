@@ -185,6 +185,9 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
         if hit.status != AiJobStatus.DONE:
             response.status_code = status.HTTP_202_ACCEPTED
         if hit.status == AiJobStatus.DONE and quotation is not None and (hit.selected_items_json or {}).get("checks_ok", True):
+            quotation = _quotation(db, user, quotation.id, lock=True)
+            if quotation.status != QuotationStatus.DRAFT:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Solo se adjuntan renders a una cotización en borrador")
             hit = _attach(db, user, quotation, hit)
             db.commit()
         out = _out(hit, cached=hit.status == AiJobStatus.DONE, extra_warnings=warnings + [w for w in hit.warnings or [] if w not in warnings])
@@ -291,7 +294,7 @@ def _apply_render(db: Session, job: AiJob) -> None:
                                   "models_version": result.get("models_version"), "repainted_pct": result.get("repainted_pct"),
                                   "color_checks": result.get("color_checks", []), "tableware_check": result.get("tableware_check"),
                                   "checks_ok": result.get("checks_ok", True)}
-    q = db.get(Quotation, render.quotation_id) if render.quotation_id else None
+    q = db.get(Quotation, render.quotation_id, with_for_update=True) if render.quotation_id else None
     if q is not None and (not result.get("checks_ok", True) or q.status != QuotationStatus.DRAFT):  # marcado o ya enviada: no se adjunta solo; el ejecutivo decide
         render.selected_items_json = {**render.selected_items_json, "requested_quotation_id": str(render.quotation_id)}
         render.quotation_id = None
@@ -322,8 +325,9 @@ RESULT_HANDLERS[AiJobKind.EMBED_ITEM] = _apply_embedding
 quotation_router = APIRouter(prefix="/api/v1/quotations", tags=["Ambientación IA"], dependencies=[Depends(require_module(Module.AMBIENTACION_IA))])
 
 
-def _quotation(db: Session, user: User, quotation_id: uuid.UUID) -> Quotation:
-    q = db.scalar(select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id))
+def _quotation(db: Session, user: User, quotation_id: uuid.UUID, lock: bool = False) -> Quotation:
+    query = select(Quotation).where(Quotation.id == quotation_id, Quotation.tenant_id == user.tenant_id)
+    q = db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
     if q is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cotización no encontrada")
     return q
@@ -347,7 +351,7 @@ def _attach(db: Session, user: User, q: Quotation, r: AIRenderCache) -> AIRender
 @quotation_router.post("/{quotation_id}/renders/{render_id}", response_model=RenderOut, summary="Adjunta un render a la cotización (SRS §2.4 paso 4)")
 def attach_render(quotation_id: uuid.UUID, render_id: uuid.UUID, confirm: bool = False, user: User = Depends(crm_user),
                   db: Session = Depends(get_db)):
-    q = _quotation(db, user, quotation_id)
+    q = _quotation(db, user, quotation_id, lock=True)
     if q.status != QuotationStatus.DRAFT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se adjuntan renders a una cotización en borrador")
     r = db.scalar(select(AIRenderCache).where(AIRenderCache.id == render_id, AIRenderCache.tenant_id == user.tenant_id))

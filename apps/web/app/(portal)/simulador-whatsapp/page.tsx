@@ -5,6 +5,7 @@ import { usePortal } from "@/components/PortalContext";
 import { inputCls } from "@/components/LeadForm";
 import { api, ApiError } from "@/lib/api";
 import { longDate, time } from "@/lib/format";
+import { templateText, type Template } from "@/lib/whatsapp-templates";
 
 // P-39 · Simulador de WhatsApp (solo desarrollo, demos y Playwright; nunca en producción).
 // El teléfono reproduce las burbujas de los mockups C01-C05 (los colores del teléfono son los de WhatsApp, como en
@@ -17,10 +18,11 @@ const POLL_MS = 1500;
 
 type Interactive = { action?: { buttons?: Button[]; sections?: { rows: { id: string; title: string; description?: string }[] }[] } };
 
-type TemplateComponent = { type: string; parameters?: { type: string; text?: string; payload?: string }[] };
-type Template = { name?: string; components?: TemplateComponent[] };
 // Sprint 11 · C02: los títulos de los botones de la plantilla invitacion_evento viven en Meta; el simulador los pinta igual
-const TEMPLATE_BUTTONS: Record<string, string[]> = { invitacion_evento: ["Confirmar asistencia", "No podré asistir"] };
+const TEMPLATE_BUTTONS: Record<string, string[]> = {
+  invitacion_evento: ["Confirmar asistencia", "No podré asistir"],
+  encuesta_evento: ["5 · Excelente", "4 · Muy bien", "1 a 3"], // C05, Q28
+};
 
 // Botones de respuesta o filas de una lista (Sprint 10b: si un título no cabe en 20 caracteres, el bot manda lista)
 function options(m: Msg): { id: string; title: string; label: string }[] {
@@ -35,21 +37,6 @@ function options(m: Msg): { id: string; title: string; label: string }[] {
   return (a?.sections ?? []).flatMap((s) => s.rows).map((r) => ({ id: r.id, title: r.title, label: r.description ? `${r.description} ${r.title}` : r.title }));
 }
 
-// C02: la plantilla invitacion_evento con sus 6 variables (anfitriones, tipo, fecha, recinto, fecha límite, pases)
-function invitationText(t: Template): string {
-  const [hosts, kind, day, place, deadline, passes] = (t.components?.[0]?.parameters ?? []).map((p) => p.text ?? "");
-  return `💌 ${hosts} te invitan a su ${kind.toLowerCase()} el ${day} en ${place}.
-Pases asignados: ${passes}.
-Confirma antes de: ${deadline}.`;
-}
-
-// Q25: la plantilla pase_listo trae la imagen del pase en el encabezado y su leyenda en el cuerpo
-function passText(t: Template): string {
-  const caption = t.components?.find((c) => c.type === "body")?.parameters?.[0]?.text;
-  return `🖼️ Pase${caption ? `
-${caption}` : ""}`;
-}
-
 function botText(m: Msg): string {
   const b = m.body as { text?: { body?: string }; interactive?: { body?: { text?: string } }; template?: Template;
     location?: { name?: string; address?: string };
@@ -60,9 +47,7 @@ ${b.document.caption}` : ""}`;
 ${b.image.caption}` : ""}`;
   if (b.location) return `📍 ${b.location.name ?? "Ubicación"}${b.location.address ? `
 ${b.location.address}` : ""}`;
-  if (b.template?.name === "invitacion_evento") return invitationText(b.template);
-  if (b.template?.name === "pase_listo") return passText(b.template);
-  return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? `Plantilla «${b.template.name}»` : "");
+  return b.text?.body ?? b.interactive?.body?.text ?? (b.template ? templateText(b.template) : "");
 }
 
 export default function SimulatorPage() {

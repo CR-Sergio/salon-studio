@@ -4,6 +4,7 @@ Toda salida pasa por `send`: ventana de 24 h (fuera de ella solo plantillas apro
 (módulo + consumo contra `max_whatsapp_month`) y registro en `wa_messages` como OUT.
 """
 import json
+import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -16,6 +17,9 @@ from app import core_client
 from app.config import META_GRAPH_URL, REDIS_URL, WHATSAPP_SIMULATOR, WINDOW_HOURS
 from app.crypto import decrypt
 from app.db import engine, messages, templates
+
+
+log = logging.getLogger("broker.providers")
 
 
 class WindowClosed(Exception):
@@ -141,10 +145,19 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
     elif not window_open(contact):
         raise WindowClosed()
     core_client.authorize_send(str(channel.tenant_id), module, guest)
-    provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
+    # así el bot sabe que el texto que sigue contesta a la encuesta
+    survey = {"survey_id": guest["survey_id"], "survey_phase": guest.get("phase", "RATING")} if guest and guest.get("survey_id") else {}
+    try:
+        provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
+    except Exception:
+        try:
+            core_client.send_failed(str(channel.tenant_id), None if kind == "location" else guest)  # el pase es la imagen, no su mapa
+        except Exception as e:  # noqa: BLE001 · el error que importa es el del proveedor
+            log.warning("no se pudo avisar al core-api de un envío fallido: %s", type(e).__name__)
+        raise
     mid = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=contact.id, direction="OUT",
-                                             provider_message_id=provider_id, kind=kind, body=redact(payload), status="SENT",
+                                             provider_message_id=provider_id, kind=kind, body={**redact(payload), **survey}, status="SENT",
                                              sender="AGENT" if agent_user_id else "BOT", agent_user_id=agent_user_id))
     return mid

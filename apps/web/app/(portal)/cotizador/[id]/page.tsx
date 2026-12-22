@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, CATEGORY_LABEL, download, EVENT_TYPE_LABEL, leadName, PAYMENT_KIND_LABEL, QUOTATION_STATUS_LABEL,
-  type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type PaymentKind, type Quotation, type QuotationItem,
+  type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type InstallmentKind, type Quotation, type QuotationItem,
 } from "@/lib/api";
 
 type Send = (path: string, method: string, body?: object) => Promise<boolean>;
@@ -28,6 +28,15 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
       </button>
     )
   );
+  if (q.event_id && q.event_status !== "CONFIRMED") {
+    const cancelled = q.event_status === "CANCELLED";
+    return (
+      <p className={`mt-4 flex items-center gap-2 rounded-control p-3 font-semibold ${cancelled ? "bg-error-bg text-error" : "bg-success-bg text-success"}`}>
+        <span className="material-symbols-outlined" aria-hidden>{cancelled ? "event_busy" : "lock"}</span>
+        <Link href={`/eventos/${q.event_id}/cierre`} className="hover:underline">{cancelled ? "Evento cancelado: la fecha quedó libre" : "Evento cerrado"}</Link>
+      </p>
+    );
+  }
   if (q.event_id) {
     return (
       <p className="mt-4 flex items-center gap-2 rounded-control bg-success-bg p-3 font-semibold text-success">
@@ -49,52 +58,63 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
   );
 }
 
-// Pagos registrados y alta de pago (P-16: lo registra el ejecutivo)
-function Payments({ q, send }: { q: Quotation; send: Send }) {
+// Pagos registrados y alta de pago (P-16: lo registra el ejecutivo). Con el evento cancelado solo queda el reembolso (P-42, Q38)
+function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boolean }) {
   const balance = Number(q.total) - Number(q.paid_total);
   // siguiente parcialidad pendiente según el esquema
   let cumulative = 0;
-  const nextKind = (q.breakdown.payments.find((p) => (cumulative += Number(p.amount)) > Number(q.paid_total) + 0.004)?.kind ?? "FINAL") as PaymentKind;
-  const nextAmount = Math.min(cumulative - Number(q.paid_total), balance).toFixed(2);
-  const [kind, setKind] = useState<PaymentKind>(nextKind);
+  const nextKind = (q.breakdown.payments.find((p) => (cumulative += Number(p.amount)) > Number(q.paid_total) + 0.004)?.kind ?? "FINAL") as InstallmentKind;
+  const cancelled = q.event_status === "CANCELLED";
+  const toRefund = Number(q.refund_amount ?? 0) - Number(q.refunded_total);
+  const nextAmount = (cancelled ? toRefund : Math.min(cumulative - Number(q.paid_total), balance)).toFixed(2);
+  const [kind, setKind] = useState<InstallmentKind>(nextKind);
   const [amount, setAmount] = useState(nextAmount);
   useEffect(() => { setKind(nextKind); setAmount(nextAmount); }, [nextKind, nextAmount]);
 
   return (
     <div className="mt-5 border-t border-outline/60 pt-4">
       <p className="flex justify-between font-semibold"><span>Pagado</span><span>{cents(q.paid_total)}</span></p>
-      <p className="flex justify-between text-on-surface-variant"><span>Saldo</span><span>{cents(balance)}</span></p>
+      {cancelled ? (
+        <>
+          <p className="flex justify-between text-on-surface-variant"><span>Reembolso por la cancelación</span><span>{cents(q.refund_amount)}</span></p>
+          <p className="flex justify-between text-on-surface-variant"><span>Por reembolsar</span><span>{cents(toRefund)}</span></p>
+        </>
+      ) : (
+        <p className="flex justify-between text-on-surface-variant"><span>Saldo</span><span>{cents(balance)}</span></p>
+      )}
       <ul className="mt-3 space-y-1">
         {q.payments.map((p) => (
           <li key={p.id} className="flex justify-between text-label">
-            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-semibold">{cents(p.amount)}</span>
+            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-semibold">{p.kind === "REFUND" ? "−" : ""}{cents(p.amount)}</span>
           </li>
         ))}
       </ul>
-      {q.status === "ACCEPTED" && balance > 0 && (
+      {(cancelled ? toRefund > 0 : q.status === "ACCEPTED" && balance > 0) && (
         <form
           className="mt-4 space-y-2 rounded-card bg-surface-low p-3"
-          aria-label="Registrar pago"
+          aria-label={cancelled ? "Registrar reembolso" : "Registrar pago"}
           onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            await send("/payments", "POST", { kind, amount, paid_at: String(f.get("paid_at")) || null, notes: String(f.get("notes")).trim() || null });
+            await send("/payments", "POST", { kind: cancelled ? "REFUND" : kind, amount, paid_at: String(f.get("paid_at")) || null, notes: String(f.get("notes")).trim() || null });
           }}
         >
-          <p className="font-semibold">{q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
+          <p className="font-semibold">{cancelled ? "Registrar reembolso" : q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
           <div className="grid grid-cols-2 gap-2">
-            <label className="space-y-1"><span className="text-label text-on-surface-variant">Tipo</span>
-              <select value={kind} onChange={(e) => setKind(e.target.value as PaymentKind)} className={inputCls}>
-                {Object.entries(PAYMENT_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select></label>
+            {!cancelled && (
+              <label className="space-y-1"><span className="text-label text-on-surface-variant">Tipo</span>
+                <select value={kind} onChange={(e) => setKind(e.target.value as InstallmentKind)} className={inputCls}>
+                  {Object.entries(PAYMENT_KIND_LABEL).filter(([k]) => k !== "REFUND").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select></label>
+            )}
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Monto (MXN)</span>
               <input type="number" min={0.01} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} className={inputCls} /></label>
-            <label className="space-y-1"><span className="text-label text-on-surface-variant">Fecha de pago</span>
+            <label className="space-y-1"><span className="text-label text-on-surface-variant">{cancelled ? "Fecha del reembolso" : "Fecha de pago"}</span>
               <input name="paid_at" type="date" defaultValue={localToday()} className={inputCls} /></label>
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Nota</span>
               <input name="notes" maxLength={500} placeholder="Transferencia, efectivo…" className={inputCls} /></label>
           </div>
-          <button className="h-10 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">Registrar</button>
+          <button disabled={paying} className="h-10 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Registrar</button>
         </form>
       )}
     </div>
@@ -129,6 +149,10 @@ export default function QuotationPage() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const inFlight = useRef(new Set<string>());
+  const [paying, setPaying] = useState(false);
+  const edits = useRef<Promise<boolean>>(Promise.resolve(true));
+  const [rejected, setRejected] = useState(0);
 
   const load = useCallback(() => {
     api<Quotation>(`/quotations/${id}`)
@@ -149,13 +173,49 @@ export default function QuotationPage() {
   const editable = q.status === "DRAFT";
   const b = q.breakdown;
 
+  function edit(body: object, path = "") {
+    const all = Promise.all([edits.current, send(path, "PATCH", body)]).then((oks) => oks.every(Boolean));
+    edits.current = all;
+    all.then((ok) => {
+      if (edits.current === all) edits.current = Promise.resolve(true);
+      if (!ok) setRejected((n) => n + 1); // el campo vuelve al valor guardado
+    });
+  }
+
+  // La propuesta congela lo guardado: si la edición que va en camino se rechaza, primero se corrige
+  async function sendProposal() {
+    if (await edits.current) await send("/send", "POST");
+  }
+
+  async function sendByWhatsApp() {
+    if (inFlight.current.has("whatsapp")) return;
+    inFlight.current.add("whatsapp");
+    try {
+      await api(`/whatsapp/quotations/${id}/send`, { method: "POST" });
+      setNotice("Cotización enviada por WhatsApp.");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "No se pudo enviar");
+    } finally {
+      inFlight.current.delete("whatsapp");
+    }
+  }
+
   async function send(path: string, method: string, body?: object) {
+    // PATCH queda fuera: dos ediciones seguidas llevan datos distintos y ninguna se puede descartar
+    const key = `${method} ${path}`;
+    if (inFlight.current.has(key)) return false;
+    if (method !== "PATCH") inFlight.current.add(key);
+    if (path === "/payments") setPaying(true);
+    setNotice("");
     try {
       setQ(await api<Quotation>(`/quotations/${id}${path}`, { method, body: body ? JSON.stringify(body) : undefined }));
       return true;
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "No se pudo guardar");
       return false;
+    } finally {
+      inFlight.current.delete(key);
+      if (path === "/payments") setPaying(false);
     }
   }
 
@@ -186,22 +246,22 @@ export default function QuotationPage() {
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>event</span>
                 <span className="text-on-surface-variant">Fecha:</span>
-                <input type="date" aria-label="Fecha del evento" defaultValue={q.event_date ?? ""} key={`d${q.event_date}`}
-                  onBlur={(e) => e.target.value !== (q.event_date ?? "") && send("", "PATCH", { event_date: e.target.value || null })}
+                <input type="date" aria-label="Fecha del evento" defaultValue={q.event_date ?? ""} key={`d${q.event_date}-${rejected}`}
+                  onBlur={(e) => e.target.value !== (q.event_date ?? "") && edit({ event_date: e.target.value || null })}
                   className="h-8 bg-transparent font-semibold focus:outline-none" />
               </label>
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>groups</span>
                 <span className="text-on-surface-variant">Aforo:</span>
-                <input type="number" min={0} aria-label="Invitados" defaultValue={q.guest_count ?? ""} key={`g${q.guest_count}`}
-                  onBlur={(e) => e.target.value !== String(q.guest_count ?? "") && send("", "PATCH", { guest_count: e.target.value === "" ? null : Number(e.target.value) })}
+                <input type="number" min={0} aria-label="Invitados" defaultValue={q.guest_count ?? ""} key={`g${q.guest_count}-${rejected}`}
+                  onBlur={(e) => e.target.value !== String(q.guest_count ?? "") && edit({ guest_count: e.target.value === "" ? null : Number(e.target.value) })}
                   className="h-8 w-20 bg-transparent font-semibold focus:outline-none" />
                 <span className="text-on-surface-variant">invitados</span>
               </label>
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>apartment</span>
                 <span className="text-on-surface-variant">Recinto:</span>
-                <select aria-label="Recinto" value={q.location_id ?? ""} onChange={(e) => send("", "PATCH", { location_id: e.target.value || null })} className="h-8 bg-transparent font-semibold focus:outline-none">
+                <select aria-label="Recinto" value={q.location_id ?? ""} onChange={(e) => edit({ location_id: e.target.value || null })} className="h-8 bg-transparent font-semibold focus:outline-none">
                   <option value="">Sin definir</option>
                   {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
@@ -215,10 +275,9 @@ export default function QuotationPage() {
               className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
               <span className="material-symbols-outlined" aria-hidden>download</span>Descargar PDF
             </button>
-            {(q.status === "SENT" || q.status === "ACCEPTED") && (
+            {(q.status === "SENT" || q.status === "ACCEPTED") && (!q.event_status || q.event_status === "CONFIRMED") && (
               <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea (B04)"
-                onClick={() => api(`/whatsapp/quotations/${id}/send`, { method: "POST" })
-                  .then(() => setNotice("Cotización enviada por WhatsApp.")).catch((e) => setNotice(e.message))}
+                onClick={sendByWhatsApp}
                 className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white hover:opacity-90">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
               </button>
@@ -229,7 +288,7 @@ export default function QuotationPage() {
               </Link>
             )}
             {editable && (
-              <button type="button" onClick={() => send("/send", "POST")} title="Congela los precios y fija la vigencia"
+              <button type="button" onClick={sendProposal} title="Congela los precios y fija la vigencia"
                 className="flex h-12 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar propuesta al cliente
               </button>
@@ -246,7 +305,7 @@ export default function QuotationPage() {
               <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de conceptos</h2>
               <span className="text-on-surface-variant">Precios en pesos mexicanos (MXN)</span>
             </div>
-            <table className="w-full text-left">
+            <div className="overflow-x-auto"><table className="w-full text-left">
               <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
                 <tr><th className="px-6 py-3">Concepto</th><th className="px-3 py-3">Cantidad</th><th className="px-3 py-3 text-right">P. unitario</th><th className="px-6 py-3 text-right">Importe</th><th /></tr>
               </thead>
@@ -256,12 +315,12 @@ export default function QuotationPage() {
                 return (
                   <tbody key={s.title}>
                     <tr className="border-t border-outline/60 bg-background"><td colSpan={5} className="px-6 py-2 text-label uppercase tracking-wider text-gold">{si + 1}. {s.title}</td></tr>
-                    {rows.map((i) => <ItemRow key={i.id} item={i} editable={editable} onQty={(v) => send(`/items/${i.id}`, "PATCH", { quantity: v })} onDelete={() => send(`/items/${i.id}`, "DELETE")} />)}
+                    {rows.map((i) => <ItemRow key={`${i.id}-${rejected}`} item={i} editable={editable} onQty={(v) => edit({ quantity: v }, `/items/${i.id}`)} onDelete={() => send(`/items/${i.id}`, "DELETE")} />)}
                   </tbody>
                 );
               })}
               {q.items.length === 0 && <tbody><tr><td colSpan={5} className="px-6 py-8 text-center text-on-surface-variant">Agrega conceptos del catálogo para armar la propuesta.</td></tr></tbody>}
-            </table>
+            </table></div>
             {editable && <AddItem catalog={catalog} guests={q.guest_count} onAdd={(catalog_item_id, quantity) => send("/items", "POST", { catalog_item_id, quantity })} />}
             <div className="flex justify-between border-t border-outline/60 px-6 py-4 font-semibold">
               <span>Subtotal (suma de conceptos)</span><span>{cents(q.subtotal)}</span>
@@ -328,7 +387,7 @@ export default function QuotationPage() {
                 </li>
               ))}
             </ol>
-            {(q.payments.length > 0 || q.status === "ACCEPTED") && <Payments q={q} send={send} />}
+            {(q.payments.length > 0 || q.status === "ACCEPTED") && <Payments q={q} send={send} paying={paying} />}
           </section>
         </div>
       </div>

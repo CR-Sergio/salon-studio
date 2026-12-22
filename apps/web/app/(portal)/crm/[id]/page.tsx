@@ -9,12 +9,14 @@ import { LEADS_CHANGED } from "@/components/NewLeadDialog";
 import LeadConversation from "@/components/LeadConversation";
 import { usePortal } from "@/components/PortalContext";
 import {
-  api, APPOINTMENT_STATUS_LABEL, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
+  api, APPOINTMENT_STATUS_LABEL, EVENT_STATUS_CLS, EVENT_STATUS_LABEL, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
   QUOTATION_STATUS_LABEL,
-  type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type Lead, type LeadRef, type LeadWrite,
+  type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type EventStatus, type Lead, type LeadRef, type LeadWrite,
   type QuotationSummary, type Stage, type User,
 } from "@/lib/api";
 import { cents, dateTime, money, salonLocalToIso, shortDate } from "@/lib/format";
+
+const EVENT_ICON: Record<EventStatus, string> = { CONFIRMED: "verified", CLOSED: "task_alt", CANCELLED: "event_busy" };
 
 // Cotizaciones del lead (A03 "Cotizaciones vinculadas") · Sprint 3
 function LinkedQuotations({ leadId, readOnly, onError, userName }: {
@@ -87,13 +89,11 @@ export default function LeadPage() {
   const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
   const [notice, setNotice] = useState("");
   const [ask, confirmDialog] = useConfirm();
-  const [accepted, setAccepted] = useState<QuotationSummary | null>(null);
 
   const load = useCallback(() => {
     api<Lead>(`/crm/leads/${id}`).then(setLead).catch((e) => setError(e.message));
     api<Appointment[]>(`/crm/leads/${id}/appointments`).then(setAppointments).catch(() => {});
     api<Activity[]>(`/crm/leads/${id}/activity`).then(setActivity).catch(() => {});
-    api<QuotationSummary[]>(`/quotations?lead_id=${id}`).then((qs) => setAccepted(qs.find((q) => q.status === "ACCEPTED") ?? null)).catch(() => {});
   }, [id]);
 
   useEffect(() => {
@@ -109,6 +109,8 @@ export default function LeadPage() {
   const userName = (uid: string | null) => users.find((u) => u.id === uid)?.full_name;
   const locationName = (lid: string | null) => locations.find((l) => l.id === lid)?.name;
   const stage = STAGES.find((s) => s.id === lead.stage)!;
+  const { event, deposit_quotation_id: depositId } = lead;
+  const confirmed = event?.status === "CONFIRMED";
   const selectedItems = (lead.ambiance_preferences?.selected_decoration_ids ?? []).map((sid) => catalog.find((c) => c.id === sid) ?? sid);
 
   const refresh = () => {
@@ -176,24 +178,26 @@ export default function LeadPage() {
             </span>
           )}
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {isAdmin && !archived && (
             <button type="button" onClick={archive} className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low">
               <span className="material-symbols-outlined" aria-hidden>archive</span>
               Archivar
             </button>
           )}
-          {lead.stage === "WON" && isAdmin && <ResendHostAccess leadId={lead.id} onNotice={setNotice} />}
-          {lead.stage === "WON" ? (
-            <span className="flex h-11 items-center gap-2 rounded-control bg-success-bg px-5 font-semibold text-success">
-              <span className="material-symbols-outlined" aria-hidden>verified</span>Evento confirmado
-            </span>
-          ) : accepted ? (
+          {confirmed && isAdmin && <ResendHostAccess leadId={lead.id} onNotice={setNotice} />}
+          {event && (
+            <Link href={`/eventos/${event.id}/cierre`} className={`flex h-11 items-center gap-2 rounded-control px-5 font-semibold hover:underline ${EVENT_STATUS_CLS[event.status]}`}>
+              <span className="material-symbols-outlined" aria-hidden>{EVENT_ICON[event.status]}</span>
+              Evento {EVENT_STATUS_LABEL[event.status].toLowerCase()}
+            </Link>
+          )}
+          {!confirmed && depositId ? (
             // Operativo §2.3 · P-16: el anticipo se registra sobre la cotización aceptada
-            <Link href={`/cotizador/${accepted.id}`} className="flex h-11 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
+            <Link href={`/cotizador/${depositId}`} className="flex h-11 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
               <span className="material-symbols-outlined" aria-hidden>payments</span>Registrar anticipo
             </Link>
-          ) : (
+          ) : !event && (
             <button type="button" disabled title="Primero registra la aceptación de una cotización enviada" className="flex h-11 cursor-not-allowed items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white opacity-50">
               <span className="material-symbols-outlined" aria-hidden>payments</span>Registrar anticipo
             </button>
@@ -210,7 +214,7 @@ export default function LeadPage() {
 
       <div className="mt-6 grid grid-cols-12 gap-6">
         {/* Columna A: expediente comercial */}
-        <div className="col-span-12 space-y-6 xl:col-span-5">
+        <div className="col-span-12 min-w-0 space-y-6 xl:col-span-5">
           <section className={card} aria-label="Expediente">
             <div className="flex flex-wrap items-center gap-2 border-b border-outline/60 bg-surface-low px-5 py-3">
               {lead.event_type && <span className="rounded px-2 py-0.5 text-label bg-gold-soft/40 text-gold-ink">{EVENT_TYPE_LABEL[lead.event_type]}</span>}
