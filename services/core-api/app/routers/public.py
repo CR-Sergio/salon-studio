@@ -62,6 +62,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
             "hold_hours": hours_left(out.hold_expires_at) if out.hold_expires_at else get_rules(db, q.tenant_id).tentative_hold_hours,
             "event_confirmed": out.event_id is not None and out.event_status != EventStatus.CANCELLED,
             "event_cancelled": out.event_status == EventStatus.CANCELLED, "date_held_by_other": out.date_held_by_other,
+            "date_passed": qr.date_passed(db, q.tenant_id, q.event_date),
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
             "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
             "payment": proposals.PAYMENT_PROVIDER.instructions(tenant.name)}

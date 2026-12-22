@@ -20,9 +20,9 @@ def check_availability(tenant_id: str, date: str, guest_count: int | None, lead_
 
 
 def hold_date(tenant_id: str, lead_id: str, date: str, location_id: str) -> dict | None:
-    """None si el core-api rechaza el apartado (409: la fecha ya no está libre); no se reintenta."""
+    """None si el core-api rechaza el apartado (409: la fecha ya no está libre; 422: ya pasó); no se reintenta."""
     r = core_client._post("tools/hold-date", {"tenant_id": tenant_id, "phone": None, "args": {"lead_id": lead_id, "date": date, "location_id": location_id}})
-    if r.status_code == 409:
+    if r.status_code in (409, 422):
         return None
     r.raise_for_status()
     return r.json()
