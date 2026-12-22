@@ -1,0 +1,55 @@
+"""C05 · qué texto es comentario de la encuesta (#72): frases reales en los dos sentidos."""
+import pytest
+
+from app.survey_text import for_current_event, is_comment
+
+COMMENTS = [
+    "La boda estuvo hermosa, muchas gracias", "Mis XV quedaron increíbles, gracias", "Muy buen lugar para una boda", "Fue la boda más bonita que he visto",
+    "Los meseros tardaron unos 40 minutos", "Podrían mejorar la información del estacionamiento", "Me gustaría que hubiera más información en la entrada",
+    "Quiero felicitar a los meseros, la información fue clara", "Quisiera que la próxima atiendan más rápido las mesas",
+    "Queremos agradecer a Carlos por atender y contactarnos siempre", "Todo bien pero el 12 de diciembre nos cambiaron el menú sin avisar",
+    "Nos cobraron $3,500 de más y el 12 de diciembre nos cambiaron el menú sin avisar", "Quiero agradecer la fiesta tan bonita",
+]
+ONLY_IF_ASKED = [  # menciona ventas, a un asesor o pregunta: sin haber pedido el comentario, gana la ruta de siempre
+    "Podrían mejorar los precios de la barra", "Quiero decirles que los precios de la barra se me hicieron caros", "El asesor fue muy amable",
+    "Al momento de apartar nos prometieron valet y no hubo", "¿Por qué no había hielo?",
+]
+SALES = [
+    "asesor", "asesor por favor", "Informes por favor", "Pásame con un asesor", "Quiero hablar con alguien, un asesor", "Quiero hablar con un asesor",
+    "Me pueden marcar?", "Me puedes cotizar unos XV años?", "Necesito una cotización", "Quiero apartarlo", "Quiero reservar otra fecha", "Quiero más información",
+    "Hola, me interesa rentar el salón", "Quiero hacer una fiesta con ustedes", "Quiero hacer los XV de mi hija con ustedes", "Me pueden pasar los precios",
+    "¿Cuánto cuesta una boda para 150 personas?", "¿Tienen disponible en mayo?", "Los XV de mi hija son el 28 de agosto 2027, ¿tienen libre?",
+    "Hola, quiero informes para una boda de 200 personas en junio",
+]
+
+
+@pytest.mark.parametrize("text", COMMENTS)
+def test_un_comentario_lo_es_en_cualquier_fase(text):
+    assert [is_comment(text, phase, human=False) for phase in ("RATING", "COMMENT", "DONE")] == [True] * 3
+
+
+@pytest.mark.parametrize("text", ONLY_IF_ASKED)
+def test_lo_dudoso_solo_es_comentario_si_se_pidio(text):
+    assert [is_comment(text, phase, human=False) for phase in ("RATING", "COMMENT", "DONE")] == [False, True, False]
+
+
+@pytest.mark.parametrize("text", SALES)
+def test_pedir_ventas_o_un_asesor_nunca_es_comentario(text):
+    assert not any(is_comment(text, phase, human=False) for phase in ("RATING", "COMMENT", "DONE"))
+
+
+@pytest.mark.parametrize("text", ["El 21 de agosto 2027, unos 90 invitados", "20 de marzo 2027", "$80,000"])
+def test_un_dato_suelto_contesta_al_bot_de_ventas_si_nadie_pidio_el_comentario(text):
+    assert not is_comment(text, "RATING", human=False)
+
+
+def test_con_un_vendedor_en_la_conversacion_solo_cuenta_si_se_pidio():
+    assert [is_comment("Sí, perfecto", phase, human=True) for phase in ("RATING", "COMMENT", "DONE")] == [False, True, False]
+
+
+@pytest.mark.parametrize("text,wins", [
+    ("Soy alérgica a los mariscos", True), ("¿Cuál es mi mesa?", True), ("A qué hora es la recepción", True), ("Necesito silla para bebé", True),
+    ("La silla del novio estaba rota", False), ("Que pusieran más luz en el estacionamiento", False),
+])
+def test_lo_que_va_al_evento_vigente_del_invitado(text, wins):
+    assert for_current_event(text) is wins

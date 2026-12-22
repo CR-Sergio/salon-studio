@@ -128,9 +128,17 @@ def _open_survey(db: Session, tenant_id: uuid.UUID, survey_id: uuid.UUID, phone:
     return survey
 
 
+def _in_time(survey: SurveyResponse, now) -> bool:
+    return survey.rated_at is None or survey.rated_at > now - COMMENT_HOURS
+
+
 def _row(survey: SurveyResponse, now) -> survey_flow.SurveyRow:
-    in_time = survey.rated_at is None or survey.rated_at > now - COMMENT_HOURS
-    return survey_flow.SurveyRow(survey.salon, survey.banquet, survey.service, asks_comment=survey.comment_at is None and in_time)
+    return survey_flow.SurveyRow(survey.salon, survey.banquet, survey.service, asks_comment=survey.comment_at is None and _in_time(survey, now))
+
+
+def _arrived(survey: SurveyResponse) -> None:
+    """Contestó: sí le llegó, aunque WhatsApp haya reportado una falla. No se le vuelve a mandar."""
+    survey.sent_at = survey.sent_at or clock.now_utc()
 
 
 @internal.post("/surveys/tap")
@@ -148,26 +156,28 @@ async def survey_tap(request: Request, db: Session = Depends(get_db)):
     survey.salon, survey.banquet, survey.service = new.salon, new.banquet, new.service
     if new.pending is None and survey.rated_at is None:
         survey.rated_at = clock.now_utc()
+    _arrived(survey)
     db.commit()
-    return {"survey_id": str(survey.id), "message": message}
+    return {"survey_id": str(survey.id), "message": message, "phase": survey_flow.phase(new)}
 
 
 @internal.post("/surveys/comment")
 async def survey_comment(request: Request, db: Session = Depends(get_db)):
-    """`{tenant_id, phone, survey_id, text}`: el broker decide si el texto contesta a la encuesta (guests_bot). Es el comentario
-    si no había otro y no han pasado 24 h de la tercera calificación. 404: el broker sigue su ruta (Q9)."""
+    """`{tenant_id, phone, survey_id, text}`: el broker decide si el texto contesta a la encuesta (survey_text). Lo que llega
+    en otro mensaje se suma al comentario. 404 pasadas 24 h de la tercera calificación: el broker sigue su ruta (Q9)."""
     body = await signed_body(request)
     text = str(body.get("text") or "").strip()[:survey_flow.COMMENT_MAX]
     if not text:
         raise not_found("Sin comentario")
-    survey = _open_survey(db, uuid.UUID(str(body["tenant_id"])), uuid.UUID(str(body["survey_id"])), str(body.get("phone", "")))
-    row = _row(survey, clock.now_utc())
-    if not row.asks_comment and survey.comment != text:  # el mismo texto otra vez: un reintento del broker
+    survey, now = _open_survey(db, uuid.UUID(str(body["tenant_id"])), uuid.UUID(str(body["survey_id"])), str(body.get("phone", ""))), clock.now_utc()
+    if not _in_time(survey, now):
         raise not_found("La encuesta ya no espera comentario")
-    if survey.comment_at is None:
-        survey.comment, survey.comment_at = text, clock.now_utc()
+    row = _row(survey, now)
+    survey.comment = "\n".join(filter(None, [survey.comment, text]))[:survey_flow.COMMENT_MAX]
+    survey.comment_at = survey.comment_at or now
+    _arrived(survey)
     db.commit()
-    return {"survey_id": str(survey.id), "message": survey_flow.comment_reply(survey.id, row)}
+    return {"survey_id": str(survey.id), "message": survey_flow.comment_reply(survey.id, row), "phase": "RATING" if row.pending else "DONE"}
 
 
 # ---------- P-45 ----------

@@ -145,12 +145,13 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
     elif not window_open(contact):
         raise WindowClosed()
     core_client.authorize_send(str(channel.tenant_id), module, guest)
-    survey = {"survey_id": guest["survey_id"]} if guest and guest.get("survey_id") else {}  # así worker sabe que el texto que sigue es de la encuesta
+    # así el bot sabe que el texto que sigue contesta a la encuesta
+    survey = {"survey_id": guest["survey_id"], "survey_phase": guest.get("phase", "RATING")} if guest and guest.get("survey_id") else {}
     try:
         provider_id = PROVIDERS[channel.provider].send(channel, contact.phone, payload)
     except Exception:
         try:
-            core_client.send_failed(str(channel.tenant_id), guest)
+            core_client.send_failed(str(channel.tenant_id), None if kind == "location" else guest)  # el pase es la imagen, no su mapa
         except Exception as e:  # noqa: BLE001 · el error que importa es el del proveedor
             log.warning("no se pudo avisar al core-api de un envío fallido: %s", type(e).__name__)
         raise

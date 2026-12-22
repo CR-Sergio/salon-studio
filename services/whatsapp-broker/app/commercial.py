@@ -21,12 +21,6 @@ ASESOR = re.compile(
     r"\b(?:asesor(?:a|es|as)?|humano|ejecutiv[oa]s?"
     r"|(?:con|a)\s+(?:una|un|alguna|algún)\s+(?:persona|humano|ejecutiv[oa])|con\s+alguien|llamar\s+alguien"
     r"|ll[aá]m(?:enme|ame|eme)|me\s+(?:puede[ns]?\s+)?llamar|que\s+me\s+llamen)\b", re.IGNORECASE)
-# Piden algo de ventas; "el asesor fue amable" o "al apartar nos prometieron" solo lo cuentan
-_ASK = r"(?:quier[oe]s?|queremos|quisier[ao]n?|quisi[eé]ramos|necesit(?:o|amos)|me gustar[ií]a|nos gustar[ií]a|pued[eo]n?|podr[ií]an?|busco|buscamos)"
-REQUEST = re.compile(
-    rf"^\W*(?:un[a]?\s+)?asesora?\W*$|\b{_ASK}\b.*\b(?:hablar|platicar|comuni\w+|contact\w+|atienda[ns]?|un[a]? asesora?|cotizar\w*|cotizaci[oó]n|apartar|informes|informaci[oó]n|precios?)\b"
-    r"|\b(?:cot[ií]z[ae](?:me|nos)|ll[aá]m(?:enme|ame|eme)|que me llamen)\b", re.IGNORECASE)
-SALES = re.compile(r"\b(?:cotiza\w*|informes|precios?|cu[aá]nto (?:cuesta|vale|sale)|disponib\w+|apartar)\b", re.IGNORECASE)
 LABEL = {"BODA": "boda", "XV_ANOS": "XV años", "CORPORATIVO": "evento corporativo", "ANIVERSARIO": "aniversario", "OTRO": "evento"}
 FIELD_Q = {"tipo de evento": "el tipo de evento", "fecha": "la fecha tentativa", "invitados": "el número de invitados",
            "presupuesto": "tu presupuesto aproximado"}

@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 from datetime import date
+from typing import NamedTuple
 
 from sqlalchemy import insert, select, update
 
@@ -37,62 +38,69 @@ def _set(message_id: uuid.UUID, **values) -> None:
         conn.execute(update(messages).where(messages.c.id == message_id).values(**values))
 
 
-GUEST_SEP = "\n---\n"
+class Turn(NamedTuple):
+    """Lo que el bot decidió contestar. Se guarda antes de enviar: un reintento sigue donde se quedó y no vuelve a aplicar
+    el toque, la nota ni el comentario."""
+    outs: list[dict]  # {payload, kind, guest?}
+    model: str
+    answer: str
+    handoff: bool = False
+    contact: dict | None = None  # lo que cambia en wa_contacts
 
 
-def _guest_turn(row, message_id: uuid.UUID, outs: list, t0: float) -> None:
+def _guest_turn(outs: list[guests_bot.GuestOut]) -> Turn:
+    return Turn([o._asdict() for o in outs], "bot-invitados", "\n---\n".join(json.dumps(o.payload, ensure_ascii=False)[:2000] for o in outs))
+
+
+def _decide(row, contact, body: dict, answer) -> Turn | None:
+    tenant_id, text, reply_id = str(row.tenant_id), body.get("text"), (body.get("reply") or {}).get("id")
+    if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* y enc:* siempre van al flujo del invitado (§4)
+        return _guest_turn(guests_bot.on_tap(tenant_id, contact.phone, reply_id))
+    comment = guests_bot.on_survey_comment(contact, text) if text and not reply_id else None
+    if comment is not None:
+        return _guest_turn(comment)
+    if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
+        return None
+    ctx = guests_bot.context(tenant_id, contact.phone) if text else None
+    if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
+        return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx))
+    if not text:
+        outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
+    else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
+        outs, state, lead_id, handoff = commercial.respond(tenant_id, contact.phone, contact.name, text, reply_id, dict(contact.state or {}),
+                                                           date.today(), answer=answer)
+    payloads = [outbound_payload(o) for o in outs]
+    return Turn([{"payload": p, "kind": p["type"]} for p in payloads], "politica-comercial", "\n---\n".join(o.text for o in outs), handoff,
+                {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, "mode": "HUMAN" if handoff else contact.mode})
+
+
+def _save_turn(row, body: dict, turn: Turn, t0: float) -> dict:
+    body = {**body, "outs": turn.outs, "sent": 0}
     with engine.begin() as conn:
-        conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=message_id, model="bot-invitados",
-                                              device="-", retrieved=[], answer=GUEST_SEP.join(json.dumps(o.payload, ensure_ascii=False)[:2000] for o in outs)[:20000],
-                                              handoff=False, latency_ms=int((time.perf_counter() - t0) * 1000)))
+        conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=row.id, model=turn.model, device="-", retrieved=[],
+                                              answer=turn.answer[:20000], handoff=turn.handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
+        if turn.contact:
+            conn.execute(update(contacts).where(contacts.c.id == row.contact_id).values(**turn.contact))
+        conn.execute(update(messages).where(messages.c.id == row.id).values(body=body))
+    return body
 
 
 def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     row, contact, channel = _load(message_id)
     if row is None or row.status != "QUEUED":
         return
-    body = row.body or {}
-    text = body.get("text")
-    reply_id = (body.get("reply") or {}).get("id")
-    t0 = time.perf_counter()
-    if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* y enc:* siempre van al flujo del invitado (§4)
-        outs = guests_bot.on_tap(str(row.tenant_id), contact.phone, reply_id)
-        _guest_turn(row, message_id, outs, t0)
-        guests_bot.send_all(outs, channel, contact, send)
-        _set(message_id, status="DONE")
-        return
-    comment = guests_bot.on_survey_comment(contact, text) if text and not reply_id else None
-    if comment:
-        _guest_turn(row, message_id, comment, t0)
-        guests_bot.send_all(comment, channel, contact, send)
-        _set(message_id, status="DONE")
-        return
-    if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
-        _set(message_id, status="DONE")
-        return
-    ctx = guests_bot.context(str(row.tenant_id), contact.phone) if text else None
-    if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
-        outs = guests_bot.on_text(str(row.tenant_id), contact.phone, text, ctx)
-        _guest_turn(row, message_id, outs, t0)
-        guests_bot.send_all(outs, channel, contact, send)
-        _set(message_id, status="DONE")
-        return
-    if not text:
-        outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
-    else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
-        reply_id = (body.get("reply") or {}).get("id")
-        outs, state, lead_id, handoff = commercial.respond(str(row.tenant_id), contact.phone, contact.name, text, reply_id,
-                                                           dict(contact.state or {}), date.today(), answer=answer)
-    with engine.begin() as conn:
-        conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=message_id, model="politica-comercial",
-                                              device="-", retrieved=[], answer="\n---\n".join(o.text for o in outs)[:20000],
-                                              handoff=handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
-        conn.execute(update(contacts).where(contacts.c.id == contact.id).values(
-            state=state, lead_id=uuid.UUID(str(lead_id)) if lead_id else None, mode="HUMAN" if handoff else contact.mode))
-    for out in outs:
-        payload = outbound_payload(out)
-        send(channel, contact, payload, kind=payload["type"])
-    _set(message_id, status="DONE")
+    body, t0 = row.body or {}, time.perf_counter()
+    if "outs" not in body:
+        turn = _decide(row, contact, body, answer)
+        if turn is None:
+            _set(message_id, status="DONE")
+            return
+        body = _save_turn(row, body, turn, t0)
+    for i, out in enumerate(body["outs"][body["sent"]:], start=body["sent"] + 1):
+        guest = {"module": "GUESTS", "guest": out["guest"]} if out.get("guest") else {}
+        send(channel, contact, out["payload"], kind=out["kind"], **guest)
+        _set(message_id, body={**body, "sent": i})
+    _set(message_id, status="DONE", body={k: v for k, v in body.items() if k not in ("outs", "sent")})
 
 
 def process(queue, message_id: str, answer=bot.answer) -> None:

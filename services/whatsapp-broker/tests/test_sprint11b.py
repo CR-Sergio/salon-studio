@@ -7,18 +7,18 @@ import httpx
 import pytest
 from sqlalchemy import insert, select, update
 
-from app import bot, core_client, guests_bot, maintenance, outbound, providers
+from app import bot, core_client, guests_bot, maintenance, outbound, providers, worker
 from app.db import bot_turns, contacts, engine, messages, templates
 from tests.conftest import make_channel
-from tests.test_sprint11 import PHONE, guest_core, say
+from tests.test_sprint11 import INV, PHONE, guest_core, say
 
 SURVEY, NOTICE = str(uuid.uuid4()), str(uuid.uuid4())
 VARS = {"name": "Familia López", "event": "Boda Camila & Andrés", "location": "Salón Gran Imperial"}
 CANCEL = {**VARS, "event_date": "2027-03-20", "detail": "Si tienes dudas, escribe al salón."}
 
 
-ASKED = {"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY}  # ya calificó y se le pidió el comentario
-SENT = {"template": {"name": "encuesta_evento"}, "survey_id": SURVEY}  # todavía no toca ningún botón
+ASKED = {"text": {"body": "¿Algo que podamos mejorar?"}, "survey_id": SURVEY, "survey_phase": "COMMENT"}  # ya calificó y se le pidió el comentario
+SENT = {"template": {"name": "encuesta_evento"}, "survey_id": SURVEY, "survey_phase": "RATING"}  # todavía no toca ningún botón
 OLD = datetime.now(timezone.utc) - timedelta(hours=25)
 
 
@@ -42,12 +42,12 @@ def surveys_core(monkeypatch, comment=404, tenant_id=None):
         seen.append((path, body))
         code, data = 200, {"ok": True}
         if path == "surveys/tap":
-            data = {"survey_id": SURVEY, "message": {"text": "¿Y el *banquete*?", "buttons": [
+            data = {"survey_id": SURVEY, "phase": "RATING", "message": {"text": "¿Y el *banquete*?", "buttons": [
                 {"id": f"enc:{SURVEY}:banquet:{v}", "title": t} for t, v in (("5 · Excelente", "5"), ("4 · Muy bien", "4"), ("1 a 3", "bajo"))]}}
         elif path == "cancel-notices/due":
             data = {"items": [{"notice_id": NOTICE, "tenant_id": tenant_id, "phone": PHONE, "vars": CANCEL}]}
         elif path == "surveys/comment":
-            code, data = comment, {"survey_id": SURVEY, "message": {"text": "¡Gracias por tu comentario!"}}
+            code, data = comment, {"survey_id": SURVEY, "message": {"text": "¡Gracias por tu comentario!"}, "phase": "DONE"}
         return httpx.Response(code, json=data, request=httpx.Request("POST", "http://core/" + path))
 
     monkeypatch.setattr(core_client, "_post", post)
@@ -100,7 +100,8 @@ def test_un_toque_de_la_encuesta_va_al_core_api_aunque_un_vendedor_tomo_la_conve
     assert seen[0][0] == "surveys/tap" and seen[0][1]["tap"] == f"enc:{SURVEY}:salon:5" and seen[0][1]["phone"] == PHONE
     [body] = outs(salon)
     assert [b["reply"]["title"] for b in body["interactive"]["action"]["buttons"]] == ["5 · Excelente", "4 · Muy bien", "1 a 3"]
-    assert state["authorize"] == [("GUESTS", {"survey_id": SURVEY, "purpose": "ANSWER"})]
+    assert state["authorize"] == [("GUESTS", {"survey_id": SURVEY, "purpose": "ANSWER", "phase": "RATING"})]
+    assert body["survey_phase"] == "RATING"
 
 
 def asked(channel, contact_id, body, **values):
@@ -159,6 +160,58 @@ def test_un_comentario_que_solo_menciona_al_asesor_o_pregunta_si_se_guarda(clien
     asked(salon, open_contact(salon), last)
     say(client, salon, queue, text)
     assert [(p, b["text"]) for p, b in seen] == [("surveys/comment", text)]
+
+
+def test_lo_que_agrega_despues_de_las_gracias_se_guarda_sin_contestar(client, core, monkeypatch, queue, salon):
+    guest_core(core, monkeypatch, guest=False)
+    surveys_core(monkeypatch)
+    monkeypatch.setattr(core_client, "surveys", lambda *a, **k: httpx.Response(200, json={"survey_id": SURVEY, "message": None, "phase": "DONE"},
+                                                                               request=httpx.Request("POST", "http://core")))
+    asked(salon, open_contact(salon), {**ASKED, "survey_phase": "DONE"})
+    say(client, salon, queue, "Gracias")
+    assert len(outs(salon)) == 1 and incoming().status == "DONE"
+
+
+def flaky(monkeypatch, fails):
+    """Un proveedor que rechaza los envíos cuyo número está en `fails`; devuelve los tipos que sí salieron."""
+    went, n = [], iter(range(1, 100))
+
+    def send(channel, to, payload):
+        if next(n) in fails:
+            raise httpx.ConnectError("sin red")
+        went.append(payload["type"])
+        return uuid.uuid4().hex
+
+    monkeypatch.setattr(providers.PROVIDERS["SIMULATOR"], "send", send)
+    return went
+
+
+def incoming():
+    with engine.connect() as conn:
+        return conn.execute(select(messages.c.id, messages.c.status, messages.c.body).where(messages.c.direction == "IN")).one()
+
+
+def test_un_reintento_no_repite_el_toque_ni_lo_que_ya_salio(client, core, monkeypatch, queue, salon):
+    """Q22 "un toque por persona", y el QR una sola vez: si falla la ubicación, solo se reintenta desde ahí."""
+    state = guest_core(core, monkeypatch)
+    seen = surveys_core(monkeypatch)
+    went = flaky(monkeypatch, {2, 3})
+    say(client, salon, queue, reply={"id": f"rsvp:plato:{INV}:RES", "title": "Res"})
+    for _ in range(2):
+        worker.process(queue, str(incoming().id))
+    assert went == ["image", "location", "text"] and len(state["rsvp"]) == 1
+    assert incoming().status == "DONE" and "outs" not in incoming().body
+    assert [b.get("guest") for p, b in seen if p == "send-failed"] == [None, None]  # devuelve el cupo sin borrar "pase enviado"
+
+
+def test_un_reintento_no_repite_la_alergia(client, core, monkeypatch, queue, salon):
+    state = guest_core(core, monkeypatch)
+    surveys_core(monkeypatch)
+    monkeypatch.setattr(guests_bot, "classifier_llm", lambda: None)
+    went = flaky(monkeypatch, {1})
+    say(client, salon, queue, "Soy alérgico a la nuez")
+    worker.process(queue, str(incoming().id))
+    assert went == ["text"] and len(state["notes"]) == 1
 
 
 def test_la_encuesta_sin_contestar_no_interrumpe_a_un_vendedor(client, core, monkeypatch, queue, salon):

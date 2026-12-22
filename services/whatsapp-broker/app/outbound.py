@@ -8,6 +8,7 @@ import logging
 import uuid
 from contextlib import contextmanager
 
+import httpx
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -116,7 +117,12 @@ def send_guest_pass(job: dict) -> dict:
         outs = [(pass_template(p["image"]), "template") for p, kind in outs if kind == "image"]
     with _as_http():
         for payload, kind in outs:
-            send(channel, contact, payload, kind=kind, module="GUESTS", guest=guest)
+            try:
+                send(channel, contact, payload, kind=kind, module="GUESTS", guest=guest)
+            except httpx.HTTPError as e:
+                if kind != "location":
+                    raise
+                log.warning("el pase salió sin su ubicación: %s", type(e).__name__)
     return {"ok": True}
 
 

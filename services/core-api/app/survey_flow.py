@@ -64,7 +64,15 @@ def apply_tap(row: SurveyRow, tap: SurveyTap) -> tuple[SurveyRow, dict]:
     return new, _ask(tap.survey_id, pending, ASK[pending], SCORES)
 
 
-def comment_reply(survey_id: uuid.UUID, row: SurveyRow) -> dict:
-    """Un texto a media encuesta también es comentario: se agradece y se repite la pregunta que falta."""
+def comment_reply(survey_id: uuid.UUID, row: SurveyRow) -> dict | None:
+    """Un texto a media encuesta también es comentario: se agradece y se repite la pregunta que falta. Lo que agrega
+    después de las gracias se guarda sin contestar."""
     pending = row.pending
-    return {"text": THANKS_TEXT} if pending is None else _ask(survey_id, pending, f"{THANKS_TEXT}\n{ASK[pending]}", SCORES)
+    if pending is None:
+        return {"text": THANKS_TEXT} if row.asks_comment else None
+    return _ask(survey_id, pending, f"{THANKS_TEXT}\n{ASK[pending]}", SCORES)
+
+
+def phase(row: SurveyRow) -> Literal["RATING", "COMMENT", "DONE"]:
+    """Qué espera la encuesta después de este mensaje: el broker decide con ella si el texto que sigue es el comentario."""
+    return "RATING" if row.pending else "COMMENT" if row.asks_comment else "DONE"
