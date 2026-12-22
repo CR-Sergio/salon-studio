@@ -173,7 +173,8 @@ async def survey_comment(request: Request, db: Session = Depends(get_db)):
     if not _in_time(survey, now):
         raise not_found("La encuesta ya no espera comentario")
     row = _row(survey, now)
-    survey.comment = "\n".join(filter(None, [survey.comment, text]))[:survey_flow.COMMENT_MAX]
+    if not (survey.comment or "").endswith(text):  # si no, es el mismo mensaje que el broker reintenta
+        survey.comment = "\n".join(filter(None, [survey.comment, text]))[:survey_flow.COMMENT_MAX]
     survey.comment_at = survey.comment_at or now
     _arrived(survey)
     db.commit()

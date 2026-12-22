@@ -45,9 +45,9 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
         host.email = email
         return new_invite(db, lead, host.id)
+    if host and not own and existing != host:  # se le corrigió el correo: el dueño del anterior deja de ver sus eventos
+        db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
     if existing is None:
-        if host and not own:  # se le corrigió el correo: el dueño del anterior deja de ver sus eventos
-            db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
                     full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
                     password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace

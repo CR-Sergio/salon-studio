@@ -434,6 +434,7 @@ def test_la_encuesta_sale_una_vez_por_destinatario_y_sus_respuestas_se_ven_en_a1
     assert authorize_survey(client, closed, sid, "ANSWER").status_code == 200
     assert [comment(client, closed, sid, "ajeno", **bad).status_code for bad in ({"phone": MATEO}, {"tenant_id": str(uuid.uuid4())})] == [404, 404]
     assert comment(client, closed, sid, "Faltó hielo").json()["message"] == {"text": survey_flow.THANKS_TEXT}
+    assert comment(client, closed, sid, "Faltó hielo").status_code == 200  # el broker lo reintenta: no se duplica
     assert comment(client, closed, sid, "y el DJ llegó tarde").json() == {"survey_id": sid, "message": None, "phase": "DONE"}  # sin contestarle otra vez
     assert survey_tap(client, closed, LOPEZ, f"enc:{sid}:service:2").json()["message"] == {"text": survey_flow.CHANGED_TEXT}  # ya comentó
     got = client.get(url(closed, "survey"), headers=closed["h"]).json()
@@ -450,11 +451,12 @@ def test_el_comentario_solo_entra_en_las_24_h(client, closed, freeze):
     assert survey_tap(client, closed, HOST, f"enc:{sid}:service:5").json()["message"] == {"text": survey_flow.CHANGED_TEXT}
 
 
-def test_lo_que_ya_contesto_no_vuelve_a_salir_aunque_whatsapp_reporte_falla(client, closed):
+@pytest.mark.parametrize("answer", ["toque", "comentario"])
+def test_lo_que_ya_contesto_no_vuelve_a_salir_aunque_whatsapp_reporte_falla(client, closed, answer):
     sid = due(client)[1]["survey_id"]
     assert authorize_survey(client, closed, sid).status_code == 200
     internal(client, "send-failed", tenant_id=str(closed["tid"]), guest={"survey_id": sid, "purpose": "SURVEY"})
-    survey_tap(client, closed, LOPEZ, f"enc:{sid}:salon:5")
+    assert (survey_tap(client, closed, LOPEZ, f"enc:{sid}:salon:5") if answer == "toque" else comment(client, closed, sid, "Rico")).status_code == 200
     assert authorize_survey(client, closed, sid).json()["detail"]["code"] == "ALREADY_SENT"
 
 

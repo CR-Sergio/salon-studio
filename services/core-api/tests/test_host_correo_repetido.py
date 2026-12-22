@@ -110,15 +110,33 @@ def test_un_lead_ligado_a_otra_cuenta_nunca_recibe_su_token(client, db, env, job
     assert jobs[-1]["text"].split()[-1].endswith("/anfitrion") and _hosts(db) == ["repetido@example.com"]
 
 
-def test_con_el_correo_corregido_el_cliente_recibe_su_cuenta_y_el_otro_deja_de_ver_sus_eventos(client, db, env, jobs):  # noqa: F811
-    _won(client, db, env, "ana@example.com", "Ana")
+def _events_seen(client, db, email):
+    from app.security import create_token
+    user = db.scalar(select(User).where(User.email == email))
+    return [e["id"] for e in client.get("/api/v1/events", headers={"Authorization": f"Bearer {create_token(user)}"}).json()]
+
+
+@pytest.mark.parametrize("new_email", ["nuevo", "otro anfitrión", "empleado"])
+def test_con_el_correo_corregido_el_dueno_anterior_deja_de_ver_sus_eventos(client, db, env, jobs, make_user, new_email):  # noqa: F811
+    tenant = db.get(Tenant, db.scalar(select(User.tenant_id).where(User.role == UserRole.ADMIN)))
+    _, ana = _won(client, db, env, "ana@example.com", "Ana")
     _activate(client, jobs[-1]["text"].split()[-1], "ana@example.com")
     lead, q = _won(client, db, env, "ana@example.com", "Beto", DAY_2)  # capturado con el correo de Ana
-    _again(client, env, lead, q, email="beto@example.com")
-    assert "/anfitrion/acceso/" in jobs[-1]["text"] and _hosts(db) == ["ana@example.com", "beto@example.com"]
-    from app.security import create_token
-    ana = db.scalar(select(User).where(User.email == "ana@example.com"))
-    assert len(client.get("/api/v1/events", headers={"Authorization": f"Bearer {create_token(ana)}"}).json()) == 1
+    email = {"nuevo": lambda: "beto@example.com", "otro anfitrión": lambda: make_user(role=UserRole.HOST, tenant=tenant)[0].email,
+             "empleado": lambda: make_user(role=UserRole.SALES, tenant=tenant)[0].email}[new_email]()
+    r = _again(client, env, lead, q, email=email)
+    assert _events_seen(client, db, "ana@example.com") == [ana["event_id"]]
+    if new_email == "nuevo":
+        assert "/anfitrion/acceso/" in jobs[-1]["text"]
+    if new_email == "otro anfitrión":
+        assert r["event_id"] in _events_seen(client, db, email)
+
+
+def test_quien_ya_activo_su_cuenta_la_conserva_aunque_cambie_su_correo_en_el_lead(client, db, env, jobs):  # noqa: F811
+    lead, q = _won(client, db, env, "ana@example.com", "Ana")
+    _activate(client, jobs[-1]["text"].split()[-1], "ana@example.com")
+    _again(client, env, lead, q, email="ana.nueva@example.com")
+    assert jobs[-1]["text"].split()[-1].endswith("/anfitrion") and _hosts(db) == ["ana@example.com"]
 
 
 def test_el_enlace_nuevo_lleva_el_correo_corregido(client, db, env, jobs):  # noqa: F811
