@@ -6,7 +6,7 @@ ADMIN y SALES ven todo el salón; el HOST solo sus eventos (host_invites → quo
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import activity, clock, guest_flow, guest_import, modules, passes
@@ -153,6 +153,10 @@ def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
              summary="B03: importa el .xlsx (nombre, teléfono, grupo, mesa, pases). Todo o nada (Q6)")
 def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _open_event(db, user, event_id)
+    # una importación a la vez por evento: comparten mesas y teléfonos. No es el candado de la fila, que detendría los RSVP mientras se lee
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(event.id), 0))))
+    db.refresh(event)
+    _reject_finished(event)
     data = file.file.read(guest_import.MAX_UPLOAD_BYTES + 1)  # el tope se revisa sin leer de más
     existing = set(db.scalars(select(Guest.phone).where(Guest.event_id == event.id, Guest.phone.is_not(None))))
     try:

@@ -188,7 +188,7 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_u
     data = _lead_data(body, exclude_unset=True)
     for required in ("first_name", "phone"):
         if required in data and data[required] is None and getattr(lead, required) is not None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{required} no puede quedar vacío")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El {FIELD_LABEL.get(required, required)} no puede quedar vacío")
     _check_refs(db, user, data)
     changed = [k for k, v in data.items() if getattr(lead, k) != v]
     for key, value in data.items():

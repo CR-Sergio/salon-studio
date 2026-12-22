@@ -12,6 +12,7 @@ from typing import Literal
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
+from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 from openpyxl.worksheet._reader import WorkSheetParser
 
 from app.phones import to_e164
@@ -104,11 +105,15 @@ def _rows(data: bytes):
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
         sheet = book.active
+        if not isinstance(sheet, ReadOnlyWorksheet):  # sin hojas, o la activa es un gráfico
+            raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
         with sheet._get_source() as src:
             parser = WorkSheetParser(src, sheet._shared_strings, data_only=True, epoch=book.epoch, date_formats=book._date_formats,
                                      timedelta_formats=book._timedelta_formats)
             for n, cells in parser.parse():
                 yield n, sheet._get_row(cells, max_col=MAX_COLS, values_only=True)
+    except ImportFailed:
+        raise
     except (InvalidFileException, zipfile.BadZipFile, ParseError, KeyError, ValueError, OSError):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
 
