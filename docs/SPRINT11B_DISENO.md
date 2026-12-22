@@ -185,7 +185,7 @@ Si el broker se cae entre fases, el siguiente tick empieza de nuevo. Borrar lo y
 3. `days_before = event_date − clock.tenant_today(tenant)`. Con `days_before < 1`: 409 `EVENT_DATE_PASSED` (Q12, guarda `ANTES_DE_LA_FECHA`). Se cuenta en la zona del salón (guarda `DIA_DEL_SALON`).
 4. `refund_percentage = pricing.refund_percentage(rules.cancellation_policy_json, days_before)` y `refund_amount = money(paid_total × % / 100)`. Las dos cifras y `paid_total_at_cancel` se guardan: el tope del REFUND nunca se recalcula.
 5. `status = CANCELLED` con quién, cuándo, motivo y `notify_guests`. El lead se queda en WON con una nota en su bitácora (P-42).
-6. Se encola **un** `SEND_CANCEL_NOTICE` (plantilla `aviso_cancelacion`): al anfitrión con monto y porcentaje, y a cada invitado con `invitations.sent_at` no nulo si `notify_guests` (R3b del Sprint 11).
+6. Se encola **un** `SEND_CANCEL_NOTICE` (plantilla `aviso_cancelacion`): al anfitrión con monto y porcentaje. Si `notify_guests`, cada invitado con `invitations.sent_at` no nulo (R3b del Sprint 11) queda en `cancel_notices` y sale con `cancel-notices/due`, enseguida o en el siguiente ciclo.
 
 ### 5.3 Cerrar (Op §2.6, Q14)
 
@@ -199,10 +199,10 @@ Si el broker se cae entre fases, el siguiente tick empieza de nuevo. Borrar lo y
 
 | Ruta | Qué |
 |---|---|
-| `POST /internal/whatsapp/authorize-send` *(existe; cambia)* | Con `kind = GUESTS`: `guest = {invitation_id, purpose, qr_code_hash?}` o, para la encuesta, `guest = {survey_id, purpose: "SURVEY"}`. Toma `FOR SHARE` del evento y exige `guest_flow.allows(event.status, purpose)` (guarda `GUARDA_POR_PROPOSITO`). Con SURVEY, además: `FOR UPDATE` de la fila de `survey_responses`, 409 `ALREADY_SENT` si ya tiene `sent_at`, y escribe `sent_at` al autorizar (guarda `ENCUESTA_UNA_VEZ`; el mismo patrón que R3b) |
-| `POST /internal/whatsapp/surveys/due` *(nueva; reemplaza `guests/due-surveys`)* | Crea las filas de los eventos CLOSED con `survey_due_at ≤ now()` (`INSERT … ON CONFLICT DO NOTHING`): el anfitrión y cada fila CONFIRMED con teléfono. Devuelve las filas sin `sent_at` de eventos con `survey_due_at` en los últimos 2 días, con las variables de la plantilla y el teléfono. Dos ticks pueden recibir la misma fila; la autorización deja salir una |
+| `POST /internal/whatsapp/authorize-send` *(existe; cambia)* | Con `kind = GUESTS`: `guest = {invitation_id, purpose, qr_code_hash?}` o `guest = {survey_id, purpose: "SURVEY"}` en la encuesta y `{notice_id, purpose: "CANCEL_NOTICE"}` en el aviso a un invitado. Toma `FOR SHARE` del evento y exige `guest_flow.allows(event.status, purpose)` (guarda `GUARDA_POR_PROPOSITO`). Con SURVEY, además: `FOR UPDATE` de la fila de `survey_responses`, 409 `ALREADY_SENT` si ya tiene `sent_at`, y escribe `sent_at` al autorizar (guarda `ENCUESTA_UNA_VEZ`; el mismo patrón que R3b) |
+| `POST /internal/whatsapp/surveys/due` *(nueva; reemplaza `guests/due-surveys`)* | Crea las filas de los eventos CLOSED con `survey_due_at ≤ now()` (`INSERT … ON CONFLICT DO NOTHING`): el anfitrión y cada fila CONFIRMED con teléfono. Devuelve las filas sin `sent_at` de eventos con `survey_due_at` en los últimos 2 días, con las variables de la plantilla y el teléfono: hasta 50 por salón, alternando salones. `surveys/{id}/failed` las regresa con espera y tope (`app/outgoing.py`). `cancel-notices/due` y `cancel-notices/{id}/failed` hacen lo mismo con los avisos de cancelación. Dos ticks pueden recibir la misma fila; la autorización deja salir una |
 | `POST /internal/whatsapp/surveys/tap` *(nueva)* | `{tenant_id, phone, tap}`. Revisa que la fila sea del tenant **y** de ese teléfono (el del invitado o el del lead), con el evento CLOSED. `FOR UPDATE` de la fila, `survey_flow.apply_tap`, guarda y devuelve los mensajes |
-| `POST /internal/whatsapp/surveys/comment` *(nueva)* | `{tenant_id, phone, text}`. Si ese teléfono tiene una fila con las 3 calificaciones, sin comentario y con `rated_at` de hace menos de 24 h, guarda el texto (1,000 caracteres como máximo) y responde 200 con el mensaje de gracias. Si no, 404 y el broker sigue su ruta de siempre (Q9) |
+| `POST /internal/whatsapp/surveys/comment` *(nueva)* | `{tenant_id, phone, survey_id, text}`. Si la encuesta es de ese teléfono, no tiene comentario y no pasaron 24 h de la tercera calificación, guarda el texto (1,000 caracteres como máximo) y responde 200 con el mensaje de gracias y, a media encuesta, la pregunta que falta. Si no, 404 y el broker sigue su ruta de siempre (Q9) |
 | `POST /internal/retention/due` y `POST /internal/retention/{event_id}/done` *(nuevas)* | §4.3 |
 
 ### 5.5 Broker
@@ -212,7 +212,7 @@ Si el broker se cae entre fases, el siguiente tick empieza de nuevo. Borrar lo y
   - (2) `retention/due` → borrar → `done`.
   - Con dos réplicas del broker no se duplica nada: la encuesta la frena `ALREADY_SENT` y la retención usa `SKIP LOCKED`.
 - **`guests_bot.is_tap`.** Acepta también `enc:`. Esos toques van a `surveys/tap` aunque el número sea un lead, como los `rsvp:*` (Q9).
-- **Texto libre.** Antes de la ruta de Q9 se llama a `surveys/comment`. Con 404 sigue igual que hoy. Es una consulta más por texto que entra, por índice.
+- **Texto libre.** Si lo último que el salón le escribió a ese contacto fue de la encuesta (`survey_id` en `wa_messages.body`) y no pide asesor, cotizar o apartar, se llama a `surveys/comment`, también en modo HUMAN. Con 404 sigue la ruta de Q9.
 - **`authorize-send` con SURVEY.** Cuenta contra `max_whatsapp_month` como todo mensaje (P-39). Con el cupo agotado sale primero el anfitrión y luego los invitados que alcancen, y A10 muestra cuántos no salieron (Q37).
 
 ### 5.6 Web

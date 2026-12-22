@@ -430,14 +430,19 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 
 | Tema | Decisión | Lo hace cumplir |
 |---|---|---|
-| Migración `0027` | `0026` ya era de Q25. Bajar de `0027` borra los pagos REFUND y los eventos CANCELLED, porque el esquema anterior no los puede guardar | `services/core-api/tests/test_migrations.py` |
+| Migración `0027` | `0026` ya era de Q25. Bajar de `0027` borra los pagos REFUND, los eventos CANCELLED, los cierres, las encuestas y los avisos, porque el esquema anterior no los puede guardar | `services/core-api/tests/test_migrations.py` |
 | Vista previa del cierre | Se agrega `POST /events/{id}/closure/preview`: el servidor calcula excedente, extras e IVA sin guardar, y A10 solo pinta. Así la regla de cobro existe en un solo lugar | `test_sprint11b.py`, `apps/web/e2e/sprint11b.spec.ts` |
 | Encuestas sin cupo (Q37) | Columna `survey_responses.skipped_at`: marca la encuesta que no salió por el límite del plan. No se reintenta y A10 dice cuántas fueron | `test_sprint11b.py` |
 | Hilo propio de mantenimiento | La encuesta y el borrado corren en `wa-maintenance`, no en el hilo del worker: 300 encuestas seguidas no deben frenar al bot. `MAINTENANCE_SECONDS` = 300 | broker `tests/test_sprint11b.py` |
 | Aviso al anfitrión | Sale por el módulo comercial y A10 espera el resultado: si no llega, dice por qué. Los avisos a invitados salen después, por el módulo de invitados. La cancelación se guarda en cualquier caso | core-api y broker `tests/test_sprint11b.py` |
 | Anfitrión que también es invitado | Recibe una sola encuesta (mismo teléfono) | `test_sprint11b.py` |
 | Toque repetido de la encuesta | Repetir un botón devuelve el mismo mensaje, para que un reintento no pierda la siguiente pregunta. Cambiar la calificación responde "Anotado." | `test_sprint11b.py` |
-| Falla del proveedor en la encuesta | `POST /internal/whatsapp/surveys/{id}/failed` borra `sent_at` y el siguiente ciclo la repite | broker `tests/test_sprint11b.py` |
+| Falla del proveedor en la encuesta o en el aviso a un invitado | Se intenta hasta 5 veces, a los 10, 20, 40 y 80 minutos, y cada falla devuelve el mensaje al cupo del plan. Después A10 la cuenta como "con falla" (#69) | `test_sprint11b.py` de los dos servicios |
+| Turno entre salones | Cada ciclo toma hasta 50 mensajes por salón y los alterna. Un salón sin módulo, sin canal o con cientos de invitados no detiene a los demás (#70) | `test_sprint11b.py` |
+| Avisos de cancelación a invitados | Tabla nueva `cancel_notices`, una fila por invitado, creada junto con la cancelación. Los que no salen se quedan pendientes hasta la fecha del evento y A10 dice cuántos salieron y por qué faltan (#71) | `test_sprint11b.py` |
+| Qué texto es comentario de la encuesta | El que contesta a un mensaje de la encuesta: lo último que el salón le escribió a ese contacto fue de ella. Vale también si un vendedor tomó la conversación y a media encuesta; en ese caso se agradece y se repite la pregunta que falta. Si pide un asesor, cotizar o apartar, sigue la ruta de siempre (#72) | `test_sprint11b.py` de los dos servicios |
+| Nombre del evento en la encuesta y en el aviso | "la boda de Camila y Andrés", como el prototipo C05: tipo de evento y anfitriones de los datos del evento. Sin esos datos, el título | `test_sprint11b.py` |
+| Panel del anfitrión en el teléfono | El menú lateral se esconde en pantallas chicas y se abre desde la barra superior: el anfitrión llega desde el enlace de WhatsApp | `apps/web/e2e/sprint11b.spec.ts` |
 | Evento cerrado o cancelado | Solo lectura: importar, editar, invitar y mandar pases responden 409 `EVENT_NOT_OPEN`; B01 y B03 lo avisan y quitan las acciones | `test_sprint11b.py` |
 | Borrado de los 90 días | Las rutas son `/internal/whatsapp/retention/due` y `/retention/{id}/done`. El broker borra primero la conversación y luego confirma | broker `tests/test_sprint11b.py` |
 | A10 frente al mockup | No se construye "Generar cargo final y enviar al cliente", CFDI, checklist, daños, firma, depósito en garantía ni re-contacto (Q14, Q31). "Cancelar evento" no está en el mockup: viene de P-42 | — |
