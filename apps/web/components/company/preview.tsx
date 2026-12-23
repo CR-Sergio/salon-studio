@@ -9,14 +9,13 @@ import type { Draft, PreviewKind, SectionId } from "./draft";
 import { Icon } from "./fields";
 
 type Props = { draft: Draft; logoUrl: string | null; section: SectionId; kind: PreviewKind };
-type Colors = Palette;
 
 const MENU: [string, string, Module?][] = [
   ["dashboard", "Dashboard"], ["contacts", "CRM de Leads"], ["calculate", "Cotizador"], ["auto_awesome", "Ambientación IA", "AMBIENTACION_IA"],
   ["chat", "WhatsApp", "WHATSAPP_COMERCIAL"], ["mail", "Invitados", "WHATSAPP_INVITADOS"], ["grid_view", "Croquis 2D", "CROQUIS_2D"], ["qr_code_2", "Check-in QR", "CHECKIN_QR"],
 ];
 
-function Logo({ draft, logoUrl, c, dark }: { draft: Draft; logoUrl: string | null; c: Colors; dark?: boolean }) {
+function Logo({ draft, logoUrl, c, dark }: { draft: Draft; logoUrl: string | null; c: Palette; dark?: boolean }) {
   const name = draft.brand.brand_name || draft.company.name;
   return (
     <div className={dark && logoUrl ? "space-y-1" : "flex items-center gap-2"}>
@@ -31,7 +30,7 @@ function Logo({ draft, logoUrl, c, dark }: { draft: Draft; logoUrl: string | nul
   );
 }
 
-function Portal({ draft, logoUrl, c, section }: Props & { c: Colors }) {
+function Portal({ draft, logoUrl, c, section }: Props & { c: Palette }) {
   const team = section === "usuarios";
   return (
     <div className="flex min-h-80 text-[11px]">
@@ -79,7 +78,7 @@ function Portal({ draft, logoUrl, c, section }: Props & { c: Colors }) {
   );
 }
 
-function Crm({ draft, c }: { draft: Draft; c: Colors }) {
+function Crm({ draft, c }: { draft: Draft; c: Palette }) {
   const types = draft.crm.event_types.filter((e) => e.active);
   return (
     <div className="space-y-2 bg-background p-3 text-[11px]">
@@ -105,7 +104,7 @@ function Crm({ draft, c }: { draft: Draft; c: Colors }) {
 
 const EXAMPLE: [CatalogCategory, string, number, boolean][] = [["RENTA_RECINTO", "Renta del recinto", 40000, false], ["BANQUETE", "Banquete", 800, true], ["BEBIDAS", "Barra libre", 350, true]];
 
-function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null; c: Colors }) {
+function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null; c: Palette }) {
   const [guests, setGuests] = useState(180);
   const [holiday, setHoliday] = useState(false);
   const r = draft.rules;

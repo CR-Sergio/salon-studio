@@ -204,12 +204,14 @@ THING = r"(?:(?:una?|unos|unas|el|la)\s+)?\w+(?:\s+(?:de|del|o|y)\s+\w+)*"
 NEGATED = re.compile(rf"\bno (?:(?:es|son|sera|seria)\s+{THING}|(?:quer|quier|busc)\w*\s+{THING}(?=\s*(?:[,.;\n]|$|\b(?:sino|pero|mejor)\b)))")
 ANNIVERSARY = re.compile(r"\baniversario de (?:(?:las|sus|mis|nuestras) )?(?:bodas?|casad[oa]s)\b")  # no es una boda
 
+BIRTHDAY_XV = re.compile(r"\bcumplean\w* de (?:(?:los|sus|mis) )?(?=xv\b|quince)")  # son XV años, aunque la empresa llame «Cumpleaños» a otro tipo
+
 
 def said_event(text: str) -> dict:
     """Lo que el core-api necesita para buscar los tipos de evento con el nombre que les da la empresa: el mensaje sin lo que el
     cliente descarta («no es cena de empresa, es un congreso») y si se está corrigiendo."""
     t = _plain(text)
-    return {"text": ANNIVERSARY.sub("aniversario", NEGATED.sub(" ", DISCARDED.sub(" ", t))), "corrects_type": bool(CORRECTS.search(t))}
+    return {"text": BIRTHDAY_XV.sub("", ANNIVERSARY.sub("aniversario", NEGATED.sub(" ", DISCARDED.sub(" ", t)))), "corrects_type": bool(CORRECTS.search(t))}
 
 
 # "¿son una empresa seria?" no pide un evento corporativo: con esa duda no se corta la conversación

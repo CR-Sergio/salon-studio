@@ -16,7 +16,6 @@ export interface Draft {
   catalog: Row<CatalogRow>[];
   users: Row<UserRow & { password: string }>[];
 }
-export type Part = keyof Draft;
 
 export const LIMITS: { key: LimitKey; label: string; usage?: string }[] = [
   { key: "max_users", label: "Usuarios" },
@@ -123,22 +122,22 @@ export function toPatch(d: Draft, base: Draft): ConfigPatch {
 export type SectionId = "empresa" | "marca" | "plan" | "crm" | "pagos" | "cancelacion" | "invitados" | "impuestos" | "recintos" | "catalogo" | "usuarios" | "whatsapp";
 export type PreviewKind = "portal" | "propuesta" | "crm";
 type RuleKey = keyof BusinessRules;
-export const SECTIONS: { id: SectionId; group: string; label: string; icon: string; check: SectionKey; part: Part | null; rules?: RuleKey[]; preview: PreviewKind; intro: string }[] = [
-  { id: "empresa", group: "La empresa", label: "Datos de la empresa", icon: "business", check: "company", part: "company", preview: "propuesta", intro: "Cómo se llama y cómo la contactan sus clientes." },
-  { id: "marca", group: "La empresa", label: "Marca y logo", icon: "palette", check: "brand", part: "brand", preview: "portal", intro: "Lo que ven su equipo y sus clientes. La vista previa cambia mientras escribes." },
-  { id: "plan", group: "La empresa", label: "Módulos y plan", icon: "extension", check: "plan", part: "plan", preview: "portal", intro: "Qué contrató y hasta cuánto puede usar. Vacío significa sin límite." },
-  { id: "crm", group: "Cómo vende", label: "CRM", icon: "view_kanban", check: "crm", part: "crm", preview: "crm", intro: "Los nombres que usa su equipo para eventos y etapas de venta." },
-  { id: "pagos", group: "Reglas de cotización", label: "Pagos y plazos", icon: "payments", check: "rules", part: "rules", preview: "propuesta", intro: "Anticipo, pagos, apartado y vigencia.",
+export const SECTIONS: { id: SectionId; group: string; label: string; icon: string; check: SectionKey; rules?: RuleKey[]; preview: PreviewKind; intro: string }[] = [
+  { id: "empresa", group: "La empresa", label: "Datos de la empresa", icon: "business", check: "company", preview: "propuesta", intro: "Cómo se llama y cómo la contactan sus clientes." },
+  { id: "marca", group: "La empresa", label: "Marca y logo", icon: "palette", check: "brand", preview: "portal", intro: "Lo que ven su equipo y sus clientes. La vista previa cambia mientras escribes." },
+  { id: "plan", group: "La empresa", label: "Módulos y plan", icon: "extension", check: "plan", preview: "portal", intro: "Qué contrató y hasta cuánto puede usar. Vacío significa sin límite." },
+  { id: "crm", group: "Cómo vende", label: "CRM", icon: "view_kanban", check: "crm", preview: "crm", intro: "Los nombres que usa su equipo para eventos y etapas de venta." },
+  { id: "pagos", group: "Reglas de cotización", label: "Pagos y plazos", icon: "payments", check: "rules", preview: "propuesta", intro: "Anticipo, pagos, apartado y vigencia.",
     rules: ["deposit_percentage", "second_payment_percentage", "second_payment_days_before", "final_payment_percentage", "final_payment_days_before", "tentative_hold_hours", "quote_validity_days"] },
-  { id: "cancelacion", group: "Reglas de cotización", label: "Cancelación", icon: "event_busy", check: "rules", part: "rules", preview: "propuesta", intro: "Cuánto se devuelve según con cuánta anticipación cancelan.", rules: ["cancellation_policy_json"] },
-  { id: "invitados", group: "Reglas de cotización", label: "Invitados y descuentos", icon: "groups", check: "rules", part: "rules", preview: "propuesta", intro: "Invitados extra y descuentos por tamaño del evento.",
+  { id: "cancelacion", group: "Reglas de cotización", label: "Cancelación", icon: "event_busy", check: "rules", preview: "propuesta", intro: "Cuánto se devuelve según con cuánta anticipación cancelan.", rules: ["cancellation_policy_json"] },
+  { id: "invitados", group: "Reglas de cotización", label: "Invitados y descuentos", icon: "groups", check: "rules", preview: "propuesta", intro: "Invitados extra y descuentos por tamaño del evento.",
     rules: ["guest_tolerance_percentage", "extra_guest_price", "volume_discount_tiers", "volume_discount_categories"] },
-  { id: "impuestos", group: "Reglas de cotización", label: "IVA y festivos", icon: "receipt_long", check: "rules", part: "rules", preview: "propuesta", intro: "Impuesto y recargo en días festivos.",
+  { id: "impuestos", group: "Reglas de cotización", label: "IVA y festivos", icon: "receipt_long", check: "rules", preview: "propuesta", intro: "Impuesto y recargo en días festivos.",
     rules: ["tax_percentage", "holiday_surcharge_percentage", "custom_holidays", "excluded_legal_holidays"] },
-  { id: "recintos", group: "Lo que ofrece", label: "Recintos", icon: "apartment", check: "locations", part: "locations", preview: "propuesta", intro: "Salones, jardines o terrazas donde hace eventos." },
-  { id: "catalogo", group: "Lo que ofrece", label: "Catálogo y precios", icon: "sell", check: "catalog", part: "catalog", preview: "propuesta", intro: "Ponle precio a lo que vende. Sin precio no aparece en el cotizador." },
-  { id: "usuarios", group: "Su equipo", label: "Usuarios", icon: "group", check: "users", part: "users", preview: "portal", intro: "Quién puede entrar al portal de la empresa." },
-  { id: "whatsapp", group: "Su equipo", label: "WhatsApp", icon: "chat", check: "whatsapp", part: null, preview: "portal", intro: "El número desde el que escribe el asistente." },
+  { id: "recintos", group: "Lo que ofrece", label: "Recintos", icon: "apartment", check: "locations", preview: "propuesta", intro: "Salones, jardines o terrazas donde hace eventos." },
+  { id: "catalogo", group: "Lo que ofrece", label: "Catálogo y precios", icon: "sell", check: "catalog", preview: "propuesta", intro: "Ponle precio a lo que vende. Sin precio no aparece en el cotizador." },
+  { id: "usuarios", group: "Su equipo", label: "Usuarios", icon: "group", check: "users", preview: "portal", intro: "Quién puede entrar al portal de la empresa." },
+  { id: "whatsapp", group: "Su equipo", label: "WhatsApp", icon: "chat", check: "whatsapp", preview: "portal", intro: "El número desde el que escribe el asistente." },
 ];
 
 export interface Problem { section: SectionId; setting: string; message: string }

@@ -3,6 +3,7 @@
 // Las mismas reglas que edita el salón en /reglas (SRS §4 BUSINESS_RULES · Operativo §3.1), por empresa.
 import { useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { Tiers } from "@/components/Tiers";
 import { CATEGORY_LABEL, type BusinessRules, type CatalogCategory } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { paymentsSum } from "@/lib/rules-merge";
@@ -60,7 +61,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
     return (
       <Card title="Reembolso por anticipación" note="Se usa el primer renglón que se cumple." setting="rules.cancellation_policy_json">
         <Tiers rows={r.cancellation_policy_json.map((t) => [t.min_days_before, t.refund_percentage])} labels={["Desde (días antes)", "Reembolso (%)"]}
-          onChange={(rows) => up("cancellation_policy_json", rows.map(([a, b]) => ({ min_days_before: Number(a), refund_percentage: b })))} />
+          onChange={(rows) => up("cancellation_policy_json", rows.map(([a, b]) => ({ min_days_before: Number(a), refund_percentage: b })))} blank={[0, 0]} />
       </Card>
     );
 
@@ -76,7 +77,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
         </Card>
         <Card title="Descuentos por volumen" note="Se aplica el renglón más alto que se alcance." setting="rules.volume_discount_tiers">
           <Tiers rows={r.volume_discount_tiers.map((t) => [t.min_guests, t.discount_percentage])} labels={["Desde (invitados)", "Descuento (%)"]}
-            onChange={(rows) => up("volume_discount_tiers", rows.map(([a, b]) => ({ min_guests: Number(a), discount_percentage: b })))} />
+            onChange={(rows) => up("volume_discount_tiers", rows.map(([a, b]) => ({ min_guests: Number(a), discount_percentage: b })))} blank={[1, 0]} />
         </Card>
         <Card title="El descuento se aplica a" setting="rules.volume_discount_categories">
           <div className="grid gap-2 sm:grid-cols-2">
@@ -145,26 +146,5 @@ function CustomHolidays({ dates, onChange }: { dates: string[]; onChange: (v: st
         <button type="button" disabled={!value || dates.includes(value)} onClick={() => { onChange([...dates, value]); setNext(""); }} className={ghost}>Agregar fecha</button>
       </div>
     </Card>
-  );
-}
-
-function Tiers({ rows, labels, onChange }: { rows: (string | number)[][]; labels: [string, string]; onChange: (rows: (string | number)[][]) => void }) {
-  const update = (i: number, j: number, v: string) => onChange(rows.map((r, k) => (k === i ? r.map((x, m) => (m === j ? v : x)) : r)));
-  return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[1fr_1fr_44px] gap-3 text-label text-on-surface-variant">
-        <span>{labels[0]}</span><span>{labels[1]}</span><span />
-      </div>
-      {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[1fr_1fr_44px] gap-3">
-          <input aria-label={`${labels[0]}, renglón ${i + 1}`} type="number" min={0} value={r[0]} onChange={(e) => update(i, 0, e.target.value)} className={inputCls} />
-          <input aria-label={`${labels[1]}, renglón ${i + 1}`} type="number" min={0} max={100} step="0.01" value={r[1]} onChange={(e) => update(i, 1, e.target.value)} className={inputCls} />
-          <button type="button" aria-label={`Quitar renglón ${i + 1}`} onClick={() => onChange(rows.filter((_, k) => k !== i))} className="rounded-control text-error hover:bg-error-bg">
-            <Icon name="delete" />
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={() => onChange([...rows, [0, 0]])} className="font-semibold text-gold hover:underline">+ Agregar renglón</button>
-    </div>
   );
 }

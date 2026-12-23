@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.branding import palette
 from app.models import EventType, LeadStage, Tenant, TenantSettings
-from app.pdf import EVENT_TYPE
 
+EVENT_TYPE = {"BODA": "Boda", "XV_ANOS": "XV Años", "CORPORATIVO": "Corporativo", "ANIVERSARIO": "Aniversario", "OTRO": "Otro"}
 STAGE_LABEL = {
     LeadStage.NEW: "Nuevo", LeadStage.CONTACTED: "Contactado", LeadStage.APPOINTMENT: "Cita agendada",
     LeadStage.PROPOSAL_SENT: "Propuesta enviada", LeadStage.QUALIFIED: "Calificado", LeadStage.WON: "Ganado", LeadStage.LOST: "Perdido",

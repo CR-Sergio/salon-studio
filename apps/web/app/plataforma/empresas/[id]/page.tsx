@@ -315,7 +315,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
             <BrandSection draft={draft} set={set} used={colorsCurrent ? colors : null} logoUrl={config.brand.logo_url} busy={busy}
               onLogo={(f) => logo(() => companyConfig.uploadLogo(id, f))} onRemoveLogo={() => logo(() => companyConfig.removeLogo(id))} />
           )}
-          {section === "plan" && <PlanSection draft={draft} set={set} tenant={config.tenant} />}
+          {section === "plan" && <PlanSection draft={draft} set={set} tenant={config.tenant} onTenant={(tenant) => setConfig({ ...config, tenant })} />}
           {section === "crm" && <CrmSection draft={draft} set={set} />}
           {current.rules && <RulesSection section={section} draft={draft} set={set} holidays={config.legal_holidays} />}
           {section === "recintos" && <LocationsSection draft={draft} set={set} />}

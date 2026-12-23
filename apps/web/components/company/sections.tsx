@@ -87,16 +87,14 @@ export function BrandSection({ draft, set, used, logoUrl, busy, onLogo, onRemove
   );
 }
 
-export function PlanSection({ draft, set, tenant }: Props & { tenant: TenantAdmin }) {
+export function PlanSection({ draft, set, tenant, onTenant }: Props & { tenant: TenantAdmin; onTenant: (t: TenantAdmin) => void }) {
   const [catalog, setCatalog] = useState<{ sellable: Module[]; in_development: Module[] }>({ sellable: [], in_development: [] });
-  const [provider, setProvider] = useState(tenant.ai_provider_override ?? "");
   const [saved, setSaved] = useState("");
   useEffect(() => { api<typeof catalog>("/platform/modules").then(setCatalog).catch(() => {}); }, []);
   const p = draft.plan;
   async function saveProvider(value: string) {
-    setProvider(value as AiProvider);
     try {
-      await api(`/platform/tenants/${tenant.id}`, { method: "PATCH", body: JSON.stringify({ ai_provider_override: value || null }) });
+      onTenant(await api<TenantAdmin>(`/platform/tenants/${tenant.id}`, { method: "PATCH", body: JSON.stringify({ ai_provider_override: value || null }) }));
       setSaved("Guardado");
     } catch (e) {
       setSaved(e instanceof Error ? e.message : "No se pudo guardar");
@@ -132,7 +130,7 @@ export function PlanSection({ draft, set, tenant }: Props & { tenant: TenantAdmi
         <summary className="cursor-pointer font-semibold">Avanzado: dónde se generan las imágenes con IA</summary>
         <label className="mt-3 block space-y-1">
           <span className="text-label text-on-surface-variant">Procesamiento para esta empresa (se guarda al elegirlo)</span>
-          <select value={provider} onChange={(e) => saveProvider(e.target.value)} className={inputCls}>
+          <select value={tenant.ai_provider_override ?? ""} onChange={(e) => saveProvider(e.target.value)} className={inputCls}>
             <option value="">Usar el general</option>
             {(Object.keys(PROVIDER_LABEL) as AiProvider[]).map((x) => <option key={x} value={x}>Forzar: {PROVIDER_LABEL[x]}</option>)}
           </select>

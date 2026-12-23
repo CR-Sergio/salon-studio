@@ -13,10 +13,11 @@ from sqlalchemy import select
 
 from app import ai, clock, modules
 from app.branding import DEFAULT_PALETTE, contrast, palette
-from app.models import Coupon, DecorationCatalog, Quotation, QuotationStatus, Tenant, TenantSettings, User, UserRole
+from app.models import Coupon, DateHold, DecorationCatalog, EventType, HoldStatus, Lead, LeadSource, Quotation, QuotationStatus, Tenant, TenantSettings, User, UserRole
+from app.routers.bot_tools import _offered
 from app.routers.whatsapp import knowledge_docs
 from app.security import create_token, hash_password
-from app.tenant_settings import event_type_in
+from app.tenant_settings import event_type_in, settings_of
 
 P = "/api/v1/platform"
 
@@ -549,6 +550,27 @@ def test_dejar_de_ofrecer_un_tipo_no_afecta_a_quien_ya_tiene_propuesta(client, o
     db.get(Quotation, uuid.UUID(q)).status = QuotationStatus.SENT
     db.commit()
     assert offered("+528110000002", "BODA")[0] is True
+
+
+def test_dejar_de_ofrecer_un_tipo_no_afecta_a_quien_ya_aparto(db, client, owner, company):
+    tid = company()
+    c = _patch(client, owner, tid, {"crm": {"event_types": [{"code": "BODA", "active": False}]}, "locations": [{"name": "Jardín"}]})
+    lead = Lead(tenant_id=uuid.UUID(tid), first_name="Ana", phone="+528110000009", event_type=EventType.BODA, source=LeadSource.WHATSAPP)
+    db.add(lead)
+    db.flush()
+    assert not _offered(db, lead, settings_of(db, lead.tenant_id))
+    db.add(DateHold(tenant_id=lead.tenant_id, lead_id=lead.id, location_id=uuid.UUID(c["locations"][0]["id"]), hold_date=clock.now_utc().date(),
+                    status=HoldStatus.ACTIVE, expires_at=clock.now_utc() + timedelta(hours=1)))
+    db.flush()
+    assert _offered(db, lead, settings_of(db, lead.tenant_id))
+
+
+def test_el_candado_del_plan_trae_el_limite_de_este_momento(client, owner, company, db):
+    tid = company()
+    stale = db.get(Tenant, uuid.UUID(tid))
+    assert stale.max_locations is None
+    _patch(client, owner, tid, {"plan": {"max_locations": 7}})
+    assert modules.lock_tenant(db, stale.id).max_locations == 7
 
 
 def test_los_espacios_de_mas_en_el_nombre_se_juntan(client, owner, company):

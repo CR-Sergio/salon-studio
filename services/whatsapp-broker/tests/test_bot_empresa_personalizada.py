@@ -54,6 +54,7 @@ def test_sin_recintos_dados_de_alta_pasa_a_un_asesor_y_no_dice_que_esta_ocupado(
     ("queremos una boda en vez de un bautizo", "boda", "bautizo", False),
     ("mejor un bautizo", "bautizo", "boda", True),
     ("el aniversario de bodas de mis papás", "aniversario", "bodas", False),
+    ("el cumpleaños de XV años de mi hija", "xv", "cumpleanos", False),
     ("si no es mucha molestia quiero informes para un bautizo", "bautizo", "mucha", True),
     ("aún no es seguro pero queremos un bautizo", "bautizo", "seguro", True),
 ])

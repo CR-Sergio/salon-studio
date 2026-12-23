@@ -127,8 +127,6 @@ def _font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default(size=size)
 
 
-
-
 def pass_image(token: str, name: str, party_size: int, counts_text: str, table: str, event_title: str,
                colors: dict[str, str] = DEFAULT_PALETTE) -> bytes:
     """C03: nombre, pases y reparto (Q5), mesa y QR. El QR lleva el token completo (corrección M)."""

@@ -61,7 +61,7 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
   return (
     <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="AGENT">
       <div className="max-w-full break-words rounded-2xl rounded-tr-none bg-navy p-4 text-white shadow-card">
-        <p className="mb-1 text-[11px] font-bold text-[#FDCD7C]">{m.agent_name ?? "Vendedor"}</p>
+        <p className="mb-1 text-[11px] font-bold text-gold-soft">{m.agent_name ?? "Vendedor"}</p>
         {content}
         <p className="mt-1 text-right text-[11px] text-white/70">{time(m.created_at)}{m.status === "FAILED" ? " · no se entregó" : ""}</p>
       </div>

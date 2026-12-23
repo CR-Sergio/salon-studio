@@ -21,7 +21,6 @@ SECTIONS = [
 ]
 UNIT = {"POR_EVENTO": "evento", "POR_PERSONA": "pax", "POR_PIEZA": "pzas", "POR_SERVICIO": "servicio", "POR_HORA": "h", "POR_MESA": "mesas"}
 PAYMENT = {"DEPOSIT": "Anticipo", "SECOND": "2.º pago", "FINAL": "Liquidación"}
-EVENT_TYPE = {"BODA": "Boda", "XV_ANOS": "XV Años", "CORPORATIVO": "Corporativo", "ANIVERSARIO": "Aniversario", "OTRO": "Otro"}
 
 
 def mxn(value) -> str:
@@ -94,7 +93,7 @@ h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
 <header>{mark}<div class="sub">PROPUESTA DE EVENTO</div></header>
 <h1>Cotización {escape(q.quote_number)}</h1>
 <table class="meta">
-<tr><td class="k">Cliente</td><td>{escape(client)}</td><td class="k">Tipo</td><td>{escape(EVENT_TYPE.get(event_type or '', event_type or 'Por definir'))}</td></tr>
+<tr><td class="k">Cliente</td><td>{escape(client)}</td><td class="k">Tipo</td><td>{escape(event_type or 'Por definir')}</td></tr>
 <tr><td class="k">Fecha del evento</td><td>{fmt_date(q.event_date)}</td><td class="k">Invitados</td><td>{q.guest_count or 'Por definir'}</td></tr>
 <tr><td class="k">Recinto</td><td>{escape(location or 'Por definir')}</td><td class="k">Vigencia</td><td>hasta el {fmt_date(q.valid_until)}</td></tr>
 </table>
