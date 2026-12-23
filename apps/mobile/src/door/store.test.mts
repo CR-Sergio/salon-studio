@@ -299,3 +299,99 @@ test("sin el módulo en el plan del salón no se entra a la recepción", async (
   await store.start();
   assert.match((await store.signIn("m@x.mx", "p"))!, /plan de tu salón/);
 });
+
+const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const names = (x: { w: { disk: Map<string, string> } }) => [...x.w.disk.keys()].filter((k) => k.startsWith("door:"));
+
+test("cerrar sesión con el teléfono lleno también borra a los invitados", async () => {
+  const x = await atTheDoor(); x.w.failWrites = true;
+  await x.store.signOut();
+  assert.deepEqual([x.store.getState().user, names(x)], [null, []]);
+});
+
+test("si la app muere a media salida, la siguiente cuenta termina de limpiar", async () => {
+  const x = await atTheDoor(); await x.store.sync();
+  const rm = x.ports.storage.remove; let n = 0;
+  x.ports.storage.remove = async (k) => { if (++n > 1) return new Promise(() => undefined); return rm(k); };
+  void x.store.signOut(); await tick(20);
+  x.ports.storage.remove = rm;
+  const again = createStore(x.ports); await again.start();
+  assert.equal(await again.signIn("otro@y.mx", "p"), null);
+  assert.deepEqual(names(x), []);
+});
+
+test("cerrar sesión mientras se guarda un rechazo no deja el nombre", async () => {
+  const x = await atTheDoor(); await x.store.enter("a", 1, "QR"); x.w.reject = "EVENT_CANCELLED";
+  const set = x.ports.storage.set; x.ports.storage.set = async (p) => { await tick(20); return set(p); };
+  const s = x.store.sync(); await tick(5);
+  await x.store.signOut(); await s; await tick(60);
+  assert.deepEqual([x.store.getState().rejected, x.w.disk.get("rejected") ?? "[]"], [[], "[]"]);
+});
+
+test("cerrar sesión mientras se abre la puerta no la abre ni guarda la lista", async () => {
+  const x = world(); const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.sync();
+  const set = x.ports.storage.set; x.ports.storage.set = async (p) => { await tick(20); return set(p); };
+  const o = s.openDoor("ev", "P"); await tick(5); await s.signOut(); await o; await tick(60);
+  assert.deepEqual([s.getState().door, names(x)], [null, []]);
+});
+
+test("lo que otro salón rechaza no deja sin red a la cuenta nueva", async () => {
+  const x = await atTheDoor(); x.w.online = false; await x.store.enter("a", 1, "QR"); await x.store.signOut(); x.w.online = true;
+  const real = x.ports.request;
+  x.ports.request = async (m, p, t, b) => m === "POST" && p.includes("/ev/") ? { status: 404, body: { detail: "Evento no encontrado" } } : real(m, p, t, b);
+  await x.store.signIn("otro@y.mx", "p"); await x.store.sync();
+  assert.deepEqual([x.store.getState().connection, x.store.getState().queue.length], ["ONLINE", 1]);
+});
+
+test("con entradas pendientes y red lenta, cerrar sesión no deja abrir la puerta", async () => {
+  const x = await atTheDoor(); x.w.online = false; await x.store.enter("a", 1, "QR"); x.store.closeDoor();
+  let release!: () => void; const hold = new Promise<void>((r) => { release = r; });
+  x.ports.request = async () => { await hold; return { status: 0, body: null }; };
+  const o = x.store.openDoor("ev", "P"); await tick(20);
+  await x.store.signOut(); release(); await o;
+  const s = x.store.getState();
+  assert.equal(s.door, null);
+});
+
+test("la cuenta nueva no espera una petición colgada de la anterior", async () => {
+  const x = await atTheDoor();
+  const real = x.ports.request;
+  x.ports.request = () => new Promise(() => undefined);
+  void x.store.sync();
+  x.ports.request = real;
+  await x.store.signOut();
+  await x.store.signIn("otro@y.mx", "p");
+  await x.store.sync();
+  assert.equal(x.store.getState().events.length, 1);
+});
+
+test("si el salón no recibe lo pendiente, la lista de eventos dice por qué", async () => {
+  const x = await atTheDoor();
+  x.w.online = false;
+  await x.store.enter("a", 1, "QR");
+  x.store.closeDoor();
+  x.w.online = true;
+  const real = x.ports.request;
+  x.ports.request = async (m, p, t, b) => (m === "POST" ? { status: 403, body: { detail: "No está en tu plan" } } : real(m, p, t, b));
+  await x.store.sync();
+  assert.deepEqual([x.store.getState().stuck, x.store.getState().connection], ["No está en tu plan", "ONLINE"]);
+  x.ports.request = real;
+  await x.store.sync();
+  assert.deepEqual([x.store.getState().stuck, x.store.getState().queue.length], ["", 0]);
+});
+
+test("al cerrar sesión no quedan en el disco los eventos ni la puerta", async () => {
+  const x = await atTheDoor();
+  x.store.closeDoor();
+  await x.store.sync();
+  assert.ok(x.w.disk.has("events") && x.w.disk.has("gate"));
+  await x.store.signOut();
+  assert.deepEqual(["events", "gate", "user"].filter((k) => x.w.disk.has(k)), []);
+});
+
+test("al arrancar se borra la lista de un evento que pasó hace más de 3 días", async () => {
+  const x = await atTheDoor();
+  x.w.clock += 5 * day;
+  await createStore(x.ports).start();
+  assert.deepEqual(names(x), []);
+});

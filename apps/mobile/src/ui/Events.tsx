@@ -37,12 +37,14 @@ export function Events({ state }: { state: State }) {
     <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: 20, gap: 16 }}>
       <View style={S.between}>
         <View style={{ flexShrink: 1 }}><T display size={28} heading>¿Qué evento recibes?</T><T color={C.soft}>{state.user?.name}</T></View>
-        <Button label="Salir" tone="outline" onPress={() => (state.queue.length ? setLeaving(true) : void store.signOut())} />
+        <Button label="Cerrar sesión" tone="outline" onPress={() => setLeaving(true)} />
       </View>
       {leaving && (
         <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14, gap: 10 }}>
-          <T color={C.goldInk}>Hay {state.queue.length === 1 ? "1 entrada" : `${state.queue.length} entradas`} sin sincronizar. Se quedan en este teléfono y se mandan cuando alguien del salón vuelva a entrar aquí.</T>
-          <Button label="Salir de todos modos" tone="light" onPress={() => void store.signOut()} />
+          <T bold color={C.goldInk}>¿Cerrar sesión?</T>
+          <T color={C.goldInk}>Se borran las listas de este teléfono y, sin internet, no podrás volver a entrar.</T>
+          {state.queue.length > 0 && <T color={C.goldInk}>Hay {state.queue.length === 1 ? "1 entrada" : `${state.queue.length} entradas`} sin sincronizar. Se quedan aquí y se mandan cuando alguien del salón vuelva a entrar.</T>}
+          <Button label="Sí, cerrar sesión" tone="light" onPress={() => void store.signOut()} />
           <Button label="Quedarme" tone="light" onPress={() => setLeaving(false)} />
         </View>
       )}

@@ -16,7 +16,7 @@ export function SyncStatus({ state }: { state: State }) {
   const online = state.connection === "ONLINE";
   const list = state.door ? " · lista descargada" : "";
   const status = { ONLINE: "En línea", OFFLINE: `Sin conexión${list}`, SIGNED_OUT: `Sesión vencida${list}`, REFUSED: state.refusal }[state.connection];
-  const detail = waiting ? `${waiting === 1 ? "1 entrada" : `${waiting} entradas`} por sincronizar`
+  const detail = waiting ? `${waiting === 1 ? "1 entrada" : `${waiting} entradas`} por sincronizar${state.stuck ? `: ${state.stuck}` : ""}`
     : state.door && state.lastSync ? `Última sincronización ${timeIn(state.door.timezone, state.lastSync)}` : "Funciona sin internet";
   return (
     <>

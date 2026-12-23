@@ -7,8 +7,9 @@ Valida en la puerta los pases QR que los invitados reciben por WhatsApp, **tambi
 1. Entra **con internet** y abre la puerta del evento: el teléfono guarda la lista. Desde ahí ya no necesita red.
 2. Escanea el pase. Si la fila tiene varias personas, la app pregunta cuántas entran.
 3. Quien no trae su pase entra desde **Llegadas**, buscando su nombre.
-4. Al volver la red, las entradas pendientes se mandan solas. La app dice cuántas faltan, en la puerta y en la lista de eventos.
-5. Con dos puertas y red, un pase usado en una ya no entra en la otra. Sin red no se ven entre sí: usen un solo teléfono.
+4. No cierres sesión en la puerta: borra las listas del teléfono y, sin internet, no se puede volver a entrar.
+5. Al volver la red, las entradas pendientes se mandan solas. La app dice cuántas faltan, en la puerta y en la lista de eventos.
+6. Con dos puertas y red, un pase usado en una ya no entra en la otra. Sin red no se ven entre sí: usen un solo teléfono.
 
 ## Correrla
 

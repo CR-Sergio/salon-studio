@@ -65,7 +65,8 @@ export function DoorScreen({ state }: { state: State }) {
   }
 
   const onCode = (text: string) => void alone(async () => {
-    if (look(text)?.r.kind === "VALID") await store.refresh();
+    const first = look(text)?.r; // quien acaba de confirmar todavía no está en la lista del teléfono
+    if (first?.kind === "VALID" || (first?.kind === "INVALID" && first.reason === "NOT_CONFIRMED")) await store.refresh();
     const seen = look(text);
     if (!seen) return;
     const { current, r } = seen;
