@@ -237,7 +237,7 @@ def test_si_dice_algo_mas_no_agenda_sin_confirmar(booked, lead, text, event):  #
         assert booked == [] and lead["tentative_date"] == event
 
 
-@pytest.mark.parametrize("text", ["sí, pero ¿tienen estacionamiento?", "no, gracias", "¿sí?"])
+@pytest.mark.parametrize("text", ["sí, pero ¿tienen estacionamiento?", "no, gracias", "¿sí?", "gracias", "bien, gracias"])
 def test_lo_que_no_es_un_si_no_agenda(booked, text):
     _, state, _ = turn("quiero visitar el salón mañana a las 11, somos 250 invitados", dict(KNOWN))
     _, state, _ = turn(text, state)
@@ -249,3 +249,14 @@ def test_a_la_propuesta_se_le_puede_cambiar_el_dia(booked):
     _, state, _ = turn("quiero visitar el salón mañana a las 11, somos 250 invitados", dict(KNOWN))
     turn("mejor el sábado a las 12", state)
     assert booked == ["2026-12-26T12:00"]
+
+
+@pytest.mark.parametrize("answer", ["El 27 de marzo", "sí, el 27 de marzo"])
+def test_elegir_una_de_las_fechas_libres_cambia_la_del_evento(booked, new_lead, monkeypatch, answer):
+    new_lead["missing"] = []
+    monkeypatch.setattr(tools, "check_availability", lambda t, day, guests, lead_id: {
+        "date": day, "free": [], "alternatives": ["2027-03-27", "2027-04-03"], "hold_hours": 48, "held": None, "max_capacity": None})
+    out, state, _ = turn("Boda para 200 invitados el 20 de marzo, presupuesto 400 mil. Quiero visitar el salón, puedo el sábado a las 11", {})
+    assert "ocupada" in out.text and "¿te la anoto" in out.text
+    turn(answer, state)
+    assert booked == [] and new_lead["tentative_date"] == "2027-03-27"
