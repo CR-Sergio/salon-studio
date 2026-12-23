@@ -333,7 +333,7 @@ function Benchmark({ active, onDone }: { active: AiProvider; onDone: () => void 
           </select></label>
         <label className="space-y-1"><span className="text-label text-on-surface-variant">Corridas</span>
           <input name="n" type="number" min={1} max={200} defaultValue={50} className={`${inputCls} w-28`} /></label>
-        <button disabled={busy} className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Corriendo…" : "Correr benchmark"}</button>
+        <button disabled={busy} className="h-touch md:h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Corriendo…" : "Correr benchmark"}</button>
       </form>
       {error && <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {job?.status === "FAILED" && <p role="alert" className="mt-3 text-error">Falló: {job.error}</p>}

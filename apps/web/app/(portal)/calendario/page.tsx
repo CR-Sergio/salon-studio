@@ -62,6 +62,10 @@ export default function CalendarPage() {
   useEffect(() => {
     detail.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+  const pick = (date: string | null) => {
+    if (date === selected) detail.current?.scrollIntoView({ block: "nearest" });
+    setSelected(date);
+  };
 
   const load = useCallback(() => {
     api<Calendar>(`/calendar?month=${month}`).then(setData).catch((e) => setError(e.message));
@@ -125,7 +129,7 @@ export default function CalendarPage() {
               <span className="material-symbols-outlined" aria-hidden>chevron_right</span>
             </button>
           </div>
-          <button type="button" onClick={() => { setMonth(localToday().slice(0, 7)); setSelected(data?.today ?? null); }}
+          <button type="button" onClick={() => { setMonth(localToday().slice(0, 7)); pick(data?.today ?? null); }}
             className="rounded-control border border-outline bg-surface px-4 py-2 font-semibold hover:bg-surface-low">Hoy</button>
           <div role="tablist" aria-label="Vista" className="ml-auto flex rounded-control border border-outline bg-surface-low p-1">
             {(["salones", "mes"] as const).map((v) => (
@@ -172,9 +176,9 @@ export default function CalendarPage() {
                       return (
                         <td key={date} className={`border-l border-outline/50 p-1 align-top ${selected === date ? "bg-gold-soft/25" : ""}`}>
                           <div className="flex min-h-14 flex-col gap-1">
-                            {entries.map((e) => <Chip key={e.id} e={e} onClick={() => setSelected(date)} />)}
+                            {entries.map((e) => <Chip key={e.id} e={e} onClick={() => pick(date)} />)}
                             {entries.length === 0 && (
-                              <button type="button" aria-label={`${loc.name}, ${longDate(date)}`} onClick={() => setSelected(date)} className="h-12 w-full rounded-control hover:bg-surface-low" />
+                              <button type="button" aria-label={`${loc.name}, ${longDate(date)}`} onClick={() => pick(date)} className="h-12 w-full rounded-control hover:bg-surface-low" />
                             )}
                           </div>
                         </td>
@@ -194,10 +198,10 @@ export default function CalendarPage() {
                 const date = iso(month, i + 1);
                 return (
                   <div key={date} role="gridcell" className={`min-h-28 min-w-0 border-l border-t border-outline/50 p-1.5 ${selected === date ? "bg-gold-soft/25" : ""}`}>
-                    <button type="button" onClick={() => setSelected(date)} aria-label={longDate(date)}
+                    <button type="button" onClick={() => pick(date)} aria-label={longDate(date)}
                       className={`mb-1 rounded-full px-2 text-label ${date === data.today ? "bg-navy text-white" : "text-on-surface-variant"}`}>{i + 1}</button>
                     <div className="flex flex-col gap-1">
-                      {(byDay[date] ?? []).map(({ loc, e }) => <Chip key={e.id} e={{ ...e, title: `${loc.name} · ${e.title ?? e.lead_name}` }} onClick={() => setSelected(date)} />)}
+                      {(byDay[date] ?? []).map(({ loc, e }) => <Chip key={e.id} e={{ ...e, title: `${loc.name} · ${e.title ?? e.lead_name}` }} onClick={() => pick(date)} />)}
                     </div>
                   </div>
                 );

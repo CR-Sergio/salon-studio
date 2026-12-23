@@ -185,7 +185,7 @@ export default function CatalogPage() {
           )}
 
           {selected && (
-            <aside className="self-start overflow-hidden rounded-card max-lg:fixed max-lg:inset-x-4 max-lg:bottom-4 md:max-lg:left-[276px] max-lg:z-30 max-lg:max-h-[80vh] max-lg:overflow-y-auto lg:sticky lg:top-0 border border-outline bg-surface shadow-card" aria-label="Detalle del insumo">
+            <aside className="self-start overflow-hidden rounded-card max-lg:fixed max-lg:inset-x-4 max-lg:bottom-4 md:max-lg:left-[calc(theme(spacing.sidebar)+1rem)] max-lg:z-30 max-lg:max-h-[80vh] max-lg:overflow-y-auto lg:sticky lg:top-0 border border-outline bg-surface shadow-card" aria-label="Detalle del insumo">
               <div className="flex items-center justify-between gap-2 border-b border-outline/60 bg-surface-low px-5 py-3">
                 <span className="flex items-center gap-2 text-label uppercase tracking-wider">
                   <span className={`h-2 w-2 rounded-full ${selected.available_in_quoter ? "bg-success" : "bg-outline"}`} />

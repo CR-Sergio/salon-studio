@@ -67,9 +67,9 @@ export function Topbar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => 
             {initials}
           </div>
           {/* sin espacio para el nombre queda el avatar; el lector de pantalla lo sigue leyendo */}
-          <div className="sr-only whitespace-nowrap leading-tight min-[1180px]:not-sr-only">
+          <div className="sr-only leading-tight min-[1180px]:not-sr-only">
             <p className="max-w-40 truncate font-bold text-on-surface">{user.full_name}</p>
-            <p className="text-label text-on-surface-variant">{ROLE_LABEL[user.role]}</p>
+            <p className="whitespace-nowrap text-label text-on-surface-variant">{ROLE_LABEL[user.role]}</p>
           </div>
           <button
             type="button"

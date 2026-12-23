@@ -211,33 +211,33 @@ export default function GuestsPage() {
         <div className="relative overflow-x-auto"><table className="w-full text-left">
           <thead className="bg-surface-low text-label uppercase text-on-surface-variant">
             <tr>
-              <th className="px-3 py-3 first:pl-4">Invitado / teléfono</th><th className="px-3 py-3 first:pl-4">Grupo</th><th className="px-3 py-3 first:pl-4">Pases</th>
-              <th className="px-3 py-3 first:pl-4">Estado RSVP</th><th className="px-3 py-3 first:pl-4">Platillo</th><th className="px-3 py-3 first:pl-4">Mesa</th>
-              <th className="px-3 py-3 first:pl-4">Alergias</th><th className="px-3 py-3 first:pl-4">Silla bebé</th><th className="px-3 py-3 first:pl-4">WhatsApp</th>
+              <th className="py-3 pl-4 pr-3">Invitado / teléfono</th><th className="px-3 py-3">Grupo</th><th className="px-3 py-3">Pases</th>
+              <th className="px-3 py-3">Estado RSVP</th><th className="px-3 py-3">Platillo</th><th className="px-3 py-3">Mesa</th>
+              <th className="px-3 py-3">Alergias</th><th className="px-3 py-3">Silla bebé</th><th className="px-3 py-3">WhatsApp</th>
               <th className="sticky right-0 bg-surface-low px-2 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-outline/60">
             {shown.map((g) => (
               <tr key={g.id} data-testid="guest-row">
-                <td className="min-w-40 px-3 py-3 first:pl-4">
+                <td className="min-w-40 py-3 pl-4 pr-3">
                   <p className={`font-semibold ${g.rsvp_status === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
                   <p className="text-label font-normal text-on-surface-variant">{g.phone}</p>
                 </td>
-                <td className="px-3 py-3 first:pl-4">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
-                <td className="px-3 py-3 first:pl-4">{g.party_size}</td>
-                <td className="px-3 py-3 first:pl-4"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[g.rsvp_status]}`}>{RSVP_LABEL[g.rsvp_status]}</span></td>
-                <td className="px-3 py-3 first:pl-4">
+                <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
+                <td className="px-3 py-3">{g.party_size}</td>
+                <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[g.rsvp_status]}`}>{RSVP_LABEL[g.rsvp_status]}</span></td>
+                <td className="px-3 py-3">
                   {Object.keys(g.menu_counts).length ? (
                     menu.filter((m) => g.menu_counts[m.code]).map((m) => <p key={m.code}>{m.name} ×{g.menu_counts[m.code]}</p>)
                   ) : (
                     <span className="whitespace-nowrap italic text-on-surface-variant">Sin elección</span>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 first:pl-4">{g.table_number ? `Mesa ${g.table_number}` : <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">Sin asignar</span>}</td>
-                <td className="px-3 py-3 first:pl-4">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
-                <td className="px-3 py-3 first:pl-4">{g.needs_high_chair ? "Sí" : "—"}</td>
-                <td className="whitespace-nowrap px-3 py-3 first:pl-4 text-label">
+                <td className="whitespace-nowrap px-3 py-3">{g.table_number ? `Mesa ${g.table_number}` : <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">Sin asignar</span>}</td>
+                <td className="px-3 py-3">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
+                <td className="px-3 py-3">{g.needs_high_chair ? "Sí" : "—"}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-label">
                   {g.invitation?.confirmed_at ? "Respondida" : g.invitation?.sent_at ? (g.invitation.delivered ? "Enviada" : "Enviando") : "Sin enviar"}
                   {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
                 </td>
