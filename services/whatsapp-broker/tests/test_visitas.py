@@ -56,7 +56,9 @@ def test_una_duda_a_media_cita_se_contesta(booked):
     _, state, _ = turn("quiero visitar el salón", dict(KNOWN))
     out, state, _ = turn("¿tienen estacionamiento?", state)
     assert out.text == "RAG"
-    turn("mañana a las 12", state)
+    out, state, _ = turn("mañana a las 12", state)
+    assert booked == [] and "¿te la anoto para el martes 22/12/2026 a las 12:00?" in out.text
+    turn("sí", state)
     assert booked == ["2026-12-22T12:00"]
 
 
@@ -267,7 +269,8 @@ def taken(booked, new_lead, monkeypatch):
 
 @pytest.mark.parametrize("answer, day", [("El 27 de marzo", "2027-03-27"), ("sí, el 27 de marzo", "2027-03-27"), ("Vamos por el 27 de marzo", "2027-03-27"),
                                          ("Vamos por el 27 de marzo a las 8 pm", "2027-03-27"), ("¿y el 10 de abril?", "2027-04-10"),
-                                         ("¿y el 10 de abril a las 8 pm?", "2027-04-10"), ("mejor el 10 de abril", "2027-04-10")])
+                                         ("¿y el 10 de abril a las 8 pm?", "2027-04-10"), ("voy por el 27 de marzo a las 8 pm", "2027-03-27"),
+                                         ("nos vamos al 27 de marzo a las 8 pm", "2027-03-27"), ("vamos mejor por el 10 de abril a las 8 pm", "2027-04-10"), ("mejor el 10 de abril", "2027-04-10")])
 def test_si_la_fecha_esta_ocupada_la_que_contesta_es_la_del_evento(taken, booked, new_lead, answer, day):
     turn(answer, taken)
     assert booked == [] and new_lead["tentative_date"] == day
@@ -282,6 +285,18 @@ def test_con_la_fecha_ocupada_todavia_puede_mover_la_visita(taken, booked, new_l
 def test_si_la_fecha_se_libera_las_otras_ya_no_cuentan(taken, booked, new_lead, monkeypatch):
     monkeypatch.setattr(tools, "check_availability", lambda t, day, guests, lead_id: {
         "date": day, "free": [{"location_id": "L1", "name": "Jardín"}], "alternatives": [], "hold_hours": 48, "held": None})
-    _, state, _ = turn("ahora somos 150", taken)
-    turn("Quiero visitar el salón el 27 de marzo a las 11", state)
+    _, state, _ = turn("ahora somos 150 invitados", taken)
+    _, state, _ = turn("Quiero visitar el salón", state)
+    turn("el 27 de marzo a las 11", state)
     assert booked == ["2027-03-27T11:00"] and new_lead["tentative_date"] == "2027-03-20"
+
+
+@pytest.mark.parametrize("before, answer, day", [
+    ("ahora somos 150 invitados", "¿y el 10 de abril a las 8 pm?", "2027-04-10"), ("ahora somos 150 invitados", "mejor el 10 de abril a las 8 pm", "2027-04-10"),
+    ("¿y el 10 de abril?", "mejor el 27 de marzo a las 8 pm", "2027-03-27"), ("¿tienen estacionamiento?", "¿y el 10 de abril a las 8 pm?", "2027-04-10")])
+def test_si_el_bot_ya_no_pregunta_por_la_visita_la_fecha_es_la_del_evento(taken, booked, new_lead, monkeypatch, before, answer, day):
+    monkeypatch.setattr(tools, "check_availability", lambda t, day, guests, lead_id: {
+        "date": day, "free": [{"location_id": "L1", "name": "Jardín"}], "alternatives": [], "hold_hours": 48, "held": None})
+    _, state, _ = turn(before, taken)
+    turn(answer, state)
+    assert booked == [] and new_lead["tentative_date"] == day
