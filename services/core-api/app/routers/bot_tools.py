@@ -148,13 +148,13 @@ def _join_leads(db: Session, contact: WaContact, extra_id: uuid.UUID) -> None:
 
 def _lose_number(db: Session, contact: WaContact, phone: str, since: datetime) -> None:
     """Ese número ya es de otra persona: deja de estar en los leads y en las invitaciones de `contact`, que siguen en su conversación.
-    Un lead capturado después de que Meta avisó del cambio ya es de la otra persona."""
+    Lo que se capturó después de que Meta avisó del cambio ya es de la otra persona."""
     of_others = select(WaContact.lead_id).where(WaContact.tenant_id == contact.tenant_id, WaContact.id != contact.id, WaContact.lead_id.is_not(None))
     for lead in db.scalars(select(Lead).where(Lead.tenant_id == contact.tenant_id, Lead.phone == phone,
                                               (Lead.id == contact.lead_id) | (Lead.id.not_in(of_others) & (Lead.created_at < since)))).all():
         lead.phone = None
         log(db, lead, None, "UPDATED", f"{BOT}: cambió de número de WhatsApp y el {phone} ya es de otra persona; falta su teléfono nuevo")
-    db.execute(_guests_of_tenant(contact).where(Guest.phone == phone).values(phone=None, wa_contact_id=contact.id))
+    db.execute(_guests_of_tenant(contact).where(Guest.phone == phone, Guest.created_at < since).values(phone=None, wa_contact_id=contact.id))
 
 
 def _guests_of_tenant(contact: WaContact):
@@ -162,22 +162,22 @@ def _guests_of_tenant(contact: WaContact):
             .execution_options(synchronize_session=False))
 
 
-def _show_number(db: Session, contact: WaContact, previous: list[str], lead_ids: list[uuid.UUID]) -> None:
+def _show_number(db: Session, contact: WaContact, previous: dict[str, datetime], lead_ids: list[uuid.UUID]) -> None:
     """Esa persona escribe desde su número nuevo: se cambia en sus leads y en sus invitaciones."""
     for lead in db.scalars(select(Lead).where(Lead.id.in_(lead_ids), Lead.tenant_id == contact.tenant_id,
-                                              Lead.phone.is_(None) | Lead.phone.in_(previous))).all():
+                                              Lead.phone.is_(None) | Lead.phone.in_(list(previous)))).all():
         lead.phone = contact.phone
         log(db, lead, None, "UPDATED", f"{BOT}: WhatsApp muestra su teléfono; se actualizó")
     already = select(Guest.event_id).where(Guest.phone == contact.phone)
-    db.execute(_guests_of_tenant(contact).where(Guest.phone.in_(previous) | (Guest.wa_contact_id == contact.id), Guest.event_id.not_in(already))
-               .values(phone=contact.phone, wa_contact_id=None))
+    for mine in (Guest.wa_contact_id == contact.id, *((Guest.phone == p) & (Guest.created_at < since) for p, since in previous.items())):
+        db.execute(_guests_of_tenant(contact).where(mine, Guest.event_id.not_in(already)).values(phone=contact.phone, wa_contact_id=None))
 
 
 @internal.post("/settle-contact")
 async def settle_contact(request: Request, db: Session = Depends(get_db)):
     """P-38: lo que WhatsApp enseñó de un contacto desde el último aviso: `lost` (su número ya es de otra persona, y desde cuándo se sabe
-    que lo dejó), `merged_contacts` y `merged_leads` (eran varias conversaciones de la misma persona) y `previous_phones` (ya muestra otro
-    número). Un reintento deja los mismos datos."""
+    que lo dejó), `merged_contacts` y `merged_leads` (eran varias conversaciones de la misma persona) y `shown` con `previous_phones` (ya muestra
+    otro número). Un reintento deja los mismos datos."""
     body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body["args"]
@@ -191,7 +191,7 @@ async def settle_contact(request: Request, db: Session = Depends(get_db)):
     if merged := [uuid.UUID(x) for x in args.get("merged_contacts", [])]:
         db.execute(_guests_of_tenant(contact).where(Guest.wa_contact_id.in_(merged)).values(wa_contact_id=contact.id))
     if contact.phone:
-        previous = [p for p in args.get("previous_phones", []) if p != contact.phone]
+        previous = {p: datetime.fromisoformat(since) for p, since in args.get("previous_phones", {}).items() if p != contact.phone}
         _show_number(db, contact, previous, [*filter(None, [contact.lead_id]), *merged_leads])
     for extra_id in merged_leads:
         _join_leads(db, contact, extra_id)

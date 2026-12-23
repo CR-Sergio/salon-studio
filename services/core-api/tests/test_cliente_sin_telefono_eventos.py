@@ -2,12 +2,14 @@
 import uuid
 from datetime import timedelta
 
+import httpx
+import pytest
 from alembic import command
 from sqlalchemy import select, text
 
 from app.db import engine
-from app.models import Guest, Invitation, Lead, WaContact
-from app.routers import whatsapp
+from app.models import Event, Guest, Invitation, Lead, WaContact
+from app.routers import events, whatsapp
 from tests.test_migrations import _cfg
 from tests.test_sprint11 import env  # noqa: F401
 from tests.test_sprint11b import MATEO, at, cancel, closed, due, freeze, internal, life, retention, setup_guests  # noqa: F401
@@ -56,6 +58,59 @@ def test_un_lead_sin_telefono_no_detiene_el_borrado_de_los_90_dias(client, life,
     cancel(client, life)
     freeze(at(life["day"] + timedelta(days=90)))
     assert MATEO in retention(client)[life["eid"]]["phones"]
+
+
+def _lost_number(db, life, phone, **values):  # noqa: F811
+    """Ese invitado perdió su número: sigue en su conversación."""
+    contact = WaContact(tenant_id=life["tid"], channel_id=whatsapp.simulator_channel(db, life["tid"]).id, wa_user_id="MX.7", **values)
+    db.add(contact)
+    db.flush()
+    guest = db.scalar(select(Guest).where(Guest.phone == phone))
+    guest.phone, guest.wa_contact_id = None, contact.id
+    db.commit()
+    return guest, str(contact.id)
+
+
+def test_la_conversacion_de_un_invitado_que_perdio_su_numero_se_borra_a_los_90_dias(client, life, db, freeze):  # noqa: F811
+    setup_guests(client, life)
+    guest, contact_id = _lost_number(db, life, MATEO)
+    cancel(client, life)
+    freeze(at(life["day"] + timedelta(days=90)))
+    item = retention(client)[life["eid"]]
+    assert item["contact_ids"] == [contact_id] and MATEO not in item["phones"]
+    assert internal(client, f"retention/{life['eid']}/done").json() == {"purged": True}
+    db.refresh(guest)
+    assert (guest.phone, guest.wa_contact_id) == (None, None)
+
+
+@pytest.mark.parametrize("why", ["es lead", "es invitado de otro evento"])
+def test_la_conversacion_que_sigue_en_uso_no_se_borra(client, life, db, freeze, why):  # noqa: F811
+    setup_guests(client, life)
+    guest, contact_id = _lost_number(db, life, MATEO, **({"lead_id": life["lead_id"]} if why == "es lead" else {}))
+    if why != "es lead":
+        event = db.get(Event, guest.event_id)
+        other = Event(tenant_id=event.tenant_id, quotation_id=event.quotation_id, location_id=event.location_id, title="Otro",
+                      event_date=life["day"] + timedelta(days=300))
+        db.add(other)
+        db.flush()
+        db.add(Guest(event_id=other.id, first_name="Mateo", wa_contact_id=uuid.UUID(contact_id)))
+        db.commit()
+    cancel(client, life)
+    freeze(at(life["day"] + timedelta(days=90)))
+    assert retention(client)[life["eid"]]["contact_ids"] == []
+
+
+def test_el_pase_de_quien_perdio_su_numero_va_a_su_conversacion(client, life, db, monkeypatch):  # noqa: F811
+    setup_guests(client, life)
+    guest, contact_id = _lost_number(db, life, MATEO)
+    if db.scalar(select(Invitation).where(Invitation.guest_id == guest.id)) is None:
+        db.add(Invitation(guest_id=guest.id))
+        db.commit()
+    jobs = []
+    monkeypatch.setattr(events, "_signed_post", lambda path, payload, **k: jobs.append(payload) or httpx.Response(200, json={"ok": True}))
+    event = db.get(Event, guest.event_id)
+    assert events._send_pass(db, guest, event, []) is None
+    assert jobs[0]["contact_id"] == contact_id and "phone" not in jobs[0]
 
 
 def test_0028_ida_y_vuelta_con_un_cliente_sin_telefono(client, life, db):  # noqa: F811

@@ -17,6 +17,10 @@ from tests.test_sprint10 import DAY, PHONE, _activity, env, tool  # noqa: F401
 NEW_PHONE = "+528199990001"
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
 def _portal(client, env, name="Portal", phone=PHONE, **values):  # noqa: F811
     r = client.post("/api/v1/crm/leads", json={"first_name": name, "phone": phone, **values}, headers=env["h"])
     assert r.status_code == 201, r.text
@@ -196,7 +200,7 @@ def test_el_lead_capturado_despues_del_cambio_es_de_quien_heredo_el_numero(clien
     db.refresh(ana)
     ana.phone = NEW_PHONE
     db.commit()
-    _settle(client, env, ana, previous_phones=[])
+    _settle(client, env, ana, shown=[NEW_PHONE])
     assert client.get(f"/api/v1/crm/leads/{beto}", headers=env["h"]).json()["phone"] == PHONE
 
 
@@ -231,7 +235,7 @@ def test_quien_hereda_el_numero_de_un_invitado_no_es_ese_invitado(client, db, en
     assert _guests_api(client, env, "notes", contact_id=str(ana.id), kind="ALLERGY", detail="nuez").status_code == 200
     ana.phone = NEW_PHONE
     db.commit()
-    _settle(client, env, ana)
+    _settle(client, env, ana, shown=[NEW_PHONE])
     db.expire_all()
     assert (guest.phone, guest.wa_contact_id) == (NEW_PHONE, None)
 
@@ -257,7 +261,7 @@ def _far_guest(db, tenant_id):
 def test_cambiar_de_numero_no_toca_a_los_invitados_de_otro_salon(client, db, env, make_user):  # noqa: F811
     other, _ = make_user()
     far = _far_guest(db, other.tenant_id)
-    _settle(client, env, _contact(db, env, phone=NEW_PHONE), previous_phones=[PHONE])
+    _settle(client, env, _contact(db, env, phone=NEW_PHONE), previous_phones={PHONE: _now()})
     db.refresh(far)
     assert far.phone == PHONE
 
@@ -271,7 +275,7 @@ def test_un_invitado_nuevo_con_el_numero_heredado_se_queda_con_el(client, db, en
     db.add(yolanda)
     ana.phone = NEW_PHONE
     db.commit()
-    _settle(client, env, ana)
+    _settle(client, env, ana, shown=[NEW_PHONE])
     db.expire_all()
     assert (mine.phone, yolanda.phone) == (NEW_PHONE, PHONE)
 
@@ -304,7 +308,7 @@ def test_al_cambiar_de_numero_se_actualizan_su_lead_y_sus_invitaciones(client, d
     ana = _contact(db, env, phone=NEW_PHONE, lead_id=uuid.UUID(mine))
     _contact(db, env, "MX.2", phone=PHONE, lead_id=uuid.UUID(his))
     for _ in range(2):
-        _settle(client, env, ana, previous_phones=[PHONE])
+        _settle(client, env, ana, previous_phones={PHONE: _now()})
     db.expire_all()
     assert [db.get(Lead, uuid.UUID(x)).phone for x in (mine, his)] == [NEW_PHONE, PHONE]
     assert (far.phone, guest.phone) == (PHONE, NEW_PHONE)
@@ -314,7 +318,7 @@ def test_si_el_numero_nuevo_ya_estaba_en_la_lista_no_falla(client, db, env):  # 
     event = _quote(db, env, _portal(client, env), EventStatus.CONFIRMED)
     rows = [Guest(event_id=event.id, first_name="Ana", phone=p) for p in (PHONE, NEW_PHONE)]
     db.add_all(rows)
-    _settle(client, env, _contact(db, env, phone=NEW_PHONE), previous_phones=[PHONE])
+    _settle(client, env, _contact(db, env, phone=NEW_PHONE), previous_phones={PHONE: _now()})
     db.expire_all()
     assert [r.phone for r in rows] == [PHONE, NEW_PHONE]
 
@@ -324,7 +328,7 @@ def test_un_contacto_de_otro_salon_no_se_toca(client, db, env, make_user):  # no
     lead = Lead(tenant_id=other.tenant_id, first_name="Ajeno", phone=PHONE)
     db.add(lead)
     db.flush()
-    _settle(client, env, _contact(db, env, tenant=other.tenant_id, phone=NEW_PHONE, lead_id=lead.id), previous_phones=[PHONE])
+    _settle(client, env, _contact(db, env, tenant=other.tenant_id, phone=NEW_PHONE, lead_id=lead.id), previous_phones={PHONE: _now()})
     db.refresh(lead)
     assert lead.phone == PHONE
 
@@ -355,3 +359,31 @@ def test_el_tipo_de_evento_solo_cambia_si_el_cliente_se_corrige(client, env):  #
     _find(client, env["tid"], phone=PHONE, event_type="BODA")
     assert _find(client, env["tid"], phone=PHONE, event_type="ANIVERSARIO").json()["event_type"] == "BODA"
     assert _find(client, env["tid"], phone=PHONE, event_type="ANIVERSARIO", corrects_type=True).json()["event_type"] == "ANIVERSARIO"
+
+
+@pytest.mark.parametrize("news", ["lost", "previous_phones"])
+def test_lo_capturado_despues_del_cambio_es_de_la_otra_persona(client, db, env, news):  # noqa: F811
+    since = _now()
+    beto = _guest(db, env, client, name="Beto")
+    ana = _contact(db, env, phone=NEW_PHONE if news == "previous_phones" else None)
+    _settle(client, env, ana, **{news: {PHONE: since}})
+    db.refresh(beto)
+    assert (beto.phone, beto.wa_contact_id) == (PHONE, None)
+
+
+def test_perder_el_numero_no_toca_los_leads_de_otro_salon_ni_de_otra_conversacion(client, db, env, make_user):  # noqa: F811
+    other, _ = make_user()
+    far = Lead(tenant_id=other.tenant_id, first_name="Ajeno", phone=PHONE)
+    db.add(far)
+    his = _portal(client, env, "Beto")
+    _contact(db, env, "MX.2", phone=PHONE, lead_id=uuid.UUID(his))
+    ana = _contact(db, env)
+    _lost(client, env, ana)
+    db.expire_all()
+    assert (far.phone, db.get(Lead, uuid.UUID(his)).phone) == (PHONE, PHONE)
+
+
+def test_mostrar_su_numero_no_pisa_el_telefono_que_capturo_el_vendedor(client, db, env):  # noqa: F811
+    lead = _portal(client, env, "Ana", "8110000002")
+    _settle(client, env, _contact(db, env, phone=NEW_PHONE, lead_id=uuid.UUID(lead)), previous_phones={PHONE: _now()})
+    assert client.get(f"/api/v1/crm/leads/{lead}", headers=env["h"]).json()["phone"] == "+528110000002"

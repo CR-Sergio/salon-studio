@@ -34,6 +34,11 @@ def out(monkeypatch):
     return seen, seen_during
 
 
+def _phones(told):
+    [news] = told
+    return list(news["previous_phones"])
+
+
 def _mode(contact_id, mode):
     with engine.begin() as conn:
         conn.execute(update(contacts).where(contacts.c.id == contact_id).values(mode=mode))
@@ -189,7 +194,7 @@ def test_al_mostrar_su_numero_nuevo_sigue_en_su_conversacion(client, queue, chan
     hook(client, channel, queue, "Boda para 200 personas", phone=OTHER, user_id=NEW)
     [one] = people().values()
     assert (one.id, one.phone) == (ana.id, "+528199990001") and out[0][-1] == "+528199990001"
-    assert told == [{"previous_phones": [PHONE]}]
+    assert _phones(told) == [PHONE]
     hook(client, channel, queue, phone=WA, user_id=BETO, name="Beto")  # otra persona hereda el número viejo
     assert people()[PHONE, BETO].id != ana.id
 
@@ -197,7 +202,7 @@ def test_al_mostrar_su_numero_nuevo_sigue_en_su_conversacion(client, queue, chan
 def test_el_invitado_que_cambia_de_numero_y_lo_muestra_sigue_siendo_invitado(client, queue, channel, told, leads):  # noqa: F811
     invited = _invited(channel)
     hook(client, channel, queue, phone=OTHER, user_id=NEW, context="wamid.INV")
-    assert people()["+528199990001", NEW].id == invited and told == [{"previous_phones": [PHONE]}]
+    assert people()["+528199990001", NEW].id == invited and _phones(told) == [PHONE]
 
 
 def test_quien_perdio_su_numero_sigue_siendo_el_invitado_y_se_borra_a_los_90_dias(client, queue, channel, leads, monkeypatch):  # noqa: F811
@@ -267,4 +272,41 @@ def test_dos_cambios_de_numero_antes_de_avisar_no_se_pisan(client, queue, channe
     hook(client, channel, queue, phone=WA, user_id=ANA)
     hook(client, channel, phone=OTHER, user_id=ANA)
     hook(client, channel, queue, "Boda para 200 personas", phone="5218199990002", user_id=ANA)
-    assert told == [{"previous_phones": [PHONE, "+528199990001"]}]
+    assert _phones(told) == [PHONE, "+528199990001"]
+
+
+def test_quien_perdio_su_numero_y_muestra_el_nuevo_se_avisa_otra_vez(client, queue, channel, told, leads):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    hook(client, channel, queue, user_id=NEW, **MOVED)
+    moved = people()[PHONE, NEW].state["moved"]
+    hook(client, channel, queue, phone=WA, user_id=BETO, name="Beto")
+    hook(client, channel, queue, "Boda para 200 personas", phone=OTHER, user_id=NEW)
+    assert told == [{"lost": {PHONE: moved}}, {"shown": ["+528199990001"]}]
+
+
+def test_al_juntarse_con_su_numero_nuevo_se_avisa_el_anterior(client, queue, channel, told, leads):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    hook(client, channel, queue, phone=OTHER, user_id=NEW)
+    hook(client, channel, user_id=NEW, **MOVED)
+    worker.recover(queue)
+    [news] = told
+    assert list(news["previous_phones"]) == [PHONE] and set(people()) == {("+528199990001", NEW)}
+
+
+def test_a_quien_no_muestra_su_telefono_se_le_busca_por_su_contacto(client, queue, channel, leads, monkeypatch):  # noqa: F811
+    asked = []
+    monkeypatch.setattr(core_client, "guests", lambda path, tenant_id, **b: asked.append((path, b)) or httpx.Response(
+        200, json={"guest": None}, request=httpx.Request("POST", "http://core/" + path)))
+    hook(client, channel, queue, user_id=ANA)
+    assert asked == [("context", {"contact_id": str(people()[None, ANA].id)})]
+
+
+def test_el_borrado_incluye_a_quien_perdio_su_numero(client, queue, channel, leads, monkeypatch):  # noqa: F811
+    hook(client, channel, queue, user_id=ANA)
+    with engine.begin() as conn:
+        conn.execute(update(contacts).values(lead_id=None))
+    event = {"event_id": "e1", "tenant_id": str(channel["tenant_id"]), "cutoff": datetime.now(timezone.utc).isoformat(), "phones": [],
+             "contact_ids": [str(people()[None, ANA].id)]}
+    monkeypatch.setattr(core_client, "maintenance", lambda path: {"events": [event]} if path == "retention/due" else {})
+    maintenance.purge()
+    assert people() == {}

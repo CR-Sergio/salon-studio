@@ -16,7 +16,7 @@ from app.db import contacts, messages
 # En `state`, lo que se sabe de la identidad de un contacto:
 MOVED = "moved"  # desde cuándo se sabe que cambió de número; todavía no muestra el nuevo y `phone` es el viejo
 MERGED = "merged"  # los contactos que se juntaron en este
-# lo que falta avisar al core-api (worker.settle): {previous_phones, lost: {teléfono: desde cuándo}, merged_contacts, merged_leads}
+# lo que falta avisar al core-api (worker.settle): {shown, previous_phones y lost: {teléfono: desde cuándo lo dejó}, merged_contacts, merged_leads}
 PENDING = "pending"
 
 
@@ -53,12 +53,17 @@ def _pending(*contacts_, **news) -> dict:
     return out
 
 
+def _left(contact) -> dict:
+    """{su número anterior: desde cuándo se sabe que lo dejó}"""
+    return {contact.phone: contact.state.get(MOVED) or datetime.now(timezone.utc).isoformat()} if contact.phone else {}
+
+
 def _merge(conn, keep, extra, user_id: str | None) -> None:
     """`extra` resultó ser la misma persona que `keep`: su conversación pasa a `keep`. Si los dos tenían lead, el core-api decide cuál
     sigue (él sabe cuál tiene propuesta o evento)."""
     both_leads = keep.lead_id and extra.lead_id and keep.lead_id != extra.lead_id
     pending = _pending(extra, keep, merged_contacts=[str(extra.id)], merged_leads=[str(extra.lead_id)] if both_leads else [],
-                       previous_phones=[extra.phone] if extra.phone and extra.phone != keep.phone else [])
+                       previous_phones=_left(extra) if extra.phone != keep.phone else {})
     state = {**keep.state, **_state(extra, MOVED), PENDING: pending,
              MERGED: [*keep.state.get(MERGED, []), *extra.state.get(MERGED, []), str(extra.id)]}
     conn.execute(update(messages).where(messages.c.contact_id == extra.id).values(contact_id=keep.id))
@@ -89,16 +94,15 @@ def _moved(conn, contact) -> None:
 
 def _show(conn, contact, sender: Sender) -> uuid.UUID:
     """Esa persona escribe desde `sender.phone`: si antes tenía otro número, el core-api lo cambia en su lead y en sus invitaciones."""
-    previous = [contact.phone] if contact.phone and contact.phone != sender.phone else []
+    previous = _left(contact) if contact.phone != sender.phone else {}
     _set(conn, contact, phone=sender.phone, wa_user_id=sender.user_id or contact.wa_user_id,
-         state=_state(contact, MOVED, **{PENDING: _pending(contact, previous_phones=previous)}))
+         state=_state(contact, MOVED, **{PENDING: _pending(contact, shown=[] if contact.phone == sender.phone else [sender.phone], previous_phones=previous)}))
     return contact.id
 
 
 def _lose_number(conn, contact) -> None:
     """Su número ya es de otra persona: la conversación, el lead y las invitaciones se quedan con quien se fue."""
-    since = contact.state.get(MOVED) or datetime.now(timezone.utc).isoformat()
-    _set(conn, contact, phone=None, state=_state(contact, MOVED, **{PENDING: _pending(contact, lost={contact.phone: since})}))
+    _set(conn, contact, phone=None, state=_state(contact, MOVED, **{PENDING: _pending(contact, lost=_left(contact))}))
 
 
 def _chat_of(conn, channel, message_id: str | None):

@@ -508,6 +508,7 @@ class Guest(Base):  # SRS §4 GUESTS
     late_rsvp_tap: Mapped[LateTap | None] = mapped_column(Enum(LateTap, name="late_tap"))
     # P-38: su número ya es de otra persona y todavía no muestra el nuevo; sigue en esta conversación (wa_contacts, sin FK)
     wa_contact_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     @hybrid_property
     def has_whatsapp(self) -> bool:
