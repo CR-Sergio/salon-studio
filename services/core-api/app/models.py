@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, Numeric,
-                        SmallInteger, String, Text, Time, UniqueConstraint, func, text, false)
+                        SmallInteger, String, Text, Time, UniqueConstraint, func, or_, text, false)
 from sqlalchemy import cast
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -328,6 +328,11 @@ class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de ban
     charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))
     available_in_quoter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # DEC: borrar = archivar
+
+    @classmethod
+    def offered(cls):
+        """Los conceptos que trae una plantilla nacen en $0 y ocultos: hasta tener precio, la empresa no los ofrece (DEC 23/12/2026)."""
+        return or_(cls.unit_price > 0, cls.available_in_quoter.is_(True))
 
 
 class Lead(Base):  # SRS §4 LEADS

@@ -68,7 +68,8 @@ def usage_this_month(db: Session, tenant: Tenant, kind: UsageKind) -> int:
 
 def lock_tenant(db: Session, tenant_id: uuid.UUID) -> Tenant:
     """Bloquea la fila del tenant hasta el commit: dos altas simultáneas no pueden pasar juntas un límite."""
-    return db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+    # FOR NO KEY UPDATE: no choca con el candado que cualquier INSERT toma en tenants por su llave foránea (sería un interbloqueo)
+    return db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update(key_share=True))
 
 
 def check_quota(db: Session, tenant_id: uuid.UUID, kind: UsageKind, quantity: int = 1) -> None:

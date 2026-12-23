@@ -37,10 +37,30 @@ def turn(text, state):
 def test_un_tipo_con_el_nombre_de_la_empresa_si_se_entiende(lead):
     _, state, _ = turn("Hola", {})
     text, _, _ = turn("Un bautizo", state)
-    assert "tu Bautizo" in text and lead["sent"][-1]["text"] == "Un bautizo"
+    assert "tu Bautizo" in text and lead["sent"][-1]["text"].strip() == "un bautizo"
 
 
 def test_sin_recintos_dados_de_alta_pasa_a_un_asesor_y_no_dice_que_esta_ocupado(lead):
     lead["missing"] = []
     text, _, handoff = turn("Quiero el 20 de marzo de 2027", {"greeted": True})
     assert handoff and "ocupada" not in text and "asesor de Los Olivos" in text and lead["handoffs"]
+
+
+@pytest.mark.parametrize("text,kept,word,corrects", [
+    ("perdón, no es cena de empresa, es un congreso", "congreso", "congreso", True),
+    ("Hola, no es un bautizo, es una boda", "boda", "boda", True),
+    ("no es boda es un bautizo", "bautizo", None, True),
+    ("queremos una boda en vez de un bautizo", "boda", "boda", False),
+    ("mejor un bautizo", "bautizo", None, True),
+    ("el aniversario de bodas de mis papás", "aniversario de bodas", "aniversario", False),
+])
+def test_lo_que_el_cliente_descarta_no_llega_como_tipo_de_evento(text, kept, word, corrects):
+    said = commercial.said_event(text)
+    assert kept in said["text"] and (said["event_word"], said["corrects_type"]) == (word, corrects)
+    assert not ({"cena", "bautizo", "boda"} - {kept}) & set(said["text"].split())
+
+
+def test_un_tipo_que_la_empresa_no_ofrece_pasa_a_un_asesor_y_no_se_aparta(lead):
+    lead.update(missing=[], event_type="BODA", event_type_offered=False)
+    text, state, handoff = turn("Quiero una boda el 20 de marzo de 2027", {"greeted": True})
+    assert handoff and lead["handoffs"] and "asesor de Los Olivos" in text and "offer" not in state

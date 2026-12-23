@@ -164,9 +164,9 @@ def _extras(db: Session, user: User, extras: list[ExtraLineIn]) -> list[lifecycl
     """Q32: insumos del catálogo del salón, con copia de nombre, unidad y precio del día del cierre."""
     items = {i.id: i for i in db.scalars(select(DecorationCatalog).where(
         DecorationCatalog.id.in_([e.catalog_item_id for e in extras]), DecorationCatalog.tenant_id == user.tenant_id,
-        DecorationCatalog.archived_at.is_(None)))}
+        DecorationCatalog.archived_at.is_(None), DecorationCatalog.offered()))}
     if any(e.catalog_item_id not in items for e in extras):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un concepto extra no está en el catálogo activo del salón")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un concepto extra no está en el catálogo activo del salón o no tiene precio")
     return [lifecycle.ClosureLine(str(e.catalog_item_id), items[e.catalog_item_id].item_name, items[e.catalog_item_id].charge_unit.value,
                                   e.quantity, items[e.catalog_item_id].unit_price) for e in extras]
 

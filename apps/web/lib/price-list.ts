@@ -16,7 +16,7 @@ export type PriceResult<T extends PriceRow = PriceRow> = { line: number } & (
 type Column = "name" | "price" | "unit" | "category" | "sku";
 const ORDER: Column[] = ["name", "price", "unit", "category", "sku"];
 const HEADERS: Record<Column, RegExp> = {
-  name: /^(nombre|concepto|producto|servicio|descripcion)/, price: /^(precio|costo)/, unit: /^(unidad|se cobra|cobro)/,
+  name: /^(nombre|concepto|producto|servicio|descripcion)/, price: /^(precio|costo|importe|tarifa)/, unit: /^(unidad|se cobra|cobro)/,
   category: /^categoria/, sku: /^(sku|clave|codigo)/,
 };
 
@@ -76,9 +76,11 @@ function money(v: string): number | null {
   return /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(s) ? Number(s.replaceAll(",", "")) : null;
 }
 
+const SHORT: Record<string, string> = { pza: "pieza", pzas: "pieza", pz: "pieza", piezas: "pieza", pax: "persona", personas: "persona", hr: "hora", hrs: "hora", horas: "hora", mesas: "mesa", eventos: "evento" };
+
 function lookup<K extends string>(labels: Partial<Record<K, string>>, value: string): K | undefined {
   const bare = (v: string) => plain(v).replace(/^por[ _]/, "");
-  const wanted = bare(value);
+  const wanted = SHORT[bare(value).replace(/\.$/, "")] ?? bare(value);
   return (Object.keys(labels) as K[]).find((k) => bare(k) === wanted || bare(labels[k]!) === wanted);
 }
 
@@ -97,8 +99,10 @@ export function planPrices<T extends PriceRow>(text: string, catalog: T[], words
   let columns = ORDER;
   const first = lines.length ? lines[0].cells.map(plain) : [];
   if (first.some((c) => HEADERS.name.test(c)) && first.some((c) => HEADERS.price.test(c))) {
-    const priced = first.some((c) => c.startsWith("precio"));
-    columns = first.map((c) => ORDER.find((k) => HEADERS[k].test(c) && !(priced && c.startsWith("costo")))!); // con las dos, el de venta
+    // Con varias columnas de dinero vale el precio de venta sin IVA: ni lo que le cuesta a la empresa, ni el que ya trae impuesto
+    const rank = (c: string) => (/costo|compra|proveedor/.test(c) ? 3 : /con iva|iva incluido/.test(c) ? 2 : /venta|publico|sin iva/.test(c) ? 0 : 1);
+    const prices = first.filter((c) => HEADERS.price.test(c)).sort((a, b) => rank(a) - rank(b));
+    columns = first.map((c) => ORDER.find((k) => HEADERS[k].test(c) && (k !== "price" || c === prices[0]))!);
     lines.shift();
   }
 
@@ -120,19 +124,23 @@ export function planPrices<T extends PriceRow>(text: string, catalog: T[], words
     if (categoryText && !category) return fail(`No se entiende la categoría «${categoryText}»`);
 
     let at = sku ? next.findIndex((i) => plain(i.sku) === plain(sku)) : -1;
+    // La clave de la plantilla no es de la empresa: si nadie le ha puesto precio y el nombre es otro, es otro producto
+    const template = at >= 0 && !!next[at].id && !Number(next[at].unit_price) && plain(next[at].item_name) !== plain(name);
+    if (template) at = -1;
     // con un SKU que no existe es otro producto, salvo el concepto de la plantilla que aún no tiene precio: ese toma el SKU
     if (at < 0) at = next.findIndex((i) => plain(i.item_name) === plain(name) && (!sku || !Number(i.unit_price)));
     if (at >= 0) {
       const old = next[at];
       const row = {
-        ...old, sku: sku || old.sku, unit_price: String(price), available_in_quoter: Number(old.unit_price) > 0 ? old.available_in_quoter : true,
+        ...old, sku: (!template && sku) || old.sku, unit_price: String(price),
+        ...(!Number(old.unit_price) && { available_in_quoter: true, ...(unit && { charge_unit: unit }), ...(category && { category }) }),
         ...(old.archived && { archived: false }),
       };
       next[at] = row;
       return { line, ok: true as const, action: "update" as const, row };
     }
     const row: PriceRow = {
-      key: newKey(), item_name: name, sku: sku || freeSku(next), unit_price: String(price), category: category ?? "BANQUETE",
+      key: newKey(), item_name: name, sku: (!template && sku) || freeSku(next), unit_price: String(price), category: category ?? "BANQUETE",
       charge_unit: unit ?? "POR_EVENTO", available_in_quoter: true,
     };
     next.push(row);

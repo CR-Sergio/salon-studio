@@ -55,3 +55,22 @@ def test_sin_el_modulo_de_invitados_el_mensaje_lo_atiende_el_bot_comercial_y_un_
     assert tap(client, env, LOPEZ, f"rsvp:si:{inv.id}").status_code == 404
     db.expire_all()
     assert db.get(Guest, inv.guest_id).rsvp_status == RsvpStatus.PENDING
+
+
+def test_el_cierre_no_cobra_en_cero_lo_que_la_empresa_no_ha_dado_de_alta(client, env, db):  # noqa: F811
+    from fastapi import HTTPException
+
+    from app.models import CatalogCategory, ChargeUnit, DecorationCatalog, User
+    from app.routers.closure import ExtraLineIn, _extras
+
+    item = DecorationCatalog(tenant_id=env["tid"], category=CatalogCategory.RENTA_RECINTO, item_name="Hora extra", sku="REN-9", charge_unit=ChargeUnit.POR_HORA,
+                             unit_price=0, available_in_quoter=False)
+    db.add(item)
+    db.commit()
+    user, line = db.scalar(select(User).where(User.tenant_id == env["tid"])), [ExtraLineIn(catalog_item_id=item.id, quantity=3)]
+    with pytest.raises(HTTPException) as e:
+        _extras(db, user, line)
+    assert e.value.status_code == 422
+    item.available_in_quoter = True  # una cortesía a propósito sí entra
+    db.commit()
+    assert _extras(db, user, line)[0].name == "Hora extra"

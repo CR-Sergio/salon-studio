@@ -3,7 +3,9 @@ import io
 import json
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
 
 import pytest
 from PIL import Image
@@ -12,7 +14,9 @@ from sqlalchemy import select
 from app import ai, clock
 from app.branding import DEFAULT_PALETTE, contrast, palette
 from app.models import Coupon, DecorationCatalog, Tenant, TenantSettings, User, UserRole
+from app.routers.whatsapp import knowledge_docs
 from app.security import create_token, hash_password
+from app.tenant_settings import event_type_in
 
 P = "/api/v1/platform"
 
@@ -449,3 +453,95 @@ def test_un_nombre_igual_al_de_fabrica_no_cambia_como_habla_el_bot():
 
     s = TenantSettings(event_types={"BODA": {"label": "Boda", "active": True}, "XV_ANOS": {"label": "Quinceañera", "active": True}})
     assert own_event_label(s, EventType.BODA) is None and own_event_label(s, EventType.XV_ANOS) == "Quinceañera"
+
+
+# ---------- ronda 2 ----------
+def _together(*calls):
+    """Las llamadas a la vez, cada una en su hilo y su conexión."""
+    barrier = Barrier(len(calls))
+
+    def go(call):
+        barrier.wait()
+        return call().status_code
+
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return list(pool.map(go, calls))
+
+
+def _admin(db, tid):
+    return {"Authorization": f"Bearer {create_token(db.scalar(select(User).where(User.tenant_id == uuid.UUID(tid), User.role == UserRole.ADMIN)))}"}
+
+
+def test_el_salon_y_la_plataforma_guardan_reglas_a_la_vez_sin_dejarlas_invalidas(client, owner, company, db):
+    tid = company()
+    headers = _admin(db, tid)
+    start = {**_config(client, owner, tid)["rules"], "second_payment_days_before": 40, "final_payment_days_before": 10}
+    start.pop("updated_at")
+    for _ in range(40):
+        assert client.put("/api/v1/business-rules", headers=headers, json=start).status_code == 200
+        codes = _together(lambda: client.put("/api/v1/business-rules", headers=headers, json={**start, "second_payment_days_before": 20}),
+                          lambda: client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"rules": {"final_payment_days_before": 30}}))
+        assert codes[0] == 200 and codes[1] in (200, 422)
+        rules = _config(client, owner, tid)["rules"]
+        assert rules["second_payment_days_before"] > rules["final_payment_days_before"]
+
+
+def test_guardar_reglas_mientras_ventas_cotiza_no_se_traba(client, owner, company, db):
+    tid = company()
+    headers = _admin(db, tid)
+    lead = client.post("/api/v1/crm/leads", headers=headers, json={"first_name": "Ana", "phone": "8112345678", "source": "WEB"}).json()["id"]
+    for _ in range(20):
+        assert _together(lambda: client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"rules": {}}),
+                         lambda: client.post("/api/v1/quotations", headers=headers, json={"lead_id": lead})) == [200, 201]
+
+
+def test_dos_altas_a_la_vez_no_pasan_juntas_el_limite(client, owner, company):
+    tid = company()
+    _patch(client, owner, tid, {"plan": {"max_locations": 1}})
+    codes = _together(*[lambda n=n: client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"locations": [{"name": f"Patio {n}"}]}) for n in range(4)])
+    assert codes.count(200) == 1 and len(_config(client, owner, tid)["locations"]) == 1
+
+
+def test_un_tipo_de_evento_guarda_solo_lo_que_cambio(client, owner, company):
+    tid = company()
+    _patch(client, owner, tid, {"crm": {"event_types": [{"code": "BODA", "label": "Bodorrio"}]}})
+    c = _patch(client, owner, tid, {"crm": {"event_types": [{"code": "BODA", "active": False}]}})
+    assert next(t for t in c["crm"]["event_types"] if t["code"] == "BODA") == {"code": "BODA", "label": "Bodorrio", "active": False}
+
+
+def test_un_concepto_sin_precio_no_se_cotiza_ni_se_cobra_ni_lo_ofrece_el_bot(client, owner, company, db):
+    tid = company(template="BODAS_GALAS")
+    item = next(i for i in _config(client, owner, tid)["catalog"] if i["item_name"] == "Barra libre nacional")
+    c = _patch(client, owner, tid, {"catalog": [{"id": item["id"], "available_in_quoter": True}]})
+    assert not next(i for i in c["catalog"] if i["id"] == item["id"])["available_in_quoter"]
+    offered = lambda: any("Barra libre nacional" in d["text"] for d in knowledge_docs(db, uuid.UUID(tid)))  # noqa: E731
+    assert not offered()
+    _patch(client, owner, tid, {"catalog": [{"id": item["id"], "unit_price": "250"}]})
+    assert offered()
+
+
+@pytest.mark.parametrize("text,word,expected", [
+    ("el aniversario de bodas de mis papas", "aniversario", None),
+    ("una boda civil", "boda", "OTRO"),
+    ("buscamos una cena de empresa", "empresa", "ANIVERSARIO"),
+    ("un bautizo", None, None),
+])
+def test_el_nombre_propio_no_le_quita_el_lugar_a_lo_que_el_bot_ya_entendio(text, word, expected):
+    s = TenantSettings(event_types={"BODA": {"label": "Bodas", "active": True}, "OTRO": {"label": "Boda civil", "active": True},
+                                    "ANIVERSARIO": {"label": "Cena de empresa", "active": True}})
+    found = event_type_in(s, text, word)
+    assert (found.value if found else None) == expected
+
+
+def test_volver_a_los_colores_de_fabrica_da_la_paleta_de_fabrica_y_la_opcion_actual_del_menu_se_lee():
+    assert palette("#7b5811", "#121C2A") == DEFAULT_PALETTE
+    for primary, dark in (("#5651FD", "#092589"), ("#FFFF00", "#000000"), ("#FF66AA", "#00FF00"), ("#0A7D5A", "#1B0A33")):
+        p = palette(primary, dark)
+        active = "#" + "".join(f"{round(0.75 * int(p['dark'][i:i + 2], 16) + 0.25 * int(p['primary'][i:i + 2], 16)):02X}" for i in (1, 3, 5))
+        assert contrast(p["soft"], active) >= 4.5 and contrast(p["soft"], "#FFFFFF") >= 1.39
+
+
+@pytest.mark.parametrize("name", ["   ", "a\u0000b"])
+def test_una_empresa_no_nace_sin_un_nombre_que_se_vea(client, owner, name):
+    r = client.post(f"{P}/tenants", headers=owner, json={"name": name, "admin": {"email": "x@empresa.example", "full_name": "X", "password": "segura1234"}})
+    assert r.status_code == 422

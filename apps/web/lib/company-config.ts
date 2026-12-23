@@ -33,7 +33,7 @@ export interface CompanyConfig {
 export interface ConfigPatch {
   company?: Partial<CompanyInfo>;
   brand?: Partial<BrandInfo>;
-  crm?: { event_types?: EventTypeSetting[]; stage_labels?: Partial<CrmInfo["stage_labels"]> };
+  crm?: { event_types?: (Partial<EventTypeSetting> & Pick<EventTypeSetting, "code">)[]; stage_labels?: Partial<CrmInfo["stage_labels"]> };
   rules?: Partial<BusinessRules>; // {} las marca revisadas
   plan?: Partial<Limits> & { modules?: Partial<Record<Module, boolean>> };
   locations?: Partial<LocationRow>[];

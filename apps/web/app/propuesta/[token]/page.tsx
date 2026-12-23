@@ -5,7 +5,7 @@
 // el ejecutivo en A06; por eso no hay métodos de pago aquí (la pasarela queda pendiente antes de producción).
 import { use, useEffect, useLayoutEffect, useState } from "react";
 import { CATEGORY_LABEL, PAYMENT_KIND_LABEL, api, type CatalogCategory, type EventType, type PaymentKind } from "@/lib/api";
-import { applyBrand, type Brand } from "@/lib/brand";
+import { applyBrand, dialable, type Brand } from "@/lib/brand";
 import { cents, dateTime, setSalonTimeZone, shortDate } from "@/lib/format";
 
 type Amount = { percentage: string; amount: string };
@@ -79,7 +79,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
       <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-outline/60 bg-surface/95 px-4 py-3 backdrop-blur">
         <div className="flex min-w-0 items-center gap-2">
           {logo_url ? <img src={logo_url} alt="" className="h-9 max-w-24 object-contain" />
-            : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-navy font-display text-white" aria-hidden>{name[0]}</span>}
+            : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-navy font-display text-white" aria-hidden>{[...name][0]}</span>}
           <div className="min-w-0 break-words leading-tight">
             <p className="text-label uppercase">{name}</p>
             {tagline && <p className="text-label font-normal text-on-surface-variant">{tagline}</p>}
@@ -198,9 +198,9 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         </section>}
         {(proposal_note || contact_phone || contact_email || website) && (
           <section aria-label={`Contacto de ${name}`} className="rounded-card border border-outline bg-surface p-4 text-on-surface-variant shadow-card">
-            {proposal_note && <p className="whitespace-pre-line">{proposal_note}</p>}
+            {proposal_note && <p className="whitespace-pre-line break-words">{proposal_note}</p>}
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-semibold text-gold-ink">
-              {contact_phone && <a href={`tel:${contact_phone.replace(/[^+\d]/g, "")}`}>{contact_phone}</a>}
+              {contact_phone && <a href={`tel:${dialable(contact_phone)}`}>{contact_phone}</a>}
               {contact_email && <a href={`mailto:${contact_email}`} className="break-all">{contact_email}</a>}
               {website && <a href={website} target="_blank" rel="noreferrer" className="break-all">{website.replace(/^https?:\/\//, "")}</a>}
             </p>

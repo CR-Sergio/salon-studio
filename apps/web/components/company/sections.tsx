@@ -7,6 +7,7 @@ import { inputCls } from "@/components/LeadForm";
 import { MODULE_LABEL, PROVIDER_LABEL, STAGES, api, type AiProvider, type Module, type TenantAdmin } from "@/lib/api";
 import { LIMITS, isColor, type Draft } from "./draft";
 import type { Palette } from "@/lib/brand";
+import { FACTORY_STAGE } from "@/lib/company-labels";
 import { Card, Field, Icon, card, ghost, type Set } from "./fields";
 
 type Props = { draft: Draft; set: Set };
@@ -167,7 +168,7 @@ export function CrmSection({ draft, set }: Props) {
         <ol className="grid gap-3 sm:grid-cols-2">
           {STAGES.map((s, i) => (
             <li key={s.id}>
-              <Field label={`Etapa ${i + 1} · normalmente "${s.label}"`} data-code={s.id} maxLength={40} value={crm.stage_labels[s.id]}
+              <Field label={`Etapa ${i + 1} · normalmente "${FACTORY_STAGE[s.id]}"`} data-code={s.id} maxLength={40} value={crm.stage_labels[s.id]}
                 onChange={(v) => set("crm", { ...crm, stage_labels: { ...crm.stage_labels, [s.id]: v } })} />
             </li>
           ))}

@@ -53,4 +53,13 @@ assert.deepEqual(auto, ["NVO-1", "NVO-2", "NVO-3"]);
 // Un concepto marcado para quitar vuelve en vez de repetir su SKU
 const back = run("Flan\t70", [item("a", "Flan", "POS-1", "50", { archived: true })]).catalog;
 assert.deepEqual(back.map((i) => [i.sku, i.unit_price, i.archived]), [["POS-1", "70", false]]);
+// La clave de un concepto de la plantilla sin precio no le pone el precio de otro producto; con la unidad de la lista sí entra
+const seeded = [item("a", "Barra libre nacional", "BEB-001", "", { id: "1" })];
+assert.deepEqual(run("Agua fresca\t85\tpza\t\tBEB-001", seeded).catalog.map((i) => [i.item_name, i.sku, i.unit_price, i.charge_unit]), [
+  ["Barra libre nacional", "BEB-001", "", "POR_PERSONA"], ["Agua fresca", "NVO-1", "85", "POR_PIEZA"],
+]);
+assert.deepEqual(run("Barra libre nacional\t18000\tpor evento\tBebidas", seeded).catalog.map((i) => [i.unit_price, i.charge_unit, i.category]), [["18000", "POR_EVENTO", "BEBIDAS"]]);
+// De varias columnas de dinero, el precio de venta sin IVA
+assert.deepEqual(lines("Concepto\tPrecio costo\tPrecio venta\nCarpa\t3000\t7500"), [["new", "Carpa", "7500"]]);
+assert.deepEqual(lines("Concepto\tPrecio con IVA\tPrecio sin IVA\nCarpa\t116\t100"), [["new", "Carpa", "100"]]);
 console.log("price-list: ok");

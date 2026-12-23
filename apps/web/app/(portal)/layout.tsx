@@ -6,6 +6,7 @@ import { NewLeadDialog } from "@/components/NewLeadDialog";
 import { PortalContext } from "@/components/PortalContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
+import { useSameUser } from "@/lib/use-same-user";
 import { api, session, type Location, type Module, type User } from "@/lib/api";
 import { applyBrand } from "@/lib/brand";
 import { setCompanyLabels } from "@/lib/company-labels";
@@ -44,20 +45,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");
   }, [router, reloadLocations]);
 
-  // Otra pestaña pudo entrar con otra cuenta (la sesión es del navegador): al volver aquí no se captura en la empresa equivocada
-  const userId = user?.id;
-  useEffect(() => {
-    if (!userId) return;
-    const check = () => {
-      if (document.visibilityState === "visible") api<User>("/auth/me").then((me) => { if (me.id !== userId) window.location.reload(); }).catch(() => {});
-    };
-    document.addEventListener("visibilitychange", check);
-    window.addEventListener("focus", check);
-    return () => {
-      document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("focus", check);
-    };
-  }, [userId]);
+  useSameUser(user?.id);
 
   const brand = user?.tenant?.brand;
   useLayoutEffect(() => (brand ? applyBrand(brand) : undefined), [brand]);

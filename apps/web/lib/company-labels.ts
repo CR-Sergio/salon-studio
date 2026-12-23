@@ -1,7 +1,9 @@
 // Nombres que cada empresa da a sus tipos de evento y etapas (DEC 23/12/2026). Los códigos del SRS §4 no cambian.
 // Como la zona horaria (lib/format.ts), se fijan antes de pintar el portal: el core-api siempre manda la lista completa.
-import { EVENT_TYPE_LABEL, STAGES, type EventType, type TenantPlan } from "@/lib/api";
+import { EVENT_TYPE_LABEL, STAGES, type EventType, type Stage, type TenantPlan } from "@/lib/api";
 
+/** Los nombres de fábrica, antes de que una empresa ponga los suyos. */
+export const FACTORY_STAGE = Object.fromEntries(STAGES.map((s) => [s.id, s.label])) as Record<Stage, string>;
 let offered: EventType[] = Object.keys(EVENT_TYPE_LABEL) as EventType[];
 
 export function setCompanyLabels(plan: Pick<TenantPlan, "event_types" | "stage_labels">) {

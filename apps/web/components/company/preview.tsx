@@ -21,7 +21,7 @@ function Logo({ draft, logoUrl, c, dark }: { draft: Draft; logoUrl: string | nul
   return (
     <div className={dark && logoUrl ? "space-y-1" : "flex items-center gap-2"}>
       {logoUrl ? <img src={logoUrl} alt="" className="h-8 max-w-20 rounded bg-white object-contain p-0.5" /> : (
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-base" style={{ background: dark ? c.soft : c.dark, color: dark ? c.dark : "#fff" }}>{name[0]}</span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-base" style={{ background: dark ? c.soft : c.dark, color: dark ? c.dark : "#fff" }}>{[...name][0]}</span>
       )}
       <span className="min-w-0 leading-tight">
         <span className="block truncate font-display text-sm uppercase" style={{ color: dark ? "#fff" : undefined }}>{name}</span>
@@ -54,7 +54,7 @@ function Portal({ draft, logoUrl, c, section }: Props & { c: Colors }) {
             <p className="font-display text-base">Quién puede entrar</p>
             {draft.users.map((u) => (
               <div key={u.key} className="flex items-center gap-2 rounded border border-outline bg-surface p-2">
-                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full font-bold" style={{ background: c.soft, color: c.ink }}>{(u.full_name || "?")[0]}</span>
+                <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full font-bold" style={{ background: c.soft, color: c.ink }}>{[...(u.full_name || "?")][0]}</span>
                 <span className="min-w-0"><span className="block truncate font-semibold">{u.full_name || "Usuario nuevo"}</span>
                   <span className="text-on-surface-variant">{u.role === "ADMIN" ? "Gerencia: todo, con reglas y precios" : "Ventas: CRM y cotizaciones"}</span></span>
               </div>

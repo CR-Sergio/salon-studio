@@ -24,6 +24,7 @@ export default function CatalogPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<CatalogItem | "new" | null>(null);
   const [notice, setNotice] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(() => {
     api<CatalogItem[]>("/catalog/items").then(setItems).catch((e) => setError(e.message));
@@ -38,6 +39,9 @@ export default function CatalogPage() {
 
   async function toggleAvailable(item: CatalogItem) {
     const next = !item.available_in_quoter;
+    if (next && !Number(item.unit_price) && !(await confirm({
+      title: "Este insumo no tiene precio", message: `«${item.item_name}» se cotizará en $0.00. Hazlo solo si es una cortesía.`, confirmLabel: "Cotizar en $0.00",
+    }))) return;
     setItems((xs) => xs!.map((x) => (x.id === item.id ? { ...x, available_in_quoter: next } : x)));
     try {
       await api(`/catalog/items/${item.id}`, { method: "PATCH", body: JSON.stringify({ available_in_quoter: next }) });
@@ -246,6 +250,7 @@ export default function CatalogPage() {
           <button className="ml-3 underline" onClick={() => setNotice("")}>Cerrar</button>
         </div>
       )}
+      {confirmDialog}
     </main>
   );
 }

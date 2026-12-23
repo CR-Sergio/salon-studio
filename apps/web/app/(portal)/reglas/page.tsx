@@ -8,6 +8,7 @@ import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
+import { mergeRules, paymentsSum } from "@/lib/rules-merge";
 import { cents, dateTime, salonYear, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
@@ -38,13 +39,22 @@ export default function RulesPage() {
 
   const dirty = JSON.stringify(rules) !== JSON.stringify(saved);
   const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => setRules({ ...rules, [k]: v });
-  const sum = Number(rules.deposit_percentage) + Number(rules.second_payment_percentage) + Number(rules.final_payment_percentage);
+  const sum = paymentsSum(rules);
 
   async function save() {
     setBusy(true);
     setError("");
     try {
-      const { updated_at: _, ...body } = rules!;
+      const now = await api<BusinessRules>("/business-rules");
+      const merged = mergeRules(rules!, saved!, now);
+      if (merged.conflicts.length) {
+        setSaved(now);
+        setRules(merged.rules);
+        setNotice("");
+        setError("Otra persona cambió estas mismas reglas mientras tanto. Ya ves lo que guardó; revisa y vuelve a poner lo tuyo si hace falta.");
+        return;
+      }
+      const { updated_at: _, ...body } = merged.rules;
       const r = await api<BusinessRules>("/business-rules", { method: "PUT", body: JSON.stringify(body) });
       setSaved(r);
       setRules(r);

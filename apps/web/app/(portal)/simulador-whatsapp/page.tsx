@@ -53,7 +53,7 @@ ${b.location.address}` : ""}`;
 export default function SimulatorPage() {
   const { user } = usePortal();
   const salon = user.tenant?.brand.name ?? "Tu salón";
-  const initials = salon.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const initials = salon.split(" ").map((w) => [...w][0] ?? "").slice(0, 2).join("").toUpperCase();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [phone, setPhone] = useState("8112345678");
   const [name, setName] = useState("Ana López");

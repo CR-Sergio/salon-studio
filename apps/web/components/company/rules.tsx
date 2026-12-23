@@ -5,7 +5,8 @@ import { useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { CATEGORY_LABEL, type BusinessRules, type CatalogCategory } from "@/lib/api";
 import { shortDate } from "@/lib/format";
-import { paymentsSum, type Draft, type SectionId } from "./draft";
+import { paymentsSum } from "@/lib/rules-merge";
+import { type Draft, type SectionId } from "./draft";
 import { Card, Field, Icon, ghost, type Set } from "./fields";
 
 type Props = { section: SectionId; draft: Draft; set: Set; holidays: Record<string, string> };

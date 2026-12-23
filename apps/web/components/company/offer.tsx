@@ -1,7 +1,7 @@
 "use client";
 
 // Recintos, catálogo y usuarios: listas que se editan como filas.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { CATEGORY_LABEL, CHARGE_UNIT_LABEL, ROLE_LABEL, type CatalogCategory, type ChargeUnit } from "@/lib/api";
 import { freeSku, planPrices } from "@/lib/price-list";
@@ -41,11 +41,14 @@ export function CatalogSection({ draft, set }: Props) {
   const rows = draft.catalog;
   const live = rows.filter((i) => !i.archived);
   const up = (key: string, change: Partial<Draft["catalog"][number]>) => set("catalog", rows.map((i) => (i.key === key ? { ...i, ...change } : i)));
-  // Capturar un precio lo mete al cotizador; borrarlo lo saca
+  // Capturar el primer precio lo mete al cotizador y borrarlo lo saca. Mientras se corrige, uno oculto a propósito sigue oculto
+  const hidden = useRef(new Set<string>());
   const price = (key: string, v: string) => {
-    const had = Number(rows.find((i) => i.key === key)?.unit_price) > 0;
+    const old = rows.find((i) => i.key === key)!;
+    const had = Number(old.unit_price) > 0;
     const has = Number(v) > 0;
-    up(key, { unit_price: v, ...(had !== has && { available_in_quoter: has }) });
+    if (had && !old.available_in_quoter) hidden.current.add(key);
+    up(key, { unit_price: v, ...(had !== has && { available_in_quoter: has && !hidden.current.has(key) }) });
   };
   const categories = (Object.keys(CATEGORY_LABEL) as CatalogCategory[]).filter((c) => live.some((i) => i.category === c));
   const ready = live.filter((i) => i.available_in_quoter && Number(i.unit_price) > 0).length;

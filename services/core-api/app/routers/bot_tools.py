@@ -28,7 +28,7 @@ from app.routers import quotations as qr
 from app.routers.business_rules import expire_due_quotations, get_rules
 from app.routers.whatsapp import _tenant, signed_body
 from app.schemas import QuotationCreate, QuotationUpdate
-from app.tenant_settings import event_type_in, own_event_label, public_name, settings_of
+from app.tenant_settings import event_type_in, event_types_of, own_event_label, public_name, settings_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/tools", include_in_schema=False)
 BOT = "Bot de WhatsApp"
@@ -53,10 +53,12 @@ def _missing(lead: Lead) -> list[str]:
 
 
 def _lead_out(db: Session, lead: Lead) -> dict:
+    s = settings_of(db, lead.tenant_id)
     return {"lead_id": str(lead.id), "stage": lead.stage.value, "has_current_event": has_current_event(db, lead),
             "first_name": lead.first_name, "missing": _missing(lead),
-            "event_type": lead.event_type.value if lead.event_type else None, 
-            "event_type_label": own_event_label(settings_of(db, lead.tenant_id), lead.event_type), "guest_count": lead.guest_count,
+            "event_type": lead.event_type.value if lead.event_type else None,
+            "event_type_label": own_event_label(s, lead.event_type),
+            "event_type_offered": lead.event_type is None or any(t["active"] for t in event_types_of(s) if t["code"] == lead.event_type.value), "guest_count": lead.guest_count,
             "tentative_date": lead.tentative_date.isoformat() if lead.tentative_date else None,
             "budget": str(lead.budget) if lead.budget is not None else None}
 
@@ -230,7 +232,7 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
         log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación" + ("" if phone else "; WhatsApp no muestra su teléfono"))
     if contact is not None:
         contact.lead_id = lead.id  # aquí y no solo en el broker: si reintenta, encuentra este lead en vez de crear otro
-    own_type = event_type_in(settings_of(db, tenant.id), str(args.get("text") or ""))
+    own_type = event_type_in(settings_of(db, tenant.id), str(args.get("text") or ""), args.get("event_word"))
     changes = _apply(db, lead, {**args, "event_type": own_type.value} if own_type else args)
     if changes:
         log(db, lead, None, "UPDATED", f"{BOT}: actualizó {', '.join(changes)}")

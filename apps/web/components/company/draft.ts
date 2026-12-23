@@ -1,5 +1,6 @@
 // Borrador de la pantalla de configuración: lo que se edita, cómo se compara con lo guardado y qué se manda al PATCH.
 import { ApiError, type BusinessRules, type Limits, type Module, type TenantAdmin } from "@/lib/api";
+import { paymentsSum } from "@/lib/rules-merge";
 import type { BrandInfo, CatalogRow, CompanyConfig, CompanyInfo, ConfigPatch, CrmInfo, LocationRow, SectionKey, UserRow } from "@/lib/company-config";
 
 export type Row<T> = T & { key: string };
@@ -78,6 +79,8 @@ const edited = <T extends { key: string; id?: string }>(now: T[], before: T[]) =
     const { key: _, ...rest } = old ? ({ id: row.id, ...changed(row, old) } as unknown as T) : row;
     return rest as Omit<Partial<T>, "key">;
   });
+/** Tope de renglones de catálogo por guardado (CATALOG_MAX en el core-api). */
+const CATALOG_MAX = 500;
 const orNull = (v: string) => (v.trim() === "" ? null : Number(v));
 
 /** Solo los campos tocados, en todas las secciones. */
@@ -88,7 +91,10 @@ export function toPatch(d: Draft, base: Draft): ConfigPatch {
   const brand = changed(d.brand, base.brand);
   if (Object.keys(brand).length) patch.brand = brand;
   const stages = changed(d.crm.stage_labels, base.crm.stage_labels);
-  const types = d.crm.event_types.filter((e) => !same(e, base.crm.event_types.find((b) => b.code === e.code)));
+  const types = d.crm.event_types.flatMap((e) => {
+    const change = changed(e, base.crm.event_types.find((b) => b.code === e.code)!);
+    return Object.keys(change).length ? [{ ...change, code: e.code }] : [];
+  });
   if (types.length || Object.keys(stages).length) patch.crm = { ...(types.length && { event_types: types }), ...(Object.keys(stages).length && { stage_labels: stages }) };
   const rules = changed(d.rules, base.rules);
   if (Object.keys(rules).length) patch.rules = rules;
@@ -136,14 +142,12 @@ export const SECTIONS: { id: SectionId; group: string; label: string; icon: stri
 ];
 
 export interface Problem { section: SectionId; setting: string; message: string }
-/** En centésimas: 33.3 + 33.4 + 33.3 con decimales de máquina no da 100. */
-export const paymentsSum = (r: BusinessRules) =>
-  [r.deposit_percentage, r.second_payment_percentage, r.final_payment_percentage].reduce((sum, v) => sum + Math.round(Number(v) * 100), 0) / 100;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const twoDecimals = (v: string | number) => /^\d+(\.\d{1,2})?$/.test(String(v).trim());
 const repeated = (values: unknown[]) => new Set(values).size !== values.length;
 
 /** Lo que el servidor rechazaría, dicho antes de guardar y con el campo al que hay que ir. */
-export function problems(d: Draft): Problem[] {
+export function problems(d: Draft, base: Draft): Problem[] {
   const out: Problem[] = [];
   const add = (section: SectionId, setting: string, message: string) => out.push({ section, setting, message });
   const r = d.rules;
@@ -153,8 +157,15 @@ export function problems(d: Draft): Problem[] {
   if (d.company.contact_email && !EMAIL.test(d.company.contact_email)) add("empresa", "company.contact_email", "El correo de contacto está incompleto.");
   if (sum !== 100) add("pagos", "rules.final_payment_percentage", `Anticipo, 2.º pago y liquidación deben sumar 100 % (suman ${sum} %).`);
   if (Number(r.final_payment_percentage) < 0) add("pagos", "rules.deposit_percentage", "Anticipo y 2.º pago juntos pasan de 100 %.");
-  for (const k of ["second_payment_days_before", "final_payment_days_before", "tentative_hold_hours", "quote_validity_days"] as const)
-    if (outside(r[k], 9999) || !Number.isInteger(Number(r[k]))) add("pagos", `rules.${k}`, `${named(`rules.${k}`).label}: escribe un número entero, sin signo.`);
+  for (const [k, min, max] of [["second_payment_days_before", 0, 3650], ["final_payment_days_before", 0, 3650], ["tentative_hold_hours", 1, 720], ["quote_validity_days", 1, 365]] as const)
+    if (outside(r[k], max) || Number(r[k]) < min || !Number.isInteger(Number(r[k]))) add("pagos", `rules.${k}`, `${named(`rules.${k}`).label}: escribe un número entero de ${min} a ${max}.`);
+  for (const [section, k] of [["pagos", "deposit_percentage"], ["pagos", "second_payment_percentage"], ["invitados", "guest_tolerance_percentage"], ["impuestos", "tax_percentage"], ["impuestos", "holiday_surcharge_percentage"]] as const)
+    if (outside(r[k]) || !twoDecimals(r[k])) add(section, `rules.${k}`, `${named(`rules.${k}`).label}: escribe un porcentaje de 0 a 100, con dos decimales a lo más.`);
+  if (outside(r.extra_guest_price, 99_999_999) || !twoDecimals(r.extra_guest_price)) add("invitados", "rules.extra_guest_price", "Precio por invitado extra: escribe una cantidad en pesos, con dos decimales a lo más.");
+  for (const k of ["primary_color", "dark_color"] as const)
+    if (!isColor(d.brand[k])) add("marca", `brand.${k}`, `${named(`brand.${k}`).label}: escribe el color completo, como #7B5811.`);
+  const price = d.catalog.find((i) => !i.archived && i.unit_price.trim() && (outside(i.unit_price, 99_999_999) || !twoDecimals(i.unit_price)));
+  if (price) add("catalogo", "catalog", `El precio de «${price.item_name || price.sku}» no se entiende: escribe pesos, con dos decimales a lo más.`);
   if (r.cancellation_policy_json.some((t) => outside(t.min_days_before, 9999) || outside(t.refund_percentage))) add("cancelacion", "rules.cancellation_policy_json", "Cada renglón de cancelación necesita los días y un reembolso de 0 a 100 %.");
   if (r.volume_discount_tiers.some((t) => outside(t.min_guests, 99999) || Number(t.min_guests) < 1 || outside(t.discount_percentage))) add("invitados", "rules.volume_discount_tiers", "Cada descuento necesita desde cuántos invitados y un porcentaje de 0 a 100 %.");
   if (r.second_payment_days_before <= r.final_payment_days_before) add("pagos", "rules.second_payment_days_before", "El 2.º pago debe vencer antes que la liquidación (más días antes del evento).");
@@ -166,6 +177,7 @@ export function problems(d: Draft): Problem[] {
   if (d.crm.event_types.some((e) => !e.label.trim())) add("crm", "crm.event_types", "Hay un tipo de evento sin nombre.");
   if (d.locations.some((l) => !l.name.trim())) add("recintos", "locations", "Hay un recinto sin nombre.");
   if (d.catalog.some((i) => !i.item_name.trim() || !i.sku.trim())) add("catalogo", "catalog", "Hay un concepto sin nombre o sin clave.");
+  if (touched(d.catalog, base.catalog).length > CATALOG_MAX) add("catalogo", "catalog", `Se guardan hasta ${CATALOG_MAX} conceptos por vez. Pega la lista en partes y guarda entre una y otra.`);
   if (repeated(d.catalog.filter((i) => !i.archived).map((i) => i.sku.trim()))) add("catalogo", "catalog", "Hay dos conceptos con la misma clave.");
   for (const u of d.users) {
     const who = u.full_name.trim() || "El usuario nuevo";
@@ -282,3 +294,6 @@ export function errorTarget(error: unknown, patch: ConfigPatch): Target | null {
   const first = SEARCH.find(([s]) => s === part) ?? SEARCH.find(([s]) => s.startsWith(`${part}.`));
   return first ? { setting: first[0], section: first[1] } : null;
 }
+
+/** Nombre que se ve en la pantalla de una regla. */
+export const ruleName = (key: keyof BusinessRules) => named(`rules.${key}`).label;

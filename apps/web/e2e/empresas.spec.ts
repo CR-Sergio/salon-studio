@@ -183,6 +183,30 @@ test("lo que otra persona cambió mientras tanto no se pisa, y 33.3 + 33.4 + 33.
   await save(page).click();
   await expect(page.getByText("Cambios guardados")).toBeVisible();
   expect(await rules()).toMatchObject({ deposit_percentage: "33.30", tax_percentage: "8.00", extra_guest_price: "1500.00" });
+
+  // los dos cambian lo mismo: no se pisa y se dice qué pasó
+  const { updated_at: __, ...later } = await rules();
+  expect((await salon.request.put(`${API}/api/v1/business-rules`, { headers, data: { ...later, deposit_percentage: "50", second_payment_percentage: "20", final_payment_percentage: "30" } })).ok()).toBeTruthy();
+  await page.getByRole("spinbutton", { name: "Segundo pago", exact: true }).fill("50");
+  await save(page).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Otra persona cambió las reglas" })).toContainText("Segundo pago");
+  await expect(page.getByRole("spinbutton", { name: "Anticipo", exact: true })).toHaveValue("50");
+  expect(await rules()).toMatchObject({ second_payment_percentage: "20.00" });
+});
+
+test("corregir el precio de un concepto oculto no lo mete al cotizador", async ({ page }) => {
+  await openCompany(page);
+  await section(page, "Catálogo y precios");
+  const row = page.locator("li[data-sku]").filter({ hasText: "Se cotiza" }).first();
+  const sku = await row.getAttribute("data-sku");
+  await page.getByRole("button", { name: "Editar conceptos" }).click();
+  await page.locator(`li[data-sku="${sku}"]`).getByRole("checkbox", { name: "Cotizar" }).uncheck();
+  await page.getByRole("button", { name: "Capturar precios" }).click();
+  const same = page.locator(`li[data-sku="${sku}"]`);
+  await same.getByRole("spinbutton").fill("");
+  await expect(same).toContainText("Sin precio");
+  await same.getByRole("spinbutton").pressSequentially("90");
+  await expect(same).toContainText("Oculto");
 });
 
 test("el panel del dueño no parte textos ni se desborda, de celular a escritorio", async ({ page }) => {

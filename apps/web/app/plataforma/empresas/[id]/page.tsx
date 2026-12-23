@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { SECTIONS, changes, errorTarget, errorText, problems, search, toDraft, toPatch, type Draft, type PreviewKind, type SectionId, type Target } from "@/components/company/draft";
+import { SECTIONS, changes, errorTarget, errorText, problems, ruleName, search, toDraft, toPatch, type Draft, type PreviewKind, type SectionId, type Target } from "@/components/company/draft";
 import { Icon, ghost, primary, type Set } from "@/components/company/fields";
 import { CatalogSection, LocationsSection, UsersSection } from "@/components/company/offer";
 import { Preview } from "@/components/company/preview";
@@ -15,6 +15,7 @@ import { inputCls } from "@/components/LeadForm";
 import { api, type TenantAdmin } from "@/lib/api";
 import { companyConfig, type CompanyConfig, type ConfigPatch, type SectionKey } from "@/lib/company-config";
 import { plural } from "@/lib/format";
+import { mergeRules } from "@/lib/rules-merge";
 
 // Lo que abre cada pendiente de «Falta para entregar»
 const FIRST_SETTING: Record<SectionKey, string> = {
@@ -75,8 +76,10 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
     if (!jump) return;
     const el = main.current?.querySelector<HTMLElement>(`[data-setting="${jump.setting}"]`);
     if (!el) return;
-    el.scrollIntoView({ block: "center" });
-    (el.matches("input,select,textarea") ? el : el.querySelector<HTMLElement>("input,select,textarea,a"))?.focus({ preventScroll: true });
+    const field = el.matches("input,select,textarea") ? el : el.querySelector<HTMLElement>("input,select,textarea,a");
+    // una lista larga centrada deja su primer campo, el que recibe el foco, fuera de la vista
+    (el.offsetHeight > window.innerHeight / 2 ? field ?? el : el).scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
     const mark = ["!ring-4", "!ring-gold/60"];
     el.classList.add(...mark);
     const t = setTimeout(() => el.classList.remove(...mark), 2500);
@@ -151,7 +154,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   if (!config || !draft || !base || !colors) return <p role={error ? "alert" : undefined} className="text-on-surface-variant">{error || "Cargando la empresa…"}</p>;
 
   const patch = toPatch(draft, base);
-  const found = problems(draft);
+  const found = problems(draft, base);
   const whatsappContracted = draft.plan.modules.some((m) => m.startsWith("WHATSAPP"));
   const rulesDone = !!config.checklist.find((c) => c.section === "rules")?.done;
   const missing = config.checklist.filter((c) => !c.done);
@@ -190,6 +193,17 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const save = () => {
     if (found.length) return showTarget(found[0]);
     return run(async () => {
+      if (patch.rules) {
+        const now = toDraft(await companyConfig.read(id)).rules;
+        const { rules, conflicts } = mergeRules(draft.rules, base.rules, now);
+        if (conflicts.length) {
+          setBase({ ...base, rules: now });
+          setDraft({ ...draft, rules });
+          showTarget({ section: SECTIONS.find((s) => s.rules?.includes(conflicts[0]))!.id, setting: `rules.${conflicts[0]}` });
+          setError(`Otra persona cambió las reglas mientras tanto: ${conflicts.map(ruleName).join(", ")}. Ya ves lo que guardó; si quieres lo tuyo, vuelve a ponerlo.`);
+          return;
+        }
+      }
       adopt(await companyConfig.save(id, patch));
       setShowChanges(false);
       setNotice("Cambios guardados");
@@ -289,7 +303,10 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
           {section === "empresa" && (
             <>
               <CompanySection draft={draft} set={set} />
-              <CopyFrom id={id} disabled={dirty || busy} confirm={confirm} onDone={(c) => { adopt(c); setNotice("Listo: se copió la forma de trabajar"); }} onError={setError} />
+              <CopyFrom id={id} disabled={dirty || busy} confirm={confirm} onCopy={(from) => run(async () => {
+                adopt(await companyConfig.apply(id, { from_tenant_id: from }));
+                setNotice("Listo: se copió la forma de trabajar");
+              })} />
             </>
           )}
           {section === "marca" && (
@@ -395,8 +412,8 @@ function Search({ onPick }: { onPick: (section: SectionId, setting: string) => v
   );
 }
 
-function CopyFrom({ id, disabled, confirm, onDone, onError }: {
-  id: string; disabled: boolean; confirm: ReturnType<typeof useConfirm>[0]; onDone: (c: CompanyConfig) => void; onError: (m: string) => void;
+function CopyFrom({ id, disabled, confirm, onCopy }: {
+  id: string; disabled: boolean; confirm: ReturnType<typeof useConfirm>[0]; onCopy: (from: string) => void;
 }) {
   const [others, setOthers] = useState<TenantAdmin[]>([]);
   const [from, setFrom] = useState("");
@@ -404,7 +421,7 @@ function CopyFrom({ id, disabled, confirm, onDone, onError }: {
   async function copy() {
     const name = others.find((t) => t.id === from)?.name;
     if (!(await confirm({ title: "Copiar de otra empresa", message: `Se copian módulos, reglas, etapas y conceptos del catálogo (sin precios) de ${name}. La marca y los precios no se tocan.`, confirmLabel: "Copiar" }))) return;
-    companyConfig.apply(id, { from_tenant_id: from }).then(onDone).catch((e) => onError(e.message));
+    onCopy(from);
   }
   return (
     <details className="rounded-card border border-outline bg-surface p-5 shadow-card">

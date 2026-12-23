@@ -70,12 +70,14 @@ def _words(text: str) -> str:
     return f" {' '.join(re.findall(r'[a-z0-9]+', bare))} "
 
 
-def event_type_in(s: TenantSettings, text: str) -> EventType | None:
-    """El tipo que el cliente nombró con las palabras de la empresa («una cena de empresa», «un bautizo»); la más larga gana."""
+def event_type_in(s: TenantSettings, text: str, factory_word: str | None = None) -> EventType | None:
+    """El tipo que el cliente nombró con las palabras de la empresa («una cena de empresa», «un bautizo»); la más larga gana.
+    `factory_word`: la palabra con la que el bot ya reconoció un tipo. Esa manda, salvo que sea parte del nombre propio: en
+    «aniversario de bodas» el tipo «Bodas» no le quita el lugar a aniversario; en «boda civil», el tipo «Boda civil» sí."""
     said, found = _words(text), []
     for event_type in EventType:
         for name in re.split(r"\s+[oy]\s+|[/,]", own_event_label(s, event_type) or ""):
-            if (words := _words(name)).strip() and words.strip() not in GENERIC and words in said:
+            if (words := _words(name)).strip() and words.strip() not in GENERIC and words in said and (factory_word or "").strip() in words:
                 found.append((len(words), event_type))
     return max(found, key=lambda f: f[0])[1] if found else None
 

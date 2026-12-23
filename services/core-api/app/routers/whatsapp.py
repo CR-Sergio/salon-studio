@@ -114,7 +114,8 @@ def _p(value) -> str:
 def knowledge_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
     """Fuentes del RAG (P-40) en frases. Sin precios: las cifras solo salen del motor (guardarrail 2)."""
     docs = []
-    for item in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None))):
+    for item in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None),
+                                                               DecorationCatalog.offered())):
         docs.append({"source_type": "CATALOGO", "source_id": str(item.id),
                      "text": _s(f"Insumo del catálogo: {item.item_name} (categoría {item.category.value.replace('_', ' ').lower()})")})
     for loc in db.scalars(select(Location).where(Location.tenant_id == tenant_id)):

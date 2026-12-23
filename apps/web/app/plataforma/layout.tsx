@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
 import { TotpSetup } from "@/components/TotpSetup";
 import { api, session, type User } from "@/lib/api";
+import { useSameUser } from "@/lib/use-same-user";
 
 // Panel del dueño de la plataforma (DEC 06/11/2026): separado del portal del salón, sin datos de ningún tenant.
 // No hay mockup de Stitch para este panel: se arma con los tokens de IDENTIDAD_VISUAL.md (registrado en DECISIONES).
@@ -29,6 +30,8 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
       .then((me) => (me.role === "PLATFORM_OWNER" ? setUser(me) : router.replace("/dashboard")))
       .catch(() => router.replace("/login"));
   }, [router]);
+
+  useSameUser(user?.id);
 
   if (!user) return <p className="p-8 text-on-surface-variant">Cargando…</p>;
 

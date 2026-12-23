@@ -200,6 +200,18 @@ def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupu
     return args
 
 
+NEGATED = re.compile(r"\bno (?:es|son|sera|seria)\b.*?(?=[,.;\n]|\b(?:es|son|sino|sera|seria)\b|$)")
+
+
+def said_event(text: str) -> dict:
+    """Lo que el core-api necesita para buscar los tipos de evento con el nombre que les da la empresa: el mensaje sin lo que el
+    cliente descarta («no es cena de empresa, es un congreso»), la palabra que ya reconoció `extract` y si se está corrigiendo."""
+    t = _plain(text)
+    kept = NEGATED.sub(" ", DISCARDED.sub(" ", t))
+    word = next((m[0] for pattern, _ in EVENTS if (m := re.search(pattern, kept))), None)
+    return {"text": kept, "event_word": word, "corrects_type": bool(CORRECTS.search(t))}
+
+
 def long_date(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{DAYS[d.weekday()]} {d:%d/%m/%Y}"
@@ -227,7 +239,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     """Un turno del bot comercial. Devuelve (mensajes, nuevo estado, lead_id, pasar_a_humano)."""
     state = dict(state)
     args = {} if reply_id else extract(text, today, state.get("wants", () if state.get("checked") else FIELD_Q))
-    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, text=None if reply_id else text, **args)
+    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **{**args, **({} if reply_id else said_event(text))})
     if lead.get("said_event_type"):  # lo nombró como lo llama la empresa
         args["event_type"] = lead["said_event_type"]
     lead_id, salon = lead["lead_id"], lead.get("tenant", "el salón")
@@ -266,6 +278,10 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         tools.handoff(tenant_id, lead_id, "el cliente pidió a una persona")
         hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
         return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
+
+    if args.get("event_type") and lead.get("event_type_offered") is False:
+        tools.handoff(tenant_id, lead_id, "la empresa no ofrece ese tipo de evento")
+        return done([Out(f"Ese tipo de evento lo revisa un asesor de {salon}: te escribe en breve por aquí.")], handoff=True)
 
     # "presupuesto 400 mil" (C01) es un dato, no una pregunta de precio; "mi presupuesto es 300 mil, ¿me alcanza?" sí lo es
     if bot.PRICE.search(text) and not (args.get("budget") and "?" not in text):

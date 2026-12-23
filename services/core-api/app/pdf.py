@@ -114,7 +114,7 @@ h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
 <p class="note">Política de cancelación: {escape(policy)}.</p>
 <p class="note">Precios en pesos mexicanos. Propuesta válida hasta el {fmt_date(q.valid_until)}.</p>
 {f'<p class="note own">{escape(brand.proposal_note)}</p>' if brand and brand.proposal_note else ''}
-{f'<p class="note"><b>{escape(tenant_name)}</b> · {escape(contact)}</p>' if contact else ''}
+{f'<p class="note">{" · ".join(filter(None, [f"<b>{escape(tenant_name)}</b>", escape(contact)]))}</p>' if contact or logo else ''}
 </body></html>"""
 
 

@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFil
 from fastapi.exceptions import RequestValidationError
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -92,8 +93,8 @@ class BrandIn(_Section):
 
 class EventTypeIn(_Section):
     code: EventType
-    label: Label
-    active: bool
+    label: Label = None
+    active: bool = None
 
 
 class CrmIn(_Section):
@@ -331,8 +332,9 @@ def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
         data = row.values()
         data.pop("archived", None)
         item = found.get(row.id)
-        if data.get("unit_price") == 0:
-            data["available_in_quoter"] = False  # quitar el precio lo saca del cotizador
+        price = data.get("unit_price", item.unit_price if item else 0)
+        if not price and {"unit_price", "available_in_quoter"} & data.keys():
+            data["available_in_quoter"] = False  # sin precio no se cotiza, aunque el precio lo haya quitado otra persona
         if item is None:
             if not row.archived:
                 db.add(DecorationCatalog(tenant_id=t.id, **data))
@@ -402,7 +404,9 @@ def _save_company_and_brand(t: Tenant, s: TenantSettings, body: ConfigIn) -> Non
 
 def _save_crm(s: TenantSettings, crm: CrmIn) -> None:
     if crm.event_types is not None:
-        s.event_types = {**(s.event_types or {}), **{e.code.value: {"label": e.label, "active": e.active} for e in crm.event_types}}
+        saved = {t["code"]: {"label": t["label"], "active": t["active"]} for t in event_types_of(s)}
+        s.event_types = {**(s.event_types or {}), **{e.code.value: {**saved[e.code.value], **e.model_dump(exclude={"code"}, exclude_unset=True)}
+                                                     for e in crm.event_types}}
     if crm.stage_labels is not None:
         labels = {**stage_labels_of(s), **{k.value: v for k, v in crm.stage_labels.items()}}
         if len({v.casefold() for v in labels.values()}) != len(labels):
@@ -426,12 +430,8 @@ def apply_template(db: Session, t: Tenant, key: str) -> None:
 
 def _rules_row(db: Session, tenant_id: uuid.UUID):
     """Las reglas dentro de la transacción en curso y con candado (A07 las edita también): get_rules hace commit al crearlas."""
-    rules = db.scalar(select(BusinessRules).where(BusinessRules.tenant_id == tenant_id).with_for_update().execution_options(populate_existing=True))
-    if rules is None:
-        rules = BusinessRules(tenant_id=tenant_id, **default_rules())
-        db.add(rules)
-        db.flush()
-    return rules
+    db.execute(insert(BusinessRules).values(tenant_id=tenant_id, **default_rules()).on_conflict_do_nothing())
+    return db.scalar(select(BusinessRules).where(BusinessRules.tenant_id == tenant_id).with_for_update().execution_options(populate_existing=True))
 
 
 def _add_missing_items(db: Session, t: Tenant, items) -> None:

@@ -47,14 +47,25 @@ def _shift(color: str, against: str, ratio: float, step: float) -> str:
     return result
 
 
+def _active(menu: str, button: str) -> str:
+    """El fondo de la opción actual del menú lateral (bg-gold/25 sobre el color del menú)."""
+    return "#" + "".join(f"{round(0.75 * m + 0.25 * b):02X}" for m, b in zip(_rgb(menu), _rgb(button)))
+
+
 def palette(primary: str | None, dark: str | None) -> dict[str, str]:
+    primary, dark = (None if c and c.upper() == DEFAULT_PALETTE[k] else c for k, c in (("primary", primary), ("dark", dark)))
     if not primary and not dark:
         return dict(DEFAULT_PALETTE)
     menu = _shift(dark or DEFAULT_PALETTE["dark"], WHITE, MENU, -0.02)
     if not primary:
         return {**DEFAULT_PALETTE, "dark": menu}
     button = _shift(primary, GREY, AA, -0.02)
-    soft = _shift(_shift(_with_lightness(primary, 0.78), menu, AA, 0.02), WHITE, VISIBLE, -0.02)
+    def lightest() -> str:
+        return min(menu, _active(menu, button), key=lambda c: contrast(c, WHITE))
+
+    while contrast(lightest(), WHITE) < AA * VISIBLE * 1.03:  # deja un color suave que cumple con el menú y con el blanco
+        menu = _shift(menu, WHITE, contrast(menu, WHITE) + 0.1, -0.02)
+    soft = _shift(_shift(_with_lightness(primary, 0.78), lightest(), AA, 0.02), WHITE, VISIBLE, -0.005)
     return {"primary": button, "soft": soft, "ink": _shift(button, soft, AA, -0.02), "dark": menu}
 
 

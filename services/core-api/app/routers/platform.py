@@ -56,7 +56,7 @@ class UserIn(BaseModel):
 
 
 class TenantCreate(Limits):
-    name: str = Field(min_length=1, max_length=200)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$")]
     timezone: str = "America/Mexico_City"
     modules: list[Module] = []
     template: str | None = None  # DEC 23/12/2026: plantilla por giro (company_templates); manda en los módulos
