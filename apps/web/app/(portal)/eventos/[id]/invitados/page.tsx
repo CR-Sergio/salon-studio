@@ -23,6 +23,8 @@ const STATUS_CLS: Record<RsvpStatus, string> = {
 };
 type Flag = "" | "allergies" | "chair" | "no_table";
 
+const needsTable = (g: GuestRow) => g.table_number === null && g.rsvp_status !== "DECLINED";
+
 export default function GuestsPage() {
   const { id } = useParams<{ id: string }>();
   const { hasModule } = usePortal();
@@ -49,6 +51,13 @@ export default function GuestsPage() {
     api<EventDetails>(`/events/${id}/details`).then(setDetails).catch((e) => setError(e instanceof ApiError ? e.message : "Evento no encontrado"));
   }, [id, load]);
 
+  /** Abre la fila como está ahora en el servidor, no como estaba al cargar la lista. */
+  async function edit(g: GuestRow) {
+    const fresh = await api<GuestRow[]>(`/events/${id}/guests`, { cache: "no-store" }).catch(() => null);
+    if (fresh) setGuests(fresh);
+    setEditing(fresh?.find((x) => x.id === g.id) ?? g);
+  }
+
   const open = event?.status === "CONFIRMED";
   const people = (s?: RsvpStatus) => guests.filter((g) => !s || g.rsvp_status === s).reduce((a, g) => a + g.party_size, 0);
   const groups = useMemo(() => [...new Set(guests.map((g) => g.group_name).filter(Boolean))] as string[], [guests]);
@@ -56,7 +65,7 @@ export default function GuestsPage() {
   const dishTotals = menu.map((m) => ({ ...m, count: guests.filter((g) => g.rsvp_status === "CONFIRMED").reduce((a, g) => a + (g.menu_counts[m.code] ?? 0), 0) }));
   const shown = guests.filter((g) =>
     (!status || g.rsvp_status === status) && (!group || g.group_name === group) &&
-    (flag !== "allergies" || !!g.allergies) && (flag !== "chair" || g.needs_high_chair) && (flag !== "no_table" || g.table_number === null) &&
+    (flag !== "allergies" || !!g.allergies) && (flag !== "chair" || g.needs_high_chair) && (flag !== "no_table" || needsTable(g)) &&
     (!q || `${g.first_name} ${g.phone} ${g.group_name ?? ""} ${g.table_number ?? ""}`.toLowerCase().includes(q.toLowerCase())));
 
   async function importFile(file: File) {
@@ -201,7 +210,7 @@ export default function GuestsPage() {
             ))}
             <span className="mx-2 hidden h-5 w-px bg-outline 2xl:block" />
             {([["allergies", "Con alergias", (g: GuestRow) => !!g.allergies], ["chair", "Silla para bebé", (g: GuestRow) => g.needs_high_chair],
-              ["no_table", "Sin mesa asignada", (g: GuestRow) => g.table_number === null]] as const).map(([f, label, test]) => (
+              ["no_table", "Sin mesa asignada", needsTable]] as const).map(([f, label, test]) => (
               <button key={f} type="button" aria-pressed={flag === f} onClick={() => setFlag(flag === f ? "" : f)} className={chip(flag === f)}>
                 {label} ({guests.filter(test).length})
               </button>
@@ -243,7 +252,7 @@ export default function GuestsPage() {
                 </td>
                 <td className="sticky right-0 bg-surface px-2 py-3">
                   {open && (
-                    <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
+                    <button type="button" onClick={() => edit(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
                       <span className="material-symbols-outlined" aria-hidden>edit</span>
                     </button>
                   )}

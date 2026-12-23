@@ -32,23 +32,28 @@ const TOOL = "inline-flex min-h-touch items-center gap-2 rounded-control border 
 
 const warningText = (w: Warning) =>
   w.kind === "AISLE" ? `Pasillo de meseros estrecho (${w.aisle_m.toFixed(2)} m, mínimo 1.20 m) entre las mesas ${w.tables[0]} y ${w.tables[1]}`
-    : w.kind === "OVERLAP" ? `Las mesas ${w.tables[0]} y ${w.tables[1]} se enciman` : `La mesa ${w.table} está encima de ${w.element}`;
-const tablesOf = (w: Warning) => (w.kind === "ON_ELEMENT" ? [w.table] : w.tables);
+    : w.kind === "OVERLAP" ? `Las mesas ${w.tables[0]} y ${w.tables[1]} se enciman`
+      : w.kind === "ON_ELEMENT" ? `La mesa ${w.table} está encima de ${w.element}` : `${w.name} quedó fuera del recinto`;
+const tablesOf = (w: Warning) => (w.kind === "ON_ELEMENT" ? [w.table] : w.kind === "OUTSIDE" ? ("table" in w.piece ? [w.piece.table] : []) : w.tables);
+const pieceOf = (w: Warning): NonNullable<Selection> => (w.kind === "OUTSIDE" ? w.piece : { table: tablesOf(w)[0] });
+/** Quien toca el plano en un teléfono no sale del campo que estaba escribiendo: lo escrito se aplica a su pieza antes de elegir otra. */
+const finishTyping = () => { if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur(); };
 
 export default function LayoutPage() {
   const { id } = useParams<{ id: string }>();
   const { hasModule, user } = usePortal();
   const enabled = hasModule("CROQUIS_2D");
   if (!enabled) return <main className="flex-1 px-4 pt-6 text-on-surface-variant md:px-8">El croquis de mesas no está en el plan de tu salón.</main>;
-  return <LayoutEditor eventId={id} isHost={user.role === "HOST"} />;
+  return <LayoutEditor eventId={id} role={user.role} />;
 }
 
-function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean }) {
+function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
   const editor = useLayout(eventId);
   const { layout, plan, change, seatedAt, pending } = editor;
   const [guests, setGuests] = useState<GuestRow[]>([]);
   const [menu, setMenu] = useState<MenuOption[]>([]);
-  const [selection, setSelection] = useState<Selection>(null);
+  const [selection, choose] = useState<Selection>(null);
+  const setSelection = useCallback((s: Selection) => { finishTyping(); choose(s); }, []);
   const [zoom, setZoom] = useState(1);
   const [notice, setNotice] = useState("");
   const [confirm, confirmDialog] = useConfirm();
@@ -57,16 +62,17 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
     api<GuestRow[]>(`/events/${eventId}/guests`, { cache: "no-store" }).then((all) => setGuests(all.filter((g) => g.rsvp_status !== "DECLINED"))).catch(() => undefined);
   }, [eventId]);
   useEffect(() => {
-    loadGuests();
     api<EventDetails>(`/events/${eventId}/details`).then((d) => setMenu(d.menu_options)).catch(() => undefined);
-  }, [eventId, loadGuests]);
+  }, [eventId]);
+  useEffect(loadGuests, [loadGuests, editor.reloads]); // si el croquis cambió por otra persona, quién se sienta dónde también
 
-  const alerts = useMemo(() => warnings(plan), [plan]);
+  const size = layout?.room;
+  const room = useMemo<Room | null>(() => (size?.length_m && size.width_m ? { length_m: size.length_m, width_m: size.width_m } : null), [size?.length_m, size?.width_m]);
+  const alerts = useMemo(() => (room ? warnings(plan, room) : []), [plan, room]);
   const alerted = useMemo(() => new Set(alerts.flatMap(tablesOf)), [alerts]);
 
   if (!layout) return <main className="flex-1 px-4 pt-6 text-on-surface-variant md:px-8">{editor.error || "Cargando…"}</main>;
   const { event } = layout;
-  const room: Room | null = layout.room.length_m && layout.room.width_m ? { length_m: layout.room.length_m, width_m: layout.room.width_m } : null;
   const editable = event.status === "CONFIRMED";
   const table = selection && "table" in selection ? plan.tables.find((t) => t.number === selection.table) ?? null : null;
   const elementIndex = selection && "element" in selection ? selection.element : -1;
@@ -76,9 +82,9 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
   const seated = total - waiting.reduce((a, g) => a + g.party_size, 0);
   const seats = plan.tables.reduce((a, t) => a + t.seats, 0);
 
-  const edit = (next: Plan) => { setNotice(""); change(next); };
-  const setTable = (t: PlanTable) => edit({ ...plan, tables: plan.tables.map((x) => (x.number === t.number ? t : x)) });
-  const setElement = (e: PlanElement, i = elementIndex) => edit({ ...plan, elements: plan.elements.map((x, j) => (j === i ? e : x)) });
+  const edit = (next: (current: Plan) => Plan) => { setNotice(""); change(next); };
+  const setTable = (t: PlanTable) => edit((p) => ({ ...p, tables: p.tables.map((x) => (x.number === t.number ? t : x)) }));
+  const setElement = (e: PlanElement, i = elementIndex) => edit((p) => ({ ...p, elements: p.elements.map((x, j) => (j === i ? e : x)) }));
 
   function shrinkToRoom<T extends PlanTable | PlanElement>(r: Room, p: T): T {
     if (fitsRoom(r, p)) return p;
@@ -92,23 +98,32 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
   }
 
   function addTable(shape: TableShape) {
-    const t = newTable(room!, plan, editor.nextNumber, shape, null);
-    edit({ ...plan, tables: [...plan.tables, t] });
-    setSelection({ table: t.number });
+    finishTyping();
+    const number = editor.nextNumber;
+    edit((p) => ({ ...p, tables: [...p.tables, newTable(room!, p, number, shape, null)] }));
+    setSelection({ table: number });
   }
 
   function addElement(kind: ElementKind) {
+    finishTyping();
     const same = plan.elements.filter((e) => e.kind === kind).length;
     const preset = ELEMENT_PRESET[kind];
-    const e = findSpot(room!, plan, shrinkToRoom(room!, { kind, x_m: 0, y_m: 0, rotation_deg: 0, ...preset, name: same ? `${preset.name} ${same + 1}` : preset.name }));
-    edit({ ...plan, elements: [...plan.elements, e] });
+    const piece = shrinkToRoom(room!, { kind, x_m: 0, y_m: 0, rotation_deg: 0, ...preset, name: same ? `${preset.name} ${same + 1}` : preset.name });
+    edit((p) => ({ ...p, elements: [...p.elements, findSpot(room!, p, piece)] }));
     setSelection({ element: plan.elements.length });
   }
 
   function placePending() {
-    let next = plan;
-    for (const p of pending) next = { ...next, tables: [...next.tables, newTable(room!, next, p.number, "ROUND", p.name, p.seated)] };
-    edit(next);
+    edit((current) => pending.reduce((p, t) => ({ ...p, tables: [...p.tables, newTable(room!, p, t.number, "ROUND", t.name, t.seated)] }), current));
+  }
+
+  function show(w: Warning) {
+    const which = pieceOf(w);
+    setSelection(which);
+    if (w.kind !== "OUTSIDE" || !editable) return;
+    const back = <T extends PlanTable | PlanElement>(p: T) => keepInside(room!, shrinkToRoom(room!, p));
+    if ("table" in which) setTable(back(plan.tables.find((t) => t.number === which.table)!));
+    else setElement(back(plan.elements[which.element]), which.element);
   }
 
   function rotate() {
@@ -132,7 +147,7 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
       if (!(await editor.seat(here.map((g) => g.id), null))) return loadGuests();
       loadGuests();
     }
-    edit({ ...plan, tables: plan.tables.filter((x) => x.number !== t.number) });
+    edit((p) => ({ ...p, tables: p.tables.filter((x) => x.number !== t.number) }));
     setSelection(null);
   }
 
@@ -145,7 +160,10 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
   async function autoSeat() {
     const r = await editor.autoSeat();
     loadGuests();
-    if (r) setNotice(`${r.assigned_people === 1 ? "Se sentó" : "Se sentaron"} ${plural(r.assigned_people, "persona", "personas")}.${r.unassigned_people ? ` ${plural(r.unassigned_people, "sigue", "siguen")} sin mesa: faltan lugares.` : ""}`);
+    if (!r) return;
+    const free = r.tables.reduce((a, t) => a + (t.placed && t.shape !== "VIP" ? Math.max(0, t.seats - t.seated) : 0), 0);
+    const why = free < r.unassigned_people ? "faltan lugares" : "ninguna mesa tiene suficientes lugares juntos";
+    setNotice(`${r.assigned_people === 1 ? "Se sentó" : "Se sentaron"} ${plural(r.assigned_people, "persona", "personas")}.${r.unassigned_people ? ` ${plural(r.unassigned_people, "sigue", "siguen")} sin mesa: ${why}.` : ""}`);
   }
 
   const zoomBy = (step: number) => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z) + step))]);
@@ -167,7 +185,7 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
             {layout.room.name}{room ? ` · ${room.length_m} × ${room.width_m} m · cuadrícula de 1 m` : ""} · {shortDate(event.event_date)}
           </p>
         </div>
-        {editable && room && <p role="status" data-testid="b02-guardado" className="text-on-surface-variant">{editor.saving || editor.dirty ? "Guardando…" : "Todo guardado"}</p>}
+        {editable && room && <p role="status" data-testid="b02-guardado" className="text-on-surface-variant">{editor.dirty && editor.error ? "Sin guardar" : editor.saving || editor.dirty ? "Guardando…" : "Todo guardado"}</p>}
       </header>
       <EventFinished event={event} />
       {editor.error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{editor.error}</p>}
@@ -178,7 +196,7 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
           <span className="material-symbols-outlined text-4xl text-gold" aria-hidden>straighten</span>
           <h2 className="mt-2 text-card text-on-surface">Faltan las medidas del recinto</h2>
           <p className="mt-1 text-on-surface-variant">El croquis se dibuja a escala: necesita el largo y el ancho de {layout.room.name}.</p>
-          {isHost ? <p className="mt-3 text-on-surface">Pídele al salón que las capture.</p>
+          {role !== "ADMIN" ? <p className="mt-3 text-on-surface">{role === "HOST" ? "Pídele al salón que las capture." : "Pídele a un administrador que las capture en Recintos."}</p>
             : <Link href="/recintos" className="mt-4 inline-flex min-h-touch items-center rounded-control bg-navy px-4 font-semibold text-white">Capturar en Recintos</Link>}
         </section>
       ) : (
@@ -215,7 +233,7 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
               {editable && <button type="button" onClick={placePending} className="min-h-touch rounded-control bg-navy px-4 font-semibold text-white">{pending.length === 1 ? "Colocarla" : "Colocarlas"}</button>}
             </div>
           )}
-          {alerts.length > 0 && <Alerts alerts={alerts} onShow={(n) => setSelection({ table: n })} />}
+          {alerts.length > 0 && <Alerts alerts={alerts} onShow={show} />}
 
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
             <div className="min-w-0 space-y-4">
@@ -236,12 +254,12 @@ function LayoutEditor({ eventId, isHost }: { eventId: string; isHost: boolean })
                   </select>
                 </label>
               )}
-              {table && <TableEditor piece={table} room={room} editable={editable} seated={seatedAt(table.number)} guests={guests.filter((g) => g.table_number === table.number)} menu={menu}
+              {table && <TableEditor key={table.number} piece={table} room={room} editable={editable} seated={seatedAt(table.number)} guests={guests.filter((g) => g.table_number === table.number)} menu={menu}
                 onChange={setTable} onRemove={() => removeTable(table)} onUnseat={(g) => seat(g, null)} />}
-              {element && <ElementEditor piece={element} room={room} editable={editable} onChange={(e) => setElement(e)}
-                onRemove={() => { edit({ ...plan, elements: plan.elements.filter((_, i) => i !== elementIndex) }); setSelection(null); }} />}
+              {element && <ElementEditor key={`${elementIndex} ${plan.elements.length}`} piece={element} room={room} editable={editable} onChange={(e) => setElement(e)}
+                onRemove={() => { edit((p) => ({ ...p, elements: p.elements.filter((_, i) => i !== elementIndex) })); setSelection(null); }} />}
             </div>
-            <UnseatedPanel guests={waiting} menu={menu} table={table?.number ?? null} free={table ? table.seats - seatedAt(table.number) : 0} editable={editable} busy={editor.saving}
+            <UnseatedPanel empty={guests.length === 0} guests={waiting} menu={menu} table={table?.number ?? null} free={table ? table.seats - seatedAt(table.number) : 0} editable={editable} busy={editor.saving}
               canAuto={plan.tables.some((t) => t.shape !== "VIP")} onSeat={(g) => table && seat(g, table.number)} onAuto={autoSeat} />
           </div>
         </>
@@ -258,12 +276,12 @@ function IconTool({ label, icon, onClick, disabled }: { label: string; icon: str
   );
 }
 
-function Alerts({ alerts, onShow }: { alerts: Warning[]; onShow: (table: number) => void }) {
+function Alerts({ alerts, onShow }: { alerts: Warning[]; onShow: (w: Warning) => void }) {
   const [first, ...more] = alerts;
   const row = (w: Warning) => (
     <span className="flex flex-wrap items-center gap-x-3">
       <span className="min-w-0">{warningText(w)}.</span>
-      <button type="button" onClick={() => onShow(tablesOf(w)[0])} aria-label={`Ajustar la mesa ${tablesOf(w)[0]}: ${warningText(w)}`} className="font-semibold underline">Ajustar</button>
+      <button type="button" onClick={() => onShow(w)} aria-label={`Ajustar: ${warningText(w)}`} className="font-semibold underline">Ajustar</button>
     </span>
   );
   return (

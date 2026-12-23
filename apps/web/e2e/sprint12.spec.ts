@@ -2,7 +2,8 @@
 // se pone frente a la cámara de la app de recepción (apps/mobile), que lo valida sin internet.
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { type Browser, expect, test, type Page } from "@playwright/test";
 import { ADMIN, API, confirmedEvent, DOOR, loginAs, PASSWORD, salonDay, uniq } from "./helpers";
 
 const SHOTS = path.resolve(__dirname, "../../../docs/capturas/fase4");
@@ -77,15 +78,18 @@ test("B02: coloca a escala, arrastra, avisa del pasillo, sienta por grupo y se g
   await expect(page.getByTestId("b02-contadores")).toContainText("2 mesas montadas");
 });
 
-/** La imagen del pase que recibió el invitado por WhatsApp (simulador). */
+const shown: string[] = [];
+
+/** La imagen del pase que acaba de recibir el invitado por WhatsApp (simulador); el mismo teléfono guarda los de otras pruebas. */
 async function passImage(page: Page, headers: Headers, phone: string): Promise<string> {
   type Msg = { direction: string; body: unknown };
   let url = "";
   await expect(async () => {
     const { messages } = (await (await page.request.get(`${API}/api/v1/whatsapp/simulator/messages?phone=${encodeURIComponent(phone)}`, { headers })).json()) as { messages: Msg[] };
-    url = JSON.stringify(messages.filter((m) => m.direction === "OUT")).match(/https?:[^"]+passes[^"]+/)?.at(-1) ?? "";
+    url = JSON.stringify(messages.filter((m) => m.direction === "OUT")).match(/https?:[^"]+passes[^"]+/g)?.find((u) => !shown.includes(u)) ?? "";
     expect(url).not.toBe("");
   }).toPass({ timeout: 20_000 });
+  shown.push(url);
   const image = await page.request.get(url);
   expect(image.ok()).toBeTruthy();
   return `data:image/png;base64,${(await image.body()).toString("base64")}`;
@@ -115,12 +119,11 @@ async function fakeCamera(door: Page) {
   return (src: string | null) => door.evaluate((s) => (window as unknown as { show: (x: string | null) => void }).show(s), src);
 }
 
-test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al volver la red llega al panel y al cierre", async ({ page, browser }) => {
-  test.setTimeout(150_000);
-  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+/** Evento de hoy en un recinto propio (los del seed ya pueden tener uno: sprint11b) con la app de recepción abierta en su puerta. */
+async function atTheDoor(page: Page, browser: Browser, headers: Headers) {
   await page.goto("/simulador-whatsapp"); // crea el canal simulado
   await expect(page.getByRole("heading", { name: "Simulador de WhatsApp" })).toBeVisible();
-  const place = `Terraza ${uniq()}`; // recinto propio: los del seed ya pueden tener un evento hoy (sprint11b)
+  const place = `Terraza ${uniq()}`;
   expect((await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: place, banquet_capacity: 120 } })).status()).toBe(201);
   const ev = await withGuests(page, headers, salonDay(), place);
   const confirm = async (name: string, dish: string) =>
@@ -136,6 +139,7 @@ test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al
   await door.getByLabel("Contraseña").fill(PASSWORD);
   await door.getByRole("button", { name: "Entrar" }).click();
   await expect(door.getByRole("radio").first()).toContainText("Hoy"); // el evento de hoy va primero
+  await door.getByRole("radio").filter({ hasText: place }).click();
   const decoder = door.waitForResponse(/\.wasm$/); // en el navegador el lector de QR se baja aparte; en el teléfono viene en la app
   await door.getByRole("button", { name: "Abrir la puerta" }).click();
   await expect(door.getByTestId("conexion")).toContainText("En línea");
@@ -143,6 +147,13 @@ test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al
   const allow = door.getByRole("button", { name: "Permitir la cámara" });
   if (await allow.isVisible()) await allow.click();
   await decoder;
+  return { ev, lopez, phone, door, show };
+}
+
+test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al volver la red llega al panel y al cierre", async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const { ev, lopez, phone, door, show } = await atTheDoor(page, browser, headers);
 
   await phone.setOffline(true);
   await show(lopez);
@@ -194,4 +205,81 @@ test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al
   await page.goto(`/eventos/${ev.id}/cierre`);
   await expect(page.getByLabel("Asistentes reales")).toHaveValue("5"); // Q14: la llena la puerta
   await expect(page.getByText("La puerta registró 5: corrígelo si hace falta")).toBeVisible();
+});
+
+test("Puerta con red: lo que ya entró por otra puerta no vuelve a entrar, lo pendiente sale sin abrir la puerta y el cierre cuenta a los que llegan tarde", async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const { ev, lopez, phone, door, show } = await atTheDoor(page, browser, headers);
+  const otherDoor = async (name: string, people: number) => {
+    const entries = [{ id: randomUUID(), guest_id: ev.rows[name], people, method: "QR", gate: "Jardín", entered_at: new Date().toISOString() }];
+    expect((await page.request.post(`${API}/api/v1/events/${ev.id}/check-ins`, { headers, data: { device_id: randomUUID(), entries } })).ok()).toBeTruthy();
+  };
+
+  await otherDoor("Familia López", 4);
+  await show(lopez);
+  await expect(door.getByTestId("resultado-USED")).toBeVisible({ timeout: 20_000 });
+  await expect(door.getByText("Por: Jardín")).toBeVisible();
+  await show(null);
+
+  await phone.setOffline(true);
+  await door.getByRole("button", { name: "Buscar por nombre" }).last().click();
+  await door.getByRole("button", { name: "Registrar entrada manual de Mateo Aréchiga" }).click();
+  await door.getByRole("button", { name: "Registrar 1 persona" }).click();
+  await door.getByRole("button", { name: "Siguiente invitado" }).click();
+  await door.getByRole("button", { name: "Salir de la puerta" }).click();
+  await expect(door.getByTestId("conexion")).toContainText("1 entrada por sincronizar");
+  await page.goto(`/eventos/${ev.id}/cierre`);
+  await expect(page.getByLabel("Asistentes reales")).toHaveValue("4");
+  await phone.setOffline(false);
+  await expect(door.getByTestId("conexion")).toHaveCount(0, { timeout: 25_000 });
+  await expect(page.getByLabel("Asistentes reales")).toHaveValue("5", { timeout: 15_000 });
+  await phone.close();
+});
+
+test("B02: sin red reintenta solo, y el cambio de otra persona no se pierde ni se deshace", async ({ page }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const ev = await withGuests(page, headers, salonDay(151), "Salón Gran Imperial");
+  const url = `${API}/api/v1/events/${ev.id}/layout`;
+  type T = { number: number; placed: boolean };
+  const layout = async () => (await (await page.request.get(url, { headers })).json()) as { version: number; tables: T[]; elements: object[] };
+  await page.goto(`/eventos/${ev.id}/croquis`);
+  const status = page.getByTestId("b02-guardado");
+  await expect(status).toHaveText("Todo guardado");
+
+  await page.route("**/layout", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
+  await page.getByRole("button", { name: "Agregar mesa: Redonda" }).click();
+  await expect(status).toHaveText("Sin guardar");
+  await expect(page.getByTestId("b02-contadores")).toContainText("1 mesa montada");
+  await page.unroute("**/layout");
+  await expect(status).toHaveText("Todo guardado", { timeout: 10_000 });
+
+  const now = await layout();
+  const mine = now.tables.filter((t) => t.placed);
+  expect(mine).toHaveLength(1);
+  const theirs = { ...mine[0], number: 50, x_m: 12, y_m: 12, name: "La de Carlos" };
+  const put = await page.request.put(url, { headers, data: { version: now.version, tables: [...mine, theirs], elements: now.elements, removed: [] } });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  await page.getByRole("button", { name: "Agregar: Escenario" }).click();
+  await expect(page.getByText(/Alguien más cambió el croquis/)).toBeVisible();
+  await expect(page.getByTestId("b02-contadores")).toContainText("2 mesas montadas");
+  await expect(page.getByRole("button", { name: "Deshacer" })).toBeDisabled();
+  expect((await layout()).tables.map((t) => t.number)).toContain(50);
+});
+
+test("B03: corregir la mesa no borra la alergia que el invitado avisó mientras la lista estaba abierta", async ({ page }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const ev = await withGuests(page, headers, salonDay(152), "Salón Gran Imperial");
+  const guest = `${API}/api/v1/events/${ev.id}/guests/${ev.rows["Mateo Aréchiga"]}`;
+  await page.goto(`/eventos/${ev.id}/invitados`);
+  const edit = page.getByRole("button", { name: /Editar a Mateo Aréchiga/ });
+  await expect(edit).toBeVisible();
+  expect((await page.request.patch(guest, { headers, data: { allergies: "Nuez" } })).ok()).toBeTruthy();
+  await edit.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/Mesa/).fill("12");
+  await dialog.getByRole("button", { name: /Guardar/ }).click();
+  await expect(dialog).toHaveCount(0);
+  const rows = (await (await page.request.get(`${API}/api/v1/events/${ev.id}/guests`, { headers })).json()) as { id: string; allergies: string; table_number: number }[];
+  expect(rows.find((r) => r.id === ev.rows["Mateo Aréchiga"])).toMatchObject({ allergies: "Nuez", table_number: 12 });
 });

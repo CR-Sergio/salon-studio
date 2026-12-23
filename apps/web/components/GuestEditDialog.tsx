@@ -60,9 +60,10 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Prop
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const body: Record<string, unknown> = { group_name: form.group_name, table_number: form.table_number, allergies: form.allergies,
-      needs_high_chair: form.needs_high_chair, party_size: form.party_size };
-    if (confirmed) body.menu_counts = form.menu_counts;
+    // Solo lo que se cambió: mientras tanto el bot pudo anotar una alergia o alguien pudo moverlo de mesa en el croquis
+    const body: Record<string, unknown> = {};
+    for (const k of ["group_name", "table_number", "allergies", "needs_high_chair", "party_size"] as const) if (form[k] !== guest?.[k]) body[k] = form[k];
+    if (confirmed && ("party_size" in body || JSON.stringify(form.menu_counts) !== JSON.stringify(guest?.menu_counts))) body.menu_counts = form.menu_counts;
     run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}`, { method: "PATCH", body: JSON.stringify(body) }));
   };
   const rsvp = (action: "CONFIRM" | "DECLINE") =>

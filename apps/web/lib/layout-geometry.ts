@@ -12,6 +12,7 @@ export const MIN_AISLE_M = 1.2; // B02 "Pasillo de meseros estrecho (< 1.2 m)"
 export const CHAIR_M = 0.45; // lo que ocupa una silla con su invitado desde la orilla de la mesa
 const STEP_M = 0.5;
 const EPS = 1e-6;
+const ROUNDING_M = 0.011; // los metros se guardan con dos decimales (app/seating.py)
 
 export const TABLE_PRESET: Record<TableShape, Pick<PlanTable, "length_m" | "width_m" | "seats">> = {
   ROUND: { length_m: 1.8, width_m: 1.8, seats: 10 },
@@ -99,11 +100,16 @@ export const gap = (a: Placement, b: Placement) => gapOf(outline(a), outline(b))
 export type Warning =
   | { kind: "AISLE"; tables: [number, number]; aisle_m: number }
   | { kind: "OVERLAP"; tables: [number, number] }
-  | { kind: "ON_ELEMENT"; table: number; element: string };
+  | { kind: "ON_ELEMENT"; table: number; element: string }
+  | { kind: "OUTSIDE"; piece: { table: number } | { element: number }; name: string }; // el salón corrigió las medidas del recinto
 
 /** Avisos de servicio: no impiden guardar. El pasillo es lo que queda entre las sillas ocupadas de dos mesas. */
-export function warnings(plan: Plan): Warning[] {
-  const out: Warning[] = [];
+export function warnings(plan: Plan, room: Room): Warning[] {
+  const outside = (p: Placement) => { const [hx, hy] = halfBox(p); return p.x_m - hx < -ROUNDING_M || p.y_m - hy < -ROUNDING_M || p.x_m + hx > room.length_m + ROUNDING_M || p.y_m + hy > room.width_m + ROUNDING_M; };
+  const out: Warning[] = [
+    ...plan.tables.filter(outside).map((t): Warning => ({ kind: "OUTSIDE", piece: { table: t.number }, name: `La mesa ${t.number}` })),
+    ...plan.elements.flatMap((e, element): Warning[] => (outside(e) ? [{ kind: "OUTSIDE", piece: { element }, name: e.name }] : [])),
+  ];
   const outlines = plan.tables.map(outline);
   const elements = plan.elements.map(outline);
   const reach = MIN_AISLE_M + 2 * CHAIR_M;

@@ -3,6 +3,8 @@ import { api, ApiError, type EventLayout } from "@/lib/api";
 import { type Plan, samePlan } from "@/lib/layout-geometry";
 
 const SAVE_MS = 500;
+const RETRY_MS = 4000;
+const CHANGED = "Alguien más cambió el croquis. Se cargó la versión más reciente";
 const MAX_UNDO = 50;
 const KEEPALIVE_BYTES = 60_000; // el navegador rechaza más de 64 KB al salir de la página
 const EMPTY: Plan = { tables: [], elements: [] };
@@ -15,6 +17,15 @@ const planOf = (l: EventLayout): Plan => ({
 });
 const tidy = (p: Plan): Plan => ({ ...p, tables: [...p.tables].sort((a, b) => a.number - b.number) });
 
+/** La que sigue de la más alta; si la lista ya usa la 9999, la primera libre. */
+function freeNumber(used: Set<number>): number {
+  const next = Math.max(0, ...used) + 1;
+  if (next <= 9999) return next;
+  let n = 1;
+  while (used.has(n)) n++;
+  return n;
+}
+
 /** El croquis en pantalla y su guardado automático (B02). Los guardados van de uno en uno; el servidor manda si alguien más lo cambió. */
 export function useLayout(eventId: string) {
   const [layout, setLayout] = useState<EventLayout | null>(null);
@@ -25,24 +36,38 @@ export function useLayout(eventId: string) {
   const planRef = useRef(EMPTY);
   const saved = useRef<{ layout: EventLayout; plan: Plan } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const again = useRef<() => Promise<boolean>>(async () => false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const mounted = useRef(true);
+  const retrying = useRef(false);
+  const [reloads, setReloads] = useState(0);
 
   const show = useCallback((next: Plan) => { planRef.current = next; setPlan(next); }, []);
   const isDirty = () => saved.current !== null && !samePlan(planRef.current, saved.current.plan);
 
-  const adopt = useCallback((next: EventLayout) => {
-    const keepEditing = isDirty() && saved.current !== null;
+  /** El croquis de otra persona sustituye al de la pantalla, con su historial: deshacer sobre el viejo borraría lo suyo. */
+  const replace = useCallback((next: EventLayout) => {
     saved.current = { layout: next, plan: planOf(next) };
     setLayout(next);
-    if (!keepEditing) show(planOf(next));
+    show(planOf(next));
+    setHistory({ past: [], future: [] });
+    setReloads((n) => n + 1);
   }, [show]);
 
-  const reload = useCallback(async () => {
-    const next = await api<EventLayout>(`/events/${eventId}/layout`, { cache: "no-store" });
-    saved.current = null;
-    adopt(next);
-    setHistory({ past: [], future: [] });
-  }, [eventId, adopt]);
+  const reload = useCallback(async () => replace(await api<EventLayout>(`/events/${eventId}/layout`, { cache: "no-store" })), [eventId, replace]);
+
+  /** La respuesta de sentar a alguien. Sentar no cambia `version`: si cambió, alguien más guardó mientras tanto. */
+  const adopt = useCallback((next: EventLayout) => {
+    if (next.version !== saved.current?.layout.version) {
+      if (isDirty()) setError(CHANGED);
+      return replace(next);
+    }
+    const editing = isDirty();
+    saved.current = { layout: next, plan: planOf(next) };
+    setLayout(next);
+    if (!editing) show(planOf(next));
+  }, [show, replace]);
 
   const save = useCallback(async () => {
     while (isDirty()) {
@@ -59,18 +84,24 @@ export function useLayout(eventId: string) {
     }
   }, [eventId, show]);
 
-  /** Guarda lo pendiente y luego hace `step`; si algo falla, muestra por qué y vuelve a lo que tiene el servidor. */
+  /** Guarda lo pendiente y luego hace `step`. Si el servidor lo rechaza, vuelve a lo que él tiene; si es la red, conserva lo que se ve y reintenta. */
   const inOrder = useCallback((step?: () => Promise<void>): Promise<boolean> => {
     clearTimeout(timer.current);
     const run = queue.current.then(async () => {
       setSaving(true);
       try {
         await save();
+        if (retrying.current) { retrying.current = false; setError(""); }
         await step?.();
         return true;
       } catch (e) {
         setError(e instanceof ApiError ? e.message : "No se pudo guardar el croquis");
-        if (!(e instanceof ApiError && e.status === 0)) await reload().catch(() => undefined); // sin conexión se conserva lo que se ve
+        if (e instanceof ApiError && e.status > 0 && e.status < 500) await reload().catch(() => undefined);
+        else if (isDirty() && mounted.current) {
+          retrying.current = true;
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => void again.current(), RETRY_MS);
+        }
         return false;
       } finally {
         setSaving(false);
@@ -79,6 +110,7 @@ export function useLayout(eventId: string) {
     queue.current = run;
     return run;
   }, [save, reload]);
+  useEffect(() => { again.current = inOrder; }, [inOrder]);
 
   const later = useCallback(() => {
     clearTimeout(timer.current);
@@ -90,13 +122,16 @@ export function useLayout(eventId: string) {
   }, [reload]);
 
   useEffect(() => {
-    const leave = () => { if (isDirty()) void inOrder(); };
-    window.addEventListener("pagehide", leave);
-    return () => { window.removeEventListener("pagehide", leave); leave(); };
+    mounted.current = true;
+    const flush = () => { if (isDirty()) void inOrder(); };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("online", flush);
+    return () => { mounted.current = false; window.removeEventListener("pagehide", flush); window.removeEventListener("online", flush); flush(); };
   }, [inOrder]);
 
-  const change = useCallback((next: Plan) => {
+  const change = useCallback((edit: (current: Plan) => Plan) => {
     const previous = planRef.current;
+    const next = edit(previous);
     if (samePlan(previous, tidy(next))) return;
     setError("");
     setHistory((h) => ({ past: [...h.past.slice(1 - MAX_UNDO), previous], future: [] }));
@@ -134,9 +169,9 @@ export function useLayout(eventId: string) {
   const placed = new Set(plan.tables.map((t) => t.number));
   return {
     layout, plan, saving, error, setError, change, seatedAt,
-    dirty: isDirty(),
+    dirty: isDirty(), reloads,
     pending: layout?.tables.filter((t) => !t.placed && !placed.has(t.number)) ?? [],
-    nextNumber: Math.max(0, ...plan.tables.map((t) => t.number), ...(layout?.tables.map((t) => t.number) ?? [])) + 1,
+    nextNumber: freeNumber(new Set([...placed, ...(layout?.tables.map((t) => t.number) ?? [])])),
     undo: history.past.length ? () => step("undo") : null,
     redo: history.future.length ? () => step("redo") : null,
     seat: (guestIds: string[], table: number | null) => act("seating", { guest_ids: guestIds, table_number: table }),

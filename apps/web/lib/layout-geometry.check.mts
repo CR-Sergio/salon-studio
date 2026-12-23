@@ -18,10 +18,13 @@ near(gap(rect(1, 5, 5), { x_m: 5, y_m: 5, length_m: 0.5, width_m: 0.5, rotation_
 near(gap(rect(1, 5, 5), rect(2, 5, 5, 90)), 0); // en cruz: ninguna esquina dentro de la otra
 
 const plan = (tables: PlanTable[]): Plan => ({ tables, elements: [{ kind: "STAGE", x_m: 15, y_m: 1.75, rotation_deg: 0, ...ELEMENT_PRESET.STAGE }] });
-assert.deepEqual(warnings(plan([round(1, 5, 8), round(2, 8.9, 8)])), []); // 2.10 m entre orillas = 1.20 m de pasillo
-assert.deepEqual(warnings(plan([round(7, 5, 8), round(8, 8.8, 8)])), [{ kind: "AISLE", tables: [7, 8], aisle_m: 1.1 }]);
-assert.deepEqual(warnings(plan([round(1, 5, 8), round(2, 5.5, 8)])), [{ kind: "OVERLAP", tables: [1, 2] }]);
-assert.deepEqual(warnings(plan([round(1, 15, 3)])), [{ kind: "ON_ELEMENT", table: 1, element: "Escenario" }]);
+assert.deepEqual(warnings(plan([round(1, 5, 8), round(2, 8.9, 8)]), room), []); // 2.10 m entre orillas = 1.20 m de pasillo
+assert.deepEqual(warnings(plan([round(7, 5, 8), round(8, 8.8, 8)]), room), [{ kind: "AISLE", tables: [7, 8], aisle_m: 1.1 }]);
+assert.deepEqual(warnings(plan([round(1, 5, 8), round(2, 5.5, 8)]), room), [{ kind: "OVERLAP", tables: [1, 2] }]);
+assert.deepEqual(warnings(plan([round(1, 15, 3)]), room), [{ kind: "ON_ELEMENT", table: 1, element: "Escenario" }]);
+
+assert.deepEqual(warnings(plan([round(1, 28, 16)]), { length_m: 20, width_m: 12 }), [{ kind: "OUTSIDE", piece: { table: 1 }, name: "La mesa 1" }]);
+assert.deepEqual(warnings(plan([]), { length_m: 18, width_m: 12 }), [{ kind: "OUTSIDE", piece: { element: 0 }, name: "Escenario" }]);
 
 near(halfBox(rect(1, 0, 0, 90))[0], 0.5);
 assert.deepEqual([keepInside(room, round(1, -3, 40)).x_m, keepInside(room, round(1, -3, 40)).y_m], [0.9, 17.1]);
@@ -29,7 +32,7 @@ assert.deepEqual([keepInside(room, round(1, -3, 40)).x_m, keepInside(room, round
 // Colocar una lista de 24 mesas en un recinto de 30 × 18 m: ninguna encimada ni fuera
 let filled = plan([]);
 for (let n = 1; n <= 24; n++) filled = { ...filled, tables: [...filled.tables, findSpot(room, filled, round(n, 0, 0))] };
-assert.deepEqual(warnings(filled).filter((w) => w.kind !== "AISLE"), []);
+assert.deepEqual(warnings(filled, room).filter((w) => w.kind !== "AISLE"), []);
 for (const t of filled.tables) assert.deepEqual(keepInside(room, t), t);
 const stage = findSpot(room, { tables: [], elements: [] }, { kind: "STAGE", x_m: 0, y_m: 0, rotation_deg: 0, ...ELEMENT_PRESET.STAGE });
 assert.deepEqual([stage.x_m, stage.y_m], [15, 1.75]); // arriba al centro
