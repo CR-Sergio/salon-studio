@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENT_TYPE_LABEL, type EventStatus, type EventType } from "@/lib/api";
 import { cents, localToday } from "@/lib/format";
 
@@ -19,6 +19,7 @@ type Calendar = { month: string; today: string; locations: Loc[] };
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const DAY_WIDTH = 84; // px: cabe "Cita 17:00" completo
 const LETTER = ["D", "L", "M", "M", "J", "V", "S"];
 
 const shiftMonth = (month: string, delta: number) => {
@@ -56,6 +57,11 @@ export default function CalendarPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [ask, confirmDialog] = useConfirm();
+  const detail = useRef<HTMLElement>(null);
+  // en pantallas angostas el detalle del día queda debajo del calendario
+  useEffect(() => {
+    detail.current?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
 
   const load = useCallback(() => {
     api<Calendar>(`/calendar?month=${month}`).then(setData).catch((e) => setError(e.message));
@@ -96,18 +102,18 @@ export default function CalendarPage() {
   const legend = (
     <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-on-surface-variant" aria-label="Leyenda">
       <dt className="text-label uppercase tracking-wider">Leyenda:</dt>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full bg-gold-soft" aria-hidden />Apartado tentativo (con límite 48 h)</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full bg-navy" aria-hidden />Confirmado (anticipo pagado)</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full border border-error/40 bg-surface" aria-hidden /><span className="line-through">Cancelado</span> (no ocupa la fecha)</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full border border-outline bg-surface" aria-hidden />Cita con cliente</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 rounded-full border border-outline" aria-hidden />Disponible para cotizar</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-gold-soft" aria-hidden />Apartado tentativo (con límite 48 h)</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-navy" aria-hidden />Confirmado (anticipo pagado)</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-error/40 bg-surface" aria-hidden /><span className="line-through">Cancelado</span> (no ocupa la fecha)</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-outline bg-surface" aria-hidden />Cita con cliente</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-outline" aria-hidden />Disponible para cotizar</dd>
     </dl>
   );
 
   return (
-    <main className="flex flex-1 gap-6 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex flex-1 flex-col gap-6 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8 xl:flex-row">
       {confirmDialog}
-      <section className="min-w-0 flex-1 space-y-5">
+      <section className="min-w-0 space-y-5 xl:flex-1">
         <header className="flex flex-wrap items-center gap-4 border-b border-outline pb-4">
           <h1 className="font-display text-3xl text-on-surface">Disponibilidad de salones</h1>
           <div className="flex items-center rounded-control border border-outline bg-surface">
@@ -124,7 +130,7 @@ export default function CalendarPage() {
           <div role="tablist" aria-label="Vista" className="ml-auto flex rounded-control border border-outline bg-surface-low p-1">
             {(["salones", "mes"] as const).map((v) => (
               <button key={v} role="tab" aria-selected={view === v} type="button" onClick={() => setView(v)}
-                className={`rounded-control px-4 py-1.5 font-semibold ${view === v ? "bg-navy text-white" : "text-on-surface-variant"}`}>
+                className={`whitespace-nowrap rounded-control px-4 py-1.5 font-semibold ${view === v ? "bg-navy text-white" : "text-on-surface-variant"}`}>
                 Vista {v}
               </button>
             ))}
@@ -136,7 +142,7 @@ export default function CalendarPage() {
           <p className="rounded-card border border-outline bg-surface p-6 text-on-surface-variant">Registra tus recintos para ver su disponibilidad.</p>
         ) : view === "salones" ? (
           <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
-            <table className="table-fixed border-collapse" style={{ width: 224 + days * 64 }} aria-label={`Disponibilidad por recinto, ${MONTHS[m - 1]} ${y}`}>
+            <table className="table-fixed border-collapse" style={{ width: 224 + days * DAY_WIDTH }} aria-label={`Disponibilidad por recinto, ${MONTHS[m - 1]} ${y}`}>
               <thead className="bg-surface-low">
                 <tr>
                   <th scope="col" className="sticky left-0 z-10 w-56 bg-surface-low px-4 py-3 text-left text-label uppercase tracking-wider">Recinto / Salón</th>
@@ -144,7 +150,7 @@ export default function CalendarPage() {
                     const date = iso(month, i + 1);
                     const weekend = [0, 5, 6].includes(weekday(date));
                     return (
-                      <th key={date} scope="col" className={`w-16 border-l border-outline/50 px-1 py-2 text-center text-label ${weekend ? "text-gold-ink" : ""} ${date === data.today ? "bg-gold-soft/40" : ""}`}>
+                      <th key={date} scope="col" className={`border-l border-outline/50 px-1 py-2 text-center text-label ${weekend ? "text-gold-ink" : ""} ${date === data.today ? "bg-gold-soft/40" : ""}`}>
                         {LETTER[weekday(date)]}<br />{i + 1}
                       </th>
                     );
@@ -154,7 +160,7 @@ export default function CalendarPage() {
               <tbody>
                 {data.locations.map((loc) => (
                   <tr key={loc.id} className="border-t border-outline">
-                    <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-4 text-left align-top">
+                    <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-4 text-left align-top font-normal">
                       <p className="text-card text-on-surface">{loc.name}</p>
                       {loc.banquet_capacity && (
                         <p className="flex items-center gap-1 text-on-surface-variant"><span className="material-symbols-outlined text-base" aria-hidden>group</span>Capacidad: {loc.banquet_capacity} pax</p>
@@ -180,28 +186,31 @@ export default function CalendarPage() {
             </table>
           </div>
         ) : (
-          <div className="grid grid-cols-7 overflow-hidden rounded-card border border-outline bg-surface shadow-card" role="grid" aria-label={`Mes de ${MONTHS[m - 1]}`}>
-            {LETTER.map((l, i) => <div key={i} className="bg-surface-low py-2 text-center text-label">{l}</div>)}
-            {Array.from({ length: weekday(iso(month, 1)) }, (_, i) => <div key={`v${i}`} className="border-t border-outline/50" />)}
-            {Array.from({ length: days }, (_, i) => {
-              const date = iso(month, i + 1);
-              return (
-                <div key={date} role="gridcell" className={`min-h-28 border-l border-t border-outline/50 p-1.5 ${selected === date ? "bg-gold-soft/25" : ""}`}>
-                  <button type="button" onClick={() => setSelected(date)} aria-label={longDate(date)}
-                    className={`mb-1 rounded-full px-2 text-label ${date === data.today ? "bg-navy text-white" : "text-on-surface-variant"}`}>{i + 1}</button>
-                  <div className="flex flex-col gap-1">
-                    {(byDay[date] ?? []).map(({ loc, e }) => <Chip key={e.id} e={{ ...e, title: `${loc.name} · ${e.title ?? e.lead_name}` }} onClick={() => setSelected(date)} />)}
+          <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
+            <div className="grid min-w-[700px] grid-cols-7" role="grid" aria-label={`Mes de ${MONTHS[m - 1]}`}>
+              {LETTER.map((l, i) => <div key={i} className="bg-surface-low py-2 text-center text-label">{l}</div>)}
+              {Array.from({ length: weekday(iso(month, 1)) }, (_, i) => <div key={`v${i}`} className="border-t border-outline/50 bg-surface-low/50" />)}
+              {Array.from({ length: days }, (_, i) => {
+                const date = iso(month, i + 1);
+                return (
+                  <div key={date} role="gridcell" className={`min-h-28 min-w-0 border-l border-t border-outline/50 p-1.5 ${selected === date ? "bg-gold-soft/25" : ""}`}>
+                    <button type="button" onClick={() => setSelected(date)} aria-label={longDate(date)}
+                      className={`mb-1 rounded-full px-2 text-label ${date === data.today ? "bg-navy text-white" : "text-on-surface-variant"}`}>{i + 1}</button>
+                    <div className="flex flex-col gap-1">
+                      {(byDay[date] ?? []).map(({ loc, e }) => <Chip key={e.id} e={{ ...e, title: `${loc.name} · ${e.title ?? e.lead_name}` }} onClick={() => setSelected(date)} />)}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+              {Array.from({ length: 6 - weekday(iso(month, days)) }, (_, i) => <div key={`f${i}`} className={`border-t border-outline/50 bg-surface-low/50 ${i === 0 ? "border-l" : ""}`} />)}
+            </div>
           </div>
         )}
       </section>
 
       {data && selected && (
-        <aside className="sticky top-4 w-96 shrink-0 space-y-4 self-start" aria-label="Detalle del día">
-          <div className="flex items-start justify-between">
+        <aside ref={detail} className="w-full shrink-0 space-y-4 xl:sticky xl:top-4 xl:w-96 xl:self-start" aria-label="Detalle del día">
+          <div className="flex items-start justify-between gap-2">
             <div>
               {[0, 5, 6].includes(weekday(selected)) && <span className="rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">Fin de semana</span>}
               <h2 className="mt-2 font-display text-2xl text-on-surface">{longDate(selected)}</h2>
@@ -224,7 +233,7 @@ export default function CalendarPage() {
                     <h3 className="text-card text-on-surface">{loc.name}</h3>
                     {loc.banquet_capacity && <p className="text-on-surface-variant">Capacidad: {loc.banquet_capacity} pax</p>}
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-label ${status[1]}`}>{status[0]}</span>
+                  <span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${status[1]}`}>{status[0]}</span>
                 </div>
                 {main && (
                   <div className="space-y-3 border-t border-outline pt-3">

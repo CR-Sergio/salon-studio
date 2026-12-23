@@ -78,7 +78,7 @@ export default function AiPanelPage() {
       <section className="mt-6 rounded-card border border-outline bg-surface p-5 shadow-card">
         <h2 className="text-card">Historial de cambios</h2>
         {data.history.length === 0 ? <p className="mt-2 text-on-surface-variant">Sin cambios todavía.</p> : (
-          <table className="mt-3 w-full text-left">
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left">
             <thead className="text-label text-on-surface-variant"><tr><th className="py-2">Fecha</th><th>Quién</th><th>Qué</th><th>Antes</th><th>Después</th></tr></thead>
             <tbody>
               {data.history.map((h, i) => (
@@ -87,7 +87,7 @@ export default function AiPanelPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
     </>
@@ -155,14 +155,14 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
       </dl>
 
       {p.requires_credentials && (
-        <form onSubmit={saveCredentials} className="mt-4 grid grid-cols-2 gap-3 border-t border-outline/60 pt-3">
+        <form onSubmit={saveCredentials} className="mt-4 grid gap-3 border-t border-outline/60 pt-3 sm:grid-cols-2">
           <label className="space-y-1"><span className="text-label text-on-surface-variant">API key de RunPod</span>
             <input name="api_key" type="password" required minLength={10} autoComplete="off" className={inputCls} /></label>
           <label className="space-y-1"><span className="text-label text-on-surface-variant">Endpoint ID</span>
             <input name="endpoint_id" required autoComplete="off" className={inputCls} /></label>
-          <p className="col-span-2 text-label font-normal text-on-surface-variant">Se guardan cifradas y nunca se vuelven a mostrar completas. Cambiarlas obliga a probar de nuevo.</p>
-          {credError && <p role="alert" className="col-span-2 rounded-control bg-error-bg px-3 py-2 text-error">{credError}</p>}
-          <button className="col-span-2 h-9 rounded-control border border-outline font-semibold hover:bg-surface-low">Guardar credenciales</button>
+          <p className="text-label font-normal text-on-surface-variant sm:col-span-2">Se guardan cifradas y nunca se vuelven a mostrar completas. Cambiarlas obliga a probar de nuevo.</p>
+          {credError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error sm:col-span-2">{credError}</p>}
+          <button className="h-9 sm:col-span-2 rounded-control border border-outline font-semibold hover:bg-surface-low">Guardar credenciales</button>
         </form>
       )}
 
@@ -281,7 +281,7 @@ function Metrics({ data }: { data: AiOverview }) {
         Meta del render de vista previa: p95 menor a {sec(target)}. Queda <strong>pendiente</strong> hasta medirla con renders reales en un proveedor capaz.
       </p>
       {data.metrics.length === 0 ? <p className="mt-3 text-on-surface-variant">Aún no hay trabajos terminados.</p> : (
-        <table className="mt-3 w-full text-left tabular-nums">
+        <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[640px] text-left tabular-nums">
           <thead className="text-label text-on-surface-variant"><tr><th className="py-2">Proveedor</th><th>Trabajo</th><th>Cantidad</th><th>Promedio</th><th>p50</th><th>p95</th></tr></thead>
           <tbody>
             {data.metrics.map((m) => {
@@ -295,7 +295,7 @@ function Metrics({ data }: { data: AiOverview }) {
               );
             })}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );
@@ -333,7 +333,7 @@ function Benchmark({ active, onDone }: { active: AiProvider; onDone: () => void 
           </select></label>
         <label className="space-y-1"><span className="text-label text-on-surface-variant">Corridas</span>
           <input name="n" type="number" min={1} max={200} defaultValue={50} className={`${inputCls} w-28`} /></label>
-        <button disabled={busy} className="h-touch rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Corriendo…" : "Correr benchmark"}</button>
+        <button disabled={busy} className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Corriendo…" : "Correr benchmark"}</button>
       </form>
       {error && <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {job?.status === "FAILED" && <p role="alert" className="mt-3 text-error">Falló: {job.error}</p>}

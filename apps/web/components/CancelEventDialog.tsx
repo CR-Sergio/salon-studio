@@ -37,7 +37,7 @@ export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Prop
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="cancel-title"
-      className="w-full max-w-lg rounded-card border border-outline bg-surface p-6 shadow-card backdrop:bg-navy/50">
+      className="w-[calc(100%-2rem)] max-w-lg rounded-card border border-outline bg-surface p-6 shadow-card backdrop:bg-navy/50">
       <form onSubmit={submit} className="space-y-4">
         <div>
           <h2 id="cancel-title" className="font-display text-2xl text-on-surface">Cancelar evento</h2>

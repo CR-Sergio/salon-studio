@@ -117,12 +117,12 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
   return (
     <section className="col-span-12 flex min-h-[520px] flex-col rounded-card border border-outline bg-surface shadow-card xl:col-span-7" aria-label="Conversación de WhatsApp">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/60 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
           <div>
-            <p className="flex items-center gap-2 text-card">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-card">
               {leadName}
-              {conv?.mode && <span className="rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
+              {conv?.mode && <span className="whitespace-nowrap rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
             </p>
             <p className="flex items-center gap-1 text-label text-on-surface-variant">
               <span className="material-symbols-outlined text-sm text-[#25D366]" aria-hidden>chat</span>{phone ?? "Sin teléfono"} · WhatsApp
@@ -131,14 +131,14 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
         </div>
         {conv?.mode && !readOnly && (
           <button type="button" disabled={busy} onClick={() => setMode(human ? "BOT" : "HUMAN")}
-            className="flex items-center gap-1 rounded-control border border-outline bg-surface-low px-3 py-1.5 text-label font-semibold hover:bg-surface-high disabled:opacity-50">
+            className="flex items-center gap-1 whitespace-nowrap rounded-control border border-outline bg-surface-low px-3 py-1.5 text-label font-semibold hover:bg-surface-high disabled:opacity-50">
             <span className="material-symbols-outlined text-[16px] text-gold" aria-hidden>{human ? "smart_toy" : "support_agent"}</span>
             {human ? "Devolver al bot" : "Tomar conversación"}
           </button>
         )}
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto bg-surface-low/50 p-6" aria-live="polite">
+      <div className="flex-1 space-y-4 overflow-y-auto bg-surface-low/50 p-4 md:p-6" aria-live="polite">
         {conv && conv.messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
             <span className="material-symbols-outlined text-5xl" aria-hidden>forum</span>
