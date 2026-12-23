@@ -17,7 +17,7 @@
 | Tabla | Qué guarda |
 |---|---|
 | `event_tables` | Gana la geometría: figura, centro, medidas en metros, giro y lugares. Sin figura, la mesa existe (venía en el Excel) pero no está en el plano |
-| `event_layouts` | Una fila por evento: `version` y los elementos que no son mesas |
+| `event_layouts` | Una fila por evento: `version`, los elementos que no son mesas y `last_save` (qué pantalla guardó al último y su número de guardado) |
 | `check_ins` | Una fila por entrada: invitado, personas, puerta, método (QR o a mano), teléfono, usuario y hora. El `id` lo pone el teléfono |
 
 Una entrada no se edita ni se borra: es lo que pasó en la puerta.
@@ -34,7 +34,9 @@ Una entrada no se edita ni se borra: es lo que pasó en la puerta.
 
 Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis, evento e invitados. Así el cupo se revisa una vez a la vez y dos personas trabajando no se bloquean entre sí.
 
-**Si falla la red**, el cambio se queda en pantalla como «Sin guardar» y se reintenta solo. Si alguien más guardó antes, se carga lo suyo y se vacía el historial: deshacer sobre el plano viejo borraría sus cambios.
+**Si falla la red**, el cambio se queda en pantalla como «Sin guardar» y se reintenta solo. Cada pantalla abierta numera sus guardados: si la red pierde una respuesta, el servidor reconoce la repetición y no la toma por otra persona. Al recargar o salir se manda el plano final y se deja una copia en la pestaña, que se repite al volver a abrir el croquis. Salir con «Sin guardar» pregunta antes. Si alguien más guardó antes, se carga lo suyo y se vacía el historial: deshacer sobre el plano viejo borraría sus cambios.
+
+**Sentar o corregir a alguien que otra persona ya movió** se rechaza (`GUEST_MOVED`, `GUEST_CHANGED`): la pantalla manda lo que veía y el servidor lo compara. Así una corrección en B03 tampoco borra la alergia que el bot anotó mientras la ficha estaba abierta.
 
 **Avisos que no impiden guardar** (`lib/layout-geometry.ts`): pasillo menor a 1.20 m y figuras encimadas. El pasillo se mide entre sillas ocupadas: 0.45 m por silla en cada lado con lugares.
 
@@ -61,6 +63,8 @@ Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis,
 **Guardar y sincronizar.** La entrada se escribe en el teléfono **antes** de pintar el verde. Si no se pudo escribir, no hay verde. La cola se manda con `POST /events/{id}/check-ins` y cada entrada sale de la cola cuando el servidor la contesta. Reenviar no duplica, porque el `id` ya existe.
 
 **Con red**, antes del verde el teléfono pregunta al servidor qué registraron las otras puertas y espera hasta 1.5 s; si no contesta, decide con su lista. Si aun así entraron más personas que pases, el resultado lo avisa. Las respuestas del servidor se ordenan por `generated_at`: la más vieja se descarta.
+
+Quien acaba de confirmar y todavía no está en la lista del teléfono también se consulta antes del rojo.
 
 **Las entradas pendientes** se mandan cada 15 s desde cualquier pantalla de la app, aunque la puerta ya esté cerrada.
 
