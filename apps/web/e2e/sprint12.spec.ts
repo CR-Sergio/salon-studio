@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, API, confirmedEvent, DOOR, loginAs, PASSWORD, salonDay } from "./helpers";
+import { ADMIN, API, confirmedEvent, DOOR, loginAs, PASSWORD, salonDay, uniq } from "./helpers";
 
 const SHOTS = path.resolve(__dirname, "../../../docs/capturas/fase4");
 const FIXTURES = path.resolve(__dirname, "fixtures");
@@ -120,7 +120,9 @@ test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al
   const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
   await page.goto("/simulador-whatsapp"); // crea el canal simulado
   await expect(page.getByRole("heading", { name: "Simulador de WhatsApp" })).toBeVisible();
-  const ev = await withGuests(page, headers, salonDay(), "Salón Gran Imperial");
+  const place = `Terraza ${uniq()}`; // recinto propio: los del seed ya pueden tener un evento hoy (sprint11b)
+  expect((await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: place, banquet_capacity: 120 } })).status()).toBe(201);
+  const ev = await withGuests(page, headers, salonDay(), place);
   const confirm = async (name: string, dish: string) =>
     expect((await page.request.post(`${API}/api/v1/events/${ev.id}/guests/${ev.rows[name]}/rsvp`, { headers, data: { action: "CONFIRM", dish } })).ok()).toBeTruthy();
   await confirm("Familia López", "RES");
