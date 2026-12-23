@@ -5,7 +5,7 @@ from datetime import date, time, timedelta
 _PLACE = r"(?:sal[oó]n|lugar|recinto|jard[ií]n|instalaciones|espacio)"
 _NOUN = r"(?:visita|cita|recorrido)"
 _WANT = (r"(?:quier[oe]|queremos|quisier[ao]|quisi[eé]ramos|gustar[ií]a|puedo|podemos|podr[ií]a(?:mos)?|necesit(?:o|amos)|se puede|cu[aá]ndo|vamos a|me interesa)")
-_SEE = (rf"(?:visitar(?:los)?\b|(?:ir|pasar?|pasamos)\s+a\s+(?:ver|conocer)\w*|(?:conocer|ver)\s+(?:el|la|las|su|sus|al)\s+{_PLACE}\b(?!\s+(?:en\s+(?:fotos?|videos?)|desde)))")
+_SEE = (rf"(?:(?:visitar|(?:ir|pasar?|pasamos)\s+a\s+(?:ver|conocer))(?:los|las|lo)?\b(?:\s+(?:el|la|las|su|sus|al)\s+{_PLACE}\b)?|(?:conocer|ver)\s+(?:el|la|las|su|sus|al)\s+{_PLACE}\b(?!\s+(?:en\s+(?:fotos?|videos?)|desde)))")
 _ASKS = re.compile(rf"\b{_WANT}\b[^.;?!\n]{{0,40}}\b{_SEE}|\b{_WANT}\s+(?:\w+\s+)?(?:una?\s+)?{_NOUN}\b"
                    rf"|\b(?:agend\w+|program\w+|reagend\w+|apart\w+|hacer|sacar|cambi\w+|das?|dan|dar)\s+(?:me\s+|nos\s+)?(?:(?:una?|mi|la)\s+)?{_NOUN}\b"
                    rf"|\b(?:tienen?|hay)\s+(?:una?\s+)?{_NOUN}s?\b"
@@ -23,12 +23,17 @@ _DAY_NUMBER = r"(\d{1,2})\b(?!\s*(?::|am\b|pm\b|[ap]\.|hrs?\b|horas|de\b|/|-|per
 _NAMED_DAY = re.compile(rf"\b({'|'.join(_WEEKDAYS)})\b(?:\s+{_DAY_NUMBER})?")
 _NUMBERED_DAY = re.compile(rf"\bel (?:dia )?{_DAY_NUMBER}")
 _NOON = re.compile(r"\b(?:al?|a el) medio\s?dia\b")
-_FILLER = set("a al el la los de en por para o si ok va vale claro perfecto gracias favor porfa mejor puedo podemos podria podriamos puede pueden ser seria ir voy vamos iria iriamos "
-              "pasar paso ahi estaria nos me queda quedaria bien que tal como tipo hrs horas dia hora entonces pues listo hola quiero quisiera gustaria tambien tarde noche manana".split())
+_FILLER = set("a al el la los de en por para o si ok va vale claro perfecto gracias favor porfa mejor puedo podemos podria podriamos puede puedes pueden ser seria ir voy vamos iria iriamos "
+              "pasar paso ahi estaria nos me queda quedaria bien que tal como tipo hrs horas dia hora entonces pues listo proximo degustacion hola quiero quisiera gustaria tambien tarde noche manana".split())
 
 
 def wants_visit(text: str) -> bool:
     return bool(_ASKS.search(text)) and not _REFUSES.search(text)
+
+
+def without_ask(plain: str) -> str:
+    """La frase sin «quiero visitar el salón» ni con quién viene."""
+    return re.sub(r"\bcon mis? \w+", " ", _ASKS.sub(" ", plain, count=1))
 
 
 def spoken(plain: str) -> str:
@@ -39,10 +44,14 @@ def spoken(plain: str) -> str:
 
 def only_when(plain: str) -> bool:
     """Si la frase solo dice cuándo («puedo el sábado a las 11»). «¿Abren a las 9?» pregunta otra cosa. Las fechas llegan como «#»."""
-    if sum(len(pattern.findall(plain)) for pattern in _TIME[1:]) > 1:  # «de 6 pm a 1 am» es el horario del evento
-        return False
-    for pattern in (*_TIME, _NOON, _NAMED_DAY, _NUMBERED_DAY, re.compile(r"\bpasado manana\b"), _TOMORROW, re.compile(r"\bhoy\b")):
+    hours = 0
+    for pattern in _TIME:
+        plain, found = pattern.subn(" # ", plain)
+        hours += found
+    for pattern in (_NOON, _NAMED_DAY, _NUMBERED_DAY, re.compile(r"\bpasado manana\b"), _TOMORROW, re.compile(r"\bhoy\b")):
         plain = pattern.sub(" # ", plain)
+    if hours > 1:  # «de 6 pm a 1 am» es el horario del evento
+        return False
     return "#" in plain and all(word in _FILLER for word in re.findall(r"[a-z0-9]+", plain))
 
 

@@ -65,13 +65,9 @@ PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\b(?:\d|1\d|2
 # dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
 NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
 NOT_TOTAL = re.compile(r"\s*(?:pesos\s*)?(?:(?:por|x|c/|cada)\s*(?:persona|invitado|cabeza|platillo|cubierto|uno?\b|pax)|dolares|usd|dls)")
-# el evento con cualquier nombre: "boda", "mi bautizo", "para una cena de gala"; "para el lunes" o "de la tarde" dicen cuándo
-OF_AN_EVENT = (r"\b(?:boda|evento|fiesta|xv|quince (?:anos|de mi)|quincean\w*|aniversario|celebracion|bautizo|graduacion|posada|cumple\w*|comunion|shower|congreso"
-               r"|para (?:una?|unos|unas|mis?|nuestr[oa]s?|la|el|los|las) (?!(?:una? )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|tarde|noche|dia|fecha|hora"
-               r"|proxim|semana|fin|visita|cita|recorrido|salon|lugar|recinto|jardin|espacio|instalaciones|\d|primero))\w+)")
 # una visita o un pago tienen su propia fecha, salvo que en medio se nombre el evento: "ver el salón para una boda el 20 de marzo"
 OTHER_DATE = re.compile(r"\b(?:visit\w*|cita|recorrido|conocer|(?:ver|ir)\b[^.,;?!]*\b(?:salon|lugar|recinto|jardin|instalaciones)|pag\w+|anticipo|deposit\w*|abon\w*|liquid\w*)"
-                        r"(?:(?!" + OF_AN_EVENT + r"|\bdisponib|[.,;?!]).){0,40}$")
+                        r"(?:(?!\b(?:boda|evento|fiesta|xv|aniversario|disponib)|[.,;?!]).){0,40}$")
 CHANGED = re.compile(r"\b(?:mejor|sino)\b")
 CORRECTS = re.compile(r"\b(?:mejor|sino|perdon|correccion|cambi\w+|ya no|no (?:es|son|van|seran|sera))\b")
 DISCARDED = re.compile(r"\ben (?:vez|lugar) del? (?:(?!\b(?:somos|seremos|seriamos|son|seran|serian|es|sera|seria|sea|quiero|queremos|prefiero)\b)[^,.;])*")
@@ -345,28 +341,26 @@ CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
 GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b")
 
 
-OF_EVENT = re.compile(OF_AN_EVENT + r"(?:(?!\b(?:visit|cita|recorrido|conocer|ver|ir)).)*")  # lo que sigue es del evento
-
-
 def _only_when(part: str) -> bool:
     return visits.only_when(DATES[1].sub("#", DATES[0].sub("#", part)))
 
 
 def _visit_asked(text: str, pending: dict | None, args: dict, today: date) -> dict:
-    """Día y hora de la visita, sobre lo que ya había dicho (`pending`): los de la frase que la pide, las que la completan y «puedo ir el
-    sábado». Los demás son del evento."""
+    """Día y hora de la visita, sobre lo que ya había dicho (`pending`): solo de las frases que no dicen más que la visita y cuándo
+    («quiero una cita, el sábado, a las 11»). Si dicen algo más («para un bautizo el sábado a las 8 pm»), pueden ser del evento y se pregunta."""
     mine, follows = [], False
     for part in CLAUSE.split(visits.spoken(_plain(text)))[::2]:
-        if any(d.isoformat() == args.get("tentative_date") for _, _, d in _dates(part, today, of_event=False)):
-            part = OF_EVENT.sub(" ", part)
-            follows = wants_visit(part) and not _dates(part, today, of_event=False)
+        if wants_visit(part):
+            part = visits.without_ask(part)
+            when = follows = _only_when(f"{part} #")
         else:
-            follows = wants_visit(part) or _only_when(part) and (follows or bool(GOES.search(part)))
-        if follows:
-            mine.append(OF_EVENT.sub(" ", part))
-    when = " , ".join(mine)
-    days = _dates(when, today, of_event=False)
-    return _slot(days[0][2] if days else visits.relative_day(when, today), visits.hour(when), pending)
+            of_event = any(d.isoformat() == args.get("tentative_date") for _, _, d in _dates(part, today, of_event=False))
+            when = follows = _only_when(part) and not of_event and (follows or bool(GOES.search(part)))
+        if when:
+            mine.append(part)
+    joined = " , ".join(mine)
+    days = _dates(joined, today, of_event=False)
+    return _slot(days[0][2] if days else visits.relative_day(joined, today), visits.hour(joined), pending)
 
 
 def _visit_answer(text: str, pending: dict, wants: list, today: date) -> tuple[dict | None, str]:

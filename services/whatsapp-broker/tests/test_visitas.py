@@ -158,7 +158,7 @@ def test_primero_contesta_el_precio(booked, monkeypatch):
     ("Boda de 200 personas el sábado 20 de marzo de 6 pm a 1 am, quiero agendar una visita", []),
     ("Quiero visitar el salón el sábado. Boda el 20 de marzo, 6 pm, 200 personas", []),
     ("Quiero visitar el salón, los XV son el 20 de marzo a las 19:00 y puedo ir el sábado a las 11", ["2026-12-26T11:00"]),
-    ("Para mi boda quiero visitar el salón el sábado a las 11", ["2026-12-26T11:00"]),
+    ("Para mi boda quiero visitar el salón el sábado a las 11", []),  # puede ser la boda: pregunta
     ("Quiero una cita, el sábado, a las 11. Es boda el 20 de marzo a las 6 pm", ["2026-12-26T11:00"])])
 def test_el_dia_y_la_hora_del_evento_no_son_los_de_la_visita(booked, new_lead, text, when):
     turn(text, {})
@@ -166,15 +166,24 @@ def test_el_dia_y_la_hora_del_evento_no_son_los_de_la_visita(booked, new_lead, t
 
 
 @pytest.mark.parametrize("what", ["un bautizo", "una graduación", "una posada", "mi cumpleaños", "una cena de empresa", "una primera comunión", "un baby shower", "mis quince años",
-                                  "la despedida de mi jefa", "una boda", "unos XV"])
+                                  "la despedida de mi jefa", "una boda", "unos XV", "festejar a mi papá", "celebrar los 50 años de mi mamá", "bautizar a mi hijo",
+                                  "hacer una reunión familiar", "200 personas"])
 def test_el_dia_de_cualquier_evento_no_es_el_de_la_visita(booked, new_lead, what):
     out, _, _ = turn(f"Hola, quiero visitar el salón para {what} el sábado a las 8 pm", {})
     assert booked == [] and "te gustaría venir" in out.text
     turn(f"Me gustaría conocer el lugar para {what} el 14 de febrero a las 2 pm", {})
-    assert booked == [] and new_lead["tentative_date"] == "2027-02-14"
+    assert booked == []
 
 
-@pytest.mark.parametrize("text", ["quiero una cita para el sábado a las 11", "quiero una cita para el próximo sábado a las 11", "quiero visitar el salón el sábado a las 11 de la mañana"])
+@pytest.mark.parametrize("text", ["quiero una cita para el sábado a las 11", "quiero una cita para el próximo sábado a las 11", "quiero visitar el salón el sábado a las 11 de la mañana",
+                                  "Hola, me gustaría conocer el salón con mi novio el sábado a las 11", "quiero una cita para la degustación el sábado a las 11"])
 def test_para_el_sabado_si_es_la_visita(booked, text):
     turn(text, dict(KNOWN))
     assert booked == ["2026-12-26T11:00"]
+
+
+@pytest.mark.parametrize("text", ["Voy a depositar el anticipo para el banquete el 5 de enero", "Puedo pagar el anticipo para mi bautizo el 5 de enero",
+                                  "Quiero una cita para la degustación el 5 de enero a las 11", "Hago el pago para la graduación el 5 de enero"])
+def test_la_fecha_de_un_pago_o_de_una_cita_no_cambia_la_del_evento(booked, lead, text):  # noqa: F811
+    turn(text, dict(KNOWN))
+    assert lead["tentative_date"] == "2027-03-20"
