@@ -218,7 +218,7 @@ test("la marca y los nombres propios llegan al portal y a la propuesta de esa em
   const date = new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10);
   const [place] = await get("/locations");
   const lead = await post("/crm/leads", { first_name: "Regina Soto", phone: "5512345670", event_type: "XV_ANOS", guest_count: 100, tentative_date: date, preferred_location_id: place.id });
-  const item = (await get("/catalog")).find((i: { item_name: string }) => i.item_name === "Fuente de chocolate");
+  const item = (await get("/catalog/items")).find((i: { item_name: string }) => i.item_name === "Fuente de chocolate");
   const quote = await post("/quotations", { lead_id: lead.id });
   await post(`/quotations/${quote.id}/items`, { catalog_item_id: item.id, quantity: "1" });
   await post(`/quotations/${quote.id}/send`);
