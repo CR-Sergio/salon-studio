@@ -24,7 +24,10 @@ _NAMED_DAY = re.compile(rf"\b({'|'.join(_WEEKDAYS)})\b(?:\s+{_DAY_NUMBER})?")
 _NUMBERED_DAY = re.compile(rf"\bel (?:dia )?{_DAY_NUMBER}")
 _NOON = re.compile(r"\b(?:al?|a el) medio\s?dia\b")
 _FILLER = set("a al el la los de en por para o si ok va vale claro perfecto gracias favor porfa mejor puedo podemos podria podriamos puede puedes pueden ser seria ir voy vamos iria iriamos "
-              "pasar paso ahi estaria nos me queda quedaria bien que tal como tipo hrs horas dia hora entonces pues listo proximo degustacion hola quiero quisiera gustaria tambien tarde noche manana".split())
+              "pasar paso ahi estaria nos me queda quedaria bien que tal como tipo hrs horas dia hora entonces pues listo proximo degustacion hola quiero queremos necesito necesitamos quisiera gustaria tambien tarde noche manana".split())
+
+
+_COMPANY = r"(?:espos[oa]|novi[oa]|prometid[oa]|pareja|familia|mama|papa|papas|padres|herman[oa]s?|hij[oa]s?|suegr[oa]s?|amig[oa]s?|jef[ea])"
 
 
 def wants_visit(text: str) -> bool:
@@ -33,7 +36,7 @@ def wants_visit(text: str) -> bool:
 
 def without_ask(plain: str) -> str:
     """La frase sin «quiero visitar el salón» ni con quién viene."""
-    return re.sub(r"\bcon mis? \w+", " ", _ASKS.sub(" ", plain, count=1))
+    return re.sub(rf"\bcon mis? {_COMPANY}\b", " ", _ASKS.sub(" ", plain, count=1))
 
 
 def spoken(plain: str) -> str:

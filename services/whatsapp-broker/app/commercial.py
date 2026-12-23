@@ -338,43 +338,52 @@ def _hold_buttons(locations: dict[str, str]) -> tuple:
 
 VISIT_WHEN = "¿Qué día y a qué hora te gustaría venir? (por ejemplo: el sábado a las 11)"
 CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
-GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b")
+GOES = re.compile(r"\b(?:puedo|podemos|ir|voy|vamos|iria|iriamos|pasar|paso)\b")
 
 
 def _only_when(part: str) -> bool:
     return visits.only_when(DATES[1].sub("#", DATES[0].sub("#", part)))
 
 
-def _visit_asked(text: str, pending: dict | None, args: dict, today: date) -> dict:
-    """Día y hora de la visita, sobre lo que ya había dicho (`pending`): solo de las frases que no dicen más que la visita y cuándo
-    («quiero una cita, el sábado, a las 11»). Si dicen algo más («para un bautizo el sábado a las 8 pm»), pueden ser del evento y se pregunta."""
-    mine, follows = [], False
-    for part in CLAUSE.split(visits.spoken(_plain(text)))[::2]:
+def _of_visit(parts: list[str], follows: bool) -> list[str | None]:
+    """De cada frase, lo que dice cuándo es la visita, o None. Solo cuenta la que no dice más que la visita y cuándo («quiero una cita, el
+    sábado, a las 11»). Si ella o la anterior dicen otra cosa («la boda es el 20, a las 6 pm»), puede ser del evento y el bot pregunta.
+    `follows`: el bot acaba de preguntar cuándo viene."""
+    said: list[str | None] = []
+    for part in parts:
         if wants_visit(part):
             part = visits.without_ask(part)
-            when = follows = _only_when(f"{part} #")
+            follows = _only_when(f"{part} #")
+            said.append(part if follows else None)
         else:
-            of_event = any(d.isoformat() == args.get("tentative_date") for _, _, d in _dates(part, today, of_event=False))
-            when = follows = _only_when(part) and not of_event and (follows or bool(GOES.search(part)))
-        if when:
-            mine.append(part)
-    joined = " , ".join(mine)
-    days = _dates(joined, today, of_event=False)
-    return _slot(days[0][2] if days else visits.relative_day(joined, today), visits.hour(joined), pending)
+            mine = _only_when(part) and (follows or bool(GOES.search(part)))
+            follows = mine or follows and _only_when(f"{part} #")  # «perfecto, el sábado»
+            said.append(part if mine else None)
+    return said
+
+
+def _visit_asked(text: str, pending: dict | None, args: dict, today: date) -> dict:
+    """Día y hora del mensaje que pide la visita, sobre lo que ya había dicho (`pending`)."""
+    parts = [p if not any(d.isoformat() == args.get("tentative_date") for _, _, d in _dates(p, today, of_event=False)) or wants_visit(p) else "evento"
+             for p in CLAUSE.split(visits.spoken(_plain(text)))[::2]]
+    when = " , ".join(filter(None, _of_visit(parts, follows=False)))
+    days = _dates(when, today, of_event=False)
+    return _slot(days[0][2] if days else visits.relative_day(when, today), visits.hour(when), pending)
 
 
 def _visit_answer(text: str, pending: dict, wants: list, today: date) -> tuple[dict | None, str]:
-    """(día y hora, el resto del mensaje) cuando contesta cuándo viene: solo cuentan las frases que no dicen otra cosa."""
+    """(día y hora, el resto del mensaje) cuando contesta cuándo viene."""
     t = visits.spoken(_plain(text))
     if pending.get("day") and not pending.get("stale") and re.fullmatch(r"\s*\d{1,2}\s*", t):  # contesta solo «11»
         t = f"a las {t.strip()}"
     parts = CLAUSE.split(t)
-    mine = [_only_when(p) for p in parts]
-    when, rest = " , ".join(p for p, m in zip(parts, mine) if m), "".join(p for p, m in zip(parts, mine) if not m)
+    mine = _of_visit(parts[::2], follows=True)
+    when = " , ".join(filter(None, mine))
+    rest = "".join(p + "".join(parts[2 * i + 1:2 * i + 2]) for i, p in enumerate(parts[::2]) if mine[i] is None)
     at, days = visits.hour(when), _dates(when, today, of_event=False)
     if not when or (pending.get("stale") and not at):
         return None, text
-    if days and "fecha" in wants and not pending.get("hour") and not GOES.search(when) and (not at or re.search(r"\d", rest)):
+    if days and "fecha" in wants and not GOES.search(when) and (not at or re.search(r"\d", rest)):
         return None, text  # también se le preguntó la fecha del evento, y es esa
     return _slot(days[0][2] if days else visits.relative_day(when, today), at, pending), rest
 

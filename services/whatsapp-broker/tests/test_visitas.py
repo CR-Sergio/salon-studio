@@ -187,3 +187,31 @@ def test_para_el_sabado_si_es_la_visita(booked, text):
 def test_la_fecha_de_un_pago_o_de_una_cita_no_cambia_la_del_evento(booked, lead, text):  # noqa: F811
     turn(text, dict(KNOWN))
     assert lead["tentative_date"] == "2027-03-20"
+
+
+@pytest.mark.parametrize("text,event", [
+    ("La boda es el 27 de marzo, a las 6 pm", "2027-03-27"), ("Mi fiesta es el 27 de marzo, a las 8 pm, somos 200", "2027-03-27"),
+    ("Voy a pagar el anticipo el lunes, a las 10", "2027-03-20"), ("Mejor cambiamos la boda, el 27 de marzo", "2027-03-27")])
+def test_la_respuesta_que_habla_del_evento_no_es_la_visita(booked, lead, text, event):  # noqa: F811
+    for first in ("Quiero visitar el salón el sábado", "Quiero visitar el salón"):
+        _, state, _ = turn(first, dict(KNOWN))
+        _, state, _ = turn(text, state)
+        assert booked == [] and lead["tentative_date"] == event and state["visit"]["hour"] is None
+
+
+@pytest.mark.parametrize("text", ["perfecto, el sábado a las 11", "sí, puedo el sábado, a las 11", "somos 200 y puedo el sábado a las 11", "el sábado y a las 11"])
+def test_formas_de_contestar_cuando_viene(booked, text):
+    turn(text, {**KNOWN, "visit": {"day": None, "hour": None}})
+    assert booked == ["2026-12-26T11:00"]
+
+
+def test_la_fecha_que_faltaba_del_evento_no_es_el_dia_de_la_visita(booked, new_lead):
+    _, state, _ = turn("Es una boda para 200 invitados, quiero una cita a las 11", {})
+    turn("20 de marzo", state)
+    assert booked == [] and new_lead["tentative_date"] == "2027-03-20"
+
+
+@pytest.mark.parametrize("text,when", [("Quiero visitar el salón con mi fiesta el sábado a las 8 pm", []), ("Necesito cambiar mi visita al viernes a las 4", ["2026-12-25T16:00"])])
+def test_solo_se_agenda_lo_que_es_claro(booked, text, when):
+    turn(text, dict(KNOWN))
+    assert booked == when
