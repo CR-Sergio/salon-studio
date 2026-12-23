@@ -14,12 +14,12 @@ from app import activity, clock, guest_flow, guest_import, modules, passes
 from app.db import get_db
 from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
                         UsageKind, User, UserRole)
-from app.pdf import EVENT_TYPE
 from app.routers.guest_tools import _pass_messages, apply_and_save, checked_in, lock_guest, row_of
 from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
 from app.schemas import EventDetailsIn, GuestPatch, ManualRsvpIn
 from app.security import require_roles
+from app.tenant_settings import event_label, settings_of
 
 router = APIRouter(prefix="/api/v1/events", tags=["Eventos e invitados"])
 portal_user = require_roles(UserRole.ADMIN, UserRole.SALES, UserRole.HOST)
@@ -324,7 +324,7 @@ def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db:
             db.add(inv)
             db.flush()
         items.append({"invitation_id": str(inv.id), **guest.address, "vars": {
-            "hosts": details.host_names, "event_type": EVENT_TYPE.get(event.event_type.value, "") if event.event_type else "", "title": event.title,
+            "hosts": details.host_names, "event_type": event_label(settings_of(db, event.tenant_id), event.event_type.value) if event.event_type else "", "title": event.title,
             "event_date": event.event_date.isoformat(), "location": loc.name if loc else "",
             "rsvp_deadline": details.rsvp_deadline.isoformat() if details.rsvp_deadline else None, "party_size": guest.party_size}})
     db.commit()  # las invitaciones existen antes de que el broker pida autorizar cada una

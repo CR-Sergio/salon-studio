@@ -486,3 +486,47 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 - Número de WhatsApp que pasa a otra persona sin que Meta lo avise: el sistema no lo puede distinguir y la trata como al dueño anterior. ¿Quieres que el bot confirme el nombre cuando pasó mucho tiempo?
 - Anfitrión que ya activó su cuenta con el correo de otro cliente: ese otro cliente queda ligado a la misma cuenta por la regla #22 y corregir el correo ya no los separa. Hoy se resuelve capturando otro correo al segundo. ¿Quieres un botón para separarlos?
 - Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).
+
+## Centro de configuración por empresa (MrM, 23/12/2026)
+
+No está en el SRS ni en la Definición Operativa: lo pidió MrM para que su equipo (PLATFORM_OWNER) personalice el programa de cada empresa en menos de 30 minutos, con cada ajuste a máximo 3 clics. Extiende el panel `/plataforma` (DEC 06/11/2026). Vive en `/plataforma/empresas/{id}`.
+
+**De dónde sale.** NetSuite SuiteSuccess, SAP (Business Configuration y el "scoping" de Service Cloud), Oracle (Functional Setup Manager), Salesforce y Business Central hacen lo mismo: una plantilla por giro ya configurada, una lista de lo que falta y los ajustes guardados como datos de cada cliente, nunca como código aparte.
+
+**Cómo se eligió.** Tres agentes construyeron tres diseños sobre la misma API y se midieron con el mismo guion (dar de alta y configurar completa una empresa ficticia). Los minutos son una estimación con tiempos estándar por tecla y clic (KLM); no incluyen leer ni conseguir los datos del cliente, y ninguna persona los cronometró.
+
+| Diseño | Clics al ajuste más lejano | Clics del guion | Desplazamientos | Minutos estimados |
+|---|---|---|---|---|
+| A · Asistente por pasos | 2 | 41 | 0 | 4.7 |
+| B · Una sola página larga | 1 | 28 | 22 | 4.7 |
+| **C · Secciones con buscador y vista previa (elegido)** | 2 | 41 | 7 | 4.9 |
+
+Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se tomó la franja de pendientes; se agregaron copiar otra empresa y pegar precios de Excel.
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Lo que falta | Franja «Falta para entregar» con un botón por pendiente de la API; la barra de guardar cuenta y lista los cambios, con «Descartar» | `app/plataforma/empresas/[id]/page.tsx` |
+| Datos | `tenant_settings` (marca, contacto, nombres de tipos de evento y etapas) y `tenant_config_changes` (quién cambió qué sección). Sin fila, la empresa se ve como antes. El logo se normaliza y se guarda en la base. Un guardado es una sola transacción: entra todo o nada | migración `0030`, `app/routers/company_config.py` |
+| Códigos del SRS | `NEW`, `QUALIFIED`, `WON` y los `event_type` no cambian: solo cambia el nombre que se ve | `app/tenant_settings.py` |
+| Dónde se ve la marca | Portal, propuesta en línea y su PDF, acceso del anfitrión, pase del invitado y las respuestas del bot. Los colores se ajustan solos para cumplir WCAG AA | `app/branding.py`, `lib/brand.ts` |
+| Quién entra | Solo PLATFORM_OWNER con verificación en dos pasos. No ve leads, eventos ni conversaciones | `app/routers/company_config.py` |
+| Dos personas a la vez | Al guardar viaja solo lo que se cambió, campo por campo, y se combina con lo que haya en ese momento. Lo que otra persona guardó mientras tanto se conserva | `components/company/draft.ts`, `tests/test_company_config.py`, `apps/web/e2e/empresas.spec.ts` |
+| La misma regla, dos personas | Si otra persona cambió la misma regla (o los pagos, que se validan juntos), no se guarda encima: la pantalla muestra lo que guardó y dice cuál fue. Vale en `/plataforma` y en A07 | `lib/rules-merge.ts` (`rules-merge.check.mts`) |
+| Concepto sin precio | No se cotiza, no se cobra en el cierre y el bot no lo ofrece. En A08 el salón todavía puede cotizar algo en $0.00 como cortesía, pero la pantalla lo pregunta | `DecorationCatalog.offered`, `tests/test_company_config.py`, `tests/test_marca_en_invitados.py` |
+| Tipo de evento que la empresa no ofrece | El bot no aparta la fecha: pasa la conversación a un asesor. *Pendiente de MrM: si prefiere que el bot diga que no hacen ese evento* | broker `tests/test_bot_empresa_personalizada.py` |
+| Logo casi blanco | Se rechaza con un aviso, porque no se vería en la propuesta ni en el PDF, que son blancos | `app/branding.py` |
+| Módulo de invitados apagado | Quien escribe pasa al bot comercial, y un toque viejo ya no cambia la confirmación | `app/routers/guest_tools.py`, `tests/test_marca_en_invitados.py` |
+| Cliente que ya venía de un tipo que se deja de ofrecer | Conserva su cotización y su apartado, y el bot lo sigue atendiendo | `tests/test_company_config.py` |
+| Empresa sin recintos | El bot pasa la conversación a un asesor, sin decir que la fecha está ocupada | broker `tests/test_bot_empresa_personalizada.py` |
+| Conceptos de la plantilla | Entran al catálogo en $0 y fuera del cotizador hasta tener precio | `app/company_templates.py` |
+| Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla» hasta que alguien los cambia; los colores de la plantilla no cuentan como marca lista. Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
+| Punto de partida | Una empresa nueva nace de una plantilla de giro o copia cómo trabaja otra (sin marca, contacto ni precios) | `app/plataforma/page.tsx` |
+| Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe solo cambia de precio: manda el SKU y, si la fila no trae, el nombre. El mismo nombre con otro SKU es un concepto nuevo, salvo que sea uno de la plantilla todavía sin precio, que además toma la unidad y la categoría de la lista. Si la clave es de un concepto de la plantilla sin precio y el nombre es otro, entra como concepto nuevo con otra clave; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
+
+**Medición final (23/12/2026), mismo guion.** Los 38 ajustes quedan a 2 clics o menos (1.87 en promedio). Configurar la empresa ficticia pide 41 clics, 3 desplazamientos y unos 4.8 minutos estimados (KLM).
+
+**Revisión.** Se hicieron las 3 rondas del tope, cada una con seis cazadores y el revisor de zona roja. Todo lo alto y medio que causó este cambio se corrigió; el revisor final dio PASA. Los errores que ya existían quedan en issues `[R6·…]`.
+
+**Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
+- Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
+- Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?

@@ -24,6 +24,7 @@ export default function CatalogPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<CatalogItem | "new" | null>(null);
   const [notice, setNotice] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(() => {
     api<CatalogItem[]>("/catalog/items").then(setItems).catch((e) => setError(e.message));
@@ -38,6 +39,7 @@ export default function CatalogPage() {
 
   async function toggleAvailable(item: CatalogItem) {
     const next = !item.available_in_quoter;
+    if (next && !Number(item.unit_price) && !(await confirm(askFree(item.item_name)))) return;
     setItems((xs) => xs!.map((x) => (x.id === item.id ? { ...x, available_in_quoter: next } : x)));
     try {
       await api(`/catalog/items/${item.id}`, { method: "PATCH", body: JSON.stringify({ available_in_quoter: next }) });
@@ -246,6 +248,7 @@ export default function CatalogPage() {
           <button className="ml-3 underline" onClick={() => setNotice("")}>Cerrar</button>
         </div>
       )}
+      {confirmDialog}
     </main>
   );
 }
@@ -259,6 +262,10 @@ function Thumb({ item, className }: { item: CatalogItem; className: string }) {
     </div>
   );
 }
+
+const askFree = (name: string) => ({
+  title: "Este insumo no tiene precio", message: `«${name}» se cotizará en $0.00. Hazlo solo si es una cortesía.`, confirmLabel: "Cotizar en $0.00",
+});
 
 function Toggle({ checked, disabled, label, onChange }: { checked: boolean; disabled: boolean; label: string; onChange: () => void }) {
   return (
@@ -307,6 +314,8 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
       texture_sample_url: String(f.get("texture_sample_url") ?? "").trim() || null,
       available_in_quoter: f.get("available_in_quoter") === "on",
     };
+    const free = body.available_in_quoter && !Number(body.unit_price) && !(existing?.available_in_quoter && !Number(existing.unit_price));
+    if (free && !(await ask(askFree(body.item_name)))) return;
     setBusy(true);
     setError("");
     try {

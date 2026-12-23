@@ -21,13 +21,14 @@ from app.activity import SystemActor, log
 from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
 from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Lead, LeadSource, LeadStage, Location,
-                        Quotation, QuotationStatus, User, UserRole, WaContact)
+                        Quotation, QuotationStatus, TenantSettings, User, UserRole, WaContact)
 from app.phones import to_e164
 from app.pricing import Line, calculate
 from app.routers import quotations as qr
 from app.routers.business_rules import expire_due_quotations, get_rules
 from app.routers.whatsapp import _tenant, signed_body
 from app.schemas import QuotationCreate, QuotationUpdate
+from app.tenant_settings import event_type_in, event_types_of, own_event_label, public_name, settings_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/tools", include_in_schema=False)
 BOT = "Bot de WhatsApp"
@@ -51,10 +52,22 @@ def _missing(lead: Lead) -> list[str]:
                            ("presupuesto", lead.budget)) if v is None]
 
 
+def _offered(db: Session, lead: Lead, s: TenantSettings) -> bool:
+    """¿La empresa hace el evento de este lead? Dejar de ofrecer un tipo no afecta a quien ya tiene propuesta, apartado o evento."""
+    if lead.event_type is None or any(t["active"] for t in event_types_of(s) if t["code"] == lead.event_type.value):
+        return True
+    sent = select(Quotation.id).where(Quotation.lead_id == lead.id, Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))
+    held = select(DateHold.id).where(DateHold.lead_id == lead.id, DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc())
+    return has_current_event(db, lead) or db.scalar(sent.limit(1)) is not None or db.scalar(held.limit(1)) is not None
+
+
 def _lead_out(db: Session, lead: Lead) -> dict:
+    s = settings_of(db, lead.tenant_id)
     return {"lead_id": str(lead.id), "stage": lead.stage.value, "has_current_event": has_current_event(db, lead),
             "first_name": lead.first_name, "missing": _missing(lead),
-            "event_type": lead.event_type.value if lead.event_type else None, "guest_count": lead.guest_count,
+            "event_type": lead.event_type.value if lead.event_type else None,
+            "event_type_label": own_event_label(s, lead.event_type),
+            "event_type_offered": _offered(db, lead, s), "guest_count": lead.guest_count,
             "tentative_date": lead.tentative_date.isoformat() if lead.tentative_date else None,
             "budget": str(lead.budget) if lead.budget is not None else None}
 
@@ -228,14 +241,16 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
         log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación" + ("" if phone else "; WhatsApp no muestra su teléfono"))
     if contact is not None:
         contact.lead_id = lead.id  # aquí y no solo en el broker: si reintenta, encuentra este lead en vez de crear otro
-    changes = _apply(db, lead, args)
+    own_type = event_type_in(settings_of(db, tenant.id), str(args.get("text") or ""))
+    changes = _apply(db, lead, {**args, "event_type": own_type.value} if own_type else args)
     if changes:
         log(db, lead, None, "UPDATED", f"{BOT}: actualizó {', '.join(changes)}")
     if not _missing(lead) and lead.stage in (LeadStage.NEW, LeadStage.CONTACTED):
         lead.stage = LeadStage.QUALIFIED
         log(db, lead, None, "STAGE_CHANGED", f"{BOT}: datos completos, pasa a QUALIFIED")
     db.commit()
-    return {**_lead_out(db, lead), "tenant": tenant.name}
+    return {**_lead_out(db, lead), "tenant": public_name(tenant, settings_of(db, tenant.id)),
+            "said_event_type": own_type.value if own_type else None}
 
 
 def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None) -> bool:
@@ -271,7 +286,7 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
     hold_hours = hours_left(own.expires_at) if own else get_rules(db, tenant.id).tentative_hold_hours
     db.commit()  # apartados vencidos marcados
     return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours,
-            "max_capacity": None if locations else max((loc.banquet_capacity for loc in every), default=None)}
+            "no_locations": not every, "max_capacity": None if locations else max((loc.banquet_capacity for loc in every), default=None)}
 
 
 def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:

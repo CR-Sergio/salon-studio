@@ -5,9 +5,12 @@ WeasyPrint necesita Pango (lo trae la imagen Docker de la API); sin él, el endp
 Renders de ambientación IA: solo si el tenant tiene AMBIENTACION_IA (DEC 06/11/2026, degradación limpia), con la leyenda
 "Representación ilustrativa generada con IA" (DEC).
 """
+from base64 import b64encode
 from datetime import date
 from decimal import Decimal
 from html import escape
+
+from app.branding import DEFAULT_PALETTE
 
 SECTIONS = [
     ("Renta del recinto", {"RENTA_RECINTO"}),
@@ -18,7 +21,6 @@ SECTIONS = [
 ]
 UNIT = {"POR_EVENTO": "evento", "POR_PERSONA": "pax", "POR_PIEZA": "pzas", "POR_SERVICIO": "servicio", "POR_HORA": "h", "POR_MESA": "mesas"}
 PAYMENT = {"DEPOSIT": "Anticipo", "SECOND": "2.º pago", "FINAL": "Liquidación"}
-EVENT_TYPE = {"BODA": "Boda", "XV_ANOS": "XV Años", "CORPORATIVO": "Corporativo", "ANIVERSARIO": "Aniversario", "OTRO": "Otro"}
 
 
 def mxn(value) -> str:
@@ -30,8 +32,13 @@ def fmt_date(value) -> str:
 
 
 def quotation_html(q, tenant_name: str, client: str, event_type: str | None, location: str | None, cancellation: list[dict],
-                   renders: list[str] = ()) -> str:
-    """`q` es un QuotationOut (con items y breakdown). `renders`: URLs firmadas de las imágenes (vacío sin el módulo de IA)."""
+                   renders: list[str] = (), brand=None, logo: bytes | None = None) -> str:
+    """`q` es un QuotationOut (con items y breakdown). `event_type`: el nombre que usa la empresa.
+    `renders`: URLs firmadas de las imágenes (vacío sin el módulo de IA). `brand`: tenant_settings.Brand; None = Salón Studio."""
+    colors = brand.palette if brand else DEFAULT_PALETTE
+    contact = " · ".join(filter(None, [brand.contact_phone, brand.contact_email, brand.website])) if brand else ""
+    mark = (f'<img class="logo" src="data:image/png;base64,{b64encode(logo).decode()}">' if logo
+            else f'<div class="brand">{escape(tenant_name)}</div>')
     b = q.breakdown
     rows = []
     for title, cats in SECTIONS:
@@ -66,26 +73,27 @@ def quotation_html(q, tenant_name: str, client: str, event_type: str | None, loc
 <style>
 @page {{ size: Letter; margin: 18mm 16mm; @bottom-right {{ content: "Página " counter(page) " de " counter(pages); font-size: 8pt; color: #44474C; }} }}
 body {{ font-family: "DejaVu Sans", sans-serif; font-size: 9.5pt; color: #1A1C1B; }}
-header {{ background: #121C2A; color: #fff; padding: 14px 18px; border-radius: 8px; }}
+header {{ background: {colors["dark"]}; color: #fff; padding: 14px 18px; border-radius: 8px; }}
 header .brand {{ font-family: "DejaVu Serif", serif; font-size: 16pt; letter-spacing: .5px; }}
-header .sub {{ color: #FDCD7C; font-size: 8pt; letter-spacing: 2px; }}
+header .sub {{ color: {colors["soft"]}; font-size: 8pt; letter-spacing: 2px; }}
+header .logo {{ max-height: 44px; max-width: 200px; background: #fff; padding: 4px 8px; border-radius: 6px; margin-bottom: 6px; }}
 h1 {{ font-family: "DejaVu Serif", serif; font-size: 18pt; margin: 16px 0 4px; }}
 .meta td {{ padding: 2px 12px 2px 0; }} .meta .k {{ color: #44474C; }}
 table {{ width: 100%; border-collapse: collapse; }}
 .items th {{ text-align: left; font-size: 8pt; color: #44474C; border-bottom: 1px solid #C5C6CC; padding: 6px 4px; }}
 .items td {{ padding: 5px 4px; border-bottom: 1px solid #E8E8E5; }}
-.sec td {{ color: #7B5811; font-weight: bold; font-size: 8pt; text-transform: uppercase; padding-top: 10px; }}
+.sec td {{ color: {colors["primary"]}; font-weight: bold; font-size: 8pt; text-transform: uppercase; padding-top: 10px; }}
 .n {{ text-align: right; white-space: nowrap; }}
 .summary {{ width: 55%; margin-left: 45%; margin-top: 10px; }} .summary td {{ padding: 3px 4px; }}
-.total td {{ border-top: 2px solid #121C2A; font-size: 12pt; font-weight: bold; color: #7B5811; padding-top: 6px; }}
+.total td {{ border-top: 2px solid {colors["dark"]}; font-size: 12pt; font-weight: bold; color: {colors["primary"]}; padding-top: 6px; }}
 h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
-.note {{ color: #44474C; font-size: 8.5pt; }}
+.note {{ color: #44474C; font-size: 8.5pt; }} .own {{ white-space: pre-line; overflow-wrap: anywhere; }}
 .render {{ width: 100%; border-radius: 6px; margin: 4px 0; }}
 </style></head><body>
-<header><div class="brand">{escape(tenant_name)}</div><div class="sub">PROPUESTA DE EVENTO</div></header>
+<header>{mark}<div class="sub">PROPUESTA DE EVENTO</div></header>
 <h1>Cotización {escape(q.quote_number)}</h1>
 <table class="meta">
-<tr><td class="k">Cliente</td><td>{escape(client)}</td><td class="k">Tipo</td><td>{escape(EVENT_TYPE.get(event_type or '', 'Por definir'))}</td></tr>
+<tr><td class="k">Cliente</td><td>{escape(client)}</td><td class="k">Tipo</td><td>{escape(event_type or 'Por definir')}</td></tr>
 <tr><td class="k">Fecha del evento</td><td>{fmt_date(q.event_date)}</td><td class="k">Invitados</td><td>{q.guest_count or 'Por definir'}</td></tr>
 <tr><td class="k">Recinto</td><td>{escape(location or 'Por definir')}</td><td class="k">Vigencia</td><td>hasta el {fmt_date(q.valid_until)}</td></tr>
 </table>
@@ -104,6 +112,8 @@ h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
 ({tol['guests']} invitados) sin costo; cada persona excedente: {mxn(tol['extra_guest_price'])}.</p>
 <p class="note">Política de cancelación: {escape(policy)}.</p>
 <p class="note">Precios en pesos mexicanos. Propuesta válida hasta el {fmt_date(q.valid_until)}.</p>
+{f'<p class="note own">{escape(brand.proposal_note)}</p>' if brand and brand.proposal_note else ''}
+{f'<p class="note">{" · ".join(filter(None, [f"<b>{escape(tenant_name)}</b>", escape(contact)]))}</p>' if contact or logo else ''}
 </body></html>"""
 
 

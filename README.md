@@ -159,9 +159,9 @@ Van en el `.env` del servidor, **nunca en git ni en un chat**. Las claves de pro
    ```
 
 3. Entra a `/plataforma`, activa la verificación en dos pasos con una app como Google Authenticator y guarda los códigos de respaldo.
-4. Crea cada salón: nombre, zona horaria, módulos contratados, límites y su primer administrador.
+4. Crea cada empresa en `/plataforma` → «Nueva empresa»: elige la plantilla de su giro (o copia otra empresa) y completa lo que pide «Falta para entregar»: contacto, marca, reglas, recintos, precios y usuarios. Todo se cambia ahí mismo después.
 5. Conecta su WhatsApp (§4) y elige los proveedores de IA (§5 y §6).
-6. El administrador del salón captura recintos, catálogo con precios, reglas de negocio, política de cancelación y fotos.
+6. El administrador del salón sube las fotos de sus recintos y revisa sus reglas y política de cancelación.
 
 ## 9. Lo que falta programar
 

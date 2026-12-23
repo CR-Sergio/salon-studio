@@ -86,3 +86,14 @@ def test_html_con_renders_lleva_la_leyenda(client, setup):  # noqa: F811
     html = quotation_html(q, "S", "C", None, None, [], renders=["https://x/a.jpg?firma=1&b=2"])
     assert 'src="https://x/a.jpg?firma=1&amp;b=2"' in html and "Representación ilustrativa generada con IA" in html
     assert "Ambientación propuesta" not in quotation_html(q, "S", "C", None, None, [])
+
+
+def test_con_logo_y_sin_datos_de_contacto_el_pdf_dice_quien_cotiza(client, setup):  # noqa: F811
+    from app.schemas import QuotationOut
+    from app.tenant_settings import Brand
+    from app.branding import DEFAULT_PALETTE
+
+    qid = client.post(Q, json={"lead_id": setup["lead"]["id"]}, headers=setup["h"]).json()["id"]
+    brand = Brand(name="Los Olivos", tagline=None, palette=DEFAULT_PALETTE, logo_url="/x", contact_phone=None, contact_email=None, website=None, proposal_note=None)
+    html = quotation_html(QuotationOut(**client.get(f"{Q}/{qid}", headers=setup["h"]).json()), "Los Olivos", "C", None, None, [], brand=brand, logo=b"png")
+    assert "<b>Los Olivos</b></p>" in html

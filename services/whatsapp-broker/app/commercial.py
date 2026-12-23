@@ -200,6 +200,24 @@ def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupu
     return args
 
 
+THING = r"(?:(?:una?|unos|unas|el|la)\s+)?\w+(?:\s+(?:de|del|o|y)\s+\w+)*"
+NEGATED = re.compile(rf"\bno (?:(?:es|son|sera|seria)\s+{THING}|(?:quer|quier|busc)\w*\s+{THING}(?=\s*(?:[,.;\n]|$|\b(?:sino|pero|mejor)\b)))")
+ANNIVERSARY = re.compile(r"\baniversario de (?:(?:las|sus|mis|nuestras) )?(?:bodas?|casad[oa]s)\b")  # no es una boda
+
+BIRTHDAY_XV = re.compile(r"\bcumplean\w* de (?:(?:los|sus|mis) )?(?=xv\b|quince)")  # son XV años, aunque la empresa llame «Cumpleaños» a otro tipo
+
+
+def said_event(text: str) -> dict:
+    """Lo que el core-api necesita para buscar los tipos de evento con el nombre que les da la empresa: el mensaje sin lo que el
+    cliente descarta («no es cena de empresa, es un congreso») y si se está corrigiendo."""
+    t = _plain(text)
+    return {"text": BIRTHDAY_XV.sub("", ANNIVERSARY.sub("aniversario", NEGATED.sub(" ", DISCARDED.sub(" ", t)))), "corrects_type": bool(CORRECTS.search(t))}
+
+
+# "¿son una empresa seria?" no pide un evento corporativo: con esa duda no se corta la conversación
+CLEARLY_CORPORATE = re.compile(r"corporativ|congreso|\b(?:de|para) (?:(?:la|mi|una|nuestra) )?empresa\b")
+
+
 def long_date(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{DAYS[d.weekday()]} {d:%d/%m/%Y}"
@@ -227,7 +245,9 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     """Un turno del bot comercial. Devuelve (mensajes, nuevo estado, lead_id, pasar_a_humano)."""
     state = dict(state)
     args = {} if reply_id else extract(text, today, state.get("wants", () if state.get("checked") else FIELD_Q))
-    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **args)
+    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **{**args, **({} if reply_id else said_event(text))})
+    if lead.get("said_event_type"):  # lo nombró como lo llama la empresa
+        args["event_type"] = lead["said_event_type"]
     lead_id, salon = lead["lead_id"], lead.get("tenant", "el salón")
     hello = None if state.get("greeted") else (f"¡Hola{', ' + name.split()[0] if name else ''}! Gracias por escribir a {salon}. "
                                                  "Soy el asistente virtual y te ayudo con disponibilidad, apartado de fecha y dudas.")
@@ -265,6 +285,11 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
         return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
 
+    clear = args.get("event_type") != "CORPORATIVO" or lead.get("said_event_type") or CLEARLY_CORPORATE.search(_plain(text))
+    if args.get("event_type") and lead.get("event_type_offered") is False and clear:
+        tools.handoff(tenant_id, lead_id, "la empresa no ofrece ese tipo de evento")
+        return done([Out(f"Ese tipo de evento lo revisa un asesor de {salon}: te escribe en breve por aquí.")], handoff=True)
+
     # "presupuesto 400 mil" (C01) es un dato, no una pregunta de precio; "mi presupuesto es 300 mil, ¿me alcanza?" sí lo es
     if bot.PRICE.search(text) and not (args.get("budget") and "?" not in text):
         estimate = tools.estimate_quote(tenant_id, lead.get("guest_count"), lead.get("tentative_date"), text)
@@ -295,7 +320,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
 
     if lead["missing"] and (args or not state.get("asked")):
         state["asked"] = True
-        tipo = LABEL.get(lead.get("event_type") or "", "evento")
+        tipo = lead.get("event_type_label") or LABEL.get(lead.get("event_type") or "", "evento")
         known = f"¡Qué gusto que nos consideres para tu {tipo}!" if lead.get("event_type") else "Con gusto te ayudo."
         ask = ", ".join(FIELD_Q[f] for f in lead["missing"])
         return done([Out(f"{known} Para revisar disponibilidad y calibrar tu propuesta, ¿me compartes {ask}?")])
@@ -320,6 +345,9 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"} for f in free) + \
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])
+        if avail.get("no_locations"):
+            tools.handoff(tenant_id, lead_id, "la empresa no tiene recintos dados de alta")
+            return done([Out(f"Un asesor de {salon} revisa la disponibilidad del {long_date(avail['date'])} y te escribe en breve por aquí.")], handoff=True)
         if (lead.get("guest_count") or 0) > (avail.get("max_capacity") or float("inf")):
             state["wants"] = [*lead["missing"], "invitados"]  # la respuesta puede ser solo "300"
             return done([Out(f"Para {lead['guest_count']} invitados no tenemos un recinto: el más grande es para {avail['max_capacity']}. "

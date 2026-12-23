@@ -3,6 +3,13 @@
 @tailwind utilities;
 
 @layer base {
+  /* Identidad de Salón Studio (IDENTIDAD_VISUAL.md): navy #121C2A, gold #7B5811, #FDCD7C y #78550E */
+  :root {
+    --c-navy: 18 28 42;
+    --c-gold: 123 88 17;
+    --c-gold-soft: 253 205 124;
+    --c-gold-ink: 120 85 14;
+  }
   body {
     @apply bg-background font-sans text-body text-on-surface antialiased;
   }

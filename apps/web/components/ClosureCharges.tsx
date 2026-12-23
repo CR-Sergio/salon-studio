@@ -20,7 +20,7 @@ export function ClosureCharges({ result, editable, extras, onChange }: Props) {
   useEffect(() => {
     if (editable) api<CatalogItem[]>("/catalog/items").then(setCatalog).catch(() => setError("No se pudo cargar el catálogo"));
   }, [editable]);
-  const available = catalog.filter((c) => !c.archived_at && !extras.some((x) => x.item.id === c.id));
+  const available = catalog.filter((c) => !c.archived_at && (Number(c.unit_price) > 0 || c.available_in_quoter) && !extras.some((x) => x.item.id === c.id));
 
   return (
     <section aria-labelledby="cargos-title" className="rounded-card border border-outline bg-surface p-6 shadow-card">

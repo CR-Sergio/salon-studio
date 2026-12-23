@@ -9,8 +9,8 @@ from datetime import date, datetime, time
 from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric,
-                        SmallInteger, String, Text, Time, UniqueConstraint, func, text, false)
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, LargeBinary, Numeric,
+                        SmallInteger, String, Text, Time, UniqueConstraint, func, or_, text, false)
 from sqlalchemy import cast
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -215,6 +215,33 @@ class Tenant(Base):
     pass_public_key: Mapped[str | None] = mapped_column(Text)
 
 
+class TenantSettings(Base):  # DEC 23/12/2026 "Personalización por empresa"; sin fila = identidad de Salón Studio
+    __tablename__ = "tenant_settings"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True)
+    brand_name: Mapped[str | None] = mapped_column(String(60))
+    tagline: Mapped[str | None] = mapped_column(String(60))
+    primary_color: Mapped[str | None] = mapped_column(String(7))
+    dark_color: Mapped[str | None] = mapped_column(String(7))
+    logo_png: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    logo_version: Mapped[str | None] = mapped_column(String(16))  # hash del logo: la URL cambia con él
+    contact_phone: Mapped[str | None] = mapped_column(String(40))
+    contact_email: Mapped[str | None] = mapped_column(String(320))
+    website: Mapped[str | None] = mapped_column(String(200))
+    proposal_note: Mapped[str | None] = mapped_column(String(600))  # cierre de la cotización en PDF y B04
+    event_types: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")  # código → {label?, active?}
+    stage_labels: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")  # código → nombre; los códigos no cambian
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TenantConfigChange(Base):  # DEC 23/12/2026: quién cambió qué sección de una empresa
+    __tablename__ = "tenant_config_changes"
+    id: Mapped[uuid.UUID] = pk()
+    tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
+    user_id: Mapped[uuid.UUID | None] = fk("users.id", nullable=True)
+    sections: Mapped[list] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class User(Base):
     __tablename__ = "users"
     # DEC 06/11/2026: el PLATFORM_OWNER no pertenece a ningún salón; todos los demás sí
@@ -301,6 +328,11 @@ class DecorationCatalog(Base):  # SRS §4 DECORATION_CATALOG · catálogo de ban
     charge_unit: Mapped[ChargeUnit] = mapped_column(Enum(ChargeUnit, name="charge_unit"))
     available_in_quoter: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # DEC: borrar = archivar
+
+    @classmethod
+    def offered(cls):
+        """Los conceptos que trae una plantilla nacen en $0 y ocultos: hasta tener precio, la empresa no los ofrece (DEC 23/12/2026)."""
+        return or_(cls.unit_price > 0, cls.available_in_quoter.is_(True))
 
 
 class Lead(Base):  # SRS §4 LEADS

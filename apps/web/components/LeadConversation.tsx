@@ -48,9 +48,9 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
   if (m.sender === "BOT")
     return (
       <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="BOT">
-        <div className="rounded-2xl rounded-tr-none border border-outline/60 bg-[#FDF7EE] p-4 shadow-card">
+        <div className="max-w-full break-words rounded-2xl rounded-tr-none border border-outline/60 bg-[#FDF7EE] p-4 shadow-card">
           <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gold">
-            <span className="material-symbols-outlined text-[16px]" aria-hidden>auto_awesome</span>Asistente IA Salón Studio
+            <span className="material-symbols-outlined text-[16px]" aria-hidden>auto_awesome</span>Asistente IA
           </p>
           {content}
           <p className="mt-1 text-right text-[11px] text-on-surface-variant">{time(m.created_at)}</p>
@@ -60,8 +60,8 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
     );
   return (
     <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="AGENT">
-      <div className="rounded-2xl rounded-tr-none bg-navy p-4 text-white shadow-card">
-        <p className="mb-1 text-[11px] font-bold text-[#FDCD7C]">{m.agent_name ?? "Vendedor"}</p>
+      <div className="max-w-full break-words rounded-2xl rounded-tr-none bg-navy p-4 text-white shadow-card">
+        <p className="mb-1 text-[11px] font-bold text-gold-soft">{m.agent_name ?? "Vendedor"}</p>
         {content}
         <p className="mt-1 text-right text-[11px] text-white/70">{time(m.created_at)}{m.status === "FAILED" ? " · no se entregó" : ""}</p>
       </div>

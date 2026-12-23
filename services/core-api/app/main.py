@@ -11,7 +11,7 @@ from fastapi.openapi.utils import get_openapi
 
 from app import ratelimit
 from app.config import CORS_ORIGINS, JWT_SECRET
-from app.routers import (ai_admin, auth, bot_tools, business_rules, calendar, catalog, closure, dashboard, events, future, guest_tools, leads, locations,
+from app.routers import (ai_admin, auth, bot_tools, business_rules, calendar, company_config, catalog, closure, dashboard, events, future, guest_tools, leads, locations,
                          photos, platform, public, quotations, renders, survey_tools, users, whatsapp, whatsapp_portal)
 
 if len(JWT_SECRET) < 32:
@@ -49,7 +49,7 @@ async def validation_without_input(request: Request, exc: RequestValidationError
 for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
           calendar.router, whatsapp.router, whatsapp.internal, whatsapp.platform, bot_tools.internal, public.router,
           whatsapp_portal.router, whatsapp_portal.internal, whatsapp_portal.host_router, events.router, guest_tools.internal,
-          closure.router, survey_tools.internal):
+          closure.router, survey_tools.internal, company_config.router, company_config.public):
     app.include_router(r)
 
 
@@ -67,6 +67,7 @@ def _to_openapi_303(node):
     node = {k: _to_openapi_303(v) for k, v in node.items()}
     if node.pop("contentMediaType", None):  # archivo subido (multipart): en 3.0.3 es string/binary
         node["format"] = "binary"
+    node.pop("propertyNames", None)  # llaves con enum (stage_labels): JSON Schema 2020 que 3.0.3 no tiene; Pydantic igual las valida
     any_of = node.get("anyOf")
     if any_of and {"type": "null"} in any_of:
         rest = [s for s in any_of if s != {"type": "null"}]

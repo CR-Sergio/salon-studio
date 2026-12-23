@@ -15,6 +15,7 @@ from app.db import get_db
 from app.models import (Event, EventDetails, EventStatus, EventTable, EventType, Guest, Invitation, Lead, Location, Module, RsvpStatus, Tenant,
                         WaContact)
 from app.routers.whatsapp import signed_body
+from app.tenant_settings import brand_of, own_event_label, settings_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
 PASS_URL_SECONDS = 24 * 3600  # Meta baja la imagen al enviar; el enlace no tiene que vivir más
@@ -24,8 +25,11 @@ EVENT_PHRASE = {EventType.BODA: "la boda", EventType.XV_ANOS: "la fiesta de XV a
                 EventType.ANIVERSARIO: "el aniversario"}
 
 
-def event_phrase(event: Event, host_names: str | None) -> str:
-    """C05: "la boda de Camila y Andrés". Sin los datos del evento (P-44) queda su título."""
+def event_phrase(db: Session, event: Event, host_names: str | None) -> str:
+    """C05: "la boda de Camila y Andrés", o con el nombre que la empresa le puso. Sin los datos del evento (P-44) queda su título."""
+    own = own_event_label(settings_of(db, event.tenant_id), event.event_type)
+    if host_names and own:
+        return f"el evento «{own}» de {host_names}"
     return f"{EVENT_PHRASE.get(event.event_type, 'el evento')} de {host_names}" if host_names else f"el evento «{event.title}»"
 
 
@@ -74,7 +78,8 @@ def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetail
     table_text = f"Mesa {table}" if table else "Mesa por asignar"
     pases = "1 pase" if guest.party_size == 1 else f"{guest.party_size} pases"
     dishes = counts_text(guest.menu_counts, details.menu_options)
-    png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title)
+    png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title,
+                            colors=brand_of(db.get(Tenant, event.tenant_id), settings_of(db, event.tenant_id)).palette)
     key = f"passes/{event.tenant_id}/{guest.id}.png"
     storage.put(key, png, "image/png")
     out = [{"image": {"url": storage.presign(key, "public", "get", PASS_URL_SECONDS),
@@ -128,7 +133,7 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Toque inválido")
     found = db.execute(select(Guest.id, Event.tenant_id).join(Invitation, Invitation.guest_id == Guest.id)
                        .join(Event, Event.id == Guest.event_id).where(Invitation.id == tap.invitation_id, Guest.writes(body))).first()
-    if found is None or found.tenant_id != tenant_id:
+    if found is None or found.tenant_id != tenant_id or not _serves_guests(db, tenant_id):  # sin el módulo no se le contestaría
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)
@@ -138,8 +143,14 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
             "qr_code_hash": out.row.qr_code_hash}
 
 
+def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
+    return Module.WHATSAPP_INVITADOS.value in modules.effective(db.get(Tenant, tenant_id))
+
+
 def guest_of(db: Session, tenant_id: uuid.UUID, sender: dict) -> Guest | None:
     """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo."""
+    if not _serves_guests(db, tenant_id):
+        return None  # sin el módulo nadie le contestaría: lo atiende el bot comercial
     today = clock.tenant_today(db, tenant_id)
     return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id)
                      .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Guest.writes(sender), Event.event_date >= today)
@@ -149,7 +160,7 @@ def guest_of(db: Session, tenant_id: uuid.UUID, sender: dict) -> Guest | None:
 def cancelled_invitation(db: Session, tenant_id: uuid.UUID, sender: dict) -> dict | None:
     """MrM 22/12/2026: el invitado de un evento cancelado que no es prospecto del salón recibe un aviso corto, sin crear un lead.
     Termina con el borrado P-45, que quita su teléfono."""
-    if Module.WHATSAPP_INVITADOS.value not in modules.effective(db.get(Tenant, tenant_id)):
+    if not _serves_guests(db, tenant_id):
         return None
     phone = sender.get("phone")
     if not phone and not sender.get("contact_id"):
@@ -162,7 +173,7 @@ def cancelled_invitation(db: Session, tenant_id: uuid.UUID, sender: dict) -> dic
                      .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CANCELLED, Guest.writes(sender), ~is_lead,
                             Invitation.sent_at.is_not(None) | (Guest.rsvp_status != RsvpStatus.PENDING))  # Q13: sabía que estaba invitado
                      .order_by(Event.cancelled_at.desc(), Guest.id).limit(1)).first()
-    return None if row is None else {"invitation_id": str(row.id), "event": event_phrase(row.Event, row.host_names)}
+    return None if row is None else {"invitation_id": str(row.id), "event": event_phrase(db, row.Event, row.host_names)}
 
 
 NOTE_SAVED = {"HIGH_CHAIR": "silla para bebé"}

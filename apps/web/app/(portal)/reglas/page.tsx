@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { Tiers } from "@/components/Tiers";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
+import { mergeRules, paymentsSum } from "@/lib/rules-merge";
 import { cents, dateTime, salonYear, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
@@ -37,14 +39,23 @@ export default function RulesPage() {
   if (!rules || !saved) return <main className="p-4 md:p-8 text-on-surface-variant">{error || "Cargando reglas…"}</main>;
 
   const dirty = JSON.stringify(rules) !== JSON.stringify(saved);
-  const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => setRules({ ...rules, [k]: v });
-  const sum = Number(rules.deposit_percentage) + Number(rules.second_payment_percentage) + Number(rules.final_payment_percentage);
+  const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => { setError(""); setRules({ ...rules, [k]: v }); };
+  const sum = paymentsSum(rules);
 
   async function save() {
     setBusy(true);
     setError("");
     try {
-      const { updated_at: _, ...body } = rules!;
+      const now = await api<BusinessRules>("/business-rules");
+      const merged = mergeRules(rules!, saved!, now);
+      if (merged.conflicts.length) {
+        setSaved(now);
+        setRules(merged.rules);
+        setNotice("");
+        setError("Otra persona cambió estas mismas reglas mientras tanto. Ya ves lo que guardó; revisa y vuelve a poner lo tuyo si hace falta.");
+        return;
+      }
+      const { updated_at: _, ...body } = merged.rules;
       const r = await api<BusinessRules>("/business-rules", { method: "PUT", body: JSON.stringify(body) });
       setSaved(r);
       setRules(r);
@@ -225,6 +236,13 @@ export default function RulesPage() {
         )}
       </fieldset>
 
+      {/* sin cambios pendientes no hay barra: el aviso de que otra persona cambió lo mismo va solo */}
+      {error && !dirty && (
+        <div role="alert" className="fixed bottom-6 right-6 z-40 max-w-sm rounded-card border border-error/40 bg-error-bg px-4 py-3 text-error shadow-card">
+          {error}
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => setError("")}>Entendido</button>
+        </div>
+      )}
       {isAdmin && dirty && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-outline bg-surface px-4 py-4 md:left-sidebar md:px-8 shadow-card">
           <div>
@@ -252,29 +270,6 @@ export default function RulesPage() {
 }
 
 // Tabla de tramos editable (cancelación y volumen)
-function Tiers({ rows, labels, onChange, blank }: {
-  rows: (string | number)[][]; labels: [string, string]; onChange: (rows: (string | number)[][]) => void; blank: [number, number];
-}) {
-  const update = (i: number, j: number, v: string) => onChange(rows.map((r, k) => (k === i ? r.map((x, m) => (m === j ? v : x)) : r)));
-  return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-end gap-3 text-label uppercase tracking-wider text-on-surface-variant">
-        <span>{labels[0]}</span><span>{labels[1]}</span><span />
-      </div>
-      {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] gap-3">
-          <input aria-label={`${labels[0]} (tramo ${i + 1})`} type="number" min={0} value={r[0]} onChange={(e) => update(i, 0, e.target.value)} className={inputCls} />
-          <input aria-label={`${labels[1]} (tramo ${i + 1})`} type="number" min={0} max={100} step="0.01" value={r[1]} onChange={(e) => update(i, 1, e.target.value)} className={inputCls} />
-          <button type="button" aria-label={`Quitar tramo ${i + 1}`} onClick={() => onChange(rows.filter((_, k) => k !== i))} className="rounded-control text-error hover:bg-error-bg">
-            <span className="material-symbols-outlined" aria-hidden>delete</span>
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={() => onChange([...rows, blank])} className="font-semibold text-gold hover:underline">+ Agregar tramo</button>
-    </div>
-  );
-}
-
 // DEC 05/11/2026: festivos de ley calculados por año (la API los da) + fechas propias del salón y exclusiones
 function Holidays({ custom, excluded, onChange }: { custom: string[]; excluded: string[]; onChange: (custom: string[], excluded: string[]) => void }) {
   const [year, setYear] = useState(salonYear());

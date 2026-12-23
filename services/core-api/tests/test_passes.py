@@ -124,6 +124,16 @@ def test_imagen_del_pase_es_un_png_con_el_qr(key):
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 2000
 
 
+def test_el_pase_lleva_los_colores_de_la_empresa(key):
+    from io import BytesIO
+
+    from PIL import Image
+
+    colors = {"primary": "#0A7D5A", "soft": "#BFE8DA", "ink": "#06543C", "dark": "#1B0A33"}
+    png = passes.pass_image(passes.sign(key[0], EVENT, GUEST), "Familia López", 4, "Res ×4", "Mesa 8", "Boda", colors=colors)
+    assert Image.open(BytesIO(png)).convert("RGB").getpixel((2, 2)) == (0x1B, 0x0A, 0x33)
+
+
 def test_la_fuente_del_pase_tiene_acentos_y_el_signo_por():
     """Visto en vivo (21/11/2026): con la fuente por defecto "Familia López" y "Res ×4" salían con cuadros."""
     font = passes._font(24)

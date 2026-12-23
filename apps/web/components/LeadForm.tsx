@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { EVENT_TYPE_LABEL, SOURCE_LABEL, leadName, type Lead, type LeadRef, type User } from "@/lib/api";
+import { SOURCE_LABEL, leadName, type Lead, type LeadRef, type User } from "@/lib/api";
+import { eventTypeOptions } from "@/lib/company-labels";
 import { usePortal } from "./PortalContext";
 
 export const inputCls =
@@ -34,7 +35,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
       <Field label="Tipo de evento">
         <select name="event_type" defaultValue={v("event_type")} className={inputCls}>
           <option value="">Sin definir</option>
-          {Object.entries(EVENT_TYPE_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          {eventTypeOptions(lead?.event_type).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
       </Field>
       <Field label="Fecha tentativa"><input name="tentative_date" type="date" defaultValue={v("tentative_date")} className={inputCls} /></Field>
