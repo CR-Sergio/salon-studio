@@ -226,7 +226,8 @@ export default function LeadPage() {
                 Etapa:
                 <select
                   value={lead.stage}
-                  disabled={archived}
+                  disabled={archived || lead.stage === "WON"}
+                  title={lead.stage === "WON" ? "Un lead ganado ya es un evento confirmado" : undefined}
                   onChange={(e) => changeStage(e.target.value as Stage)}
                   className="h-9 rounded-control border border-outline bg-surface px-2 font-semibold text-on-surface"
                 >

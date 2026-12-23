@@ -8,7 +8,7 @@ let offered: EventType[] = Object.keys(EVENT_TYPE_LABEL) as EventType[];
 
 export function setCompanyLabels(plan: Pick<TenantPlan, "event_types" | "stage_labels">) {
   for (const t of plan.event_types) EVENT_TYPE_LABEL[t.code] = t.label;
-  for (const s of STAGES) s.label = plan.stage_labels[s.id];
+  for (const s of STAGES) s.label = plan.stage_labels[s.id] ?? s.label; // al anfitrión no le llegan
   offered = plan.event_types.filter((t) => t.active).map((t) => t.code);
 }
 

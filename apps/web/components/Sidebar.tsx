@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import type { Module } from "@/lib/api";
 import { Brand } from "./Brand";
 import { usePortal } from "./PortalContext";
@@ -33,6 +34,10 @@ const SECTIONS: { title: string; items: Item[] }[] = [
   },
 ];
 
+/** La opción del menú de una ruta que pide un módulo: escribir la dirección no abre lo que el menú muestra con candado. */
+export const moduleScreen = (pathname: string) =>
+  SECTIONS.flatMap((s) => s.items).find((i): i is Item & { module: Module } => !!i.module && !!i.href && pathname.startsWith(i.href));
+
 // El anfitrión (HOST) solo ve sus eventos: B01 y B03 (Operativo §1.1; el CRM es de ADMIN y SALES)
 const HOST_SECTIONS = [{ title: "Mi evento", items: [{ label: "Mis eventos", icon: "celebration", href: "/eventos" } as Item] }];
 
@@ -43,10 +48,18 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
   const brand = usePortal().user.tenant?.brand;
   const pathname = usePathname();
   const sections = isHost ? HOST_SECTIONS : SECTIONS;
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLElement>("nav a, button")?.focus();
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [open, onClose]);
   return (
     <>
     {open && <button type="button" aria-label="Cerrar menú" onClick={onClose} className="fixed inset-0 z-30 bg-navy/50 md:hidden" />}
-    <aside id="menu" className={`fixed inset-y-0 left-0 z-30 w-sidebar flex-col overflow-y-auto bg-navy md:flex ${open ? "flex" : "hidden"}`}>
+    <aside ref={menu} id="menu" className={`fixed inset-y-0 left-0 z-30 w-sidebar flex-col overflow-y-auto bg-navy md:flex ${open ? "flex" : "hidden"}`}>
       <div className="flex flex-col gap-4 px-4 py-5">
         <div className="border-b border-white/10 px-2 pb-4">
           <Brand brand={brand} />
@@ -69,7 +82,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                 if (item.module && !hasModule(item.module))
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/35`} title="Disponible en tu plan">
+                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/60`} title="Disponible en tu plan">
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                         <span className="material-symbols-outlined ml-auto text-base" aria-label="Disponible en tu plan">lock</span>
@@ -79,7 +92,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                 if (!item.href)
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/35`} title={`Disponible en ${item.when}`}>
+                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/60`} title={`Disponible en ${item.when}`}>
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                       </span>

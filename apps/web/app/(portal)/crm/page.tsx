@@ -163,7 +163,7 @@ export default function CrmPage() {
               <span className="material-symbols-outlined text-base" aria-hidden>view_kanban</span>
               Vista Kanban
             </span>
-            <span className="flex cursor-not-allowed items-center gap-1.5 px-3 py-1 text-on-surface-variant/60" title="Vista Lista: próximamente">
+            <span className="flex cursor-not-allowed items-center gap-1.5 px-3 py-1 text-on-surface-variant" title="Vista Lista: próximamente">
               <span className="material-symbols-outlined text-base" aria-hidden>format_list_bulleted</span>
               Vista Lista
             </span>
@@ -184,15 +184,13 @@ export default function CrmPage() {
           STAGES.map((stage) => {
             const items = visible.filter((l) => l.stage === stage.id);
             const total = items.reduce((s, l) => s + Number(l.budget ?? 0), 0);
-            const dropOk = stage.id !== "WON";
             return (
               <section
                 key={stage.id}
                 aria-label={stage.label}
                 onDragOver={(e) => {
-                  if (!dropOk) return;
-                  e.preventDefault();
-                  setOverStage(stage.id);
+                  e.preventDefault(); // también en Ganado: al soltar ahí se explica por qué no entra
+                  if (stage.id !== "WON") setOverStage(stage.id);
                 }}
                 onDragLeave={() => setOverStage((s) => (s === stage.id ? null : s))}
                 onDrop={(e) => {

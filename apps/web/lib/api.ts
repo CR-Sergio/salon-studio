@@ -39,6 +39,18 @@ const FIELD_LABEL: Record<string, string> = {
   guest_count: "invitados", tentative_date: "fecha tentativa", score: "puntuación", password: "contraseña",
   item_name: "nombre", unit_price: "precio", sku: "SKU", texture_sample_url: "URL de la foto", lat: "latitud", lng: "longitud",
   scheduled_at: "fecha y hora", title: "título", amount: "monto", kind: "tipo de pago", paid_at: "fecha de pago", attendance: "asistentes reales", quantity: "cantidad", reason: "motivo",
+  full_name: "nombre", event_type: "tipo de evento", event_date: "fecha del evento", location_id: "recinto", preferred_location_id: "recinto preferido",
+  name: "nombre", address: "dirección", banquet_capacity: "cupo de banquete", cocktail_capacity: "cupo de cóctel", area_m2: "superficie", length_m: "largo", width_m: "ancho",
+  category: "categoría", charge_unit: "unidad de cobro", notes: "notas", code: "código", discount_percentage: "descuento", valid_until: "vigencia", max_uses: "usos máximos",
+  deposit_percentage: "anticipo", tax_percentage: "IVA", tentative_hold_hours: "horas de apartado", quote_validity_days: "vigencia de la cotización",
+  party_size: "personas", table_number: "mesa", allergies: "alergias", host_names: "anfitriones", rsvp_deadline: "fecha límite para confirmar", text: "mensaje",
+  description: "descripción", dish: "platillo", group_name: "grupo", dress_code: "código de vestimenta", parking: "estacionamiento", reception_time: "hora de recepción",
+  coupon_code: "cupón", proposal_note: "nota de la propuesta", next_action: "próxima acción", ambiance_preferences: "preferencias de ambientación", assigned_user_id: "responsable",
+  min_guests: "mínimo de invitados", extra_guest_price: "precio por invitado extra", guest_tolerance_percentage: "tolerancia de invitados", holiday_surcharge_percentage: "recargo por festivo",
+  refund_percentage: "reembolso", min_days_before: "días de anticipación", second_payment_percentage: "segundo pago", second_payment_days_before: "días del segundo pago",
+  final_payment_percentage: "liquidación", final_payment_days_before: "días de la liquidación", tagline: "lema", website: "sitio web", current_code: "código de verificación",
+  max_users: "límite de usuarios", max_locations: "límite de recintos", max_renders_month: "límite de renders al mes", max_whatsapp_month: "límite de mensajes al mes",
+  contact_phone: "teléfono de contacto", contact_email: "correo de contacto", primary_color: "color principal", dark_color: "color oscuro", brand_name: "nombre comercial",
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -60,7 +72,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     // 422 de FastAPI: lista de errores por campo, o de reglas que cruzan campos (loc = ["body"])
     const fieldError = (d: { loc: (string | number)[]; msg: string }) => {
       const field = String(d.loc.at(-1));
-      return field === "body" ? d.msg.replace(/^Value error, /, "") : `Revisa el campo: ${FIELD_LABEL[field] ?? field}`;
+      return field === "body" ? d.msg.replace(/^Value error, /, "") : FIELD_LABEL[field] ? `Revisa el campo: ${FIELD_LABEL[field]}` : "Revisa los datos: un campo tiene un valor que no es válido";
     };
     const detail =
       typeof body.detail === "string"
@@ -100,7 +112,7 @@ export interface TenantPlan {
   limits: Partial<Limits>;
   brand: Brand; // DEC 23/12/2026: personalización por empresa
   event_types: { code: EventType; label: string; active: boolean }[];
-  stage_labels: Record<Stage, string>;
+  stage_labels: Partial<Record<Stage, string>>;
 }
 
 export interface User {

@@ -15,7 +15,7 @@ type Entry = {
   deposit_required?: string | null; deposit_percentage?: string; expires_at?: string; executive?: string | null;
 };
 type Loc = { id: string; name: string; banquet_capacity: number | null; cocktail_capacity: number | null; entries: Entry[] };
-type Calendar = { month: string; today: string; locations: Loc[] };
+type Calendar = { month: string; today: string; hold_hours: number; locations: Loc[] };
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -106,7 +106,7 @@ export default function CalendarPage() {
   const legend = (
     <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-on-surface-variant" aria-label="Leyenda">
       <dt className="text-label uppercase tracking-wider">Leyenda:</dt>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-gold-soft" aria-hidden />Apartado tentativo (con límite 48 h)</dd>
+      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-gold-soft" aria-hidden />Apartado tentativo {data ? `(con límite ${data.hold_hours} h)` : ""}</dd>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-navy" aria-hidden />Confirmado (anticipo pagado)</dd>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-error/40 bg-surface" aria-hidden /><span className="line-through">Cancelado</span> (no ocupa la fecha)</dd>
       <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-outline bg-surface" aria-hidden />Cita con cliente</dd>

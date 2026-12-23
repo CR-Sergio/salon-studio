@@ -278,7 +278,7 @@ export default function QuotationPage() {
             {(q.status === "SENT" || q.status === "ACCEPTED") && (!q.event_status || q.event_status === "CONFIRMED") && (
               <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea (B04)"
                 onClick={sendByWhatsApp}
-                className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white hover:opacity-90">
+                className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-surface hover:opacity-90">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
               </button>
             )}

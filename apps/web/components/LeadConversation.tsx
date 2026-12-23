@@ -157,7 +157,7 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
             className="w-full resize-none rounded-xl border border-outline bg-white p-3 disabled:bg-surface-low" />
           <div className="flex justify-end">
-            <button disabled={!human || busy || !text.trim()} className="flex items-center gap-1.5 rounded-control bg-[#25D366] px-4 py-2 font-semibold text-white hover:bg-[#1EBE5D] disabled:opacity-50">
+            <button disabled={!human || busy || !text.trim()} className="flex items-center gap-1.5 rounded-control bg-whatsapp px-4 py-2 font-semibold text-on-surface hover:bg-[#1EBE5D] disabled:opacity-50">
               Enviar<span className="material-symbols-outlined text-[18px]" aria-hidden>send</span>
             </button>
           </div>
