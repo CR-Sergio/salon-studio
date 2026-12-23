@@ -15,8 +15,8 @@ from app import bot, tools
 MONTHS = {m: i for i, m in enumerate(["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
                                        "octubre", "noviembre", "diciembre"], start=1)}
 DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-EVENTS = [(r"\bboda|nupcial|casamos|casar", "BODA"), (r"\bxv\b|quince\s*a|quincea", "XV_ANOS"), (r"corporativ|empresa|congreso", "CORPORATIVO"),
-          (r"aniversario", "ANIVERSARIO")]
+EVENTS = [(r"aniversario", "ANIVERSARIO"), (r"\bboda|nupcial|casamos|casar", "BODA"), (r"\bxv\b|quince\s*a|quincea", "XV_ANOS"),
+          (r"corporativ|empresa|congreso", "CORPORATIVO")]  # "aniversario de bodas" es aniversario
 # Pedir asesor (MrM 20/11/2026): palabras completas y frases, nunca subcadenas: "250 personas" o "por persona" no cuentan
 ASESOR = re.compile(
     r"\b(?:asesor(?:a|es|as)?|humano|(?<!\d\s)ejecutiv[oa]s?"  # "para 200 ejecutivos" son invitados
@@ -40,10 +40,10 @@ def _plain(text: str) -> str:
 SCALE_WORD = r"(?:millon(?:es)?|mil|k)\b"
 AMOUNT = rf"(\d{{1,3}}(?: \d{{3}})+(?!\d)|\d[\d,.]*)\s*({SCALE_WORD})?"
 SCALES = {"millon": 1_000_000, "millones": 1_000_000, "mil": 1000, "k": 1000}
-PEOPLE = r"(?:personas|invitados|pax|gente|asistentes|comensales|ejecutiv[oa]s)\b(?!\s*:)"  # "400,000 Invitados: 250" son dos datos
+PEOPLE = r"(?:personas|invitados|pax|gente|asistentes|comensales|ejecutiv[oa]s)\b"
 YEAR = r"(?:2[5-9]|[34]\d)"  # con dos cifras, menos de 25 es una hora: "20 de marzo de 10 a 3"
 DATES = (re.compile(rf"\b(primero|\d{{1,2}})(?:o|ro|ero)?\s*(?:de\s+)?({'|'.join(MONTHS)})\b"
-                    rf"(?:\s*(?:de\s+|del\s+)?(\d{{4}})\b|\s+(?:de|del)\s+({YEAR})\b)?"),
+                    rf"(?:\s*(?:de\s+|del\s+)?(\d{{4}})\b|\s+(?:de|del)\s+({YEAR})\b(?!\s*{PEOPLE}))?"),
          re.compile(rf"(?<![\d/-])(\d{{1,2}})([/-])(\d{{1,2}})\2(\d{{4}}|{YEAR})(?![\d/-])"))
 # lo que se dice con palabras, en cifras: "un millón", "1 millón 200 mil", "millón y medio"
 SPOKEN = ((re.compile(r"\bmedio millon\b"), lambda m: "500 mil"), (re.compile(r"\bun millon\b"), lambda m: "1 millon"),
@@ -52,8 +52,30 @@ SPOKEN = ((re.compile(r"\bmedio millon\b"), lambda m: "500 mil"), (re.compile(r"
 # de un rango cuenta el tope: "entre 300 y 400 mil", "300 a 400 mil"
 RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*"
                    rf"(?=\$?\s*(?:\d[\d,.]*\s*{SCALE_WORD}|\d{{1,3}}(?:[,.]\d{{3}})+))")
-HEADCOUNT = re.compile(rf"(?<![\d,.])(\d[\d,.]*)[ \t]*(?:mil[ \t]+)?{PEOPLE}|\b(?:invitados|personas)\s*:\s*(\d[\d,.]*)")
-NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|por persona|cada un)")
+TOP = rf"(?:[ \t]*(?:a|o|y|-|/)[ \t]*(\d{{2,4}})\b(?![,.]?\d|[ \t]*{SCALE_WORD}))?"  # "200 a 380": cuenta el tope
+HEADCOUNT = re.compile(rf"(?<![\d,.])(\d[\d,.]*)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!\s+mas\b)")
+LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
+PER_TABLE = re.compile(rf"\bmesas?\b\D{{0,20}}\d+\s*{PEOPLE}")  # "¿las mesas son de 10 personas?" no es la lista
+# dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
+NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
+NOT_TOTAL = re.compile(r"\s*(?:pesos\s*)?(?:(?:por|x|c/|cada)\s*(?:persona|invitado|cabeza|platillo|cubierto|uno?\b|pax)|dolares|usd|dls)")
+# una visita o un pago tienen su propia fecha, salvo que en medio se nombre el evento: "ver el salón para una boda el 20 de marzo"
+OTHER_DATE = re.compile(r"\b(?:visit\w*|cita|conocer|(?:ver|ir)\b[^.,;?!]*\b(?:salon|lugar|recinto|jardin|instalaciones)|pag\w+|anticipo|deposit\w*|abon\w*|liquid\w*)"
+                        r"(?:(?!\b(?:boda|evento|fiesta|xv|aniversario|disponib)|[.,;?!]).){0,40}$")
+CHANGED = re.compile(r"\b(?:mejor|sino)\b")
+CORRECTS = re.compile(r"\b(?:mejor|sino|perdon|correccion|cambi\w+|ya no|no (?:es|son|van|seran|sera))\b")
+DISCARDED = re.compile(r"\ben (?:vez|lugar) del? [^,.;]*")
+
+
+def _pick(t: str, found: list[tuple[int, int]]) -> int | None:
+    """De varios valores (posición, valor), el que vale: el primero o, si el cliente se corrige ("ya no es A, es B"), el nuevo."""
+    if not found:
+        return None
+    if change := CHANGED.search(t):
+        return next((v for at, v in found if at > change.start()), found[-1][1])
+    return found[-1 if CORRECTS.search(t) else 0][1]
+
+
 MONEY_IN_TEXT = re.compile(rf"(\$\s?)?(?<![\d,.]){AMOUNT}\s*((?:de\s+)?pesos\b|mxn\b)?")
 
 
@@ -74,21 +96,21 @@ def amount(raw: str, scale: str | None) -> int | None:
 
 
 def _date(t: str, today: date) -> date | None:
-    named, numeric = DATES[0].search(t), DATES[1].search(t)
-    if named:
-        day, month, year = named[1], MONTHS[named[2]], named[3] or named[4]
-        day = 1 if day == "primero" else int(day)
-    elif numeric:
-        day, month, year = int(numeric[1]), int(numeric[3]), numeric[4]
-    else:
-        return None
-    try:
-        if year:
-            return date(int(year) + (2000 if len(year) == 2 else 0), month, day)
-        d = date(today.year, month, day)
-        return d if d >= today else date(today.year + 1, month, day)
-    except ValueError:
-        return None
+    found = []
+    for pattern in DATES:
+        for m in pattern.finditer(t):
+            if OTHER_DATE.search(t[:m.start()]):
+                continue
+            if pattern is DATES[0]:
+                day, month, year = 1 if m[1] == "primero" else int(m[1]), MONTHS[m[2]], m[3] or m[4]
+            else:
+                day, month, year = int(m[1]), int(m[3]), m[4]
+            try:
+                d = date(int(year) + (2000 if len(year) == 2 else 0) if year else today.year, month, day)
+                found.append((m.start(), d if year or d >= today else date(today.year + 1, month, day)))
+            except ValueError:
+                continue
+    return _pick(t, sorted(found))
 
 
 def _budget(t: str, wanted: bool) -> int | None:
@@ -101,33 +123,47 @@ def _budget(t: str, wanted: bool) -> int | None:
         named = re.search(r"presupuesto\D{0,45}$", t[:m.start()])
         if named and value is None:
             return None  # la cifra que dio no se entiende
-        if value is None:
+        if value is None or NOT_TOTAL.match(t[m.end():]):
             continue
         if named or re.match(r"\s*(?:de|como|es (?:el|mi))\s+presupuesto", t[m.end():]):
             if sign or scale or currency or (value >= 1000 and not re.fullmatch(r"20\d\d", raw)):
-                near.append(value)
-        if wanted and not NOT_BUDGET.search(t) and (sign or currency or (scale and "?" not in t)):
-            clear.append(value)
+                near.append((m.start(), value))
+        elif near and CORRECTS.search(t) and (sign or scale or currency):  # "mi presupuesto ya no es 400 mil, es 500 mil"
+            near.append((m.start(), value))
+        elif wanted and not NOT_BUDGET.search(t) and (sign or currency or (scale and "?" not in t)):
+            clear.append((m.start(), value))
     if wanted and not near and not clear and (alone := re.fullmatch(rf"\s*{AMOUNT}\s*", t)):  # contesta solo con la cifra
         value = amount(*alone.groups())
         return value if value and value > MAX_GUESTS else None
-    return next(iter(near + clear), None)
+    return _pick(t, near or clear)
 
 
 MAX_GUESTS = 5000
 
 
-def _guests(t: str, wanted: bool) -> int | None:
-    found = [m[1] or m[2] for m in HEADCOUNT.finditer(t)]
-    if not found:
+def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
+    """(invitados, el texto sin esos números). Si ya se saben, una pregunta no los cambia, salvo "¿y si somos 300?"."""
+    def valid(at: int, raw: str, scale: str | None = None) -> list[tuple[int, int]]:
+        n = amount(raw, scale) if scale or re.fullmatch(r"\d{2,4}|\d{1,2}[,.]\d{3}", raw.rstrip(".,")) else None
+        return [(at, n)] if n and 10 <= n <= MAX_GUESTS else []
+
+    t = PER_TABLE.sub("#", t)
+    labels = [v for m in LABELED.finditer(t) for v in valid(m.start(), max(m[1], m[2] or "", key=lambda x: int(re.sub(r"\D", "", x) or 0)))]
+    counts = [v for m in HEADCOUNT.finditer(t) for v in valid(m.start(), m[1], m[2])
+              if not (labels and re.search(r":\s*$", t[:m.start()]))]  # "Mesas: 20 Invitados: 250": la cifra es de la etiqueta anterior
+    if counts:
+        found, rest = counts, HEADCOUNT.sub("#", t)
+    elif labels:
+        found, rest = labels, LABELED.sub("#", t)
+    else:
+        rest = HEADCOUNT.sub("#", t)
         few = r"unos?" + (r"|unas|somos|seremos|seriamos|serian|aprox\w*" if wanted else "")
-        m = re.search(rf"\b(?:{few})\s+(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn))", t) or \
+        m = re.search(rf"\b(?:{few})\s+(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|min|hora|dia|ano|mesa|silla|nino|mas\b))", RANGE.sub("", t)) or \
             (re.fullmatch(r"\s*(?:como\s+)?(\d{2,4})\s*", t) if wanted else None)
-        found = [m[1]] if m else []
-    for raw in found:
-        if re.fullmatch(r"\d{2,4}|\d{1,2}[,.]\d{3}", raw.rstrip(".,")) and 10 <= (n := int(re.sub(r"[,.]", "", raw))) <= MAX_GUESTS:
-            return n
-    return None
+        found = valid(m.start(), m[1]) if m else []
+    if not wanted and "?" in t and not re.search(r"\b(?:somos|seremos|seriamos|fueramos|serian)\b", t):
+        found = []
+    return _pick(t, found), rest
 
 
 def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupuesto")) -> dict:
@@ -136,19 +172,23 @@ def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupu
     t = _plain(re.sub(r"(?<=\d)['’](?=\d{3})", ",", text))  # "1'200,000", como se escribe en México
     for pattern, digits in SPOKEN:
         t = pattern.sub(digits, t)
+    t = DISCARDED.sub(" ", t)
     args: dict = {}
+    named = re.sub(r"\bno (?:es|son) (?:una? |unos )?\w+", " ", t)  # "no es boda, es aniversario"
     for pattern, code in EVENTS:
-        if re.search(pattern, t):
+        if re.search(pattern, named):
             args["event_type"] = code
+            if CORRECTS.search(t):
+                args["corrects_type"] = True
             break
     if d := _date(t, today):
         args["tentative_date"] = d.isoformat()
     for pattern in DATES:  # ni la fecha ni un número de personas son dinero, ni al revés
         t = pattern.sub("#", t)
-    t = RANGE.sub("", t)
-    if guests := _guests(t, "invitados" in wants):
+    guests, rest = _guests(t, "invitados" in wants)
+    if guests:
         args["guest_count"] = guests
-    if budget := _budget(HEADCOUNT.sub("#", t), "presupuesto" in wants):
+    if budget := _budget(RANGE.sub("", rest), "presupuesto" in wants):
         args["budget"] = budget
     return args
 
@@ -271,6 +311,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])
         if (lead.get("guest_count") or 0) > (avail.get("max_capacity") or float("inf")):
+            state["wants"] = [*lead["missing"], "invitados"]  # la respuesta puede ser solo "300"
             return done([Out(f"Para {lead['guest_count']} invitados no tenemos un recinto: el más grande es para {avail['max_capacity']}. "
                              "Si ajustas tu lista, dime cuántos serían; o escribe *asesor* y vemos opciones contigo.")])
         alts = ", ".join(long_date(a) for a in avail["alternatives"]) or "ninguna cercana"

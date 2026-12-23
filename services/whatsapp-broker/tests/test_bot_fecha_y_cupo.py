@@ -72,3 +72,9 @@ def test_mencionar_la_fecha_ya_apartada_no_la_vuelve_a_ofrecer(lead, monkeypatch
     _, state, _ = turn("Apartar", state, "hold:L1")
     out, _, _ = turn("gracias, nos vemos el 20 de marzo de 2027", state)
     assert out.text == "RAG"
+
+
+def test_despues_del_aviso_de_cupo_entiende_la_cifra_sola(lead):
+    _, state, _ = turn("20 de marzo de 2027 somos 700 personas", {})
+    out, _, _ = turn("300", state)
+    assert "300" in out.text and out.buttons

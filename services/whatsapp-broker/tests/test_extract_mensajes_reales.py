@@ -74,3 +74,37 @@ def test_dinero_e_invitados_juntos(text, budget, guests):
 def test_lo_que_ya_se_sabe_no_cambia_por_una_cifra_suelta(text):
     assert commercial.extract(text, TODAY, wants=()) == {}
     assert commercial.extract("mi presupuesto ahora es 500 mil, somos 180 personas", TODAY, wants=()) == {"budget": 500_000, "guest_count": 180}
+
+
+@pytest.mark.parametrize("text,want", [
+    ("boda el 1 de octubre de 2027 para 200 personas: 400 mil", {"guest_count": 200, "budget": 400_000, "tentative_date": "2027-10-01"}),
+    ("Boda - 15 de octubre de 2027 - Invitados: 250 - 400 mil", {"guest_count": 250, "budget": 400_000, "tentative_date": "2027-10-15"}),
+    ("250 personas: 50 niños y 200 adultos", {"guest_count": 250}), ("boda de 200 personas: 20 mesas", {"guest_count": 200}),
+    ("XV el 20 de marzo de 30 personas, presupuesto 100 mil", {"guest_count": 30, "budget": 100_000, "tentative_date": "2027-03-20"}),
+    ("Aniversario el 5 de junio de 25 personas", {"guest_count": 25, "tentative_date": "2027-06-05", "event_type": "ANIVERSARIO"}),
+    ("Invitados: 200 a 380", {"guest_count": 380}), ("Invitados: 200-250", {"guest_count": 250}), ("entre 200 y 250 personas", {"guest_count": 250}),
+    ("Boda para 10 mil personas", {"guest_count": None}), ("evento de 2 mil personas", {"guest_count": 2000}),
+    ("presupuesto de 800 pesos por persona", {"budget": None}), ("puedo dar 50 mil de enganche", {"budget": None}),
+    ("les adelanto 10 mil pesos", {"budget": None}), ("en otro salón me cotizaron 300 mil", {"budget": None}), ("20 mil dólares", {"budget": None}),
+    ("¿cuesta $800 por invitado?", {"budget": None}), ("aniversario de bodas", {"event_type": "ANIVERSARIO"}),
+    ("ya no puedo el 9 de julio, mejor el 16 de julio", {"tentative_date": "2027-07-16"}),
+    ("mejor el 9 de julio, el 16 de julio ya no puedo", {"tentative_date": "2027-07-09"}),
+    ("el 16 de julio en vez del 9 de julio", {"tentative_date": "2027-07-16"}),
+    ("no van a ser 200 invitados sino 150 invitados", {"guest_count": 150}), ("mi presupuesto ya no es 400 mil, es 500 mil", {"budget": 500_000}),
+    ("quiero ver el salón para una boda el 20 de marzo", {"tentative_date": "2027-03-20"}),
+    ("¿Puedo ir a ver el salón el 10 de enero?", {"tentative_date": None}), ("¿El anticipo se paga antes del 15 de enero?", {"tentative_date": None})])
+def test_lista_de_la_tercera_vuelta(text, want):
+    got = commercial.extract(text, TODAY)
+    assert {k: got.get(k) for k in want} == want
+
+
+@pytest.mark.parametrize("text,guests", [("¿Las mesas son de 10 personas?", None), ("llegamos unos 20 minutos tarde", None), ("20 personas más", None),
+                                         ("¿caben 300 personas?", None), ("¿y si somos 300 personas?", 300), ("mejor somos 180 personas", 180)])
+def test_una_pregunta_no_cambia_los_invitados_que_ya_se_saben(text, guests):
+    assert commercial.extract(text, TODAY, wants=()).get("guest_count") == guests
+
+
+def test_corregir_el_tipo_de_evento():
+    assert commercial.extract("no es boda, es aniversario", TODAY) == {"event_type": "ANIVERSARIO", "corrects_type": True}
+    assert commercial.extract("perdón, son XV años", TODAY) == {"event_type": "XV_ANOS", "corrects_type": True}
+    assert "corrects_type" not in commercial.extract("Boda para 200 personas", TODAY)
