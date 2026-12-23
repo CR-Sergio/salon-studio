@@ -149,3 +149,17 @@ def test_primero_contesta_el_precio(booked, monkeypatch):
     monkeypatch.setattr(tools, "estimate_quote", lambda *a: {"ok": False, "choose": ["Barra nacional", "Barra premium"]})
     out, _, _ = turn("¿Cuánto cuesta la barra libre? También quiero ver el salón", dict(KNOWN))
     assert "Barra nacional" in out.text and "Qué día y a qué hora" in out.text
+
+
+@pytest.mark.parametrize("text,when", [
+    ("Mi boda es el sábado 20 de marzo de 2027 a las 6 pm, 200 personas. ¿Cuándo puedo visitar el salón?", []),
+    ("Hola, quiero visitar el salón. Es para una boda el sábado 20 de marzo a las 5 de la tarde", []),
+    ("Hola, quiero visitar el salón para una boda el sábado 20 de marzo a las 5 de la tarde", []),
+    ("Boda de 200 personas el sábado 20 de marzo de 6 pm a 1 am, quiero agendar una visita", []),
+    ("Quiero visitar el salón el sábado. Boda el 20 de marzo, 6 pm, 200 personas", []),
+    ("Quiero visitar el salón, los XV son el 20 de marzo a las 19:00 y puedo ir el sábado a las 11", ["2026-12-26T11:00"]),
+    ("Para mi boda quiero visitar el salón el sábado a las 11", ["2026-12-26T11:00"]),
+    ("Quiero una cita, el sábado, a las 11. Es boda el 20 de marzo a las 6 pm", ["2026-12-26T11:00"])])
+def test_el_dia_y_la_hora_del_evento_no_son_los_de_la_visita(booked, new_lead, text, when):
+    turn(text, {})
+    assert booked == when and new_lead["tentative_date"] in ("2027-03-20", None)

@@ -11,8 +11,9 @@ from app import clock, hosts
 from app.db import SessionLocal
 from app.main import app
 from app.models import HostInvite, Lead, User
+from app.routers import quotations
 from tests.test_commercial_flow import env  # noqa: F401
-from tests.test_host_correo_repetido import DAY_2, _won, jobs  # noqa: F401
+from tests.test_host_correo_repetido import DAY_2, _again, _won, jobs  # noqa: F401
 from tests.test_host_reenviar_acceso_ligado import INVITE, _resend, _tokens
 
 
@@ -106,3 +107,35 @@ def test_dos_clientes_que_intercambian_correos_a_la_vez_no_se_bloquean(client, d
     for t in threads:
         t.join(20)
     assert got == [200, 200]
+
+
+def test_a_la_cuenta_que_cambia_de_correo_mientras_se_espera_no_se_liga_otro_cliente(client, db, env, jobs, monkeypatch):  # noqa: F811
+    """A Ana se le corrige el correo justo cuando Beto, que compartía su cuenta por llevar el anterior, vuelve a contratar."""
+    ana, _ = _won(client, db, env, "a@example.com", "Ana")
+    beto, quote = _won(client, db, env, "a@example.com", "Beto", DAY_2)
+    db.get(Lead, uuid.UUID(ana["id"])).email = "nuevo@example.com"
+    db.commit()
+    unlink, create, changing, threads = hosts._unlink_others, hosts.create_host_access, threading.Event(), []
+
+    def slow_unlink(*args):
+        unlink(*args)
+        changing.set()
+        threading.Event().wait(1.5)  # Beto llega y espera el candado
+
+    def resend_ana():
+        with TestClient(app) as c:
+            _resend(c, env, ana)
+
+    def after_ana_started(session, lead):
+        threads.append(threading.Thread(target=resend_ana))
+        threads[0].start()
+        assert changing.wait(10)
+        return create(session, lead)
+
+    monkeypatch.setattr(hosts, "_unlink_others", slow_unlink)
+    monkeypatch.setattr(quotations, "create_host_access", after_ana_started)
+    _again(client, env, beto, quote)
+    threads[0].join(15)
+    db.expire_all()
+    account = lambda lead: hosts.host_of(db, db.get(Lead, uuid.UUID(lead["id"]))).email  # noqa: E731
+    assert (account(ana), account(beto)) == ("nuevo@example.com", "a@example.com")

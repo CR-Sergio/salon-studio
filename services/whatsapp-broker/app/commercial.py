@@ -341,11 +341,28 @@ CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
 GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b")
 
 
+OF_EVENT = re.compile(r"\b(?:boda|evento|fiesta|xv|aniversario|celebracion)\b(?:(?!\b(?:visit|cita|recorrido|conocer|ver|ir)).)*")  # lo que sigue es del evento
+
+
+def _only_when(part: str) -> bool:
+    return visits.only_when(DATES[1].sub("#", DATES[0].sub("#", part)))
+
+
 def _visit_asked(text: str, pending: dict | None, args: dict, today: date) -> dict:
-    """Día y hora del mensaje que pide la visita, sobre lo que ya había dicho (`pending`)."""
-    t = _plain(text)
-    days = [d for _, _, d in _dates(t, today, of_event=False) if d.isoformat() != args.get("tentative_date")]
-    return _slot(days[0] if days else visits.relative_day(t, today), visits.hour(t), pending)
+    """Día y hora de la visita, sobre lo que ya había dicho (`pending`): los de la frase que la pide, las que la completan y «puedo ir el
+    sábado». Los demás son del evento."""
+    mine, follows = [], False
+    for part in CLAUSE.split(visits.spoken(_plain(text)))[::2]:
+        if any(d.isoformat() == args.get("tentative_date") for _, _, d in _dates(part, today, of_event=False)):
+            part = OF_EVENT.sub(" ", part)
+            follows = wants_visit(part) and not _dates(part, today, of_event=False)
+        else:
+            follows = wants_visit(part) or _only_when(part) and (follows or bool(GOES.search(part)))
+        if follows:
+            mine.append(OF_EVENT.sub(" ", part))
+    when = " , ".join(mine)
+    days = _dates(when, today, of_event=False)
+    return _slot(days[0][2] if days else visits.relative_day(when, today), visits.hour(when), pending)
 
 
 def _visit_answer(text: str, pending: dict, wants: list, today: date) -> tuple[dict | None, str]:
@@ -354,7 +371,7 @@ def _visit_answer(text: str, pending: dict, wants: list, today: date) -> tuple[d
     if pending.get("day") and not pending.get("stale") and re.fullmatch(r"\s*\d{1,2}\s*", t):  # contesta solo «11»
         t = f"a las {t.strip()}"
     parts = CLAUSE.split(t)
-    mine = [visits.only_when(DATES[1].sub("#", DATES[0].sub("#", p))) for p in parts]
+    mine = [_only_when(p) for p in parts]
     when, rest = " , ".join(p for p, m in zip(parts, mine) if m), "".join(p for p, m in zip(parts, mine) if not m)
     at, days = visits.hour(when), _dates(when, today, of_event=False)
     if not when or (pending.get("stale") and not at):

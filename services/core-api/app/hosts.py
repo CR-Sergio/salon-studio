@@ -36,9 +36,15 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     host = host_of(db, lead)
     email = (lead.email or placeholder_email(lead)).lower()
     db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
-    existing = db.scalar(select(User).where(User.email == email))
-    for user in sorted({u.id: u for u in (host, existing) if u}.values(), key=lambda u: u.id):  # siempre en el mismo orden
-        lock_host(db, user)
+    locked: dict = {}
+    while True:
+        existing = db.scalar(select(User).where(User.email == email))
+        pending = {u.id: u for u in (host, existing) if u and u.id not in locked}
+        if not pending:
+            break
+        for _, user in sorted(pending.items()):  # siempre en el mismo orden
+            lock_host(db, user)
+        locked |= pending  # mientras se esperaba, a la cuenta pudieron corregirle el correo: se busca otra vez
     own = bool(host) and owns_host_account(db, lead, host)
     # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
     # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
