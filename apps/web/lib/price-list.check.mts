@@ -1,0 +1,47 @@
+// Autoprueba de «Pegar lista de Excel» (DEC 23/12/2026): `npm run check:format`.
+import assert from "node:assert/strict";
+import { planPrices, type PriceRow } from "./price-list.ts";
+
+const words = {
+  categories: { BANQUETE: "Banquete", BEBIDAS: "Bebidas", SILLERIA_MOBILIARIO: "Sillería y mobiliario" },
+  units: { POR_EVENTO: "por evento", POR_PERSONA: "por persona", POR_PIEZA: "por pieza" },
+};
+const item = (key: string, item_name: string, sku: string, unit_price = "", more: Partial<PriceRow> = {}): PriceRow => ({
+  key, item_name, sku, unit_price, category: "BANQUETE", charge_unit: "POR_PERSONA", available_in_quoter: Number(unit_price) > 0, ...more,
+});
+let n = 0;
+const run = (text: string, catalog: PriceRow[] = []) => planPrices(text, catalog, words, () => `k${++n}`);
+const lines = (text: string, catalog?: PriceRow[]) => run(text, catalog).results.map((r) => (r.ok ? [r.action, r.row.item_name, r.row.unit_price] : ["error", r.why]));
+
+// Tabuladores (lo que copia Excel), con y sin encabezado, precios con $ y miles
+assert.deepEqual(lines("Banquete premium\t$1,250.50\nBarra libre\t420"), [["new", "Banquete premium", "1250.5"], ["new", "Barra libre", "420"]]);
+assert.deepEqual(lines("Precio\tConcepto\n$ 1,250\tCena"), [["new", "Cena", "1250"]]);
+// Comas: el separador de miles no parte la columna, y las comillas de un CSV se respetan
+assert.deepEqual(lines("Banquete premium, $1,250.50\n\"Mesa, redonda\",\"$2,000\"\nSilla,35,por pieza"), [
+  ["new", "Banquete premium", "1250.5"], ["new", "Mesa, redonda", "2000"], ["new", "Silla", "35"],
+]);
+// Unidad, categoría y SKU opcionales; en blanco toman el valor de siempre
+const full = run("nombre\tprecio\tunidad\tcategoría\tsku\nSilla Tiffany\t45\tPieza\tSillería y mobiliario\tSIL-9\nAgua\t30").results;
+assert.ok(full[0].ok && full[1].ok);
+assert.deepEqual([full[0].row.charge_unit, full[0].row.category, full[0].row.sku], ["POR_PIEZA", "SILLERIA_MOBILIARIO", "SIL-9"]);
+assert.deepEqual([full[1].row.charge_unit, full[1].row.category, full[1].row.available_in_quoter], ["POR_EVENTO", "BANQUETE", true]);
+// Lo que no se entiende se señala con su renglón y no entra
+assert.deepEqual(lines("Cena\t12,50\nSin precio\n\t100\nCoctel\t90\tpor litro\nPostre\t0"), [
+  ["error", "No se entiende el precio «12,50»"], ["error", "Falta el precio"], ["error", "Falta el nombre"],
+  ["error", "No se entiende la unidad «por litro»"], ["error", "El precio debe ser mayor a 0"],
+]);
+assert.equal(run("Cena\t12,50\n\nPostre\t50").results[1].line, 3);
+// Lo que ya existe (por nombre o SKU) solo cambia de precio y entra al cotizador
+const before = [item("a", "Menú 3 tiempos", "BAN-001"), item("b", "Barra libre", "BEB-001", "400", { available_in_quoter: false })];
+const done = run("menu 3 TIEMPOS\t780\nOtro nombre\t450\t\t\tbeb-001", before);
+assert.deepEqual(done.results.map((r) => r.ok && r.action), ["update", "update"]);
+assert.deepEqual(done.catalog.map((i) => [i.key, i.item_name, i.unit_price, i.available_in_quoter]), [["a", "Menú 3 tiempos", "780", true], ["b", "Barra libre", "450", false]]);
+// Repetido dentro de la misma lista: un solo concepto con el último precio
+assert.deepEqual(run("Flan\t50\nFlan\t60").catalog.map((i) => [i.item_name, i.unit_price]), [["Flan", "60"]]);
+// SKU automático que no choca con los que hay
+const auto = run("Uno\t1\nDos\t2", [item("a", "X", "NVO-1", "5")]).catalog.map((i) => i.sku);
+assert.deepEqual(auto, ["NVO-1", "NVO-2", "NVO-3"]);
+// Un concepto marcado para quitar vuelve en vez de repetir su SKU
+const back = run("Flan\t70", [item("a", "Flan", "POS-1", "50", { archived: true })]).catalog;
+assert.deepEqual(back.map((i) => [i.sku, i.unit_price, i.archived]), [["POS-1", "70", false]]);
+console.log("price-list: ok");
