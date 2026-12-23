@@ -8,6 +8,7 @@ const CHANGED = "Alguien más cambió el croquis. Se cargó la versión más rec
 const MAX_UNDO = 50;
 const KEEPALIVE_BYTES = 60_000; // el navegador rechaza más de 64 KB al salir de la página
 const OFFLINE = "No se pudo guardar el croquis. Se vuelve a intentar solo";
+const UNSEATED = "No se pudo cambiar a los invitados de mesa. Revisa cómo quedaron y vuelve a intentarlo";
 const EMPTY: Plan = { tables: [], elements: [] };
 
 const planOf = (l: EventLayout): Plan => ({
@@ -53,18 +54,23 @@ export function useLayout(eventId: string) {
   const [reloads, setReloads] = useState(0);
 
   const show = useCallback((next: Plan) => { planRef.current = next; setPlan(next); }, []);
-  const isDirty = () => saved.current !== null && !samePlan(planRef.current, saved.current.plan);
+  const unsure = useRef(false); // se mandó algo y falta la respuesta: el servidor pudo guardarlo aunque ya se haya deshecho
+  const stale = useRef(false); // falló sentar a alguien: hay que volver a preguntar cómo quedó
+  const isDirty = () => saved.current !== null && (unsure.current || !samePlan(planRef.current, saved.current.plan));
 
   /** El croquis de otra persona sustituye al de la pantalla, con su historial: deshacer sobre el viejo borraría lo suyo. */
   const replace = useCallback((next: EventLayout) => {
     saved.current = { layout: next, plan: planOf(next) };
+    unsure.current = false;
+    sentTables.current.clear();
     setLayout(next);
     show(planOf(next));
     setHistory({ past: [], future: [] });
     setReloads((n) => n + 1);
   }, [show]);
 
-  const reload = useCallback(async () => replace(await api<EventLayout>(`/events/${eventId}/layout`, { cache: "no-store" })), [eventId, replace]);
+  const fetchLayout = useCallback(() => api<EventLayout>(`/events/${eventId}/layout`, { cache: "no-store" }), [eventId]);
+  const reload = useCallback(async () => replace(await fetchLayout()), [fetchLayout, replace]);
 
   /** La respuesta de sentar a alguien. Sentar no cambia `version`: si cambió, alguien más guardó mientras tanto. */
   const adopt = useCallback((next: EventLayout) => {
@@ -84,15 +90,17 @@ export function useLayout(eventId: string) {
     const kept = new Set(sent.tables.map((t) => t.number));
     const removed = [...new Set([...before.tables.map((t) => t.number), ...sentTables.current])].filter((n) => !kept.has(n));
     kept.forEach((n) => sentTables.current.add(n));
+    unsure.current = true;
     return JSON.stringify({ version: base.version, save: { screen, seq: ++seq.current }, ...sent, removed });
   }, [screen]);
   const put = useCallback((body: string) => api<EventLayout>(`/events/${eventId}/layout`, { method: "PUT", body, keepalive: body.length < KEEPALIVE_BYTES }), [eventId]);
 
   const save = useCallback(async () => {
-    while (isDirty()) {
+    while (isDirty() && mounted.current) { // al salir se encarga `leave`
       const sent = planRef.current;
       const next = await put(bodyOf(sent));
       sentTables.current.clear();
+      unsure.current = false;
       if (planRef.current === sent) planRef.current = planOf(next);
       const editing = planRef.current;
       saved.current = { layout: next, plan: planOf(next) };
@@ -111,19 +119,21 @@ export function useLayout(eventId: string) {
 
   const load = useCallback(async () => {
     const draft = sessionStorage.getItem(draftKey);
+    let lost = "";
     if (draft) {
       try {
-        const next = await put(draft);
+        replace(await put(draft));
         sessionStorage.removeItem(draftKey);
-        return replace(next);
+        return setError("");
       } catch (e) {
-        if (!temporary(e)) {
-          sessionStorage.removeItem(draftKey);
-          setError(`Tu último cambio no se guardó. ${(e as ApiError).message}`);
-        }
+        if (temporary(e)) throw e; // sin la copia se vería un plano sin el último cambio
+        sessionStorage.removeItem(draftKey);
+        const { code, message } = e as ApiError;
+        lost = code === "LAYOUT_CHANGED" ? "Alguien más cambió el croquis después de que saliste. Revisa que tu último cambio esté" : `Tu último cambio no se guardó. ${message}`;
       }
     }
     await reload();
+    setError(lost);
   }, [draftKey, put, replace, reload]);
 
   /** Guarda lo pendiente y luego hace `step`. Si el servidor lo rechaza, vuelve a lo que él tiene; si es la red, conserva lo que se ve y reintenta. */
@@ -134,14 +144,17 @@ export function useLayout(eventId: string) {
       try {
         await save();
         if (retrying.current) { retrying.current = false; setError(""); }
+        if (stale.current) { adopt(await fetchLayout()); stale.current = false; }
         await step?.();
         return true;
       } catch (e) {
         let failed = temporary(e);
-        if (!failed) await reload().then(() => sentTables.current.clear()).catch(() => { failed = true; });
-        setError(failed ? OFFLINE : (e as ApiError).message);
-        if (failed && isDirty() && mounted.current) {
-          retrying.current = true;
+        let message = failed ? OFFLINE : (e as ApiError).message;
+        if (!failed) await reload().catch((again) => { failed = temporary(again); message = failed ? OFFLINE : (again as ApiError).message; });
+        else if (!isDirty() && step) { stale.current = true; message = UNSEATED; }
+        if (step || isDirty() || !stale.current) setError(message);
+        if (failed && (isDirty() || stale.current) && mounted.current) {
+          retrying.current = isDirty();
           clearTimeout(timer.current);
           timer.current = setTimeout(() => void again.current(), RETRY_MS);
         }
@@ -152,7 +165,7 @@ export function useLayout(eventId: string) {
     });
     queue.current = run;
     return run;
-  }, [save, reload]);
+  }, [save, reload, adopt, fetchLayout]);
   useEffect(() => { again.current = inOrder; }, [inOrder]);
 
   const later = useCallback(() => {
@@ -161,12 +174,20 @@ export function useLayout(eventId: string) {
   }, [inOrder]);
 
   useEffect(() => {
-    load().catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el croquis"));
+    let next: ReturnType<typeof setTimeout> | undefined;
+    let here = true;
+    const attempt = () => load().catch((e) => {
+      if (!here) return;
+      setError(e instanceof ApiError && !temporary(e) ? e.message : "No se pudo cargar el croquis. Se vuelve a intentar solo");
+      if (temporary(e)) next = setTimeout(attempt, RETRY_MS);
+    });
+    void attempt();
+    return () => { here = false; clearTimeout(next); };
   }, [load]);
 
   useEffect(() => {
     mounted.current = true;
-    const flush = () => { if (isDirty()) void inOrder(); };
+    const flush = () => { if (isDirty() || stale.current) void inOrder(); };
     window.addEventListener("pagehide", leave);
     window.addEventListener("online", flush);
     window.addEventListener("pageshow", flush);

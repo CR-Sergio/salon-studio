@@ -61,18 +61,21 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
     }
   }
 
+  const seen = (fields: Iterable<keyof GuestRow>) => Object.fromEntries([...fields].map((k) => [k, guest?.[k]]));
+  // Solo lo que se cambió, con lo que se veía: si el bot anotó una alergia o alguien lo movió de mesa mientras tanto, el servidor avisa
+  const body: Record<string, unknown> = {};
+  for (const k of ["group_name", "table_number", "allergies", "needs_high_chair", "party_size"] as const) if (form[k] !== guest?.[k]) body[k] = form[k];
+  if (confirmed && ("party_size" in body || JSON.stringify(form.menu_counts) !== JSON.stringify(guest?.menu_counts))) body.menu_counts = form.menu_counts;
+  const unsaved = Object.keys(body).length > 0;
+
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    // Solo lo que se cambió, con lo que se veía: si el bot anotó una alergia o alguien lo movió de mesa mientras tanto, el servidor avisa
-    const body: Record<string, unknown> = {};
-    for (const k of ["group_name", "table_number", "allergies", "needs_high_chair", "party_size"] as const) if (form[k] !== guest?.[k]) body[k] = form[k];
-    if (confirmed && ("party_size" in body || JSON.stringify(form.menu_counts) !== JSON.stringify(guest?.menu_counts))) body.menu_counts = form.menu_counts;
     const looked = new Set([...Object.keys(body), ...("party_size" in body || "menu_counts" in body ? ["party_size", "menu_counts", "rsvp_status"] : [])]) as Set<keyof GuestRow>;
-    body.seen = Object.fromEntries([...looked].map((k) => [k, guest?.[k]]));
+    body.seen = seen(looked);
     run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}`, { method: "PATCH", body: JSON.stringify(body) }));
   };
   const rsvp = (action: "CONFIRM" | "DECLINE") =>
-    run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}/rsvp`, { method: "POST", body: JSON.stringify({ action, dish }) }));
+    run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}/rsvp`, { method: "POST", body: JSON.stringify({ action, dish, seen: seen(["rsvp_status", "party_size", "menu_counts"]) }) }));
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="guest-edit-title"
@@ -132,6 +135,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
         <fieldset className="space-y-2 border-t border-outline pt-4">
           <legend className="text-label text-on-surface-variant">Respuesta registrada por el salón</legend>
           <p className="text-on-surface-variant">Para cuando el invitado no puede responder por WhatsApp (por ejemplo, después de la fecha límite).</p>
+          {unsaved && <p role="status" className="font-semibold text-on-surface">Primero guarda los cambios de arriba.</p>}
           <div className="flex flex-wrap items-center gap-2">
             <label className="w-full space-y-1 sm:flex sm:items-center sm:gap-2 sm:space-y-0">
               <span className="whitespace-nowrap text-label text-on-surface-variant">Platillo de la fila</span>
@@ -139,9 +143,9 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
                 {menu.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
               </select>
             </label>
-            <button type="button" disabled={busy || !dish} onClick={() => rsvp("CONFIRM")}
+            <button type="button" disabled={busy || !dish || unsaved} onClick={() => rsvp("CONFIRM")}
               className="rounded-control bg-success px-3 py-2 font-semibold text-white disabled:opacity-60">Confirmar asistencia</button>
-            <button type="button" disabled={busy || form.rsvp_status === "DECLINED"}
+            <button type="button" disabled={busy || unsaved || form.rsvp_status === "DECLINED"}
               onClick={async () => {
                 if (await confirm({ title: "Declinar la fila", message: `${form.first_name} quedará como "No asiste" y su pase dejará de servir.`, confirmLabel: "Declinar" }))
                   rsvp("DECLINE");

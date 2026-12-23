@@ -320,9 +320,50 @@ test("B02: nada se pierde si la red traga la respuesta, si se recarga enseguida 
   await page.reload();
   await expect(count).toContainText("2 mesas montadas");
 
+  // deshacer algo que el servidor ya guardó, aunque su respuesta no llegara
+  lost = false;
+  await page.route("**/layout", async (r) => {
+    if (r.request().method() !== "PUT" || lost) return r.continue();
+    lost = true;
+    await r.fetch();
+    await r.abort();
+  });
+  await round.click();
+  await expect(status).toHaveText("Sin guardar");
+  await page.getByRole("button", { name: "Deshacer" }).click();
+  await expect(status).toHaveText("Todo guardado", { timeout: 10_000 });
+  await page.unroute("**/layout");
+  await page.reload();
+  await expect(count).toContainText("2 mesas montadas");
+
+  // con la red lenta, salir a medio guardado y volver no es «alguien más»
+  await page.route("**/layout", async (r) => { if (r.request().method() === "PUT") await new Promise((done) => setTimeout(done, 700)); await r.continue(); });
+  await page.getByRole("button", { name: "Agregar: Barra" }).click();
+  await expect(status).toHaveText("Guardando…");
+  await page.waitForTimeout(600); // el primero ya va en camino
+  await page.getByRole("button", { name: "Agregar: Entrada" }).click();
+  await page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: "Eventos" }).click();
+  await expect(page).toHaveURL(/\/eventos$/);
+  await page.goBack();
+  await expect(count).toBeVisible();
+  await page.getByRole("button", { name: "Agregar: Pista de baile" }).click();
+  await page.waitForTimeout(1_500);
+  await expect(status).toHaveText("Todo guardado", { timeout: 10_000 });
+  await expect(page.getByText(/Alguien más/)).toHaveCount(0);
+  await expect(page.getByLabel("Ver la ficha de").locator("option")).toHaveCount(1 + 2 + 4);
+  await page.unroute("**/layout");
+
+  await page.route("**/seating", (r) => r.abort());
+  await page.getByLabel("Ver la ficha de").selectOption({ index: 1 });
+  await page.getByRole("button", { name: /^Sentar a/ }).first().click();
+  await expect(page.getByText(/No se pudo cambiar a los invitados de mesa/)).toBeVisible();
+  await page.unroute("**/seating");
+
   await page.route("**/layout", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
   await round.click();
   await expect(status).toHaveText("Sin guardar");
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await page.getByRole("alertdialog", { name: "Hay cambios sin guardar" }).getByRole("button", { name: "Cancelar" }).click();
   const out = page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: "Eventos" });
   await out.click();
   const ask = page.getByRole("alertdialog", { name: "Hay cambios sin guardar" });

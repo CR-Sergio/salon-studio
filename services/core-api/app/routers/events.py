@@ -18,7 +18,7 @@ from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, Hos
 from app.routers.guest_tools import _pass_messages, apply_and_save, lock_guest, row_of
 from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
-from app.schemas import EventDetailsIn, GuestPatch, ManualRsvpIn
+from app.schemas import NO_NUL, EventDetailsIn, GuestPatch, ManualRsvpIn
 from app.security import require_roles
 from app.tenant_settings import event_label, settings_of
 
@@ -167,7 +167,7 @@ def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User 
 
 
 @router.get("/{event_id}/guests", summary="B03: invitados con estado, pases, reparto, grupo, mesa, alergias y silla para bebé")
-def list_guests(event_id: uuid.UUID, rsvp_status: RsvpStatus | None = Query(None, alias="status"), group: str | None = Query(None, max_length=120),
+def list_guests(event_id: uuid.UUID, rsvp_status: RsvpStatus | None = Query(None, alias="status"), group: str | None = Query(None, max_length=120, pattern=NO_NUL),
                 user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _event(db, user, event_id)
     q = select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id).where(Guest.event_id == event.id)
@@ -191,6 +191,12 @@ def _menu(db: Session, event: Event) -> list[dict]:
     return list(d.menu_options) if d else []
 
 
+def _reject_unseen(db: Session, guest: Guest, seen: dict | None) -> None:
+    now = _guest_out(guest, None, _tables(db, guest.event_id))
+    if any(now[field] != value for field, value in (seen or {}).items()):
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "GUEST_CHANGED", "message": f"La fila de {guest.first_name} cambió mientras la editabas. Ya ves lo más reciente: revisa y vuelve a guardar"})
+
+
 @router.patch("/{event_id}/guests/{guest_id}", summary="B03: corrige grupo, mesa, alergias, silla, pases y reparto (no el RSVP)")
 def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event, sent = _event(db, user, event_id), body.model_fields_set
@@ -198,9 +204,7 @@ def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user
         lock_layout(db, event.id)
     guest, event = _guest_in_event(db, event, guest_id)
     _reject_finished(event)
-    current = _guest_out(guest, None, _tables(db, event.id))
-    if any(current[field] != value for field, value in (body.seen or {}).items()):
-        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "GUEST_CHANGED", "message": f"La fila de {guest.first_name} cambió mientras la editabas. Ya ves lo más reciente: revisa y vuelve a guardar"})
+    _reject_unseen(db, guest, body.seen)
     before = (guest.table_id, guest.party_size)
     if "party_size" in sent or "menu_counts" in sent:
         invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
@@ -231,6 +235,7 @@ def manual_rsvp(event_id: uuid.UUID, guest_id: uuid.UUID, body: ManualRsvpIn, us
     guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
     if body.action == "CONFIRM" and not body.dish:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Elige el platillo de la fila")
+    _reject_unseen(db, guest, body.seen)
     inv_id = db.scalar(select(Invitation.id).where(Invitation.guest_id == guest.id)) or uuid.uuid4()
     tap = guest_flow.PickDish(inv_id, body.dish) if body.action == "CONFIRM" else guest_flow.Decline(inv_id)
     out = apply_and_save(db, guest, event, tap, deadline_applies=False)

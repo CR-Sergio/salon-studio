@@ -470,14 +470,14 @@ class QuotationOut(QuotationSummary):
 
 
 # ---------- Sprint 11 · invitados (SPRINT11_DISENO §3, P-44) ----------
+NO_NUL = r"^[^\x00]*$"  # PostgreSQL no guarda \u0000
+
+
 class MenuOption(BaseModel):  # P-44 · Op §2.4 / §3.3
     code: str = Field(pattern=r"^[A-Z0-9_]{1,20}$")  # lo que se guarda en GUESTS.selected_menu y en menu_counts
-    name: str = Field(min_length=1, max_length=60)
-    button: str = Field(min_length=1, max_length=20)  # título del botón de WhatsApp (límite de Meta, Q4)
-    description: str | None = Field(default=None, max_length=72)
-
-
-NO_NUL = r"^[^\x00]*$"  # PostgreSQL no guarda \u0000
+    name: str = Field(min_length=1, max_length=60, pattern=NO_NUL)
+    button: str = Field(min_length=1, max_length=20, pattern=NO_NUL)  # título del botón de WhatsApp (límite de Meta, Q4)
+    description: str | None = Field(default=None, max_length=72, pattern=NO_NUL)
 
 
 class EventDetailsIn(BaseModel):  # P-44 · EVENT_DETAILS
@@ -495,6 +495,10 @@ class EventDetailsIn(BaseModel):  # P-44 · EVENT_DETAILS
         return self
 
 
+# lo que se veía al abrir la ficha: si el invitado o el croquis ya lo cambiaron, 409 en vez de borrarlo
+SeenGuest = dict[Literal["group_name", "table_number", "allergies", "needs_high_chair", "party_size", "menu_counts", "rsvp_status"], Any]
+
+
 class GuestPatch(BaseModel):  # B03 · §6.1 (no cambia rsvp_status: eso solo lo hace el invitado)
     group_name: str | None = Field(default=None, max_length=120, pattern=NO_NUL)
     table_number: int | None = Field(default=None, ge=1, le=9999)
@@ -502,13 +506,13 @@ class GuestPatch(BaseModel):  # B03 · §6.1 (no cambia rsvp_status: eso solo lo
     needs_high_chair: bool | None = None
     party_size: int | None = Field(default=None, ge=1, le=20)
     menu_counts: dict[str, Annotated[int, Field(ge=0, le=20)]] | None = None
-    # lo que se veía al abrir la ficha: si el invitado o el croquis ya lo cambiaron, 409 en vez de borrarlo
-    seen: dict[Literal["group_name", "table_number", "allergies", "needs_high_chair", "party_size", "menu_counts", "rsvp_status"], Any] | None = None
+    seen: SeenGuest | None = None
 
 
 class ManualRsvpIn(BaseModel):  # Q25: el salón confirma o declina desde B03 con la misma regla
     action: Literal["CONFIRM", "DECLINE"]
     dish: str | None = Field(default=None, pattern=r"^[A-Z0-9_]{1,20}$")
+    seen: SeenGuest | None = None
 
 
 # ---------- Fase 4 · croquis (Operativo §2.4, B02) ----------

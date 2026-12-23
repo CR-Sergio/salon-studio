@@ -73,6 +73,7 @@ export function Topbar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => 
           </div>
           <button
             type="button"
+            data-leave
             onClick={async () => {
               await session.logout();
               router.replace("/login");

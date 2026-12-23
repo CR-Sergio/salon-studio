@@ -36,7 +36,7 @@ Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis,
 
 **Si falla la red**, el cambio se queda en pantalla como «Sin guardar» y se reintenta solo. Cada pantalla abierta numera sus guardados: si la red pierde una respuesta, el servidor reconoce la repetición y no la toma por otra persona. Al recargar o salir se manda el plano final y se deja una copia en la pestaña, que se repite al volver a abrir el croquis. Salir con «Sin guardar» pregunta antes. Si alguien más guardó antes, se carga lo suyo y se vacía el historial: deshacer sobre el plano viejo borraría sus cambios.
 
-**Sentar o corregir a alguien que otra persona ya movió** se rechaza (`GUEST_MOVED`, `GUEST_CHANGED`): la pantalla manda lo que veía y el servidor lo compara. Así una corrección en B03 tampoco borra la alergia que el bot anotó mientras la ficha estaba abierta.
+**Sentar o corregir a alguien que otra persona ya movió** se rechaza (`GUEST_MOVED`, `GUEST_CHANGED`): la pantalla manda lo que veía y el servidor lo compara. Así una corrección en B03 tampoco borra la alergia que el bot anotó mientras la ficha estaba abierta. «Confirmar asistencia» y «No asistirá» usan la misma comparación.
 
 **Avisos que no impiden guardar** (`lib/layout-geometry.ts`): pasillo menor a 1.20 m y figuras encimadas. El pasillo se mide entre sillas ocupadas: 0.45 m por silla en cada lado con lugares.
 

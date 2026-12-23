@@ -244,6 +244,8 @@ def test_la_misma_pantalla_repite_un_guardado_cuya_respuesta_se_perdio(client, b
     assert save(mine, 4, 0, table(5, 9, 14)).status_code == 409  # ya guardó alguien más
     assert save(mine, 5, 4, table(5, 9, 14)).status_code == 200
     assert save(mine, 6, 3, table(6, 14, 14)).status_code == 409  # la versión 3 es de antes del cambio ajeno
+    assert b02["save"](5, [table(7, 14, 14)]).status_code == 200  # otro cliente, sin identificarse
+    assert save(mine, 7, 5, table(8, 14, 5)).status_code == 409
 
 
 def test_sentar_a_quien_otra_persona_ya_movio_se_rechaza(client, b02, db):
@@ -271,6 +273,8 @@ def test_corregir_una_fila_que_cambio_mientras_tanto_se_rechaza(client, b02, db)
     r = client.patch(url, json={"allergies": "Nueces y vegetariana", "seen": {"allergies": "Nueces", "rsvp_status": "PENDING"}}, headers=b02["h"])
     assert r.json()["allergies"] == "Nueces y vegetariana"
     assert client.patch(url, json={"allergies": "a\x00"}, headers=b02["h"]).status_code == 422
+    r = client.post(url + "/rsvp", json={"action": "CONFIRM", "dish": "RES", "seen": {"menu_counts": {"RES": 1}, "rsvp_status": "CONFIRMED"}}, headers=b02["h"])
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "GUEST_CHANGED")
 
 
 def test_la_base_no_acepta_una_mesa_a_medias(b02, db):  # migración 0031

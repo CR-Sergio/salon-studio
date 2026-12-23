@@ -395,3 +395,27 @@ test("al arrancar se borra la lista de un evento que pasó hace más de 3 días"
   await createStore(x.ports).start();
   assert.deepEqual(names(x), []);
 });
+
+test("tras un corte breve, el primer escaneo ya sabe lo que entró por la otra puerta", async () => {
+  const { w, store, saved } = await atTheDoor();
+  w.online = false;
+  await store.sync();
+  assert.equal(store.getState().connection, "OFFLINE");
+  w.online = true;
+  elsewhere(saved, "a", 4);
+  await store.refresh();
+  assert.equal(await store.enter("a", 1, "QR"), "FULL");
+});
+
+test("cerrar sesión a la mitad de guardar la lista no la deja en el teléfono", async () => {
+  const x = await atTheDoor();
+  const keys = x.ports.storage.keys;
+  let first = true;
+  x.ports.storage.keys = async () => { const slow = first; first = false; const k = await keys(); if (slow) await tick(30); return k; };
+  const syncing = x.store.sync();
+  await tick(5);
+  await x.store.signOut();
+  await syncing;
+  await tick(40);
+  assert.deepEqual(names(x), []);
+});

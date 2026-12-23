@@ -288,9 +288,9 @@ export function createStore(ports: Ports) {
       return "SAVED";
     },
 
-    /** Con red, trae lo que registraron las otras puertas antes de dejar pasar. Si no contesta a tiempo, decide la lista del teléfono. */
+    /** Trae lo que registraron las otras puertas antes de dejar pasar. Si no contesta a tiempo, decide la lista del teléfono. */
     async refresh(): Promise<void> {
-      if (state.connection !== "ONLINE") return;
+      if (state.connection === "SIGNED_OUT" || state.connection === "REFUSED") return; // «Sin conexión» puede ser de hace 15 s: se intenta
       const latest = (running ?? Promise.resolve()).then(() => store.sync()); // la que ya corría pudo preguntar antes
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([latest, new Promise<void>((done) => { timer = setTimeout(done, FRESH_MS); })]);
