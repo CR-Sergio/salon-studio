@@ -3,13 +3,14 @@
 // B04 · Propuesta en línea (Op §2.3; mockup B04-propuesta-pago). Enlace firmado sin sesión: el cliente revisa el
 // desglose congelado, acepta los términos y la fecha queda apartada 48 h. El anticipo es MANUAL (P-16): lo registra
 // el ejecutivo en A06; por eso no hay métodos de pago aquí (la pasarela queda pendiente antes de producción).
-import { use, useEffect, useState } from "react";
-import { CATEGORY_LABEL, EVENT_TYPE_LABEL, PAYMENT_KIND_LABEL, api, type CatalogCategory, type EventType, type PaymentKind } from "@/lib/api";
+import { use, useEffect, useLayoutEffect, useState } from "react";
+import { CATEGORY_LABEL, PAYMENT_KIND_LABEL, api, type CatalogCategory, type EventType, type PaymentKind } from "@/lib/api";
+import { applyBrand, type Brand } from "@/lib/brand";
 import { cents, dateTime, setSalonTimeZone, shortDate } from "@/lib/format";
 
 type Amount = { percentage: string; amount: string };
 interface Proposal {
-  tenant: string; timezone: string; folio: string; status: "SENT" | "ACCEPTED" | "EXPIRED"; valid_until: string | null; client: string;
+  tenant: string; brand: Brand; event_type_label: string | null; timezone: string; folio: string; status: "SENT" | "ACCEPTED" | "EXPIRED"; valid_until: string | null; client: string;
   event_type: EventType | null; event_date: string | null; location: string | null; guests: number | null; executive: string | null;
   items: { name: string; category: CatalogCategory; quantity: string; unit_price: string; total: string }[];
   breakdown: {
@@ -41,6 +42,9 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
     api<Proposal>(path).then(show).catch((e) => setError(e.message));
   }, [path]);
 
+  const brand = p?.brand;
+  useLayoutEffect(() => (brand ? applyBrand(brand) : undefined), [brand]);
+
   async function accept() {
     setSending(true);
     setError("");
@@ -63,8 +67,8 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
   const deposit = p.breakdown.payments.find((x) => x.kind === "DEPOSIT");
   const groups = [...new Set(p.items.map((i) => i.category))].map((c) => [c, p.items.filter((i) => i.category === c)] as const);
   const sum = p.items.reduce((s, i) => s + Number(i.total), 0);
-  const [brand, tagline] = p.tenant.split("·").map((s) => s.trim());
-  const subtitle = `${p.event_type ? EVENT_TYPE_LABEL[p.event_type] : "Evento"}: celebración diseñada a medida con banquetería y ambientación.`;
+  const { name, tagline, logo_url, contact_phone, contact_email, website, proposal_note } = p.brand;
+  const subtitle = `${p.event_type_label ?? "Evento"}: celebración diseñada a medida con banquetería y ambientación.`;
   const facts: [string, string, string][] = [
     ["apartment", "Recinto", p.location ?? "Por definir"], ["calendar_month", "Fecha", p.event_date ? shortDate(p.event_date) : "Por definir"],
     ["groups", "Aforo cotizado", p.guests ? `${p.guests} invitados` : "—"], ["person", "Coordinadora", p.executive ?? "Tu asesor"],
@@ -74,9 +78,10 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
     <main className="mx-auto min-h-screen max-w-md bg-background pb-28">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b border-outline/60 bg-surface/95 px-4 py-3 backdrop-blur">
         <div className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-navy font-display text-white" aria-hidden>{brand[0]}</span>
+          {logo_url ? <img src={logo_url} alt="" className="h-9 max-w-24 object-contain" />
+            : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-navy font-display text-white" aria-hidden>{name[0]}</span>}
           <div className="leading-tight">
-            <p className="text-label uppercase">{brand}</p>
+            <p className="text-label uppercase">{name}</p>
             {tagline && <p className="text-label font-normal text-on-surface-variant">{tagline}</p>}
           </div>
         </div>
@@ -191,6 +196,16 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>account_balance</span>{p.payment.title}</h2>
           <p className="mt-2 text-on-surface-variant">{p.payment.text}</p>
         </section>}
+        {(proposal_note || contact_phone || contact_email || website) && (
+          <section aria-label={`Contacto de ${name}`} className="rounded-card border border-outline bg-surface p-4 text-on-surface-variant shadow-card">
+            {proposal_note && <p className="whitespace-pre-line">{proposal_note}</p>}
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-semibold text-gold-ink">
+              {contact_phone && <a href={`tel:${contact_phone.replace(/[^+\d]/g, "")}`}>{contact_phone}</a>}
+              {contact_email && <a href={`mailto:${contact_email}`} className="break-all">{contact_email}</a>}
+              {website && <a href={website} target="_blank" rel="noreferrer" className="break-all">{website.replace(/^https?:\/\//, "")}</a>}
+            </p>
+          </section>
+        )}
       </div>
 
       {deposit && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && !p.date_passed && (

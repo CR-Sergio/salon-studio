@@ -1,6 +1,7 @@
 // La paleta sale del servidor (core-api/app/branding.py): aquí solo se pide mientras se teclea un color.
 import { useEffect, useState } from "react";
-import { companyConfig, type CompanyConfig, type Palette } from "@/lib/company-config";
+import type { Palette } from "@/lib/brand";
+import { companyConfig, type CompanyConfig } from "@/lib/company-config";
 import { isColor } from "./draft";
 
 export function usePalette(primary: string, dark: string, saved: CompanyConfig["brand"] | undefined) {

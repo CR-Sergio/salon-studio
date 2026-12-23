@@ -295,7 +295,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
 
     if lead["missing"] and (args or not state.get("asked")):
         state["asked"] = True
-        tipo = LABEL.get(lead.get("event_type") or "", "evento")
+        tipo = lead.get("event_type_label") or LABEL.get(lead.get("event_type") or "", "evento")
         known = f"¡Qué gusto que nos consideres para tu {tipo}!" if lead.get("event_type") else "Con gusto te ayudo."
         ask = ", ".join(FIELD_Q[f] for f in lead["missing"])
         return done([Out(f"{known} Para revisar disponibilidad y calibrar tu propuesta, ¿me compartes {ask}?")])

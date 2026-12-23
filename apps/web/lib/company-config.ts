@@ -1,9 +1,9 @@
 // Personalización por empresa (DEC 23/12/2026) · contrato de core-api/app/routers/company_config.py
+import type { Palette } from "@/lib/brand";
 import { api, type BusinessRules, type CatalogCategory, type ChargeUnit, type EventType, type Limits, type Module, type Stage, type TenantAdmin } from "@/lib/api";
 
 export type SectionKey = "company" | "brand" | "plan" | "crm" | "rules" | "locations" | "catalog" | "users" | "whatsapp";
 
-export interface Palette { primary: string; soft: string; ink: string; dark: string }
 export interface CompanyInfo { name: string; timezone: string; contact_phone: string | null; contact_email: string | null; website: string | null }
 export interface BrandInfo { brand_name: string; tagline: string | null; primary_color: string; dark_color: string; proposal_note: string | null }
 export interface EventTypeSetting { code: EventType; label: string; active: boolean }
@@ -13,7 +13,7 @@ export interface CatalogRow {
   id?: string; category: CatalogCategory; item_name: string; sku: string; charge_unit: ChargeUnit; unit_price: string; available_in_quoter: boolean; archived?: boolean;
 }
 export interface UserRow { id?: string; full_name: string; email: string; role: "ADMIN" | "SALES"; password?: string }
-export interface CheckItem { section: SectionKey; done: boolean; detail: string }
+export interface CheckItem { section: SectionKey; done: boolean; reviewed: boolean; detail: string }
 
 export interface CompanyConfig {
   tenant: TenantAdmin;

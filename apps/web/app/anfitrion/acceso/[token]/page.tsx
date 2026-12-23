@@ -3,11 +3,12 @@
 // P-43: el anfitrión abre el enlace de un solo uso que le llegó por WhatsApp al confirmar su fecha (anticipo
 // registrado → WON) y define su contraseña (y su correo, si no lo había dado). Sin sesión; luego entra por /login.
 import Link from "next/link";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useLayoutEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { api } from "@/lib/api";
+import { applyBrand, type Brand } from "@/lib/brand";
 
-interface Invite { tenant: string; name: string; needs_email: boolean }
+interface Invite { tenant: string; brand: Brand; name: string; needs_email: boolean }
 
 export default function HostAccessPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -20,6 +21,9 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
   useEffect(() => {
     api<Invite>(path).then(setInvite).catch((e) => setError(e.message));
   }, [path]);
+
+  const brand = invite?.brand;
+  useLayoutEffect(() => (brand ? applyBrand(brand) : undefined), [brand]);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -43,7 +47,8 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
   return (
     <main className="grid min-h-screen place-items-center bg-background px-4">
       <section className="w-full max-w-sm rounded-card border border-outline bg-surface p-6 shadow-card">
-        <span className="material-symbols-outlined text-3xl text-gold" aria-hidden>celebration</span>
+        {brand?.logo_url ? <img src={brand.logo_url} alt={brand.name} className="h-12 max-w-40 object-contain" />
+          : <span className="material-symbols-outlined text-3xl text-gold" aria-hidden>celebration</span>}
         <h1 className="mt-2 font-display text-[26px] leading-8">Tu panel de anfitrión</h1>
         {done ? (
           <>

@@ -28,6 +28,7 @@ from app.routers import quotations as qr
 from app.routers.business_rules import expire_due_quotations, get_rules
 from app.routers.whatsapp import _tenant, signed_body
 from app.schemas import QuotationCreate, QuotationUpdate
+from app.tenant_settings import own_event_label, settings_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/tools", include_in_schema=False)
 BOT = "Bot de WhatsApp"
@@ -54,7 +55,7 @@ def _missing(lead: Lead) -> list[str]:
 def _lead_out(db: Session, lead: Lead) -> dict:
     return {"lead_id": str(lead.id), "stage": lead.stage.value, "has_current_event": has_current_event(db, lead),
             "first_name": lead.first_name, "missing": _missing(lead),
-            "event_type": lead.event_type.value if lead.event_type else None, "guest_count": lead.guest_count,
+            "event_type": lead.event_type.value if lead.event_type else None, "event_type_label": own_event_label(settings_of(db, lead.tenant_id), lead.event_type), "guest_count": lead.guest_count,
             "tentative_date": lead.tentative_date.isoformat() if lead.tentative_date else None,
             "budget": str(lead.budget) if lead.budget is not None else None}
 

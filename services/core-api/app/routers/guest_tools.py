@@ -15,6 +15,7 @@ from app.db import get_db
 from app.models import (Event, EventDetails, EventStatus, EventTable, EventType, Guest, Invitation, Lead, Location, Module, RsvpStatus, Tenant,
                         WaContact)
 from app.routers.whatsapp import signed_body
+from app.tenant_settings import brand_of, settings_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
 PASS_URL_SECONDS = 24 * 3600  # Meta baja la imagen al enviar; el enlace no tiene que vivir más
@@ -74,7 +75,8 @@ def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetail
     table_text = f"Mesa {table}" if table else "Mesa por asignar"
     pases = "1 pase" if guest.party_size == 1 else f"{guest.party_size} pases"
     dishes = counts_text(guest.menu_counts, details.menu_options)
-    png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title)
+    png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title,
+                            colors=brand_of(db.get(Tenant, event.tenant_id), settings_of(db, event.tenant_id)).palette)
     key = f"passes/{event.tenant_id}/{guest.id}.png"
     storage.put(key, png, "image/png")
     out = [{"image": {"url": storage.presign(key, "public", "get", PASS_URL_SECONDS),

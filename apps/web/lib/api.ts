@@ -2,6 +2,8 @@
 // DEC 12/11/2026 (Paso 0): sesión en cookie httpOnly + SameSite=Strict que pone el core-api; la web no ve el token.
 // /api/v1 es del mismo origen (proxy de next.config.mjs). Las peticiones que modifican repiten la cookie legible
 // salon_csrf en X-CSRF-Token (doble envío firmado; el core-api la valida).
+import type { Brand } from "@/lib/brand";
+
 const API_BASE = "/api/v1";
 const CSRF_COOKIE = "salon_csrf";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -96,6 +98,9 @@ export interface TenantPlan {
   modules: Module[]; // efectivos: contratados y no apagados en este entorno
   contracted_modules: Module[];
   limits: Partial<Limits>;
+  brand: Brand; // DEC 23/12/2026: personalización por empresa
+  event_types: { code: EventType; label: string; active: boolean }[];
+  stage_labels: Record<Stage, string>;
 }
 
 export interface User {

@@ -176,6 +176,7 @@ class UserRowOut(BaseModel):
 class CheckOut(BaseModel):
     section: str
     done: bool
+    reviewed: bool  # alguien la guardó después de la plantilla
     detail: str
 
 
@@ -240,7 +241,7 @@ def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catal
     wants_whatsapp = {Module.WHATSAPP_COMERCIAL.value, Module.WHATSAPP_INVITADOS.value} & set(modules.contracted(t))
     rows = [
         ("company", bool(s.contact_phone or s.contact_email), "Nombre y contacto listos", "Falta el teléfono o el correo de contacto"),
-        ("brand", bool(s.primary_color or s.logo_version), "Marca propia", "Usa los colores de Salón Studio"),
+        ("brand", bool(s.logo_version) or "brand" in touched, "Marca propia", "Falta el logo o revisar los colores"),
         ("plan", True, f"{len(modules.contracted(t)) - 1} módulos además del núcleo", ""),
         ("crm", True, "Tipos de evento y etapas listos", ""),
         ("rules", "rules" in touched, "Reglas revisadas", "Reglas iniciales sin revisar"),
@@ -250,7 +251,7 @@ def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catal
     ]
     if wants_whatsapp:
         rows.append(("whatsapp", channel is not None, "Canal conectado", "Falta conectar el número de WhatsApp"))
-    return [CheckOut(section=name, done=done, detail=yes if done else no) for name, done, yes, no in rows]
+    return [CheckOut(section=name, done=done, reviewed=name in touched, detail=yes if done else no) for name, done, yes, no in rows]
 
 
 def _config_out(db: Session, t: Tenant) -> ConfigOut:

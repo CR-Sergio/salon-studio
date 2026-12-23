@@ -49,5 +49,10 @@ def event_label(s: TenantSettings, code: str | None) -> str | None:
     return next((t["label"] for t in event_types_of(s) if t["code"] == code), None)
 
 
+def own_event_label(s: TenantSettings, event_type: EventType | None) -> str | None:
+    """El nombre solo si la empresa puso uno: sin él, el bot usa los suyos ("tu boda", "tu evento corporativo")."""
+    return (s.event_types or {}).get(event_type.value, {}).get("label") if event_type else None
+
+
 def stage_labels_of(s: TenantSettings) -> dict[str, str]:
     return {stage.value: (s.stage_labels or {}).get(stage.value) or label for stage, label in STAGE_LABEL.items()}

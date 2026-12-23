@@ -153,7 +153,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
     const check = config.checklist.find((c) => c.section === s.check);
     if (isDirty(s.id)) return { icon: "edit", cls: "text-gold", text: "Sin guardar" };
     if (!check) return { icon: "remove", cls: "text-on-surface-variant", text: "No contratado" };
-    if (check.done && FROM_TEMPLATE.includes(s.check)) return { icon: "check", cls: "text-on-surface-variant", text: "Con los valores de la plantilla" };
+    if (check.done && !check.reviewed && FROM_TEMPLATE.includes(s.check)) return { icon: "check", cls: "text-on-surface-variant", text: "Con los valores de la plantilla" };
     return check.done ? { icon: "check_circle", cls: "text-success", text: check.detail || "Listo" } : { icon: "error", cls: "text-error", text: check.detail };
   };
   const done = config.checklist.length - missing.length;
@@ -271,7 +271,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
             <h2 className="font-display text-2xl">{current.label}</h2>
             <p className="text-on-surface-variant">{current.intro}</p>
             {state(current).icon === "error" && !current.rules && <p className="mt-2 flex items-center gap-2 rounded-control bg-gold-soft/40 px-3 py-2 text-gold-ink"><Icon name="pending" />{state(current).text}</p>}
-            {FROM_TEMPLATE.includes(current.check) && !isDirty(current.id) && <p className="mt-1 text-label text-on-surface-variant">Con los valores de la plantilla. Cámbialos solo si la empresa trabaja distinto.</p>}
+            {FROM_TEMPLATE.includes(current.check) && !config.checklist.find((c) => c.section === current.check)?.reviewed && !isDirty(current.id) && <p className="mt-1 text-label text-on-surface-variant">Con los valores de la plantilla. Cámbialos solo si la empresa trabaja distinto.</p>}
             {current.rules && (rulesDone ? <p className="mt-1 text-label text-success">Reglas revisadas (una sola marca para: {ruleScreens}).</p> : (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-control bg-gold-soft/40 px-3 py-2 text-gold-ink">
                 <p className="min-w-56 flex-1">Reglas iniciales sin revisar. Una sola revisión cubre: {ruleScreens}.</p>

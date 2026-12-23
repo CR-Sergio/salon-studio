@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { MODULE_LABEL, PROVIDER_LABEL, STAGES, api, type AiProvider, type Module, type TenantAdmin } from "@/lib/api";
 import { LIMITS, isColor, type Draft } from "./draft";
-import type { Palette } from "@/lib/company-config";
+import type { Palette } from "@/lib/brand";
 import { Card, Field, Icon, card, ghost, type Set } from "./fields";
 
 type Props = { draft: Draft; set: Set };

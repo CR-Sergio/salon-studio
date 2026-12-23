@@ -1,12 +1,14 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { NewLeadDialog } from "@/components/NewLeadDialog";
 import { PortalContext } from "@/components/PortalContext";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { api, session, type Location, type Module, type User } from "@/lib/api";
+import { applyBrand } from "@/lib/brand";
+import { setCompanyLabels } from "@/lib/company-labels";
 import { setSalonTimeZone } from "@/lib/format";
 
 const LOCATION_KEY = "salon.location";
@@ -34,12 +36,16 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
       .then((me) => {
         if (me.role === "PLATFORM_OWNER") return router.replace("/plataforma");
         setSalonTimeZone(me.tenant?.timezone); // antes de pintar: las pantallas formatean en la zona del salón
+        if (me.tenant) setCompanyLabels(me.tenant); // igual: los nombres de eventos y etapas de la empresa
         setUser(me);
         if (me.role !== "HOST") reloadLocations(); // los recintos son del salón: al anfitrión le contesta 403
       })
       .catch(() => router.replace("/login"));
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");
   }, [router, reloadLocations]);
+
+  const brand = user?.tenant?.brand;
+  useLayoutEffect(() => (brand ? applyBrand(brand) : undefined), [brand]);
 
   const setActiveLocationId = (id: string) => {
     setActive(id);

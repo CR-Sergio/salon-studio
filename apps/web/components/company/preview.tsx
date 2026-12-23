@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { STAGES, type CatalogCategory, type Module } from "@/lib/api";
 import { cents, plural } from "@/lib/format";
-import type { Palette } from "@/lib/company-config";
+import type { Palette } from "@/lib/brand";
 import type { Draft, PreviewKind, SectionId } from "./draft";
 import { Icon } from "./fields";
 
