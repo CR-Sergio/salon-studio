@@ -5,6 +5,7 @@ Sistema para salones de eventos: prospectos (CRM), cotizador con PDF, calendario
 Esta página dice **qué hay que crear para que la app funcione al 100 % con clientes reales**: cuentas, conexiones, claves y lo que falta programar. Por decisión de MrM (22/12/2026), **hoy todo sigue en simulación** y nada de esto es necesario para usar la demo.
 
 - Reglas y alcance: [`CLAUDE.md`](CLAUDE.md), [SRS v5](docs/Requerimientos_Tecnicos_Sistema_Eventos_Render_IA_v5.md) y [Definición Operativa](docs/Definicion_Operativa_Procesos_Journeys_Eventos_v1.md).
+- Demo privada con link de Cloudflare: `bash deploy/demo/up.sh` ([instrucciones en el archivo](deploy/demo/up.sh)).
 - Decisiones: [`docs/DECISIONES.md`](docs/DECISIONES.md). Avance por sprint: [`docs/AVANCE.md`](docs/AVANCE.md).
 
 ## 1. Qué funciona hoy y qué falta
