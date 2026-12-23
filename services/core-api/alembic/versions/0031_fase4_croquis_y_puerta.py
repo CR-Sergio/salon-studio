@@ -33,6 +33,7 @@ def upgrade() -> None:
         sa.Column('event_id', U, sa.ForeignKey('events.id', ondelete='CASCADE'), primary_key=True),
         sa.Column('version', sa.Integer(), nullable=False, server_default='0'),
         sa.Column('elements', postgresql.JSONB(), nullable=False, server_default='[]'),
+        sa.Column('last_save', postgresql.JSONB(none_as_null=True), nullable=True),
         sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
 

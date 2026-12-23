@@ -2,7 +2,8 @@
 import uuid
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import IntegrityError
 
 from app import modules
 from app.clock import now_utc
@@ -221,3 +222,60 @@ def test_quien_no_asiste_no_cuenta_como_sin_mesa(client, b02):
 @pytest.mark.parametrize("tables,removed", [([table(1, name="a\u0000b")], []), ([], [1099511627776])])
 def test_datos_que_la_base_no_guarda(b02, tables, removed):
     assert b02["save"](0, tables, removed).status_code == 422
+
+
+def test_la_misma_pantalla_repite_un_guardado_cuya_respuesta_se_perdio(client, b02):
+    mine, other = str(uuid.uuid4()), str(uuid.uuid4())
+
+    def save(screen, seq, version, *tables):
+        return client.put(b02["url"], json={"version": version, "save": {"screen": screen, "seq": seq}, "tables": list(tables)}, headers=b02["h"])
+
+    def numbers():
+        return [t["number"] for t in b02["get"]()["tables"]]
+
+    assert save(mine, 1, 0, table(1)).status_code == 200  # la respuesta no llega: la pantalla sigue creyendo que va en la versión 0
+    assert save(mine, 2, 0, table(1), table(2, 9)).status_code == 200
+    assert save(mine, 3, 0, table(1), table(2, 9), table(3, 14)).json()["version"] == 3
+    late = save(mine, 2, 0, table(1, 20))  # uno viejo que llega tarde no deshace el último
+    assert (late.status_code, late.json()["version"], numbers()) == (200, 3, [1, 2, 3])
+    assert late.json()["tables"][0]["x_m"] == table(1)["x_m"]
+
+    assert save(other, 1, 3, table(4, 5, 14)).status_code == 200
+    assert save(mine, 4, 0, table(5, 9, 14)).status_code == 409  # ya guardó alguien más
+    assert save(mine, 5, 4, table(5, 9, 14)).status_code == 200
+    assert save(mine, 6, 3, table(6, 14, 14)).status_code == 409  # la versión 3 es de antes del cambio ajeno
+
+
+def test_sentar_a_quien_otra_persona_ya_movio_se_rechaza(client, b02, db):
+    setup_guests(client, b02, [["Ana", "81 1111 1111", None, None, 2]])
+    ana = str(db.scalar(select(Guest.id)))
+    b02["save"](0, [table(1), table(2, 9)])
+
+    def seat(number, seen):
+        return client.post(b02["url"] + "/seating", json={"guest_ids": [ana], "table_number": number, "seen": {ana: seen}}, headers=b02["h"])
+
+    assert seat(2, None).status_code == 200
+    r = seat(1, None)
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "GUEST_MOVED") and "mesa 2" in r.json()["detail"]["message"]
+    assert seat(1, 2).status_code == 200
+
+
+def test_corregir_una_fila_que_cambio_mientras_tanto_se_rechaza(client, b02, db):
+    setup_guests(client, b02, [["Ana", "81 1111 1111", None, None, 2]])
+    url = f"/api/v1/events/{b02['eid']}/guests/{db.scalar(select(Guest.id))}"
+    db.execute(update(Guest).values(allergies="Nueces"))
+    db.commit()
+    r = client.patch(url, json={"allergies": "Vegetariana", "seen": {"allergies": None}}, headers=b02["h"])
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "GUEST_CHANGED")
+    assert client.patch(url, json={"group_name": "Novia", "seen": {"group_name": None}}, headers=b02["h"]).json()["allergies"] == "Nueces"
+    r = client.patch(url, json={"allergies": "Nueces y vegetariana", "seen": {"allergies": "Nueces", "rsvp_status": "PENDING"}}, headers=b02["h"])
+    assert r.json()["allergies"] == "Nueces y vegetariana"
+    assert client.patch(url, json={"allergies": "a\x00"}, headers=b02["h"]).status_code == 422
+
+
+def test_la_base_no_acepta_una_mesa_a_medias(b02, db):  # migración 0031
+    b02["save"](0, [table(1)])
+    for change in ("seats = NULL", "x_m = NULL", "seats = 41"):
+        with pytest.raises(IntegrityError):
+            db.execute(text(f"UPDATE event_tables SET {change}"))
+        db.rollback()

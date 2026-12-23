@@ -7,8 +7,8 @@ from sqlalchemy import select, update
 
 from app.clock import now_utc
 from app.db import SessionLocal
-from app.models import Event, EventStatus, Guest
-from app.routers import events as events_router, layout as layout_router
+from app.models import Event, EventStatus, Guest, RsvpStatus
+from app.routers import events as events_router, guest_tools, layout as layout_router
 from tests.test_door import gate  # noqa: F401
 from tests.test_layout import b02, table  # noqa: F401
 from tests.test_sprint11 import env, setup_guests, xlsx  # noqa: F401
@@ -117,3 +117,58 @@ def test_la_entrada_espera_a_que_termine_una_respuesta_en_curso(gate):  # noqa: 
 
         assert together(enter, release)[0] == 200
     assert order == ["respuesta", "entrada"] and time.monotonic() - started > 0.35
+
+
+def _slowly(monkeypatch, module, name, before=False):
+    """`name` se detiene medio segundo con los candados que ya tenía (`before`) o después de hacer su trabajo."""
+    real, reached = getattr(module, name), threading.Event()
+
+    def slow(*args):
+        out = None if before else real(*args)
+        reached.set()
+        time.sleep(0.6)
+        return real(*args) if before else out
+
+    monkeypatch.setattr(module, name, slow)
+    return reached
+
+
+def _two_parties(client, env, db):  # noqa: F811
+    setup_guests(client, env, [["A", "81 1111 1111", None, None, 3], ["B", "81 1111 1112", None, None, 3]])
+    env["save"](0, [table(1, seats=4)])
+    return [str(i) for i in db.scalars(select(Guest.id).order_by(Guest.first_name))]
+
+
+def test_b03_y_el_croquis_no_dan_dos_veces_los_mismos_lugares(client, b02, db, monkeypatch):  # noqa: F811
+    a, b = _two_parties(client, b02, db)
+    reached = _slowly(monkeypatch, events_router, "check_seats")
+    codes = together(lambda: client.patch(f"/api/v1/events/{b02['eid']}/guests/{a}", json={"table_number": 1}, headers=b02["h"]).status_code,
+                     lambda: reached.wait(10) and b02["seat"]([b], 1).status_code)
+    assert (codes, b02["get"]()["tables"][0]["seated"]) == ([200, 409], 3)
+
+
+def test_quien_vuelve_a_confirmar_no_ocupa_el_lugar_que_estan_dando(client, b02, db, monkeypatch):  # noqa: F811
+    a, b = _two_parties(client, b02, db)
+    b02["seat"]([a], 1)
+    db.execute(update(Guest).where(Guest.first_name == "A").values(rsvp_status=RsvpStatus.DECLINED))
+    db.commit()
+    reached = _slowly(monkeypatch, guest_tools, "leave_full_table")
+    together(lambda: client.post(f"/api/v1/events/{b02['eid']}/guests/{a}/rsvp", json={"action": "CONFIRM", "dish": "RES"}, headers=b02["h"]).status_code,
+             lambda: reached.wait(10) and b02["seat"]([b], 1).status_code)
+    assert b02["get"]()["tables"][0]["seated"] == 3
+
+
+def test_importar_mientras_se_guarda_el_croquis_no_se_traba(client, b02, monkeypatch):  # noqa: F811
+    b02["save"](0, [table(1)])
+    reached = _slowly(monkeypatch, layout_router, "share_event", before=True)
+    file = {"file": ("lista.xlsx", xlsx([["Zoe", "8112349999", None, 5, 2]]))}
+    assert together(lambda: b02["save"](1, [table(2, 9)]).status_code,
+                    lambda: reached.wait(10) and client.post(f"/api/v1/events/{b02['eid']}/guests/import", files=file, headers=b02["h"]).status_code) == [200, 201]
+
+
+def test_declinar_mientras_salen_las_invitaciones_no_se_traba(client, b02, db, monkeypatch):  # noqa: F811
+    a, _ = _two_parties(client, b02, db)
+    reached = _slowly(monkeypatch, guest_tools, "share_event", before=True)
+    declined, sent = together(lambda: client.post(f"/api/v1/events/{b02['eid']}/guests/{a}/rsvp", json={"action": "DECLINE"}, headers=b02["h"]).status_code,
+                              lambda: reached.wait(10) and client.post(f"/api/v1/events/{b02['eid']}/invitations/send", headers=b02["h"]).status_code)
+    assert declined == 200 and "Deadlock" not in str(sent)

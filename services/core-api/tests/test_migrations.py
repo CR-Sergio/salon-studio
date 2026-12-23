@@ -127,3 +127,16 @@ def test_los_modelos_y_las_migraciones_dicen_lo_mismo_de_events_y_survey_respons
         ctx = MigrationContext.configure(conn, opts={"include_object": lambda obj, name, kind, reflected, other: (
             name if kind == "table" else obj.table.name) in ("events", "survey_responses")})
         assert compare_metadata(ctx, Base.metadata) == []
+
+
+def test_0031_baja_y_sube_sin_dejar_tipos_sueltos():
+    cfg = _cfg()
+    types = text("SELECT count(*) FROM pg_type WHERE typname IN ('table_shape', 'check_in_method')")
+    command.downgrade(cfg, "0030")
+    try:
+        with engine.connect() as conn:
+            assert conn.execute(types).scalar() == 0
+    finally:
+        command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        assert conn.execute(types).scalar() == 2

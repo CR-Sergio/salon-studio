@@ -61,9 +61,8 @@ def _tenant(db: Session, tenant_id: str) -> Tenant:
 
 
 @internal.post("/authorize-send")
-async def authorize_send(request: Request, db: Session = Depends(get_db)):
+def authorize_send(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Capa 2 de los módulos + consumo (P-39): un mensaje saliente solo sale si el módulo está activo y hay cupo."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     module = MODULE_BY_KIND.get(body.get("kind", ""))
     if module is None or module.value not in modules.effective(tenant):
@@ -86,9 +85,8 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/send-failed")
-async def send_failed(request: Request, db: Session = Depends(get_db)):
+def send_failed(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """El proveedor no aceptó un mensaje ya autorizado: se devuelve al cupo del plan y se borra su marca de enviado."""
-    body = await signed_body(request)
     tenant, guest = _tenant(db, body["tenant_id"]), body.get("guest") or {}
     if outgoing.is_outgoing(guest):
         outgoing.failed(db, tenant.id, guest)
@@ -173,16 +171,14 @@ def event_docs(db: Session, tenant_id: uuid.UUID) -> list[dict]:
 
 
 @internal.post("/knowledge")
-async def knowledge(request: Request, db: Session = Depends(get_db)):
-    body = await signed_body(request)
+def knowledge(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     return {"docs": knowledge_docs(db, _tenant(db, body["tenant_id"]).id)}
 
 
 @internal.post("/gpu")
-async def gpu_busy(request: Request, db: Session = Depends(get_db)):
+def gpu_busy(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """P-40: con un trabajo LOCAL en cola o corriendo, el bot contesta en CPU con el modelo chico.
     Cuenta mientras su mensaje siga vigente en la cola (`exp` = creación + JOB_TTL_SECONDS): uno vencido ai-pipeline ya no lo corre."""
-    await signed_body(request)
     # shortcut: un RUNNING colgado (ai-pipeline murió a media corrida) deja el bot en CPU hasta que vence; columna de latido si molesta
     since = clock.now_utc() - timedelta(seconds=ai.JOB_TTL_SECONDS)
     busy = db.scalar(select(AiJob.id).where(AiJob.provider == AiProvider.LOCAL, AiJob.created_at >= since,
@@ -191,9 +187,8 @@ async def gpu_busy(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/llm")
-async def llm_config(request: Request, db: Session = Depends(get_db)):
+def llm_config(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """P-40 (Sprint 10): el modelo del bot elegido en "Procesamiento IA". La llave sale cifrada (Fernet compartido)."""
-    await signed_body(request)
     s = ai.get_settings(db)
     db.commit()
     return {"provider": s.llm_provider, "url": s.llm_cloud_url, "model": s.llm_cloud_model,

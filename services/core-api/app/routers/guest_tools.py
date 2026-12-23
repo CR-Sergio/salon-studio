@@ -6,7 +6,7 @@ invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo
 import uuid
 from typing import get_args
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -128,9 +128,8 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
 
 
 @internal.post("/rsvp")
-async def rsvp(request: Request, db: Session = Depends(get_db)):
+def rsvp(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """`{tenant_id, phone | contact_id, tap}`: la invitación debe ser de ese tenant y de quien escribe."""
-    body = await signed_body(request)
     try:
         tap = guest_flow.parse_tap(str(body.get("tap", "")))
         tenant_id = uuid.UUID(str(body["tenant_id"]))
@@ -185,9 +184,8 @@ NOTE_SAVED = {"HIGH_CHAIR": "silla para bebé"}
 
 
 @internal.post("/notes")
-async def notes(request: Request, db: Session = Depends(get_db)):
+def notes(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Q8: el broker ya clasificó. ALLERGY se agrega (separado por "; ") sin borrar; HIGH_CHAIR pone la silla."""
-    body = await signed_body(request)
     kind = body.get("kind")
     detail = str(body.get("detail") or "").strip()[:120]
     if kind not in ("ALLERGY", "HIGH_CHAIR") or (kind == "ALLERGY" and not detail):
@@ -209,10 +207,9 @@ def _iso(value) -> str | None:
 
 
 @internal.post("/context")
-async def context(request: Request, db: Session = Depends(get_db)):
+def context(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Invitado, evento, EVENT_DETAILS, mesa y recinto para el bot de dudas (P-44). Sin invitado: `{guest: null}` (Q9),
     con `cancelled` si su evento se canceló."""
-    body = await signed_body(request)
     tenant_id = uuid.UUID(str(body["tenant_id"]))
     guest = guest_of(db, tenant_id, body)
     if guest is None:
@@ -235,9 +232,8 @@ async def context(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/invitations/{invitation_id}/delivery")
-async def delivery(invitation_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
+def delivery(invitation_id: uuid.UUID, body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """SENT llena whatsapp_msg_id; DEAD borra sent_at (R3b: sent_at se escribe al autorizar, §8.2)."""
-    body = await signed_body(request)
     if body.get("status") not in ("SENT", "DEAD"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Estado inválido")
     row = db.execute(select(Invitation, Event.tenant_id).join(Guest, Guest.id == Invitation.guest_id)

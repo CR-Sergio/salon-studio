@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
@@ -477,11 +477,14 @@ class MenuOption(BaseModel):  # P-44 · Op §2.4 / §3.3
     description: str | None = Field(default=None, max_length=72)
 
 
+NO_NUL = r"^[^\x00]*$"  # PostgreSQL no guarda \u0000
+
+
 class EventDetailsIn(BaseModel):  # P-44 · EVENT_DETAILS
-    host_names: str = Field(min_length=1, max_length=200)
+    host_names: str = Field(min_length=1, max_length=200, pattern=NO_NUL)
     reception_time: time | None = None
-    dress_code: str | None = Field(default=None, max_length=500)
-    parking: str | None = Field(default=None, max_length=500)
+    dress_code: str | None = Field(default=None, max_length=500, pattern=NO_NUL)
+    parking: str | None = Field(default=None, max_length=500, pattern=NO_NUL)
     menu_options: list[MenuOption] = Field(min_length=1, max_length=10)
     rsvp_deadline: date | None = None
 
@@ -493,12 +496,14 @@ class EventDetailsIn(BaseModel):  # P-44 · EVENT_DETAILS
 
 
 class GuestPatch(BaseModel):  # B03 · §6.1 (no cambia rsvp_status: eso solo lo hace el invitado)
-    group_name: str | None = Field(default=None, max_length=120)
+    group_name: str | None = Field(default=None, max_length=120, pattern=NO_NUL)
     table_number: int | None = Field(default=None, ge=1, le=9999)
-    allergies: str | None = Field(default=None, max_length=1000)
+    allergies: str | None = Field(default=None, max_length=1000, pattern=NO_NUL)
     needs_high_chair: bool | None = None
     party_size: int | None = Field(default=None, ge=1, le=20)
     menu_counts: dict[str, Annotated[int, Field(ge=0, le=20)]] | None = None
+    # lo que se veía al abrir la ficha: si el invitado o el croquis ya lo cambiaron, 409 en vez de borrarlo
+    seen: dict[Literal["group_name", "table_number", "allergies", "needs_high_chair", "party_size", "menu_counts", "rsvp_status"], Any] | None = None
 
 
 class ManualRsvpIn(BaseModel):  # Q25: el salón confirma o declina desde B03 con la misma regla
@@ -507,7 +512,6 @@ class ManualRsvpIn(BaseModel):  # Q25: el salón confirma o declina desde B03 co
 
 
 # ---------- Fase 4 · croquis (Operativo §2.4, B02) ----------
-NO_NUL = r"^[^\x00]*$"  # PostgreSQL no guarda \u0000
 Metres = Annotated[Decimal, Field(ge=0, max_digits=6, decimal_places=2)]
 Side = Annotated[Decimal, Field(ge=Decimal("0.3"), le=100, max_digits=6, decimal_places=2)]
 
@@ -542,8 +546,15 @@ class LayoutElement(Placement):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL)]
 
 
+class SaveId(BaseModel):
+    """Quién guarda (una pantalla abierta) y su número de guardado, que solo sube."""
+    screen: uuid.UUID
+    seq: int = Field(ge=1, le=2**31 - 1)
+
+
 class LayoutIn(BaseModel):
     version: int = Field(ge=0)
+    save: SaveId | None = None
     tables: list[LayoutTable] = Field(max_length=300)
     removed: list[TableNumber] = Field(default=[], max_length=300)
     elements: list[LayoutElement] = Field(default=[], max_length=30)
@@ -559,6 +570,7 @@ class LayoutIn(BaseModel):
 class SeatingIn(BaseModel):
     guest_ids: list[uuid.UUID] = Field(min_length=1, max_length=5000)
     table_number: int | None = Field(ge=1, le=9999)  # None: sin mesa
+    seen: dict[uuid.UUID, int | None] | None = None  # la mesa donde la pantalla ve a cada fila
 
 
 # ---------- Fase 4 · puerta (Operativo §2.5, §4; D01-D03) ----------

@@ -4,7 +4,8 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import IntegrityError
 
 from app import clock, modules
 from app.models import CheckIn, Event, EventStatus, Guest, RsvpStatus, Tenant, UserRole
@@ -157,3 +158,11 @@ def test_solo_el_personal_del_mismo_salon(gate, make_user, monkeypatch):
     assert gate["sync"](gate["entry"](gate["lopez"]), h=other).status_code == 404
     monkeypatch.setattr(modules, "FEATURES_DISABLED", {"CHECKIN_QR"})
     assert gate["door"]().status_code == 403
+
+
+def test_la_base_no_acepta_una_entrada_de_cero_ni_de_mas_de_20(gate, db):  # migración 0031
+    gate["sync"](gate["entry"](gate["lopez"]))
+    for people in (0, 21):
+        with pytest.raises(IntegrityError):
+            db.execute(text(f"UPDATE check_ins SET people = {people}"))
+        db.rollback()

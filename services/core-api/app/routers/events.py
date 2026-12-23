@@ -198,6 +198,9 @@ def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user
         lock_layout(db, event.id)
     guest, event = _guest_in_event(db, event, guest_id)
     _reject_finished(event)
+    current = _guest_out(guest, None, _tables(db, event.id))
+    if any(current[field] != value for field, value in (body.seen or {}).items()):
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "GUEST_CHANGED", "message": f"La fila de {guest.first_name} cambió mientras la editabas. Ya ves lo más reciente: revisa y vuelve a guardar"})
     before = (guest.table_id, guest.party_size)
     if "party_size" in sent or "menu_counts" in sent:
         invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))

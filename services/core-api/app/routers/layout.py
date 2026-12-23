@@ -1,7 +1,8 @@
 """Fase 4 · B02 croquis de mesas (Operativo §2.4 · SRS §6 Fase 4 "distribución métrica de mesas" · docs/FASE4_DISENO.md §4).
 
 Todo lo que cambia mesas o quién se sienta en ellas toma primero el candado del croquis (`lock_layout`): así el cupo de una mesa
-se revisa una vez a la vez. `version` evita que dos personas se pisen: quien guarda sobre un croquis viejo recibe 409.
+se revisa una vez a la vez. `version` evita que dos personas se pisen: quien guarda sobre un croquis viejo recibe 409. `last_save`
+reconoce a la misma pantalla cuando repite un guardado porque la red perdió la respuesta.
 """
 import uuid
 
@@ -76,7 +77,12 @@ def put_layout(event_id: uuid.UUID, body: LayoutIn, user: User = Depends(portal_
     _, room = _room(db, event)
     if room is None:
         raise _conflict("ROOM_WITHOUT_MEASURES", "El recinto no tiene largo y ancho: el salón los captura en Recintos")
-    if body.version != layout.version:
+    last = layout.last_save
+    mine = bool(body.save and last and last["screen"] == str(body.save.screen))
+    if mine and body.save.seq <= last["seq"]:  # repetido, o uno viejo que llegó tarde
+        return _layout_out(db, event)
+    base = last["base"] if mine else layout.version  # desde aquí solo ha guardado esta pantalla
+    if not base <= body.version <= layout.version:
         raise _conflict("LAYOUT_CHANGED", "Alguien más cambió el croquis. Se cargó la versión más reciente")
     known = {t.number: t for t in db.scalars(select(EventTable).where(EventTable.event_id == event.id))}
     elements = [_json(e) for e in body.elements]
@@ -100,6 +106,7 @@ def put_layout(event_id: uuid.UUID, body: LayoutIn, user: User = Depends(portal_
         row.name = t.name or None
         for k in GEOMETRY:
             setattr(row, k, getattr(t, k))
+    layout.last_save = {"screen": str(body.save.screen), "seq": body.save.seq, "base": base} if body.save else None
     layout.elements, layout.version = elements, layout.version + 1
     db.commit()
     return _layout_out(db, event)
@@ -112,6 +119,12 @@ def seat_guests(event_id: uuid.UUID, body: SeatingIn, user: User = Depends(porta
     guests = list(db.scalars(select(Guest).where(Guest.event_id == event.id, Guest.id.in_(ids)).order_by(Guest.id).with_for_update()))
     if len(guests) != len(ids):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invitado no encontrado")
+    if body.seen is not None:
+        numbers = {t.id: t.number for t in db.scalars(select(EventTable).where(EventTable.event_id == event.id))}
+        moved = next((g for g in guests if g.id in body.seen and numbers.get(g.table_id) != body.seen[g.id]), None)
+        if moved:
+            now = f"está en la mesa {numbers[moved.table_id]}" if moved.table_id else "ya no tiene mesa"
+            raise _conflict("GUEST_MOVED", f"Alguien más cambió a {moved.first_name}: {now}. Revisa y vuelve a intentar")
     table = None
     if body.table_number is not None:
         table = db.scalar(select(EventTable).where(EventTable.event_id == event.id, EventTable.number == body.table_number))

@@ -525,6 +525,7 @@ class EventLayout(Base):  # DEC "Tablas adicionales: TABLES/LAYOUTS" Â· Fase 4 Â
     event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
     version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # sube con cada guardado: nadie pisa el croquis de otro
     elements: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")  # lista de LayoutElement (schemas)
+    last_save: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))  # {screen, seq, base}: reconoce un guardado repetido por la red
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
