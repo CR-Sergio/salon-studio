@@ -1,0 +1,246 @@
+// Lo que sabe el teléfono: sesión, lista del evento y cola de entradas (Operativo §4 "sin dependencia de internet").
+// Una entrada se guarda en el teléfono ANTES de mostrarse en verde y sale de la cola solo cuando el servidor la contestó.
+import { arrivals, type Arrival, type Door, doorIsOpen, type EventInfo, type Method, type QueuedEntry } from "./door.ts";
+
+export interface Storage {
+  get(key: string): Promise<string | null>;
+  set(pairs: [string, string][]): Promise<void>;
+  remove(keys: string[]): Promise<void>;
+  keys(): Promise<string[]>;
+}
+/** status 0: sin conexión. */
+export type Reply = { status: number; body: unknown };
+export interface Ports {
+  storage: Storage;
+  secret: Pick<Storage, "get"> & { set(key: string, value: string): Promise<void>; remove(key: string): Promise<void> };
+  request(method: string, path: string, token: string | null, body?: unknown): Promise<Reply>;
+  uuid(): string;
+  now(): number;
+}
+
+export type Connection = "ONLINE" | "OFFLINE" | "SIGNED_OUT" | "REFUSED";
+export interface Rejected { entry: QueuedEntry; name: string; reason: string }
+export interface State {
+  ready: boolean;
+  user: { email: string; name: string } | null;
+  events: EventInfo[];
+  door: Door | null;
+  gate: string;
+  queue: QueuedEntry[];
+  rejected: Rejected[];
+  connection: Connection;
+  refusal: string;
+  lastSync: string | null;
+}
+export type EnterResult = "SAVED" | "FULL" | "CLOSED" | "NOT_STORED";
+
+const K = { user: "user", events: "events", queue: "queue", rejected: "rejected", device: "device", gate: "gate", token: "token", skew: "skew", syncs: "syncs" } as const;
+const DOOR = "door:";
+const ROWS_PER_CHUNK = 500; // Android lee de su base en renglones de 2 MB como máximo
+const BATCH = 200; // el máximo de CheckInsIn
+const KEEP_DAYS = 3;
+const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], rejected: [], connection: "ONLINE", refusal: "", lastSync: null };
+
+const parse = <T>(text: string | null, fallback: T): T => (text === null ? fallback : (JSON.parse(text) as T));
+const message = (body: unknown, fallback: string) => {
+  const detail = (body as { detail?: string | { message?: string } } | null)?.detail;
+  return typeof detail === "string" ? detail : detail?.message ?? fallback;
+};
+
+export function createStore(ports: Ports) {
+  let state = FIRST;
+  let token: string | null = null;
+  let device = "";
+  let skew = 0; // reloj del servidor − reloj del teléfono
+  let syncs: Record<string, string> = {};
+  let running: Promise<void> | null = null;
+  let writes: Promise<unknown> = Promise.resolve();
+  const listeners = new Set<() => void>();
+
+  const put = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
+  const now = () => new Date(ports.now() + skew);
+  /** Las escrituras van en fila: la cola que queda en el teléfono siempre es la última. */
+  const write = (pairs: () => [string, string][]) => {
+    const run = writes.then(() => ports.storage.set(pairs()));
+    writes = run.catch(() => undefined);
+    return run;
+  };
+  const queueRow = (): [string, string][] => [[K.queue, JSON.stringify(state.queue)], [K.rejected, JSON.stringify(state.rejected)]];
+
+  async function saveDoor(door: Door) {
+    const { guests, ...meta } = door;
+    const chunks = Array.from({ length: Math.ceil(guests.length / ROWS_PER_CHUNK) }, (_, i) => guests.slice(i * ROWS_PER_CHUNK, (i + 1) * ROWS_PER_CHUNK));
+    const at = now().toISOString();
+    syncs = { ...syncs, [door.event.id]: at };
+    if (state.door?.event.id === door.event.id) put({ door, lastSync: at });
+    await write(() => [
+      ...chunks.map((c, i): [string, string] => [`${DOOR}${door.event.id}:${i}`, JSON.stringify(c)]),
+      [`${DOOR}${door.event.id}`, JSON.stringify({ ...meta, chunks: chunks.length })],
+      [K.skew, String(skew)], [K.syncs, JSON.stringify(syncs)],
+    ]);
+  }
+
+  async function loadDoor(eventId: string): Promise<Door | null> {
+    const meta = parse<(Omit<Door, "guests"> & { chunks: number }) | null>(await ports.storage.get(DOOR + eventId), null);
+    if (!meta) return null;
+    const { chunks, ...rest } = meta;
+    const parts = await Promise.all(Array.from({ length: chunks }, (_, i) => ports.storage.get(`${DOOR}${eventId}:${i}`)));
+    return { ...rest, guests: parts.flatMap((p) => parse<Door["guests"]>(p, [])) };
+  }
+
+  /** Datos de invitados fuera del teléfono: listas de eventos que ya pasaron y no deben nada. */
+  async function forgetOldDoors(all = false) {
+    const limit = new Date(ports.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const keys = (await ports.storage.keys()).filter((k) => k.startsWith(DOOR));
+    const old = new Set<string>();
+    for (const key of keys.filter((k) => k.split(":").length === 2)) {
+      const id = key.slice(DOOR.length);
+      const meta = parse<Door | null>(await ports.storage.get(key), null);
+      if ((all || !meta || meta.event.event_date < limit) && !state.queue.some((e) => e.event_id === id)) old.add(id);
+    }
+    const gone = keys.filter((k) => old.has(k.split(":")[1]!));
+    if (gone.length) await ports.storage.remove(gone);
+  }
+
+  /** Traduce la respuesta a estado de conexión; true si sirve. */
+  function heard({ status, body }: Reply): boolean {
+    if (status >= 200 && status < 300) { put({ connection: "ONLINE", refusal: "" }); return true; }
+    if (status === 401) put({ connection: "SIGNED_OUT" });
+    else if (status === 0 || status >= 500 || status === 429) put({ connection: "OFFLINE" });
+    else put({ connection: "REFUSED", refusal: message(body, "El servidor no aceptó la petición") });
+    return false;
+  }
+
+  async function received(door: Door, askedAt: number) {
+    skew = Date.parse(door.generated_at) - Math.round((askedAt + ports.now()) / 2);
+    await saveDoor(door);
+  }
+
+  async function push(eventId: string): Promise<boolean> {
+    for (;;) {
+      const batch = state.queue.filter((e) => e.event_id === eventId).slice(0, BATCH);
+      if (!batch.length) return true;
+      const askedAt = ports.now();
+      const reply = await ports.request("POST", `/events/${eventId}/check-ins`, token, { device_id: device, entries: batch.map(({ event_id: _, ...e }) => e) });
+      if (!heard(reply)) return false;
+      const { results, door } = reply.body as { results: { id: string; status: "SAVED" | "REJECTED"; reason: string | null }[]; door: Door };
+      const answered = new Map(results.map((r) => [r.id, r]));
+      if (!batch.some((e) => answered.has(e.id))) return false;
+      const refused = batch.filter((e) => answered.get(e.id)?.status === "REJECTED").map((entry): Rejected => ({
+        entry, reason: answered.get(entry.id)!.reason ?? "", name: state.door?.guests.find((g) => g.id === entry.guest_id)?.name ?? "",
+      }));
+      await received(door, askedAt); // primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
+      put({ queue: state.queue.filter((e) => !answered.has(e.id)), rejected: [...state.rejected, ...refused] });
+      await write(queueRow);
+    }
+  }
+
+  async function syncOnce() {
+    if (!token) return;
+    const open = state.door?.event.id;
+    const owing = [...new Set(state.queue.map((e) => e.event_id))];
+    for (const id of owing) if (!(await push(id)) && state.connection !== "REFUSED") return;
+    if (open && !owing.includes(open)) {
+      const askedAt = ports.now();
+      const reply = await ports.request("GET", `/events/${open}/door`, token);
+      if (heard(reply)) await received(reply.body as Door, askedAt);
+    }
+  }
+
+  const store = {
+    getState: () => state,
+    subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    now,
+
+    async start() {
+      const get = ports.storage.get;
+      const [user, events, queue, rejected, saved, gate, offset, times] = await Promise.all([get(K.user), get(K.events), get(K.queue), get(K.rejected), get(K.device), get(K.gate), get(K.skew), get(K.syncs)]);
+      token = await ports.secret.get(K.token).catch(() => null);
+      skew = Number(offset ?? 0);
+      syncs = parse(times, {});
+      device = saved ?? ports.uuid();
+      if (!saved) await ports.storage.set([[K.device, device]]);
+      put({ ready: true, user: parse(user, null), events: parse(events, []), queue: parse(queue, []), rejected: parse(rejected, []), gate: gate ?? "", connection: token ? "ONLINE" : "SIGNED_OUT" });
+      await forgetOldDoors();
+    },
+
+    /** Devuelve el motivo si no se pudo entrar. La cola no se toca: volver a entrar es lo que la manda. */
+    async signIn(email: string, password: string): Promise<string | null> {
+      const reply = await ports.request("POST", "/auth/login", null, { email: email.trim(), password });
+      if (reply.status === 0) return "No hay conexión. Para entrar por primera vez necesitas internet.";
+      if (reply.status !== 200) return message(reply.body, "No se pudo entrar");
+      const session = (reply.body as { access_token: string | null }).access_token;
+      if (!session) return "Esta cuenta no puede usar la app de recepción";
+      const me = await ports.request("GET", "/me", session);
+      if (me.status !== 200) return message(me.body, "No se pudo entrar");
+      const { full_name, role, tenant } = me.body as { full_name: string; role: string; tenant: { modules: string[] } | null };
+      if (role !== "ADMIN" && role !== "SALES") return "La recepción es para el personal del salón";
+      if (!tenant?.modules.includes("CHECKIN_QR")) return "El check-in con QR no está en el plan de tu salón";
+      token = session;
+      const user = { email: email.trim().toLowerCase(), name: full_name };
+      if (state.user && state.user.email !== user.email) await forgetOldDoors(true); // otra persona, quizá de otro salón
+      await ports.secret.set(K.token, session);
+      await ports.storage.set([[K.user, JSON.stringify(user)]]);
+      put({ user, connection: "ONLINE", refusal: "" });
+      return null;
+    },
+
+    async signOut() {
+      token = null;
+      await ports.secret.remove(K.token);
+      await ports.storage.remove([K.user, K.events, K.gate]);
+      put({ user: null, events: [], door: null, gate: "", connection: "SIGNED_OUT" });
+      await forgetOldDoors(true);
+    },
+
+    async loadEvents() {
+      const reply = await ports.request("GET", "/events", token);
+      if (!heard(reply)) return;
+      const events = (reply.body as EventInfo[]).filter((e) => e.status === "CONFIRMED").sort((a, b) => a.event_date.localeCompare(b.event_date));
+      put({ events });
+      await write(() => [[K.events, JSON.stringify(events)]]);
+    },
+
+    /** Baja la lista; sin red usa la que ya estaba. Devuelve el motivo si no hay ninguna. */
+    async openDoor(eventId: string, gate: string): Promise<string | null> {
+      const saved = await loadDoor(eventId);
+      const askedAt = ports.now();
+      const reply = await ports.request("GET", `/events/${eventId}/door`, token);
+      const fresh = heard(reply) ? (reply.body as Door) : null;
+      const door = fresh ?? saved;
+      if (!door) return state.connection === "OFFLINE" ? "Sin conexión, y este teléfono todavía no baja la lista de este evento." : state.refusal || "Vuelve a entrar para bajar la lista.";
+      put({ door, gate, lastSync: syncs[eventId] ?? null });
+      await write(() => [[K.gate, gate]]);
+      if (fresh) await received(fresh, askedAt);
+      return null;
+    },
+
+    closeDoor: () => put({ door: null, lastSync: null }),
+    dismissRejected: () => { put({ rejected: [] }); return write(queueRow); },
+
+    async enter(guestId: string, people: number, method: Method): Promise<EnterResult> {
+      const { door, gate } = state;
+      const at = now();
+      if (!door || !doorIsOpen(door, at)) return "CLOSED";
+      const arrival: Arrival | undefined = arrivals(door, state.queue).find((a) => a.guest.id === guestId);
+      if (!arrival || people < 1 || people > arrival.remaining) return "FULL";
+      const entry: QueuedEntry = { id: ports.uuid(), event_id: door.event.id, guest_id: guestId, people, method, gate, entered_at: at.toISOString() };
+      put({ queue: [...state.queue, entry] }); // de una vez: un segundo toque ya la ve
+      try {
+        await write(queueRow);
+      } catch {
+        put({ queue: state.queue.filter((e) => e.id !== entry.id) });
+        return "NOT_STORED";
+      }
+      return "SAVED";
+    },
+
+    /** Una a la vez: quien llega mientras otra corre espera a esa misma. */
+    sync(): Promise<void> {
+      running ??= syncOnce().catch(() => put({ connection: "OFFLINE" })).finally(() => { running = null; });
+      return running;
+    },
+  };
+  return store;
+}
+export type Store = ReturnType<typeof createStore>;

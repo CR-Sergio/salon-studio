@@ -1,0 +1,58 @@
+{
+  "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  "event_id": "0b9f7d1e-5a53-4d0c-9a55-0c2f3d6f8a11",
+  "guest_id": "f3b1c7a2-0d7e-4b8c-a1f9-5e6d7c8b9a00",
+  "qr_code_hash": "8fe7284ebb2bd559f36119a9e590face73cfe7ea6b2e0123e3b92b7802b4029d",
+  "cases": [
+    {
+      "name": "good",
+      "token": "v1.C599HlpTTQyaVQwvPW-KEQ.87HHog1-S4yh-V5tfIuaAA.-TVmbPLjqJjyqt0HgZFVRc31vFjXjLg0zIEW30quQOeHejWtsEK1a_uFADTmqeUSqyF18tdXauncElG8wESADA",
+      "expected": "f3b1c7a2-0d7e-4b8c-a1f9-5e6d7c8b9a00"
+    },
+    {
+      "name": "other_event",
+      "token": "v1.fg9MVSoLT06Kj1H2-MCp0g.87HHog1-S4yh-V5tfIuaAA.HhVr5p01oGn0lddASIIcXP-PKnkGIG7fXR8hG2tposYewiGoKZEWY1cOg1GAN4v04FvhMqfi9DOXhzKWWtHgBw",
+      "expected": "OTHER_EVENT"
+    },
+    {
+      "name": "unconfirmed",
+      "token": "v1.C599HlpTTQyaVQwvPW-KEQ.ERERESIiQzOERFVVVVVVVQ.IFmQgqxWQu_i3HRzyWe5_VPrsil9NIEm5w81Jf2BSt00jozzksGVgsx6HgACF9pRoqLjv4HrFj4IeZoMg_vnAw",
+      "expected": "NOT_CONFIRMED"
+    },
+    {
+      "name": "forged",
+      "token": "v1.C599HlpTTQyaVQwvPW-KEQ.87HHog1-S4yh-V5tfIuaAA.g_cYdyra1iVZ4oH7ESwPSLzSp4rP5cbEoOmfWph1xTRUwmnqh9RxK8jrRQStwmmcQCf1OFw8EWbhYL2V2iMoDQ",
+      "expected": "SIGNATURE"
+    },
+    {
+      "name": "swapped_guest",
+      "token": "v1.C599HlpTTQyaVQwvPW-KEQ.ERERESIiQzOERFVVVVVVVQ.-TVmbPLjqJjyqt0HgZFVRc31vFjXjLg0zIEW30quQOeHejWtsEK1a_uFADTmqeUSqyF18tdXauncElG8wESADA",
+      "expected": "SIGNATURE"
+    },
+    {
+      "name": "url",
+      "token": "https://example.com/pase",
+      "expected": "FORMAT"
+    },
+    {
+      "name": "empty",
+      "token": "",
+      "expected": "FORMAT"
+    },
+    {
+      "name": "short_signature",
+      "token": "v1.C599HlpTTQyaVQwvPW-KEQ.87HHog1-S4yh-V5tfIuaAA.-TVmbPLjqJjyqt0HgZFVRc31vFjXjLg0zIEW30quQOeHejWtsEK1a_uFADTmqeUSqyF18tdXaunc",
+      "expected": "FORMAT"
+    },
+    {
+      "name": "extra_part",
+      "token": "v1.C599HlpTTQyaVQwvPW-KEQ.87HHog1-S4yh-V5tfIuaAA.-TVmbPLjqJjyqt0HgZFVRc31vFjXjLg0zIEW30quQOeHejWtsEK1a_uFADTmqeUSqyF18tdXauncElG8wESADA.x",
+      "expected": "FORMAT"
+    },
+    {
+      "name": "version",
+      "token": "v2.C599HlpTTQyaVQwvPW-KEQ.87HHog1-S4yh-V5tfIuaAA.-TVmbPLjqJjyqt0HgZFVRc31vFjXjLg0zIEW30quQOeHejWtsEK1a_uFADTmqeUSqyF18tdXauncElG8wESADA",
+      "expected": "FORMAT"
+    }
+  ]
+}

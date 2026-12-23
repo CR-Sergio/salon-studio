@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Salón Studio Recepción",
+    "slug": "salon-studio-recepcion",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0E1420",
+    "ios": { "supportsTablet": true },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": [
+      ["expo-camera", { "cameraPermission": "La cámara lee el código QR del pase de cada invitado.", "recordAudioAndroid": false }],
+      "expo-secure-store",
+      "expo-font"
+    ]
+  }
+}
