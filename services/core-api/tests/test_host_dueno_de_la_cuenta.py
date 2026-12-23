@@ -11,7 +11,7 @@ from app import clock, hosts
 from app.db import SessionLocal
 from app.main import app
 from app.models import HostInvite, Lead, User
-from app.routers import quotations
+from app.routers import quotations, whatsapp_portal
 from tests.test_commercial_flow import env  # noqa: F401
 from tests.test_host_correo_repetido import DAY_2, _again, _won, jobs  # noqa: F401
 from tests.test_host_reenviar_acceso_ligado import INVITE, _resend, _tokens
@@ -139,3 +139,37 @@ def test_a_la_cuenta_que_cambia_de_correo_mientras_se_espera_no_se_liga_otro_cli
     db.expire_all()
     account = lambda lead: hosts.host_of(db, db.get(Lead, uuid.UUID(lead["id"]))).email  # noqa: E731
     assert (account(ana), account(beto)) == ("nuevo@example.com", "a@example.com")
+
+
+def test_reenviar_a_los_dos_que_compartian_la_cuenta_no_se_bloquea(client, db, env, jobs, monkeypatch):  # noqa: F811
+    """El reenvío de Ana anota en la bitácora de Beto mientras el de Beto espera la cuenta que Ana tiene."""
+    ana, _ = _won(client, db, env, "a@example.com", "Ana")
+    beto, _ = _won(client, db, env, "a@example.com", "Beto", DAY_2)
+    db.get(Lead, uuid.UUID(ana["id"])).email = "nuevo@example.com"
+    db.commit()
+    unlink, owns, changing, beto_in, got = hosts._unlink_others, whatsapp_portal.owns_host_account, threading.Event(), threading.Event(), {}
+
+    def unlink_after_beto(*args):
+        changing.set()
+        assert beto_in.wait(10)
+        threading.Event().wait(0.5)  # Beto ya pidió la cuenta
+        unlink(*args)
+
+    def beto_arrives(session, lead, host):
+        if str(lead.id) == beto["id"]:
+            beto_in.set()
+        return owns(session, lead, host)
+
+    def resend(name, lead):
+        with TestClient(app, raise_server_exceptions=False) as c:
+            got[name] = _resend(c, env, lead).status_code
+
+    monkeypatch.setattr(hosts, "_unlink_others", unlink_after_beto)
+    monkeypatch.setattr(whatsapp_portal, "owns_host_account", beto_arrives)
+    threads = [threading.Thread(target=resend, args=args) for args in (("ana", ana), ("beto", beto))]
+    threads[0].start()
+    assert changing.wait(10)
+    threads[1].start()
+    for t in threads:
+        t.join(20)
+    assert got["ana"] == 200 and got["beto"] in (200, 409)

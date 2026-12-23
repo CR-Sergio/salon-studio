@@ -163,3 +163,18 @@ def test_primero_contesta_el_precio(booked, monkeypatch):
 def test_el_dia_y_la_hora_del_evento_no_son_los_de_la_visita(booked, new_lead, text, when):
     turn(text, {})
     assert booked == when and new_lead["tentative_date"] in ("2027-03-20", None)
+
+
+@pytest.mark.parametrize("what", ["un bautizo", "una graduación", "una posada", "mi cumpleaños", "una cena de empresa", "una primera comunión", "un baby shower", "mis quince años",
+                                  "la despedida de mi jefa", "una boda", "unos XV"])
+def test_el_dia_de_cualquier_evento_no_es_el_de_la_visita(booked, new_lead, what):
+    out, _, _ = turn(f"Hola, quiero visitar el salón para {what} el sábado a las 8 pm", {})
+    assert booked == [] and "te gustaría venir" in out.text
+    turn(f"Me gustaría conocer el lugar para {what} el 14 de febrero a las 2 pm", {})
+    assert booked == [] and new_lead["tentative_date"] == "2027-02-14"
+
+
+@pytest.mark.parametrize("text", ["quiero una cita para el sábado a las 11", "quiero una cita para el próximo sábado a las 11", "quiero visitar el salón el sábado a las 11 de la mañana"])
+def test_para_el_sabado_si_es_la_visita(booked, text):
+    turn(text, dict(KNOWN))
+    assert booked == ["2026-12-26T11:00"]

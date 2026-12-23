@@ -65,9 +65,13 @@ PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\b(?:\d|1\d|2
 # dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
 NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
 NOT_TOTAL = re.compile(r"\s*(?:pesos\s*)?(?:(?:por|x|c/|cada)\s*(?:persona|invitado|cabeza|platillo|cubierto|uno?\b|pax)|dolares|usd|dls)")
+# el evento con cualquier nombre: "boda", "mi bautizo", "para una cena de gala"; "para el lunes" o "de la tarde" dicen cuándo
+OF_AN_EVENT = (r"\b(?:boda|evento|fiesta|xv|quince (?:anos|de mi)|quincean\w*|aniversario|celebracion|bautizo|graduacion|posada|cumple\w*|comunion|shower|congreso"
+               r"|para (?:una?|unos|unas|mis?|nuestr[oa]s?|la|el|los|las) (?!(?:una? )?(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|manana|tarde|noche|dia|fecha|hora"
+               r"|proxim|semana|fin|visita|cita|recorrido|salon|lugar|recinto|jardin|espacio|instalaciones|\d|primero))\w+)")
 # una visita o un pago tienen su propia fecha, salvo que en medio se nombre el evento: "ver el salón para una boda el 20 de marzo"
 OTHER_DATE = re.compile(r"\b(?:visit\w*|cita|recorrido|conocer|(?:ver|ir)\b[^.,;?!]*\b(?:salon|lugar|recinto|jardin|instalaciones)|pag\w+|anticipo|deposit\w*|abon\w*|liquid\w*)"
-                        r"(?:(?!\b(?:boda|evento|fiesta|xv|aniversario|disponib)|[.,;?!]).){0,40}$")
+                        r"(?:(?!" + OF_AN_EVENT + r"|\bdisponib|[.,;?!]).){0,40}$")
 CHANGED = re.compile(r"\b(?:mejor|sino)\b")
 CORRECTS = re.compile(r"\b(?:mejor|sino|perdon|correccion|cambi\w+|ya no|no (?:es|son|van|seran|sera))\b")
 DISCARDED = re.compile(r"\ben (?:vez|lugar) del? (?:(?!\b(?:somos|seremos|seriamos|son|seran|serian|es|sera|seria|sea|quiero|queremos|prefiero)\b)[^,.;])*")
@@ -341,7 +345,7 @@ CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
 GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b")
 
 
-OF_EVENT = re.compile(r"\b(?:boda|evento|fiesta|xv|aniversario|celebracion)\b(?:(?!\b(?:visit|cita|recorrido|conocer|ver|ir)).)*")  # lo que sigue es del evento
+OF_EVENT = re.compile(OF_AN_EVENT + r"(?:(?!\b(?:visit|cita|recorrido|conocer|ver|ir)).)*")  # lo que sigue es del evento
 
 
 def _only_when(part: str) -> bool:

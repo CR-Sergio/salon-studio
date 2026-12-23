@@ -222,7 +222,7 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
         raise HTTPException(status.HTTP_409_CONFLICT, "El acceso del anfitrión existe cuando el lead está ganado")
     event = latest_events(db, [lead]).get(lead.id)
     _reject_finished(event)
-    db.refresh(lead, with_for_update=True)  # dos clics a la vez no crean dos accesos
+    db.refresh(lead, with_for_update={"key_share": True})  # dos clics a la vez no crean dos accesos; otro reenvío sí puede anotar en su bitácora
     host = host_of(db, lead)
     if host is None and event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
