@@ -21,7 +21,7 @@ from app.security import current_user
 
 # Lo que no está terminado se esconde por entorno (Fases 3 y 4 todavía no existen)
 FEATURES_DISABLED = {
-    m.strip() for m in os.environ.get("FEATURES_DISABLED", "WHATSAPP_COMERCIAL,WHATSAPP_INVITADOS,CROQUIS_2D,CHECKIN_QR").split(",") if m.strip()
+    m.strip() for m in os.environ.get("FEATURES_DISABLED", "WHATSAPP_COMERCIAL,WHATSAPP_INVITADOS").split(",") if m.strip()
 }
 ALL_MODULES = [m.value for m in Module]
 LIMIT_FIELD = {UsageKind.RENDER: "max_renders_month", UsageKind.WHATSAPP_MESSAGE: "max_whatsapp_month"}

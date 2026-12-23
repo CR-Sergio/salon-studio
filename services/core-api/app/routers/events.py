@@ -10,11 +10,12 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import activity, clock, guest_flow, guest_import, modules, passes
+from app import activity, arrivals, clock, guest_flow, guest_import, modules, passes
 from app.db import get_db
+from app.event_tables import check_seats, lock_layout, table_id
 from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
                         UsageKind, User, UserRole)
-from app.routers.guest_tools import _pass_messages, apply_and_save, checked_in, lock_guest, row_of
+from app.routers.guest_tools import _pass_messages, apply_and_save, lock_guest, row_of
 from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
 from app.schemas import EventDetailsIn, GuestPatch, ManualRsvpIn
@@ -127,12 +128,6 @@ def _tables(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
     return dict(db.execute(select(EventTable.id, EventTable.number).where(EventTable.event_id == event_id)).all())
 
 
-def _table_id(db: Session, event_id: uuid.UUID, number: int) -> uuid.UUID:
-    """La mesa por número; si no existe se crea (Op §2.4: la lista trae la mesa)."""
-    db.execute(insert(EventTable).values(event_id=event_id, number=number).on_conflict_do_nothing(constraint="uq_event_tables_event_number"))
-    return db.scalar(select(EventTable.id).where(EventTable.event_id == event_id, EventTable.number == number))
-
-
 def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
     return {"id": str(g.id), "first_name": g.first_name, "phone": g.phone, "group_name": g.group_name,
             "table_number": tables.get(g.table_id), "party_size": g.party_size, "rsvp_status": g.rsvp_status.value,
@@ -165,7 +160,7 @@ def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User 
     _reject_finished(event)
     for r in rows:
         db.add(Guest(event_id=event.id, first_name=r.first_name, phone=r.phone, group_name=r.group_name, party_size=r.party_size,
-                     table_id=_table_id(db, event.id, r.table_number) if r.table_number else None))
+                     table_id=table_id(db, event.id, r.table_number) if r.table_number else None))
     db.commit()
     return {"imported": len(rows)}
 
@@ -197,21 +192,26 @@ def _menu(db: Session, event: Event) -> list[dict]:
 
 @router.patch("/{event_id}/guests/{guest_id}", summary="B03: corrige grupo, mesa, alergias, silla, pases y reparto (no el RSVP)")
 def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
+    event, sent = _event(db, user, event_id), body.model_fields_set
+    if "table_number" in sent:
+        lock_layout(db, event.id)
+    guest, event = _guest_in_event(db, event, guest_id)
     _reject_finished(event)
-    sent = body.model_fields_set
     if "party_size" in sent or "menu_counts" in sent:
         invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
         try:
             new = guest_flow.edit_party(row_of(guest, invitation), body.party_size or guest.party_size, body.menu_counts, _menu(db, event),
-                                        checked_in=checked_in(guest))
+                                        checked_in=arrivals.has_entered(db, guest.id))
         except guest_flow.EditRefused as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": str(e), "message": {
                 "MENU_COUNTS_MISMATCH": "El reparto de platillos debe sumar los pases", "UNKNOWN_DISH": "Ese platillo no está en el menú",
                 "ALREADY_CHECKED_IN": "Alguien de la fila ya entró: los pases y el reparto ya no cambian"}[str(e)]})
         guest.party_size, guest.menu_counts, guest.selected_menu = new.party_size, dict(new.menu_counts), new.selected_menu
     if "table_number" in sent:
-        guest.table_id = _table_id(db, event.id, body.table_number) if body.table_number else None
+        table = db.get(EventTable, table_id(db, event.id, body.table_number)) if body.table_number else None
+        if table is not None and table.id != guest.table_id:
+            check_seats(db, table, [guest])
+        guest.table_id = table.id if table else None
     for field in ("group_name", "allergies"):
         if field in sent:
             setattr(guest, field, (getattr(body, field) or "").strip() or None)
@@ -361,4 +361,5 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
                          if g.rsvp_status == RsvpStatus.CONFIRMED and (inv is None or inv.pass_sent_at is None)],
         "late_attempts": [{"guest_id": str(g.id), "first_name": g.first_name, "tap": g.late_rsvp_tap.value, "at": g.late_rsvp_at.isoformat()}
                           for g in late],
+        "arrivals": arrivals.summary(db, event.id),
     }

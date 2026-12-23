@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import clock, guest_flow, modules, outgoing, passes, storage
+from app import arrivals, clock, guest_flow, modules, outgoing, passes, storage
 from app.db import get_db
 from app.models import (Event, EventDetails, EventStatus, EventTable, EventType, Guest, Invitation, Lead, Location, Module, RsvpStatus, Tenant,
                         WaContact)
@@ -49,11 +49,6 @@ def lock_guest(db: Session, guest_id: uuid.UUID) -> tuple[Guest, Event]:
     if guest is None:
         raise not_found()
     return guest, share_event(db, guest.event_id)
-
-
-def checked_in(guest: Guest) -> bool:
-    """Q20. shortcut: las entradas llegan con la Fase 4; entonces se cuenta por fila y se pasa aquí."""
-    return False
 
 
 def row_of(guest: Guest, invitation: Invitation | None) -> guest_flow.Row:
@@ -103,7 +98,7 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     private = passes.ensure_tenant_keys(db, event.tenant_id)
     token = passes.sign(private, event.id, guest.id)
     out = guest_flow.apply_tap(row_of(guest, invitation), event, details, tap, clock.tenant_today(db, event.tenant_id),
-                               checked_in(guest), passes.qr_hash(token), deadline_applies=deadline_applies)
+                               arrivals.has_entered(db, guest.id), passes.qr_hash(token), deadline_applies=deadline_applies)
     now = clock.now_utc()
     if out.late_tap is not None:  # R8b: el router anota el intento en la misma transacción
         guest.late_rsvp_at, guest.late_rsvp_tap = now, out.late_tap

@@ -4,11 +4,12 @@ from decimal import Decimal
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
 from app.models import (
     RenderLevel,
-    AppointmentStatus, CatalogCategory, ChargeUnit, EventStatus, EventType, LeadSource, LeadStage, LightingPreset, PaymentKind, QuotationStatus, UserRole,
+    AppointmentStatus, CatalogCategory, ChargeUnit, CheckInMethod, EventStatus, EventType, LeadSource, LeadStage, LightingPreset, PaymentKind, QuotationStatus,
+    TableShape, UserRole,
 )
 from app.phones import to_e164
 
@@ -503,3 +504,69 @@ class GuestPatch(BaseModel):  # B03 · §6.1 (no cambia rsvp_status: eso solo lo
 class ManualRsvpIn(BaseModel):  # Q25: el salón confirma o declina desde B03 con la misma regla
     action: Literal["CONFIRM", "DECLINE"]
     dish: str | None = Field(default=None, pattern=r"^[A-Z0-9_]{1,20}$")
+
+
+# ---------- Fase 4 · croquis (Operativo §2.4, B02) ----------
+Metres = Annotated[Decimal, Field(ge=0, max_digits=6, decimal_places=2)]
+Side = Annotated[Decimal, Field(ge=Decimal("0.3"), le=100, max_digits=6, decimal_places=2)]
+
+
+class Placement(BaseModel):
+    """Un rectángulo (o un círculo de diámetro `length_m`) por su centro, en metros desde la esquina del recinto."""
+    x_m: Metres
+    y_m: Metres
+    length_m: Side
+    width_m: Side
+    rotation_deg: int = Field(default=0, ge=0, le=359)
+
+
+class LayoutTable(Placement):
+    number: int = Field(ge=1, le=9999)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None = None
+    shape: TableShape
+    seats: int = Field(ge=1, le=40)
+
+    @model_validator(mode="after")
+    def round_is_a_circle(self):
+        if self.shape == TableShape.ROUND and self.length_m != self.width_m:
+            raise ValueError("Una mesa redonda tiene el mismo largo y ancho")
+        return self
+
+
+class LayoutElement(Placement):
+    kind: Literal["STAGE", "DANCE_FLOOR", "BAR", "ENTRANCE"]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+
+
+class LayoutIn(BaseModel):
+    version: int = Field(ge=0)
+    tables: list[LayoutTable] = Field(max_length=300)
+    removed: list[int] = Field(default=[], max_length=300)
+    elements: list[LayoutElement] = Field(default=[], max_length=30)
+
+    @model_validator(mode="after")
+    def one_row_per_table(self):
+        numbers = [t.number for t in self.tables] + self.removed
+        if len(numbers) != len(set(numbers)):
+            raise ValueError("Hay dos mesas con el mismo número")
+        return self
+
+
+class SeatingIn(BaseModel):
+    guest_ids: list[uuid.UUID] = Field(min_length=1, max_length=5000)
+    table_number: int | None = Field(ge=1, le=9999)  # None: sin mesa
+
+
+# ---------- Fase 4 · puerta (Operativo §2.5, §4; D01-D03) ----------
+class CheckInEntry(BaseModel):
+    id: uuid.UUID  # lo genera el teléfono
+    guest_id: uuid.UUID
+    people: int = Field(ge=1, le=20)
+    method: CheckInMethod
+    gate: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    entered_at: AwareDatetime
+
+
+class CheckInsIn(BaseModel):
+    device_id: uuid.UUID
+    entries: list[CheckInEntry] = Field(max_length=200)

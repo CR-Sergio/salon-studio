@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import activity, clock, event_lifecycle as lifecycle, modules, outgoing, payments
+from app import activity, arrivals, clock, event_lifecycle as lifecycle, modules, outgoing, payments
 from app.db import get_db
 from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse,
                         Tenant, User)
@@ -35,7 +35,7 @@ class ExtraLineIn(BaseModel):  # Operativo §2.6 "horas extra o consumos adicion
 
 
 class ClosureIn(BaseModel):
-    attendance: int = Field(ge=0, le=100_000)  # Q14: capturada a mano; en la Fase 4 la llena el escáner
+    attendance: int = Field(ge=0, le=100_000)  # Q14: la llena el escáner y el salón la puede corregir
     extras: list[ExtraLineIn] = Field(default=[], max_length=50)
 
 
@@ -198,6 +198,7 @@ def get_closure(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session
     return {"event": _event_out(db, event), "quotation_id": str(q.id), "quote_number": q.quote_number,
             "contracted": t.contracted, "tolerance_guests": t.tolerance_guests, "threshold": t.threshold,
             "extra_guest_price": str(t.extra_guest_price), "tax_percentage": str(t.tax_percentage), "confirmed_persons": _confirmed_persons(db, event),
+            "entered_persons": arrivals.people_entered(db, event.id),
             "total": str(q.total), "paid_total": str(paid), "balance": str(money(q.total - paid)), "refunded_total": str(payments.refunded_total(registered)),
             "sends_survey": not lifecycle.survey_too_late(event.closed_at or clock.now_utc(), event.event_date, clock.tenant_zone(db, event.tenant_id)),
             "can_close": confirmed and today >= event.event_date, "can_cancel": confirmed and today < event.event_date,
