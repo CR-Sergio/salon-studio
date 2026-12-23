@@ -58,6 +58,7 @@ class TenantCreate(Limits):
     name: str = Field(min_length=1, max_length=200)
     timezone: str = "America/Mexico_City"
     modules: list[Module] = []
+    template: str | None = None  # DEC 23/12/2026: plantilla por giro (company_templates); manda en los módulos
     admin: UserIn
 
     _check_tz = field_validator("timezone")(lambda cls, v: _tz(v))
@@ -128,11 +129,14 @@ def list_tenants(_: User = Depends(platform_owner), db: Session = Depends(get_db
 
 
 @router.post("/tenants", response_model=TenantAdminOut, status_code=status.HTTP_201_CREATED, summary="Crea un tenant con su primer usuario")
-def create_tenant(body: TenantCreate, _: User = Depends(platform_owner), db: Session = Depends(get_db)):
-    data = body.model_dump(exclude={"admin", "modules"})
+def create_tenant(body: TenantCreate, user: User = Depends(platform_owner), db: Session = Depends(get_db)):
+    data = body.model_dump(exclude={"admin", "modules", "template"})
     t = Tenant(**data, modules=[m.value for m in body.modules if m != Module.CORE])
     db.add(t)
     db.flush()
+    if body.template:
+        from app.routers.company_config import start_from_template  # diferido: company_config importa este módulo
+        start_from_template(db, t, body.template, user)
     _create_user(db, t, body.admin)
     db.commit()
     return _out(db, t)

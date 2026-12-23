@@ -3,6 +3,7 @@
 Op §2.3: "El cliente recibe el enlace en su WhatsApp … acepta la propuesta desde el portal". Aceptar = aceptación en
 línea + apartado de 48 h (DATE_HOLD). El anticipo lo registra el ejecutivo (P-16, PaymentProvider MANUAL).
 """
+from dataclasses import asdict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
@@ -19,6 +20,7 @@ from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
 from app.security import check_password_length, hash_password
+from app.tenant_settings import brand_of, event_label, settings_of
 
 router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
 LINK_FAILS = (20, 300)  # 20 enlaces inválidos cada 5 min por IP
@@ -52,8 +54,10 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
     executive = db.get(User, lead.assigned_user_id) if lead.assigned_user_id else None
     renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id,
                                                                         AIRenderCache.rendered_image_url.is_not(None)))
-    return {"tenant": tenant.name, "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
+    settings = settings_of(db, tenant.id)
+    return {"tenant": tenant.name, "brand": asdict(brand_of(tenant, settings)), "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
             "client": " ".join(filter(None, [lead.first_name, lead.last_name])), "event_type": lead.event_type.value if lead.event_type else None,
+            "event_type_label": event_label(settings, lead.event_type.value) if lead.event_type else None,
             "event_date": q.event_date, "location": location.name if location else None, "guests": q.guest_count,
             "executive": executive.full_name if executive else None,
             "items": [{"name": i.item_name, "category": i.category.value, "quantity": str(i.quantity), "unit_price": str(i.unit_price),
@@ -119,7 +123,8 @@ def _invite(db: Session, token: str, request: Request) -> tuple[HostInvite, User
 @router.get("/host-invites/{token}", summary="P-43: datos del acceso del anfitrión")
 def get_invite(token: str, request: Request, db: Session = Depends(get_db)):
     inv, user = _invite(db, token, request)
-    return {"tenant": db.get(Tenant, inv.tenant_id).name, "name": user.full_name, "needs_email": user.email.endswith("@pendiente.salon-studio.example")}
+    tenant = db.get(Tenant, inv.tenant_id)
+    return {"tenant": tenant.name, "brand": asdict(brand_of(tenant, settings_of(db, tenant.id))), "name": user.full_name, "needs_email": user.email.endswith("@pendiente.salon-studio.example")}
 
 
 class InviteIn(BaseModel):

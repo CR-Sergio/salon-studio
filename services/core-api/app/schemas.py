@@ -63,6 +63,25 @@ class UserOut(BaseModel):
     role: UserRole
 
 
+class BrandOut(BaseModel):
+    """Marca de la empresa (DEC 23/12/2026): el portal, B04 y el acceso del anfitrión se pintan con ella."""
+    model_config = ConfigDict(from_attributes=True)
+    name: str
+    tagline: str | None
+    palette: dict[str, str]  # primary, soft, ink, dark
+    logo_url: str | None
+    contact_phone: str | None
+    contact_email: str | None
+    website: str | None
+    proposal_note: str | None
+
+
+class EventTypeOut(BaseModel):
+    code: EventType
+    label: str
+    active: bool
+
+
 class TenantPlanOut(BaseModel):
     """Plan del tenant que ve el portal (DEC módulos contratables)."""
     id: uuid.UUID
@@ -71,6 +90,9 @@ class TenantPlanOut(BaseModel):
     modules: list[str]  # efectivos: contratados y no apagados en este entorno
     contracted_modules: list[str]
     limits: dict[str, int | None]
+    brand: BrandOut
+    event_types: list[EventTypeOut]
+    stage_labels: dict[str, str]
 
 
 class MeOut(UserOut):

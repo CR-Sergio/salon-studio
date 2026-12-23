@@ -33,6 +33,7 @@ from app.schemas import (
     QuotationUpdate,
 )
 from app.security import crm_user
+from app.tenant_settings import brand_of, event_label, settings_of
 
 router = APIRouter(prefix="/api/v1/quotations", tags=["Cotizador"])
 
@@ -470,9 +471,12 @@ def quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
     lead = db.get(Lead, q.lead_id)
     location = db.get(Location, q.location_id) if q.location_id else None
     tenant = db.get(Tenant, user.tenant_id)
-    html = quotation_html(q, tenant.name, " ".join(filter(None, [lead.first_name, lead.last_name])),
-                          lead.event_type.value if lead.event_type else None, location.name if location else None,
-                          get_rules(db, user.tenant_id).cancellation_policy_json or [], renders=_render_urls(db, tenant, q.id))
+    settings = settings_of(db, tenant.id)
+    brand = brand_of(tenant, settings)
+    html = quotation_html(q, settings.brand_name or tenant.name, " ".join(filter(None, [lead.first_name, lead.last_name])),
+                          event_label(settings, lead.event_type.value) if lead.event_type else None, location.name if location else None,
+                          get_rules(db, user.tenant_id).cancellation_policy_json or [], renders=_render_urls(db, tenant, q.id),
+                          brand=brand, logo=settings.logo_png)
     try:
         content = to_pdf(html)
     except OSError:  # WeasyPrint sin Pango (p. ej. Windows sin GTK): corre en la imagen Docker

@@ -1,0 +1,80 @@
+"""Marca de cada empresa (DEC 23/12/2026 "Personalización por empresa").
+
+De dos colores que escribe el dueño de la plataforma sale toda la paleta del portal, B04 y el PDF. El color se aclara u
+oscurece lo necesario para que el texto siempre cumpla WCAG AA (IDENTIDAD_VISUAL.md): cualquier color de marca sirve.
+Funciones puras.
+"""
+import colorsys
+import io
+
+from PIL import Image, UnidentifiedImageError
+
+DEFAULT_PALETTE = {"primary": "#7B5811", "soft": "#FDCD7C", "ink": "#78550E", "dark": "#121C2A"}  # IDENTIDAD_VISUAL.md
+WHITE = "#FFFFFF"
+AA, AAA = 4.5, 7.0
+LOGO_MAX_BYTES = 3 * 2**20
+LOGO_BOX = (480, 160)
+
+
+def _rgb(color: str) -> tuple[int, int, int]:
+    return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
+
+
+def _luminance(color: str) -> float:
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (v / 255 for v in _rgb(color)))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _with_lightness(color: str, lightness: float) -> str:
+    h, _, s = colorsys.rgb_to_hls(*(v / 255 for v in _rgb(color)))
+    return "#" + "".join(f"{round(v * 255):02X}" for v in colorsys.hls_to_rgb(h, lightness, s))
+
+
+def _shift(color: str, against: str, ratio: float, step: float) -> str:
+    """Mueve la luminosidad de `step` en `step` hasta llegar al contraste; el color original si ya cumple."""
+    result, lightness = color.upper(), colorsys.rgb_to_hls(*(v / 255 for v in _rgb(color)))[1]
+    while contrast(result, against) < ratio and (lightness > 0 if step < 0 else lightness < 1):
+        lightness = min(1.0, max(0.0, lightness + step))
+        result = _with_lightness(color, lightness)
+    return result
+
+
+def palette(primary: str | None, dark: str | None) -> dict[str, str]:
+    if not primary and not dark:
+        return dict(DEFAULT_PALETTE)
+    menu = _shift(dark or DEFAULT_PALETTE["dark"], WHITE, AAA, -0.02)
+    if not primary:
+        return {**DEFAULT_PALETTE, "dark": menu}
+    button = _shift(primary, WHITE, AA, -0.02)
+    soft = _shift(_with_lightness(primary, 0.78), menu, AAA, 0.02)
+    return {"primary": button, "soft": soft, "ink": _shift(button, soft, AA, -0.02), "dark": menu}
+
+
+class LogoError(ValueError):
+    pass
+
+
+def normalize_logo(data: bytes) -> bytes:
+    """PNG nuevo, sin metadatos y a lo más de 480×160. SVG no: puede traer scripts."""
+    if len(data) > LOGO_MAX_BYTES:
+        raise LogoError("El logo pesa más de 3 MB")
+    try:
+        img = Image.open(io.BytesIO(data))
+        if img.format not in {"PNG", "JPEG", "WEBP"}:
+            raise LogoError("Usa un logo PNG, JPG o WebP")
+        if img.width * img.height > 25_000_000:
+            raise LogoError("El logo tiene demasiados pixeles")
+        img = img.convert("RGBA")
+    except LogoError:
+        raise
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
+        raise LogoError("El archivo no es una imagen válida")
+    img.thumbnail(LOGO_BOX, Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()

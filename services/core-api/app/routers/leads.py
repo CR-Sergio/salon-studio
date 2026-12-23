@@ -31,13 +31,10 @@ from app.schemas import (
     StageUpdate,
 )
 from app.security import admin_user, crm_user
+from app.tenant_settings import settings_of, stage_labels_of
 
 router = APIRouter(prefix="/api/v1/crm/leads", tags=["CRM"])
 
-STAGE_LABEL = {
-    LeadStage.NEW: "Nuevo", LeadStage.CONTACTED: "Contactado", LeadStage.APPOINTMENT: "Cita agendada",
-    LeadStage.PROPOSAL_SENT: "Propuesta enviada", LeadStage.QUALIFIED: "Calificado", LeadStage.WON: "Ganado", LeadStage.LOST: "Perdido",
-}
 FIELD_LABEL = {
     "first_name": "nombre", "last_name": "apellido", "phone": "teléfono", "email": "correo", "budget": "presupuesto",
     "event_type": "tipo de evento", "tentative_date": "fecha tentativa", "guest_count": "invitados",
@@ -213,7 +210,8 @@ def update_stage(lead_id: uuid.UUID, body: StageUpdate, user: User = Depends(crm
     if lead.stage == LeadStage.WON and body.stage != LeadStage.WON:
         raise HTTPException(status.HTTP_409_CONFLICT, "Un lead ganado ya es un evento confirmado")
     if lead.stage != body.stage:
-        log(db, lead, user, "STAGE_CHANGED", f"Movió de {STAGE_LABEL[lead.stage]} a {STAGE_LABEL[body.stage]}")
+        stages = stage_labels_of(settings_of(db, lead.tenant_id))
+        log(db, lead, user, "STAGE_CHANGED", f"Movió de {stages[lead.stage.value]} a {stages[body.stage.value]}")
         lead.stage = body.stage
     db.commit()
     db.refresh(lead)
