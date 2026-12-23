@@ -119,16 +119,16 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
 
 @internal.post("/rsvp")
 async def rsvp(request: Request, db: Session = Depends(get_db)):
-    """`{tenant_id, phone, tap}`: la invitación debe ser de ese tenant y de ese teléfono."""
+    """`{tenant_id, phone | contact_id, tap}`: la invitación debe ser de ese tenant y de quien escribe."""
     body = await signed_body(request)
     try:
         tap = guest_flow.parse_tap(str(body.get("tap", "")))
         tenant_id = uuid.UUID(str(body["tenant_id"]))
     except (ValueError, KeyError):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Toque inválido")
-    found = db.execute(select(Guest.id, Guest.phone, Event.tenant_id).join(Invitation, Invitation.guest_id == Guest.id)
-                       .join(Event, Event.id == Guest.event_id).where(Invitation.id == tap.invitation_id)).first()
-    if found is None or found.tenant_id != tenant_id or not found.phone or found.phone != body.get("phone"):
+    found = db.execute(select(Guest.id, Event.tenant_id).join(Invitation, Invitation.guest_id == Guest.id)
+                       .join(Event, Event.id == Guest.event_id).where(Invitation.id == tap.invitation_id, Guest.writes(body))).first()
+    if found is None or found.tenant_id != tenant_id:
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)
@@ -138,24 +138,28 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
             "qr_code_hash": out.row.qr_code_hash}
 
 
-def guest_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Guest | None:
+def guest_of(db: Session, tenant_id: uuid.UUID, sender: dict) -> Guest | None:
     """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo."""
     today = clock.tenant_today(db, tenant_id)
     return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id)
-                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Guest.phone == phone, Event.event_date >= today)
+                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Guest.writes(sender), Event.event_date >= today)
                      .order_by(Event.event_date, Guest.id).limit(1))
 
 
-def cancelled_invitation(db: Session, tenant_id: uuid.UUID, phone: str) -> dict | None:
+def cancelled_invitation(db: Session, tenant_id: uuid.UUID, sender: dict) -> dict | None:
     """MrM 22/12/2026: el invitado de un evento cancelado que no es prospecto del salón recibe un aviso corto, sin crear un lead.
     Termina con el borrado P-45, que quita su teléfono."""
     if Module.WHATSAPP_INVITADOS.value not in modules.effective(db.get(Tenant, tenant_id)):
         return None
-    is_lead = (select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.phone == phone).exists()
-               | select(WaContact.id).where(WaContact.tenant_id == tenant_id, WaContact.phone == phone, WaContact.lead_id.is_not(None)).exists())
+    phone = sender.get("phone")
+    if not phone and not sender.get("contact_id"):
+        return None
+    chat = WaContact.phone == phone if phone else WaContact.id == uuid.UUID(str(sender["contact_id"]))
+    is_lead = (select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.phone == phone, Lead.phone.is_not(None)).exists()
+               | select(WaContact.id).where(WaContact.tenant_id == tenant_id, chat, WaContact.lead_id.is_not(None)).exists())
     row = db.execute(select(Invitation.id, Event, EventDetails.host_names).join(Guest, Guest.id == Invitation.guest_id).join(Event, Event.id == Guest.event_id)
                      .outerjoin(EventDetails, EventDetails.event_id == Event.id)
-                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CANCELLED, Guest.phone == phone, ~is_lead,
+                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CANCELLED, Guest.writes(sender), ~is_lead,
                             Invitation.sent_at.is_not(None) | (Guest.rsvp_status != RsvpStatus.PENDING))  # Q13: sabía que estaba invitado
                      .order_by(Event.cancelled_at.desc(), Guest.id).limit(1)).first()
     return None if row is None else {"invitation_id": str(row.id), "event": event_phrase(row.Event, row.host_names)}
@@ -172,7 +176,7 @@ async def notes(request: Request, db: Session = Depends(get_db)):
     detail = str(body.get("detail") or "").strip()[:120]
     if kind not in ("ALLERGY", "HIGH_CHAIR") or (kind == "ALLERGY" and not detail):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Nota inválida")
-    found = guest_by_phone(db, uuid.UUID(str(body["tenant_id"])), str(body.get("phone", "")))
+    found = guest_of(db, uuid.UUID(str(body["tenant_id"])), body)
     if found is None:
         raise not_found()
     guest, _ = lock_guest(db, found.id)
@@ -193,10 +197,10 @@ async def context(request: Request, db: Session = Depends(get_db)):
     """Invitado, evento, EVENT_DETAILS, mesa y recinto para el bot de dudas (P-44). Sin invitado: `{guest: null}` (Q9),
     con `cancelled` si su evento se canceló."""
     body = await signed_body(request)
-    tenant_id, phone = uuid.UUID(str(body["tenant_id"])), str(body.get("phone", ""))
-    guest = guest_by_phone(db, tenant_id, phone)
+    tenant_id = uuid.UUID(str(body["tenant_id"]))
+    guest = guest_of(db, tenant_id, body)
     if guest is None:
-        cancelled = cancelled_invitation(db, tenant_id, phone)
+        cancelled = cancelled_invitation(db, tenant_id, body)
         return {"guest": None, **({"cancelled": cancelled} if cancelled else {})}
     event = db.get(Event, guest.event_id)
     details = db.get(EventDetails, event.id)

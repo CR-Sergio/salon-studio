@@ -48,7 +48,9 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
             _unlink_others(db, lead, host)
             host.email = email
         return new_invite(db, lead, host.id)
-    if host and not own and existing != host:  # se le corrigió el correo: el dueño del anterior deja de ver sus eventos
+    shared = own and existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id and db.scalar(
+        select(HostInvite.id).where(HostInvite.user_id == host.id, HostInvite.lead_id != lead.id).limit(1))
+    if host and existing != host and (not own or shared):  # se le corrigió el correo: la cuenta anterior y sus eventos son de otra persona
         db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
     if existing is None:
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,

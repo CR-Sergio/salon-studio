@@ -73,7 +73,7 @@ def _quote_cancellation(db: Session, event: Event) -> lifecycle.CancellationQuot
 def _invited(event_id: uuid.UUID):
     """Q13: los invitados a los que sí les salió la invitación."""
     return select(Guest.id).join(Invitation, Invitation.guest_id == Guest.id).where(
-        Guest.event_id == event_id, Guest.phone.is_not(None), Invitation.sent_at.is_not(None))
+        Guest.event_id == event_id, Guest.has_whatsapp, Invitation.sent_at.is_not(None))
 
 
 def _guests_enabled(db: Session, event: Event) -> bool:

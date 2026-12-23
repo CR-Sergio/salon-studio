@@ -1,6 +1,7 @@
 """P-43 · con el correo corregido, «Reenviar acceso» crea el acceso que no se pudo crear al ganar (issue #57; DEC #22)."""
 import threading
 import uuid
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import select
@@ -8,7 +9,10 @@ from sqlalchemy import select
 from app.models import HostInvite, Tenant, User, UserRole
 from app.security import create_token
 from tests.test_commercial_flow import env  # noqa: F401
+from app.clock import DEFAULT_TIMEZONE, today_in
 from tests.test_host_correo_repetido import DAY_2, _won, jobs  # noqa: F401
+
+DAY_3 = (today_in(DEFAULT_TIMEZONE) + timedelta(days=260)).isoformat()
 
 
 def _resend(client, env, lead, h="h_admin"):  # noqa: F811
@@ -139,3 +143,31 @@ def test_dos_leads_con_el_mismo_correo_nuevo_a_la_vez(client, db, env, jobs):  #
     for t in clicks:
         t.join()
     assert got == [200, 200] and db.query(User).filter(User.email == "juntos@example.com").count() == 1
+
+
+def test_corregido_a_una_cuenta_que_ya_tenia_no_conserva_la_del_otro(client, db, env, jobs):  # noqa: F811
+    _won(client, db, env, "ana@example.com", "Ana")
+    token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
+    client.post(f"/api/v1/public/host-invites/{token}", json={"password": "contraseña-larga"})
+    again, _ = _won(client, db, env, "beto@example.com", "Ana", DAY_2)  # su segundo evento, con el correo de Beto
+    wrong = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
+    beto, _ = _won(client, db, env, "beto@example.com", "Beto", DAY_3)
+    client.patch(f"/api/v1/crm/leads/{again['id']}", json={"email": "ana@example.com"}, headers=env["h"])
+    assert _resend(client, env, again).status_code == 200
+    assert client.post(f"/api/v1/public/host-invites/{wrong}", json={"password": "contraseña-larga"}).status_code == 404
+    assert _resend(client, env, beto).status_code == 200 and "/anfitrion/acceso/" in jobs[-1]["text"]
+    seen = [client.get("/api/v1/events", headers={"Authorization": f"Bearer {create_token(_invited(x['id'], db))}"}).json() for x in (again, beto)]
+    assert [len(x) for x in seen] == [2, 1]
+
+
+def test_el_correo_repetido_de_un_solo_lead_no_da_enlace_a_una_cuenta_activa(client, db, env, jobs):  # noqa: F811
+    ana, _ = _won(client, db, env, "a@example.com", "Ana")
+    token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
+    _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    client.patch(f"/api/v1/crm/leads/{ana['id']}", json={"email": "b@example.com"}, headers=env["h"])
+    assert _resend(client, env, ana).status_code == 200
+    db.query(User).filter(User.email == "a@example.com").update({"session_version": 1})  # ya la había activado
+    db.commit()
+    client.patch(f"/api/v1/crm/leads/{ana['id']}", json={"email": "a@example.com"}, headers=env["h"])
+    assert _resend(client, env, ana).status_code == 200
+    assert "/acceso/" not in jobs[-1]["text"] and token

@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app import bot, core_client, guest_notes, llm, rag, survey_text
 from app.db import engine, messages
-from app.identity import address, known_as
+from app.identity import address
 
 log = logging.getLogger("broker.guests_bot")
 SURVEY_TAP = "enc:"  # C05
@@ -43,9 +43,9 @@ def classifier_llm():
     return llm.provider()
 
 
-def lookup(tenant_id: str, phone: str) -> tuple[dict | None, dict | None]:
+def lookup(contact) -> tuple[dict | None, dict | None]:
     """(evento vigente más próximo con su invitado, datos y recinto (Q9); evento cancelado al que estaba invitado)."""
-    r = core_client.guests("context", tenant_id, phone=phone)
+    r = core_client.guests("context", str(contact.tenant_id), **address(contact))
     r.raise_for_status()
     data = r.json()
     current = data if data.get("guest") and data.get("invitation_id") else None  # sin invitación no es invitado todavía
@@ -93,7 +93,7 @@ def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
     survey = _open_survey(contact.id)
     if survey is None or not survey_text.is_comment(text, survey[1], contact.mode == "HUMAN"):
         return None
-    if survey_text.for_current_event(text) and known_as(contact) and lookup(str(contact.tenant_id), known_as(contact))[0]:
+    if survey_text.for_current_event(text) and lookup(contact)[0]:
         return None
     r = core_client.surveys("comment", str(contact.tenant_id), **address(contact), survey_id=survey[0], text=text)
     if r.status_code == 404:
@@ -137,7 +137,7 @@ def _text(text: str, invitation_id: str | None) -> GuestOut:
     return GuestOut({"type": "text", "text": {"body": text}}, "text", {"invitation_id": invitation_id, "purpose": "ANSWER"})
 
 
-def on_text(tenant_id: str, phone: str, text: str, ctx: dict, answer=None) -> list[GuestOut]:
+def on_text(tenant_id: str, sender: dict, text: str, ctx: dict, answer=None) -> list[GuestOut]:
     inv = ctx["invitation_id"]
     if OWN_TABLE.search(text):
         return [_text(table_answer(ctx), inv)]
@@ -148,7 +148,7 @@ def on_text(tenant_id: str, phone: str, text: str, ctx: dict, answer=None) -> li
         a = (answer or bot.answer)(tenant_id, text, scope=scope)
         return [_text(NO_DATA if a.handoff else a.text, inv)]
     if c.kind in (guest_notes.NoteKind.ALLERGY, guest_notes.NoteKind.HIGH_CHAIR):
-        r = core_client.guests("notes", tenant_id, phone=phone, kind=c.kind.value, detail=c.detail)
+        r = core_client.guests("notes", tenant_id, **sender, kind=c.kind.value, detail=c.detail)
         r.raise_for_status()
         return [_text(guest_notes.reply(r.json()["saved"]), inv)]
     return [_text(OTHER_TEXT, inv)]

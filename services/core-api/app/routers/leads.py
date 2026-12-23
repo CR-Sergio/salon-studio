@@ -6,13 +6,14 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
 from app.activity import log
 from app.db import get_db
 from app.models import (
+    WaContact,
     Appointment, AppointmentStatus, Event, EventStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, Quotation,
     QuotationStatus, User, UserRole,
 )
@@ -193,6 +194,9 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_u
     changed = [k for k, v in data.items() if getattr(lead, k) != v]
     for key, value in data.items():
         setattr(lead, key, value)
+    if "phone" in changed:  # un envío al número mal capturado no es una conversación: quien lo tiene no es este cliente
+        db.execute(update(WaContact).where(WaContact.tenant_id == lead.tenant_id, WaContact.lead_id == lead.id, WaContact.last_inbound_at.is_(None),
+                                           WaContact.phone.is_not(None), WaContact.phone != lead.phone).values(lead_id=None))
     if changed:
         log(db, lead, user, "UPDATED", "Editó " + ", ".join(FIELD_LABEL.get(k, k) for k in changed))
     db.commit()

@@ -72,10 +72,9 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
         return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
-    phone = identity.known_as(contact)
-    ctx, cancelled = guests_bot.lookup(tenant_id, phone) if text and phone else (None, None)
+    ctx, cancelled = guests_bot.lookup(contact) if text else (None, None)
     if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
-        return _guest_turn(guests_bot.on_text(tenant_id, phone, text, ctx), in_human=False)
+        return _guest_turn(guests_bot.on_text(tenant_id, identity.address(contact), text, ctx), in_human=False)
     notice = guests_bot.on_cancelled(text, cancelled) if cancelled and not reply_id else None
     if notice:
         return _guest_turn(notice, in_human=False)
@@ -114,6 +113,14 @@ def _save_turn(row, contact, body: dict, turn: Turn, t0: float) -> dict | None:
     return body
 
 
+def _unsettled(contact) -> list:
+    """Los avisos que deben llegar antes de contestarle: los suyos y el de quien tenía su número."""
+    pending = contacts.c.state[identity.PENDING]
+    with engine.connect() as conn:
+        return list(conn.execute(select(contacts).where(contacts.c.tenant_id == contact.tenant_id, contacts.c.state.has_key(identity.PENDING),
+                                                        (contacts.c.id == contact.id) | pending["lost"].has_key(contact.phone or ""))))
+
+
 def settle(contact) -> None:
     """Avisa al core-api lo que cambió en la identidad del contacto. Repetirlo no cambia nada."""
     pending = contact.state[identity.PENDING]
@@ -127,8 +134,9 @@ def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     row, contact, channel = _load(message_id)
     if row is None or row.status != "QUEUED":
         return
-    if contact.state.get(identity.PENDING):
-        settle(contact)
+    if unsettled := _unsettled(contact):
+        for other in unsettled:
+            settle(other)
         row, contact, channel = _load(message_id)
     body, t0 = row.body or {}, time.perf_counter()
     if "outs" not in body:

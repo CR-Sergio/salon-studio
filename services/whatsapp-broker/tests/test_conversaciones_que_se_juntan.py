@@ -63,7 +63,8 @@ def test_el_core_decide_cual_de_los_dos_leads_sigue(client, queue, channel, told
         hook(client, channel, queue, "Boda para 200 personas", phone=WA, user_id=ANA)
     worker.recover(queue)
     worker.recover(queue)
-    assert told == [{"merged_lead_id": str(extra)}]  # se avisa una vez, escriba o no
+    extra_contact = told[0].pop("merged_contacts")
+    assert len(extra_contact) == 1 and told == [{"merged_leads": [str(extra)]}]  # se avisa una vez, escriba o no
     assert "pending" not in people()[PHONE, ANA].state
 
 
@@ -188,7 +189,7 @@ def test_al_mostrar_su_numero_nuevo_sigue_en_su_conversacion(client, queue, chan
     hook(client, channel, queue, "Boda para 200 personas", phone=OTHER, user_id=NEW)
     [one] = people().values()
     assert (one.id, one.phone) == (ana.id, "+528199990001") and out[0][-1] == "+528199990001"
-    assert told == [{"previous_phone": PHONE}]
+    assert told == [{"previous_phones": [PHONE]}]
     hook(client, channel, queue, phone=WA, user_id=BETO, name="Beto")  # otra persona hereda el número viejo
     assert people()[PHONE, BETO].id != ana.id
 
@@ -196,7 +197,7 @@ def test_al_mostrar_su_numero_nuevo_sigue_en_su_conversacion(client, queue, chan
 def test_el_invitado_que_cambia_de_numero_y_lo_muestra_sigue_siendo_invitado(client, queue, channel, told, leads):  # noqa: F811
     invited = _invited(channel)
     hook(client, channel, queue, phone=OTHER, user_id=NEW, context="wamid.INV")
-    assert people()["+528199990001", NEW].id == invited and told == [{"previous_phone": PHONE}]
+    assert people()["+528199990001", NEW].id == invited and told == [{"previous_phones": [PHONE]}]
 
 
 def test_quien_perdio_su_numero_sigue_siendo_el_invitado_y_se_borra_a_los_90_dias(client, queue, channel, leads, monkeypatch):  # noqa: F811
@@ -207,11 +208,12 @@ def test_quien_perdio_su_numero_sigue_siendo_el_invitado_y_se_borra_a_los_90_dia
     monkeypatch.setattr(core_client, "guests", lambda path, tenant_id, **b: taps.append(b) or httpx.Response(
         200, json={"messages": []}, request=httpx.Request("POST", "http://core/" + path)))
     hook(client, channel, queue, user_id=NEW, reply="rsvp:si:i")
-    assert taps == [{"phone": PHONE, "tap": "rsvp:si:i"}]
+    ana = people()[None, NEW]
+    assert taps == [{"contact_id": str(ana.id), "tap": "rsvp:si:i"}]
     with engine.begin() as conn:
         conn.execute(update(contacts).values(lead_id=None))
-    maintenance.forget(str(channel["tenant_id"]), PHONE, datetime.now(timezone.utc))
-    assert people() == {}
+    maintenance.forget(str(channel["tenant_id"]), None, datetime.now(timezone.utc), str(ana.id))
+    assert set(people()) == {(PHONE, BETO)}
 
 
 def test_un_estado_atrasado_no_le_quita_su_numero(client, queue, channel, leads):  # noqa: F811
@@ -238,3 +240,31 @@ def test_dos_numeros_del_salon_no_mezclan_contactos_que_se_juntaron(client, queu
     with engine.begin() as conn:
         assert identity.current(conn, gone).phone == PHONE
         assert identity.current(conn, SimpleNamespace(id=gone.id, channel_id=uuid.uuid4())) is None
+
+
+def test_antes_de_contestar_a_quien_hereda_el_numero_el_core_ya_sabe_de_quien_era(client, queue, channel, told, leads, core):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    hook(client, channel, queue, user_id=NEW, **MOVED)
+    hook(client, channel, queue, phone=WA, user_id=BETO, name="Beto")
+    [lost] = [t["lost"] for t in told]
+    assert list(lost) == [PHONE] and datetime.fromisoformat(lost[PHONE]) < datetime.now(timezone.utc)
+    assert "pending" not in people()[None, NEW].state
+
+
+@pytest.mark.parametrize("user_id", [ANA, NEW])
+def test_un_estado_atrasado_no_regresa_a_su_numero_anterior(client, queue, channel, told, leads, user_id):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    if user_id == NEW:
+        hook(client, channel, queue, user_id=NEW, **MOVED)
+    else:
+        hook(client, channel, queue, "Boda para 200 personas", phone=OTHER, user_id=ANA)
+    before = people()
+    hook(client, channel, phone=WA, user_id=user_id, statuses=[{"id": "wamid.X", "status": "read"}])
+    assert {k: v.state for k, v in people().items()} == {k: v.state for k, v in before.items()}
+
+
+def test_dos_cambios_de_numero_antes_de_avisar_no_se_pisan(client, queue, channel, told, leads):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    hook(client, channel, phone=OTHER, user_id=ANA)
+    hook(client, channel, queue, "Boda para 200 personas", phone="5218199990002", user_id=ANA)
+    assert told == [{"previous_phones": [PHONE, "+528199990001"]}]
