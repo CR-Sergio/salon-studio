@@ -268,7 +268,8 @@ def taken(booked, new_lead, monkeypatch):
 
 
 @pytest.mark.parametrize("answer, day", [("El 27 de marzo", "2027-03-27"), ("sí, el 27 de marzo", "2027-03-27"), ("Vamos por el 27 de marzo", "2027-03-27"),
-                                         ("Vamos por el 27 de marzo a las 8 pm", "2027-03-27"), ("¿y el 10 de abril?", "2027-04-10"),
+                                         ("Vamos por el 27 de marzo a las 8 pm", "2027-03-27"),
+                                         ("vamos por el próximo sábado 27 de marzo a las 8 pm", "2027-03-27"), ("vamos por favor el 27 de marzo", "2027-03-27"), ("¿y el 10 de abril?", "2027-04-10"),
                                          ("¿y el 10 de abril a las 8 pm?", "2027-04-10"), ("voy por el 27 de marzo a las 8 pm", "2027-03-27"),
                                          ("nos vamos al 27 de marzo a las 8 pm", "2027-03-27"), ("vamos mejor por el 10 de abril a las 8 pm", "2027-04-10"), ("mejor el 10 de abril", "2027-04-10")])
 def test_si_la_fecha_esta_ocupada_la_que_contesta_es_la_del_evento(taken, booked, new_lead, answer, day):

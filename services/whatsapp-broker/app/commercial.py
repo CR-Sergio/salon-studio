@@ -338,7 +338,7 @@ def _hold_buttons(locations: dict[str, str]) -> tuple:
 
 VISIT_WHEN = "¿Qué día y a qué hora te gustaría venir? (por ejemplo: el sábado a las 11)"
 CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
-GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b(?!.*\b(?:por|con|al) (?:el )?(?:\w+ )?\d)")  # «vamos por el 27 de marzo» elige fecha
+GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b(?!.*\b(?:por|con|al)\b)")  # «vamos por el 27 de marzo» elige fecha
 CAN = re.compile(r"\b(?:puedo|podemos)\b")
 YES = set("si sip claro va vale ok dale sale perfecto anotala anotame anota".split())
 POLITE = set("por favor porfa gracias esta bien".split())  # acompañan un sí; «gracias» solo no lo es
