@@ -5,7 +5,7 @@ description: Drive the real Salón Studio web portal (Next.js) end to end agains
 
 # Verify Salón Studio
 
-The surface a user touches is the **web portal** (`apps/web`, Next.js) on top of **core-api** (FastAPI) and **whatsapp-broker** (FastAPI). There are also public pages without a session: B04 at `/propuesta/<token>` and the host's access page at `/anfitrion/acceso/<token>`. The mobile app (Expo) is Phase 4 and does not exist yet. The ai-pipeline (GPU) stays out: renders are fake (`E2E_FAKE_RENDER=1`) and the LLM is fake (`E2E_FAKE_LLM=1`).
+The surface a user touches is the **web portal** (`apps/web`, Next.js) on top of **core-api** (FastAPI) and **whatsapp-broker** (FastAPI). There are also public pages without a session: B04 at `/propuesta/<token>` and the host's access page at `/anfitrion/acceso/<token>`. The reception app (`apps/mobile`, Expo) runs here as its web build: same screens and rules as on the phone, but not the phone's camera, keychain or storage. The ai-pipeline (GPU) stays out: renders are fake (`E2E_FAKE_RENDER=1`) and the LLM is fake (`E2E_FAKE_LLM=1`).
 
 Everything runs from the repo root in **Git Bash** on Windows or **bash** on Linux and macOS (Claude VMs included). Set up first with `bash scripts/setup.sh`. Answer in Spanish; MrM reads the evidence.
 
@@ -16,15 +16,16 @@ bash .claude/skills/verify-salon-studio/verify.sh up
 ```
 
 - Starts PostgreSQL and Redis with `scripts/deps.sh`: the `db`, `redis` and `storage` containers when Docker is running, native PostgreSQL and Redis otherwise. Without Docker there is no S3 `storage`, so photo uploads and QR passes fail; every other feature works.
-- Then starts three servers:
+- Then starts four servers:
   - core-api on **8011** (recreates the `salon_e2e` database with migrations and the seed),
   - broker on **8014** (WhatsApp simulator, fake LLM),
-  - web on **3011** (proxies `/api/v1` to 8011, build folder `.next-verify`).
+  - web on **3011** (proxies `/api/v1` to 8011, build folder `.next-verify`),
+  - the reception app on **3012** (exported from `apps/mobile`, calls 8011 directly).
 - Last, it opens the control-salon Chromium (`control-salon.mjs start`, CDP on 9333). That browser stays alive between commands until `down`.
 - Ready = it prints `LISTO: web http://localhost:3011 …`, which means `/login` already answers and the browser is up. Allow about 3–4 min the first time, while Next compiles.
 - Each `up` starts from a fresh database. Everything an earlier run made is gone.
 
-**Isolation:** the ports do not collide with `npm run dev` (3000) or Playwright (8001/8004/3001). But Playwright and this instance **share the `salon_e2e` database**. Never run `npx playwright test` while this instance is up: Playwright recreates the database. `up` refuses to start if any of its ports is taken.
+**Isolation:** the ports do not collide with `npm run dev` (3000) or Playwright (8001/8004/3001/3002). But Playwright and this instance **share the `salon_e2e` database**. Never run `npx playwright test` while this instance is up: Playwright recreates the database. `up` refuses to start if any of its ports is taken.
 
 ## Doctor (read-only; run it first whenever something looks off)
 
@@ -33,7 +34,7 @@ bash .claude/skills/verify-salon-studio/verify.sh doctor
 node .claude/skills/verify-salon-studio/control-salon.mjs doctor
 ```
 
-`verify.sh doctor` checks three things: each port is still owned by the PID that `up` recorded, `/health` answers on the API and the broker, and `/login` answers on the web. It also logs in as Mariana through the web proxy and expects 200. `control-salon doctor` checks that the live browser answers too. Exit code 0 means the instance is worth driving. Logs are in `.verify-run/{api,broker,web}.log`.
+`verify.sh doctor` checks three things: each port is still owned by the PID that `up` recorded, `/health` answers on the API and the broker, and `/login` answers on the web. It also logs in as Mariana through the web proxy and expects 200. `control-salon doctor` checks that the live browser answers too. Exit code 0 means the instance is worth driving. Logs are in `.verify-run/{api,broker,web,door}.log`.
 
 ## Drive
 

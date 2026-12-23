@@ -43,10 +43,10 @@ Todo se arma sobre estos dos documentos:
 | App móvil | **Expo / React Native** (cámara para QR y almacenamiento local para operar sin internet) | Propuesta (ver DECISIONES.md) |
 
 ## Roadmap (SRS §6): se trabaja en este orden
-- **Fase 1 · Core Transaccional, CRM & Cotizaciones (Sprints 1-4)**: Multi-tenant, CRM de Leads (Kanban), catálogo de banquetes/servicios y cotizador PDF. ← **ACTUAL**
+- **Fase 1 · Core Transaccional, CRM & Cotizaciones (Sprints 1-4)**: Multi-tenant, CRM de Leads (Kanban), catálogo de banquetes/servicios y cotizador PDF.
 - Fase 2 · Motor de Ingesta Visual & Renderizado IA (Sprints 5-8)
 - Fase 3 · Motor WhatsApp & Bot IA Conversacional Dual-Role (Sprints 9-11)
-- Fase 4 · Diseñador 2D Layout Mapper & Check-in QR (Sprints 12-14)
+- Fase 4 · Diseñador 2D Layout Mapper & Check-in QR (Sprints 12-14) ← **ACTUAL** (`docs/FASE4_DISENO.md`)
 
 No se empieza una fase sin terminar la anterior.
 
@@ -64,7 +64,7 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 
 ## Comandos
 - `bash scripts/setup.sh`: deja todo listo desde un clon limpio, con o sin Docker (idempotente; el encabezado del script dice qué hace).
-- `bash scripts/check.sh`: **el gate** (pytest de los tres servicios, lint, tipos y formato de la web). Debe pasar antes de detenerte.
+- `bash scripts/check.sh`: **el gate** (pytest de los tres servicios, lint, tipos y formato de la web, y tipos y pruebas de la app móvil). Debe pasar antes de detenerte.
 - `bash scripts/check.sh full`: el gate más Playwright. Necesita Docker por el S3: corre en CI y en la PC de MrM, no en una VM.
 - `bash scripts/deps.sh up|status`: solo PostgreSQL, Redis (y S3 con Docker).
 - `bash scripts/lock.sh`: regenera los `requirements-dev.lock` tras cambiar un `requirements*.txt`; CI falla si no se hizo.

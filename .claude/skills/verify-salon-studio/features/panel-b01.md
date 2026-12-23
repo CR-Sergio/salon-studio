@@ -8,6 +8,7 @@ El panel del anfitrión cuenta personas confirmadas, bajas y pendientes, y los p
 - `b01-menu` "Elección de menú banquete" con cada platillo, su número y su porcentaje.
 - `b01-resumen` "Invitaciones enviadas" (N de M filas), "Personas sin mesa", "Filas con alergias" y "Filas con silla para bebé".
 - `b01-sin-pase` (Q25) la región "Sin pase enviado" lista las filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o con el límite del plan), cada una con "Reenviar pase a <fila>". Al salir el pase, la fila desaparece.
+- `b01-llegadas` "Llegadas": personas que entraron, las últimas 5 filas y el aviso "Entraron más personas que pases". Sale desde la primera entrada ([recepcion-d01-d03.md](recepcion-d01-d03.md)).
 - `b01-vivo` los números cambian sin recargar cuando un invitado confirma por WhatsApp.
 
 ## How to get to it (user POV)

@@ -16,7 +16,8 @@ Esta página dice **qué hay que crear para que la app funcione al 100 % con cli
 | Respuestas del bot | Modelo de lenguaje gratis en la computadora local | Servidor con ese modelo, o un modelo en la nube (§5) |
 | Vista previa con IA | Corre en la GPU local: unos 34 min por imagen en la GTX 1660. La mejora de calidad está en pausa | GPU con 24 GB o más, propia o rentada (§6) |
 | Cobros | El vendedor registra a mano los pagos recibidos | Pasarela de pago: falta decidir cuál y programarla (§9) |
-| Croquis 2D, pase QR en la puerta y app móvil | No existen todavía | Fase 4 (§9) |
+| Croquis 2D de mesas | Funciona completo en el portal, a la escala del recinto | Capturar el largo y ancho de cada recinto en Recintos |
+| Pase QR en la puerta | Funciona, también sin internet, en la app de recepción (`apps/mobile`). Se probó en el navegador, no en un teléfono | Generar la app para Android y iPhone, y publicarla (§9) |
 
 ## 2. Lista de cuentas por crear
 
@@ -32,7 +33,7 @@ Créalas a nombre de la empresa, con un correo de la empresa y verificación en 
 | 6 | RunPod, y un registro de imágenes (Docker Hub o GitHub) | GPU rentada para la vista previa | Solo si no hay GPU propia suficiente |
 | 7 | Modelo de lenguaje en la nube compatible con OpenAI | Bot más rápido, sin GPU propia | Opcional |
 | 8 | Mercado Pago o Stripe, a nombre de cada salón | Cobro en línea | Todavía no: falta programarlo |
-| 9 | Apple Developer, Google Play Console y Expo | Publicar la app móvil | Todavía no: Fase 4 |
+| 9 | Expo, y Google Play Console o Apple Developer | Generar y publicar la app de recepción | Sí, para validar pases en la puerta |
 
 No hace falta cuenta de correo (la app no manda correos), de mapas (usa enlaces de OpenStreetMap) ni de Hugging Face (los modelos de imagen que se usan son de descarga pública).
 
@@ -120,7 +121,7 @@ Van en el `.env` del servidor, **nunca en git ni en un chat**. Las claves de pro
 |---|---|
 | `APP_ENV` | `production` |
 | `WHATSAPP_SIMULATOR` | `0`. Con `1`, la app no arranca en producción |
-| `FEATURES_DISABLED` | `CROQUIS_2D,CHECKIN_QR`. Hoy `.env.example` también apaga `WHATSAPP_INVITADOS`: quítalo para usar el bot de invitados, también en el simulador |
+| `FEATURES_DISABLED` | Vacía para ofrecer todos los módulos. `.env.example` apaga `WHATSAPP_INVITADOS`: quítalo para usar el bot de invitados, también en el simulador |
 | `WEB_PUBLIC_URL` | `https://TU-DOMINIO`. De ahí salen los enlaces de propuestas y anfitriones; sin ella la app no arranca en producción |
 | `CORS_ORIGINS` | `https://TU-DOMINIO` |
 | `COOKIE_SECURE` | `1` |
@@ -173,7 +174,7 @@ No se resuelve creando cuentas. Lo marcado con **(bloquea)** va antes de atender
 - [ ] Pasarela de pago. Falta que MrM elija Mercado Pago o Stripe.
 - [ ] Recordatorio de cita por WhatsApp: la plantilla está prevista, pero la app todavía no lo manda.
 - [ ] Calidad de la vista previa con IA, en pausa desde el 12/11/2026.
-- [ ] Fase 4: croquis 2D de mesas, lectura del pase QR en la puerta sin internet y app móvil.
+- [ ] App de recepción: generarla con Expo (`EXPO_PUBLIC_API_URL=https://TU-DOMINIO`), decidir el nombre y el identificador en las tiendas, y probarla con teléfonos reales, sin red y de noche. La app necesita que el proxy deje pasar `/api/v1`, como ya lo hace la web.
 - [ ] Vigilancia: avisos si se cae un servicio, falla un respaldo o se llena el disco.
 
 **Legal:** cada salón maneja teléfonos y alergias de los invitados. Un abogado debe revisar el aviso de privacidad, los términos de uso y el contrato con los salones. Meta también pide la dirección pública de un aviso de privacidad para publicar la app.
@@ -183,6 +184,7 @@ No se resuelve creando cuentas. Lo marcado con **(bloquea)** va antes de atender
 ```bash
 bash scripts/setup.sh        # deja todo listo desde un clon limpio
 bash scripts/check.sh        # pruebas, tipos y estilo
+cd apps/mobile && npx expo start   # la app de recepción (ver apps/mobile/README.md)
 bash scripts/check.sh full   # lo anterior más las pruebas de pantalla (necesita Docker)
 ```
 

@@ -12,6 +12,15 @@ Plan: `docs/PLAN_FASE1.md` · Decisiones: `docs/DECISIONES.md` · Sprints de 1 s
 ## Roadmap · sin sprint asignado
 - **Búsqueda global** (barra superior): sigue deshabilitada ("próximamente"). Queda en el roadmap y no entra en el Sprint 11 (DECISIONES, 21/11/2026). Mientras tanto se busca con "Buscar prospecto" del CRM y el buscador del catálogo.
 
+## Fase 4 · Croquis 2D y pase QR en la puerta (23/12/2026) · espera la revisión de MrM
+Diseño: `docs/FASE4_DISENO.md`. Decisiones y preguntas: DECISIONES, "Fase 4 · Croquis 2D y puerta".
+
+- **Croquis B02:** plano a la escala del recinto, con aviso de pasillo estrecho, deshacer, asignación por grupo y guardado automático.
+- **App de recepción (D01-D03):** valida sin internet la imagen del pase que sale por WhatsApp, admite a las familias por partes, rechaza el pase usado y manda las entradas cuando vuelve la red.
+- **B01 y A10:** llegadas en vivo y asistencia ya capturada al cerrar.
+- **Falta probar en teléfonos reales.** La app se probó en su versión web, con una cámara simulada. El código se empaqueta para Android, pero todavía no se genera la app instalable.
+- Capturas: `docs/capturas/fase4/`.
+
 ## Fase 3 · Sprint 11b · Cierre A10, encuesta C05, cancelación y borrado a 90 días (22/12/2026) · espera la revisión de MrM
 Con este sprint queda implementado todo el alcance de la Fase 3 (PLAN_FASE3 §10). Decisiones: DECISIONES, "Implementación del Sprint 11b".
 
