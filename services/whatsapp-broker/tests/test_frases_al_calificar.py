@@ -1,4 +1,5 @@
 """C01 · frases que el bot leía mal al calificar (#81, #86) y ofertas que se perdían (#73, #83) · Operativo §2.1, SRS §4 LEADS."""
+import random
 from datetime import date
 
 import pytest
@@ -17,11 +18,24 @@ HELD = {"greeted": True, "checked": "2027-03-20", "held": "2027-03-20"}
     ("somos como 180", 180), ("seríamos como unos 200", 200), ("220 aprox", 220), ("unas 220 aprox.", 220), ("220 aproximadamente", 220), ("unos 180 min", 180),
     ("unos 100 niños y 100 adultos", 200), ("100 niños y 100 adultos", 200), ("somos 100 adultos y 50 niños", 150), ("somos 250, 200 adultos y 50 niños", 250),
     ("180 adultos", 180), ("250, invitados", 250), ("Boda\n20 de marzo de 2027\n250\n400 mil", 250), ("boda, 20 de marzo de 2027, 250, 400 mil", 250),
-    ("60 mesas de 10 personas", 600), ("60 mesas de 10", 600), ("¿caben 600?", 600), ("unos 200 a 800 por persona", 200),
+    ("60 mesas de 10 personas", 600), ("60 mesas de 10", 600), ("20 mesas de 10 y somos 180", 180), ("¿caben 600?", 600), ("unos 200 a 800 por persona", 200),
     ("2027", None), ("unos 800 por persona", None), ("20 personas más por favor", None), ("20 niños", None), ("mesas de 10 personas", None),
     ("mi correo es ana85@gmail.com", None), ("en 2 semanas te confirmo", None), ("Boda\n18:00\n2027\nBenito Juárez 45", None)])
 def test_invitados_cuando_el_bot_los_pregunto(text, guests):
     assert commercial.extract(text, TODAY).get("guest_count") == guests
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_las_frases_nuevas_en_mensajes_completos(seed):
+    rnd = random.Random(seed)
+    guests = ["somos como 180", "somos 180 aprox", "180 adultos", "130 adultos y 50 niños", "50 niños y 130 adultos", "seríamos unos 180", "180 invitados aprox"]
+    others = ["me caso", "20 de marzo de 2027", "20 o 27 de marzo", "de 5 a 11", "18:00 a 23:00", "a las 18", "7 pm", "844 123 4567", "ana85@gmail.com", "presupuesto 400 mil",
+              "$400,000", "350 pesos por persona", "18 mesas", "18 mesas de 10", "10 meseros", "20 minutos de show", "gracias"]
+    for _ in range(500):
+        parts = [rnd.choice(guests), *rnd.sample(others, rnd.randint(1, 5))]
+        rnd.shuffle(parts)
+        text = rnd.choice([", ", "\n", "\n- ", " - ", ". ", "; ", " / "]).join(parts)
+        assert commercial.extract(text, TODAY).get("guest_count") == 180, text
 
 
 @pytest.mark.parametrize("text,guests", [
@@ -85,8 +99,10 @@ def test_veinte_mas_pregunta_el_total(lead):  # noqa: F811
     assert lead["guest_count"] == 270
 
 
-def test_caben_600_sin_invitados_guardados_revisa_el_cupo(lead):  # noqa: F811
+def test_caben_600_sin_invitados_guardados_revisa_el_cupo(lead, monkeypatch):  # noqa: F811
     lead.update(guest_count=None, missing=["invitados"])
+    find = tools.find_or_create_lead
+    monkeypatch.setattr(tools, "find_or_create_lead", lambda *a, **k: {**find(*a, **k), "missing": [] if lead["guest_count"] else ["invitados"]})
     out, _, _ = turn("¿caben 600?", {"greeted": True, "asked": True, "wants": ["invitados"]})
     assert "500" in out.text and not out.buttons
 
@@ -142,15 +158,14 @@ def test_apartar_escribiendo(lead, monkeypatch, text, names, held):  # noqa: F81
 def test_la_oferta_que_no_salio_por_el_limite_se_vuelve_a_hacer(client, channel, queue, core, monkeypatch):
     authorize = core_client.authorize_send
     monkeypatch.setattr(core_client, "authorize_send", lambda *a, **k: (_ for _ in ()).throw(core_client.SendBlocked("límite")))
-    raw_say = lambda text: _say(client, channel, queue, text)  # noqa: E731
     with pytest.raises(AttributeError):  # no salió nada
-        raw_say("Boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil")
+        _say(client, channel, queue, "Boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil")
     with engine.connect() as conn:
         assert conn.execute(select(contacts.c.state)).scalar() == {}
         row = conn.execute(select(messages).where(messages.c.direction == "IN")).one()
         assert row.status == "SKIPPED" and "before" not in row.body
     monkeypatch.setattr(core_client, "authorize_send", authorize)
-    assert "20/03/2027" in raw_say("hola, ¿siguen ahí?")["interactive"]["body"]["text"]
+    assert "20/03/2027" in _say(client, channel, queue, "hola, ¿siguen ahí?")["interactive"]["body"]["text"]
 
 
 def test_el_limite_no_le_quita_la_conversacion_al_asesor(client, channel, queue, core, monkeypatch):
@@ -159,3 +174,22 @@ def test_el_limite_no_le_quita_la_conversacion_al_asesor(client, channel, queue,
         _say(client, channel, queue, "quiero hablar con un asesor")
     with engine.connect() as conn:
         assert conn.execute(select(contacts.c.mode)).scalar() == "HUMAN"
+
+
+def test_a_quien_ya_tiene_evento_no_le_dice_que_su_fecha_esta_ocupada(lead, monkeypatch):  # noqa: F811
+    lead.update(has_current_event=True, stage="WON")
+    monkeypatch.setattr(tools, "check_availability", lambda *a: pytest.fail("su propio evento ocupa la fecha"))
+    out, _, _ = turn("hola, ¿tienen estacionamiento?", {})
+    assert out.text.endswith("RAG")
+
+
+def test_si_hay_varios_conceptos_con_ese_nombre_pregunta_cual(lead, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(tools, "estimate_quote", lambda *a: {"ok": False, "choose": ["Barra libre nacional", "Barra libre internacional"]})
+    out, _, handoff = turn("¿cuánto cuesta la barra libre?", dict(HELD))
+    assert "Barra libre nacional, Barra libre internacional" in out.text and not handoff
+
+
+@pytest.mark.parametrize("text", ["¿tienen valet disponible?", "¿la barra libre incluye tequila?", "¿qué pasa si cancelo?", "¿hay estacionamiento libre?"])
+def test_disponible_de_otra_cosa_no_revisa_la_fecha(lead, text):  # noqa: F811
+    out, _, _ = turn(text, {"greeted": True, "checked": "2027-03-20"})
+    assert out.text == "RAG"

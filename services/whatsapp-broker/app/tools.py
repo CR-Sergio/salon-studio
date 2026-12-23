@@ -37,8 +37,13 @@ def hold_date(tenant_id: str, lead_id: str, date: str, location_id: str) -> dict
     return r.json()
 
 
-def book_appointment(tenant_id: str, lead_id: str, when: str, location_id: str | None = None) -> dict:
-    return _call("book-appointment", tenant_id, lead_id=lead_id, when=when, location_id=location_id)
+def book_appointment(tenant_id: str, lead_id: str, when: str) -> dict | None:
+    """`when` es la hora del salón, sin zona. None si ya pasó (422)."""
+    r = core_client._post("tools/book-appointment", {"tenant_id": tenant_id, "phone": None, "args": {"lead_id": lead_id, "when": when}})
+    if r.status_code == 422:
+        return None
+    r.raise_for_status()
+    return r.json()
 
 
 def estimate_quote(tenant_id: str, guest_count: int | None, date: str | None, text: str) -> dict:

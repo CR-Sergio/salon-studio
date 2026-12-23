@@ -10,12 +10,13 @@ from datetime import date
 from decimal import Decimal
 from typing import NamedTuple
 
-from app import bot, tools
+from app import bot, tools, visits
+from app.visits import wants_visit
 
 MONTHS = {m: i for i, m in enumerate(["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
                                        "octubre", "noviembre", "diciembre"], start=1)}
 DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-EVENTS = [(r"aniversario", "ANIVERSARIO"), (r"\bboda|nupcial|casamos|casar", "BODA"), (r"\bxv\b|quince\s*a|quincea", "XV_ANOS"),
+EVENTS = [(r"aniversario", "ANIVERSARIO"), (r"\bboda|nupcial|casamos|casar|\bme caso\b", "BODA"), (r"\bxv\b|quince\s*a|quincea", "XV_ANOS"),
           (r"corporativ|empresa|congreso", "CORPORATIVO")]  # "aniversario de bodas" es aniversario
 # Pedir asesor (MrM 20/11/2026): palabras completas y frases, nunca subcadenas: "250 personas" o "por persona" no cuentan
 ASESOR = re.compile(
@@ -55,7 +56,7 @@ RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUN
 NOT_PEOPLE = r"min(?:uto)?s?\b|hora|hrs?\b|[ap]m\b|dia|ano|mesa|silla|nino|meser"
 # "200 a 380": cuenta el tope. Solo en el mismo renglón, de tres cifras y sin que le siga una hora, un teléfono o un precio
 TOP = (rf"(?:[ \t]*(?:a|o|-)[ \t]*(\d{{3}}|\d,\d{{3}})\b(?![,.:-]\d|[ \t]*(?:\d|{SCALE_WORD}|pesos|mxn|usd|dolares|{NOT_PEOPLE}|por\b|x\b|c/|cada\b|el\b|la\b)))?")
-EXTRA = r"\s+mas\s*(?:[^\w\s/]|$)"  # "20 personas más" se suman a la lista; "250 más o menos" es la lista
+EXTRA = r"\s+mas\s*(?:[^\w\s/]|$|(?:por\s*fa\w*|pls|gracias|a la lista|al evento)\b)"  # "20 personas más" se suman a la lista; "250 más o menos" es la lista
 HEADCOUNT = re.compile(rf"(?<![\d,.])(\d(?:[\d,.]*\d)?)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!{EXTRA})")
 LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(?:unos\s+|entre\s+\d[\d,.]*\s+y\s+)?(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
 PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\b(?:\d|1\d|2[0-4])[ \t]*{PEOPLE}(?!\s*:)")  # "¿las mesas son de 10 personas?" no es la lista
@@ -63,11 +64,13 @@ PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\b(?:\d|1\d|2
 NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
 NOT_TOTAL = re.compile(r"\s*(?:pesos\s*)?(?:(?:por|x|c/|cada)\s*(?:persona|invitado|cabeza|platillo|cubierto|uno?\b|pax)|dolares|usd|dls)")
 # una visita o un pago tienen su propia fecha, salvo que en medio se nombre el evento: "ver el salón para una boda el 20 de marzo"
-OTHER_DATE = re.compile(r"\b(?:visit\w*|cita|conocer|(?:ver|ir)\b[^.,;?!]*\b(?:salon|lugar|recinto|jardin|instalaciones)|pag\w+|anticipo|deposit\w*|abon\w*|liquid\w*)"
+OTHER_DATE = re.compile(r"\b(?:visit\w*|cita|recorrido|conocer|(?:ver|ir)\b[^.,;?!]*\b(?:salon|lugar|recinto|jardin|instalaciones)|pag\w+|anticipo|deposit\w*|abon\w*|liquid\w*)"
                         r"(?:(?!\b(?:boda|evento|fiesta|xv|aniversario|disponib)|[.,;?!]).){0,40}$")
 CHANGED = re.compile(r"\b(?:mejor|sino)\b")
 CORRECTS = re.compile(r"\b(?:mejor|sino|perdon|correccion|cambi\w+|ya no|no (?:es|son|van|seran|sera))\b")
-DISCARDED = re.compile(r"\ben (?:vez|lugar) del? (?:(?!\b(?:somos|seremos|seriamos|son|seran|serian)\b)[^,.;])*")
+DISCARDED = re.compile(r"\ben (?:vez|lugar) del? (?:(?!\b(?:somos|seremos|seriamos|son|seran|serian|es|sera|seria|sea|quiero|queremos|prefiero)\b)[^,.;])*")
+EITHER_DAY = re.compile(rf"\b(\d{{1,2}})(?=\s*(?:o|u)\s+(?:el\s+)?\d{{1,2}}\s*(?:de\s+)?({'|'.join(MONTHS)})\b)")  # "el 20 o 27 de marzo"
+OR = re.compile(r"\s*(?:de\s+\d{4}\s*)?(?:,\s*)?(?:o|u)\s+(?:el\s+|tal vez\s+|quiza\s+)?")
 
 
 def _pick(t: str, found: list[tuple[int, int]]) -> int | None:
@@ -98,11 +101,12 @@ def amount(raw: str, scale: str | None) -> int | None:
     return int(Decimal(f"{whole}.{cents or 0}") * SCALES.get(scale or "", 1))
 
 
-def _date(t: str, today: date) -> date | None:
+def _dates(t: str, today: date, of_event: bool = True) -> list[tuple[int, int, date]]:
+    """(inicio, fin, fecha) de cada fecha escrita. `of_event`: sin las de una visita o un pago."""
     found = []
     for pattern in DATES:
         for m in pattern.finditer(t):
-            if OTHER_DATE.search(t[:m.start()]):
+            if of_event and OTHER_DATE.search(t[:m.start()]):
                 continue
             if pattern is DATES[0]:
                 day, month, year = 1 if m[1] == "primero" else int(m[1]), MONTHS[m[2]], m[3] or m[4]
@@ -110,10 +114,19 @@ def _date(t: str, today: date) -> date | None:
                 day, month, year = int(m[1]), int(m[3]), m[4]
             try:
                 d = date(int(year) + (2000 if len(year) == 2 else 0) if year else today.year, month, day)
-                found.append((m.start(), d if year or d >= today else date(today.year + 1, month, day)))
+                found.append((m.start(), m.end(), d if year or d >= today else date(today.year + 1, month, day)))
             except ValueError:
                 continue
-    return _pick(t, sorted(found))
+    return sorted(found)
+
+
+def _date(t: str, today: date) -> tuple[date | None, date | None]:
+    """(la fecha del evento, la otra opción si dio dos: «el 20 o 27 de marzo»)."""
+    found = _dates(EITHER_DAY.sub(r"\1 de \2", t), today)
+    picked = _pick(t, [(start, d) for start, _, d in found])
+    if len(found) == 2 and picked == found[0][2] != found[1][2] and OR.fullmatch(EITHER_DAY.sub(r"\1 de \2", t)[found[0][1]:found[1][0]]):
+        return picked, found[1][2]
+    return picked, None
 
 
 def _budget(t: str, wanted: bool) -> int | None:
@@ -144,6 +157,23 @@ def _budget(t: str, wanted: bool) -> int | None:
 MAX_GUESTS = 5000
 
 
+ABOUT = r"(?:como|unos|unas|aprox\w*|alrededor de|cerca de)"
+ADULTS_AND_KIDS = re.compile(rf"(?<![\d,.])(\d{{1,4}})[ \t]*(?:(adult[oa]s)|ninos|ninas|bebes|menores|jovenes)\b(?!{EXTRA})")
+TABLES = re.compile(r"(?<![\d,.])(\d{1,3})[ \t]*mesas?[ \t]*(?:de|con)[ \t]*(\d{1,2})\b(?![,.:]\d)")
+PER_PERSON = re.compile(r"(?<!somos )(?<!\d[ ]a )(?<!\d[ ]o )(?<![\d,.])\d[\d,.]*[ \t]*(?:pesos[ \t]*)?(?:(?:por|x|cada)[ \t]+|c/[ \t]*)(?:persona|invitado|cabeza|cubierto|platillo)\b")
+ALONE = re.compile(r"(?:^|[\n;]|,(?!\d{3}\b))[ \t-]*(\d{3,4})[ \t]*(?=$|[\n;]|,(?!\d{3}\b))")  # el renglón o la parte de una lista que solo trae la cifra
+YEAR_ALONE = re.compile(r"20[2-4]\d")
+
+
+def _heads(t: str, wanted: bool) -> int | None:
+    """La suma de «100 adultos y 50 niños»; solo niños no son la lista, y solo adultos, si el bot la pidió."""
+    groups = ADULTS_AND_KIDS.findall(t)
+    adults = [n for n, adult in groups if adult]
+    if not adults or (len(adults) == len(groups) and not wanted):
+        return None
+    return sum(int(n) for n, _ in groups)
+
+
 def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
     """(invitados, el texto sin esos números). Si ya se saben, una pregunta no los cambia, salvo "¿y si somos 300?"."""
     def valid(at: int, raw: str, scale: str | None = None) -> list[tuple[int, int]]:
@@ -153,7 +183,10 @@ def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
     def top(m: re.Match) -> str:
         return max(m.group(1), m[2] or "" if m.re.groups > 1 else "", key=lambda x: int(re.sub(r"\D", "", x) or 0))
 
-    t = PER_TABLE.sub("#", t)
+    tables = TABLES.search(t)
+    t = PER_PERSON.sub("#", PER_TABLE.sub("#", TABLES.sub("#", t)))
+    if wanted:
+        t = re.sub(r"\b(\d{3,4})[ \t]*min\b\.?", r"\1 ", t)  # "180 min" es el mínimo: nadie contesta con minutos
     labels = [v for m in LABELED.finditer(t) for v in valid(m.start(), top(m))]
     counts = [v for m in HEADCOUNT.finditer(t) for v in valid(m.start(), m[1], m[2])
               if not (labels and re.search(r":\s*$", t[:m.start()]))  # "Mesas: 20 Invitados: 250": la cifra es de la etiqueta anterior
@@ -164,10 +197,19 @@ def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
         found, rest = labels, LABELED.sub("#", t)
     else:
         rest = HEADCOUNT.sub("#", t)
-        few = r"unos?" + (r"|unas|somos|seremos|seriamos|serian|aprox\w*" if wanted else "")
+        we_are = r"(?:somos|seremos|seriamos|serian)"
+        few = rf"unos?|{we_are}\s+{ABOUT}(?:\s+{ABOUT})?" + (rf"|unas|{we_are}|aprox\w*|caben|cabemos|cabrian|cabriamos|entran|entramos" if wanted else "")
         m = re.search(rf"\b(?:{few})\s+(?:entre\s+\d{{2,4}}\s+y\s+)?(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|{NOT_PEOPLE})|{EXTRA}|(?:[ \t]*(?:a|o)[ \t]*|-){THOUSANDS}){TOP}", t) or \
-            (re.fullmatch(r"\s*(?:como\s+)?(?:entre\s+\d{2,4}\s+y\s+|(?:de\s+)?\d{3}[ \t]*(?:a|o|-)[ \t]*(?=\d{3}\b))?(\d{2,4})\s*(?:mas\s*(?:o|/)\s*menos)?[^\w$%]*", t) if wanted else None)
+            (re.fullmatch(r"\s*(?:como\s+)?(?:entre\s+\d{2,4}\s+y\s+|(?:de\s+)?\d{3}[ \t]*(?:a|o|-)[ \t]*(?=\d{3}\b))?(\d{2,4})\s*(?:mas\s*(?:o|/)\s*menos|aprox\w*)?[^\w$%]*", t) if wanted else None)
+        if m and m.re.groups == 1 and YEAR_ALONE.fullmatch(m[1]):  # "2027" es el año de la fecha
+            m = None
         found = valid(m.start(), top(m)) if m else []
+        if (heads := _heads(t, wanted)) and heads >= max((n for _, n in found), default=10):
+            found, rest = [(0, heads)], ADULTS_AND_KIDS.sub("#", rest)
+        if wanted and not found:
+            found = [v for a in ALONE.finditer(t) if not YEAR_ALONE.fullmatch(a[1]) for v in valid(a.start(), a[1])]
+        if wanted and not found and tables:  # "60 mesas de 10 personas"
+            found = valid(0, str(int(tables[1]) * int(tables[2])))
     if not wanted and "?" in t and not re.search(r"\b(?:somos|seremos|seriamos|fueramos|serian)\b", t):
         found = []
     return _pick(t, found), rest
@@ -181,15 +223,18 @@ def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupu
         t = pattern.sub(digits, t)
     t = DISCARDED.sub(" ", t)
     args: dict = {}
-    named = re.sub(r"\bno (?:es|son) (?:una? |unos )?\w+", " ", t)  # "no es boda, es aniversario"
+    named = NOT_THIS_EVENT.sub(" ", NEGATED.sub(" ", re.sub(r"\bno (?:es|son) (?:una? |unos )?\w+", " ", t)))  # "no es boda, es aniversario"
     for pattern, code in EVENTS:
         if re.search(pattern, named):
             args["event_type"] = code
-            if CORRECTS.search(t):
+            if CORRECTS.search(t) or any(re.search(other, t) and not re.search(other, named) for other, _ in EVENTS):
                 args["corrects_type"] = True
             break
-    if d := _date(t, today):
+    d, other = _date(t, today)
+    if d:
         args["tentative_date"] = d.isoformat()
+    if other:
+        args["other_date"] = other.isoformat()
     for pattern in DATES:  # ni la fecha ni un número de personas son dinero, ni al revés
         t = pattern.sub("#", t)
     guests, rest = _guests(t, "invitados" in wants)
@@ -202,6 +247,8 @@ def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupu
 
 THING = r"(?:(?:una?|unos|unas|el|la)\s+)?\w+(?:\s+(?:de|del|o|y)\s+\w+)*"
 NEGATED = re.compile(rf"\bno (?:(?:es|son|sera|seria)\s+{THING}|(?:quer|quier|busc)\w*\s+{THING}(?=\s*(?:[,.;\n]|$|\b(?:sino|pero|mejor)\b)))")
+# «boda no, xv años», «era boda pero ahora son xv años»
+NOT_THIS_EVENT = re.compile(r"\b(?:bodas?|xv(?: anos)?|quince\w*|aniversario) (?:no|ya no)\b(?=\s*(?:[,.;]|$))|\bera(?:n)? (?:una? )?\w+(?: anos)?(?=,? (?:pero|y) (?:ahora|ya)\b)")
 ANNIVERSARY = re.compile(r"\baniversario de (?:(?:las|sus|mis|nuestras) )?(?:bodas?|casad[oa]s)\b")  # no es una boda
 
 BIRTHDAY_XV = re.compile(r"\bcumplean\w* de (?:(?:los|sus|mis) )?(?=xv\b|quince)")  # son XV años, aunque la empresa llame «Cumpleaños» a otro tipo
@@ -240,14 +287,84 @@ def figures_ok(text: str, allowed: set[str]) -> bool:
     return all(f"{a:.2f}" in norm for a in amounts)
 
 
+# Pregunta otra vez por la fecha: «¿ya se liberó?», «¿sigue ocupada?». «¿Tienen valet disponible?» pregunta otra cosa
+FREE = r"(?:libre|disponibles?|disponibilidad|ocupad[ao]|apartad[ao])"
+ASKS_DAY = re.compile(rf"\bse (?:libero|desocupo|cancelo)\b|\bcancelaron\b|\b(?:sigue|continua)\s+{FREE}\b|\b(?:ya|aun|todavia)\s+(?:esta\s+|no esta\s+)?{FREE}\b"
+                      rf"|\b(?:fecha|dia|#)\b[^.;?!]*\b{FREE}\b|\b(?<!barra ){FREE}\b[^.;?!]*(?:\b(?:fecha|dia)\b|#)")
+MORE_PEOPLE = re.compile(rf"\b\d{{1,4}}[ \t]*{PEOPLE}{EXTRA}")
+# cifras que no contestan cuántos invitados: un correo, un teléfono, una hora o un plazo
+NOT_A_COUNT = re.compile(r"\S+@\S+|https?://\S+|\ba las? \d{1,2}|\d{1,2}:\d{2}|\d(?:[ -]?\d){6,}|\d+\s*(?:semanas?|dias?|mes(?:es)?|horas?|hrs?|min(?:utos?)?|anos?|am|pm)\b")
+
+
+def asks_day(text: str) -> bool:
+    t = _plain(text)
+    for pattern in DATES:
+        t = pattern.sub("#", t)
+    return bool(ASKS_DAY.search(t)) and ("?" in text or re.search(r"\bya\b", t) is not None)
+
+
+HOLD_VERB = re.compile(r"(?:apart|reserv)\w*")
+HOLD_FILLER = set("si ok va vale claro dale perfecto por favor porfa porfavor gracias hola entonces pues mejor quiero queremos me nos lo la el los en de del con para a y "
+                  "fecha ese esa este esta gusta quedo quedamos opcion lugar salon jardin recinto".split())
+PLACE_WORDS = {"salon", "jardin", "lugar", "recinto", "el", "la", "de", "del", "los"}
+
+
+def typed_hold(text: str, locations: dict[str, str]) -> list[str]:
+    """Los recintos de la oferta que el cliente aparta escribiendo («sí, apártala», «Jardín Principal»): uno, o todos si no dijo cuál.
+    Vacío si el mensaje dice cualquier otra cosa: ahí contesta el flujo de siempre."""
+    said = re.findall(r"[a-z0-9]+", _plain(text))
+    names = {id_: set(re.findall(r"[a-z0-9]+", _plain(name))) for id_, name in locations.items()}
+    verb = any(HOLD_VERB.fullmatch(w) for w in said)
+    if "?" in text or "no" in said or any(w not in HOLD_FILLER and not HOLD_VERB.fullmatch(w) and not any(w in n for n in names.values()) for w in said):
+        return []
+    named = [id_ for id_, words in names.items()
+             if words.intersection(said) - set().union(*(n for other, n in names.items() if other != id_)) - (PLACE_WORDS if len(names) == 1 else {"el", "la", "de", "del", "los"})]
+    if len(named) == 1:
+        return named
+    return list(names) if verb or named else []
+
+
+def _hold_buttons(locations: dict[str, str]) -> tuple:
+    return tuple({"id": f"hold:{id_}", "title": f"Apartar {name}"} for id_, name in locations.items()) + ({"id": "otra_fecha", "title": "Ver otra fecha"},)
+
+
+VISIT_WHEN = "¿Qué día y a qué hora te gustaría venir? (por ejemplo: el sábado a las 11)"
+NAMES_EVENT = re.compile(r"\b(?:boda|evento|fiesta|xv|aniversario|celebracion)\b")
+
+
+def _visit_slot(text: str, pending: dict | None, args: dict, today: date) -> dict | None:
+    """Día y hora de la visita que pide el mensaje, sobre lo que ya había dicho (`pending`). None si no habla de la visita."""
+    asks, t = wants_visit(text), _plain(text)
+    if not asks and pending is None:
+        return None
+    if pending and pending.get("day") and re.fullmatch(r"\s*\d{1,2}\s*", t):  # contesta solo «11»
+        t = f"a las {t.strip()}"
+    at = visits.hour(t)
+    days = [d for _, _, d in _dates(t, today, of_event=False) if not asks or d.isoformat() != args.get("tentative_date")]
+    day = days[0] if days else visits.relative_day(t, today)
+    if not asks and (not (day or at) or asks_day(text) or NAMES_EVENT.search(t) or (pending.get("stale") and not at)):
+        return None
+    new = {"day": day.isoformat() if day else None, "hour": at.strftime("%H:%M") if at else None}
+    return {k: v or (pending or {}).get(k) for k, v in new.items()}
+
+
 def respond(tenant_id: str, phone: str | None, name: str | None, text: str, reply_id: str | None, state: dict, today: date,
             answer=bot.answer, contact_id: str | None = None) -> tuple[list[Out], dict, str | None, bool]:
     """Un turno del bot comercial. Devuelve (mensajes, nuevo estado, lead_id, pasar_a_humano)."""
     state = dict(state)
     args = {} if reply_id else extract(text, today, state.get("wants", () if state.get("checked") else FIELD_Q))
-    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **{**args, **({} if reply_id else said_event(text))})
+    other_day = args.pop("other_date", None)
+    slot = None if reply_id else _visit_slot(text, state.get("visit"), args, today)
+    if slot is not None and not wants_visit(text):  # contesta cuándo viene: esa fecha no es la del evento, ni esa cifra los invitados
+        args = {}
+    said = {} if reply_id else said_event(text)
+    if args.get("corrects_type"):
+        said["corrects_type"] = True
+    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **{**args, **said})
     if lead.get("said_event_type"):  # lo nombró como lo llama la empresa
         args["event_type"] = lead["said_event_type"]
+    if slot is not None and (salon_day := date.fromisoformat(lead.get("today", today.isoformat()))) != today:
+        slot = _visit_slot(text, state.get("visit"), args, salon_day)  # «mañana» se cuenta desde el día del salón
     lead_id, salon = lead["lead_id"], lead.get("tenant", "el salón")
     hello = None if state.get("greeted") else (f"¡Hola{', ' + name.split()[0] if name else ''}! Gracias por escribir a {salon}. "
                                                  "Soy el asistente virtual y te ayudo con disponibilidad, apartado de fecha y dudas.")
@@ -255,11 +372,27 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     state["wants"] = lead["missing"]
     current_event = lead.get("has_current_event", lead.get("stage") == "WON")
 
+    if other_day:
+        state["other_day"] = other_day
+    elif args.get("tentative_date"):
+        state.pop("other_day", None)
+    if slot is not None:
+        state["visit"] = slot
+    elif "visit" in state:
+        state["visit"] = {**state["visit"], "stale": True}
+
     def done(outs: list[Out], handoff: bool = False):
+        if slot is not None and args and not handoff:  # también dio datos del evento: primero esos
+            outs = [*outs[:-1], outs[-1]._replace(text=f"{outs[-1].text}\n\nSobre tu visita: {VISIT_WHEN}")]
         if hello and outs:  # el saludo va en el primer mensaje, como en C01
             outs = [Out(f"{hello}\n\n{outs[0].text}", outs[0].buttons)] + outs[1:]
         return outs, state, lead_id, handoff
 
+    offered = (state.get("offer") or {}).get("locations", {})
+    if not reply_id and (chosen := typed_hold(text, offered)):
+        if len(chosen) > 1:
+            return done([Out("¿Cuál te aparto?", _hold_buttons(offered))])
+        reply_id = f"hold:{chosen[0]}"
     if reply_id and reply_id.startswith("hold:"):
         offer = state.get("offer") or {}
         location_id = reply_id.split(":", 1)[1]
@@ -290,6 +423,20 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         tools.handoff(tenant_id, lead_id, "la empresa no ofrece ese tipo de evento")
         return done([Out(f"Ese tipo de evento lo revisa un asesor de {salon}: te escribe en breve por aquí.")], handoff=True)
 
+    if slot is not None and not args:
+        if not slot["day"] or not slot["hour"]:
+            ask = VISIT_WHEN if not slot["day"] and not slot["hour"] else \
+                f"¿A qué hora te gustaría venir el {long_date(slot['day'])}?" if slot["day"] else f"¿Qué día te gustaría venir a las {slot['hour']}?"
+            return done([Out(f"Con gusto te recibimos. {ask}")])
+        booked = tools.book_appointment(tenant_id, lead_id, f"{slot['day']}T{slot['hour']}")
+        if booked is None:
+            state["visit"] = {}
+            return done([Out(f"El {long_date(slot['day'])} a las {slot['hour']} ya pasó. {VISIT_WHEN}")])
+        del state["visit"]
+        did = "Listo, cambié tu visita al" if booked.get("rescheduled") else "¡Listo! Anoté tu visita al salón para el"
+        return done([Out(f"{did} {long_date(slot['day'])} a las {slot['hour']}. Tu asesor te la confirma. "
+                         "Si necesitas moverla, escríbeme «cambiar mi visita» con el nuevo día y la hora.")])
+
     # "presupuesto 400 mil" (C01) es un dato, no una pregunta de precio; "mi presupuesto es 300 mil, ¿me alcanza?" sí lo es
     if bot.PRICE.search(text) and not (args.get("budget") and "?" not in text):
         estimate = tools.estimate_quote(tenant_id, lead.get("guest_count"), lead.get("tentative_date"), text)
@@ -303,6 +450,9 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
                 tools.handoff(tenant_id, lead_id, "cifra que no cuadra con el motor")
                 return done([Out(bot.QUOTE)], handoff=True)
             return done([Out(reply)])
+        if estimate.get("choose"):
+            return done([Out(f"Tenemos varias opciones: {', '.join(estimate['choose'])}. ¿De cuál te doy el estimado? "
+                             f"(por ejemplo: ¿cuánto cuesta {estimate['choose'][0]}?)")])
         sent = tools.send_quotation(tenant_id, lead_id)
         if sent.get("ok") and sent.get("event_status") == "CANCELLED":
             return done([Out(f"Tu propuesta {sent['folio']} fue aceptada, pero ese evento se canceló; puedes consultarla aquí: "
@@ -325,26 +475,52 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         ask = ", ".join(FIELD_Q[f] for f in lead["missing"])
         return done([Out(f"{known} Para revisar disponibilidad y calibrar tu propuesta, ¿me compartes {ask}?")])
 
-    if "invitados" in lead["missing"] and not current_event and not reply_id and not args and re.search(r"\d", text) and "?" not in text:
+    if not args and lead.get("guest_count") and not current_event and MORE_PEOPLE.search(_plain(text)):  # sumarlos aquí los contaría dos veces si se reintenta
+        state["wants"] = [*lead["missing"], "invitados"]
+        return done([Out(f"Tengo anotados {lead['guest_count']} invitados. ¿Cuántos serían en total?")])
+
+    if "invitados" in lead["missing"] and not current_event and not reply_id and not args and re.search(r"\d", NOT_A_COUNT.sub(" ", _plain(text))) and "?" not in text:
         return done([Out("No entendí cuántos invitados serían. ¿Me escribes solo el número? (por ejemplo: 250)")])
 
     day, size = lead.get("tentative_date"), lead.get("guest_count")
-    again = args.get("tentative_date") and "offer" not in state and state.get("held") != day  # vuelve después de "Ver otra fecha"
+    asks = asks_day(text) and args.get("tentative_date", day) == day
+    if day and state.get("held") == day and not current_event and (asks or args.get("guest_count")):
+        avail = tools.check_availability(tenant_id, day, size, lead_id)
+        held = avail.get("held")
+        if held and held["banquet_capacity"] and (size or 0) > held["banquet_capacity"]:
+            bigger = {f["location_id"]: f["name"] for f in avail["free"][:2]}
+            notice = f"{held['name']}, que tienes apartado, es para {held['banquet_capacity']} invitados y serían {size}."
+            if bigger:
+                state["offer"] = {"date": day, "locations": bigger}
+                return done([Out(f"{notice} Ese día también tenemos libre {' y '.join(bigger.values())}: ¿lo cambiamos?", _hold_buttons(bigger))])
+            state["wants"] = [*lead["missing"], "invitados"]
+            return done([Out(f"{notice} Si ajustas tu lista, dime cuántos serían; o escribe *asesor* y vemos opciones contigo.")])
+        if held and asks:
+            return done([Out(f"Sí: tienes apartado {held['name']} el {long_date(day)}. Te quedan {held['hold_hours']} h; el anticipo es lo que confirma la fecha.")])
+        if not held and (asks or "held" in avail):  # el apartado venció o se liberó
+            state.pop("held")
+            state.pop("checked", None)
+    again = (args.get("tentative_date") and "offer" not in state or asks) and state.get("held") != day  # vuelve después de "Ver otra fecha", o pregunta si se liberó
     resized = args.get("guest_count") and state.get("size", size) != size and state.get("held") != day
-    if day and (state.get("checked") != day or again or resized):
+    if day and not current_event and (state.get("checked") != day or again or resized):
         state["checked"], state["size"] = day, size
         state.pop("offer", None)
-        avail = tools.check_availability(tenant_id, lead["tentative_date"], lead.get("guest_count"), lead_id)
+        avail = tools.check_availability(tenant_id, day, size, lead_id)
+        other_day, first = state.pop("other_day", None), ""
+        if other_day and not avail["free"] and not avail.get("no_locations"):
+            second = tools.check_availability(tenant_id, other_day, size, lead_id)
+            if second["free"]:
+                first = f"El {long_date(day)} no está disponible. "
+                tools.find_or_create_lead(tenant_id, phone, contact_id, tentative_date=other_day)
+                avail, other_day, state["checked"] = second, None, other_day
         if avail["free"]:
-            free = avail["free"][:2]
-            state["offer"] = {"date": avail["date"], "locations": {f["location_id"]: f["name"] for f in free}}
-            places = " y ".join(f["name"] for f in free)
+            free = {f["location_id"]: f["name"] for f in avail["free"][:2]}
+            state["offer"] = {"date": avail["date"], "locations": free}
             verb = "está disponible" if len(free) == 1 else "están disponibles"
-            text_out = (f"¡Buenas noticias! El {long_date(avail['date'])} {places} {verb} para tu recepción de "
-                        f"{lead.get('guest_count') or 'tus'} invitados. Te lo aparto {avail.get('hold_hours', 48)} h sin costo mientras preparamos tu propuesta.")
-            buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"} for f in free) + \
-                ({"id": "otra_fecha", "title": "Ver otra fecha"},)
-            return done([Out(text_out, buttons)])
+            text_out = (f"{first}¡Buenas noticias! El {long_date(avail['date'])} {' y '.join(free.values())} {verb} para tu recepción de "
+                        f"{size or 'tus'} invitados. Te lo aparto {avail.get('hold_hours', 48)} h sin costo mientras preparamos tu propuesta."
+                        + (f" Si prefieres el {long_date(other_day)}, escríbeme esa fecha y la reviso." if other_day else ""))
+            return done([Out(text_out, _hold_buttons(free))])
         if avail.get("no_locations"):
             tools.handoff(tenant_id, lead_id, "la empresa no tiene recintos dados de alta")
             return done([Out(f"Un asesor de {salon} revisa la disponibilidad del {long_date(avail['date'])} y te escribe en breve por aquí.")], handoff=True)

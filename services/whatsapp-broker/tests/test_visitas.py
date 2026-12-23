@@ -32,9 +32,14 @@ def test_agenda_la_visita_con_dia_y_hora(booked, lead, text, when):  # noqa: F81
     assert lead["tentative_date"] == "2027-03-20"  # la fecha de la visita no es la del evento
 
 
+@pytest.mark.parametrize("text", ["¿tienen cita disponible?", "me puedes agendar una visita", "¿podemos ir a conocer el jardín?", "Hola, una cita por favor"])
+def test_formas_de_pedir_la_visita(text):
+    assert commercial.wants_visit(text)
+
+
 def test_pide_lo_que_falta_y_no_confunde_la_fecha_del_evento(booked, lead):  # noqa: F811
     out, state, _ = turn("quiero visitar el salón", dict(KNOWN))
-    assert "qué día y a qué hora" in out.text and booked == []
+    assert "Qué día y a qué hora" in out.text and booked == []
     out, state, _ = turn("el 10 de enero", state)
     assert "qué hora" in out.text and booked == [] and lead["tentative_date"] == "2027-03-20"
     out, state, _ = turn("a las 5", state)

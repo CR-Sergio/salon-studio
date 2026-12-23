@@ -294,19 +294,9 @@
   "question": "¿Cuánto me sale un evento así?",
   "guest_count": 250,
   "estimate": {
-   "ok": true,
-   "items": [
-    {
-     "name": "Coordinador de Evento",
-     "quantity": "1",
-     "total": "5000.00"
-    }
-   ],
+   "ok": false,
    "unknown": [],
-   "subtotal": "5000.00",
-   "total": "5800.00",
-   "deposit": "1740.00",
-   "deposit_percentage": "30.00"
+   "message": "Sin insumos reconocidos del catálogo"
   }
  },
  {
