@@ -530,3 +530,10 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
 - Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
 - Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?
+
+## Demo privada con túnel de Cloudflare (23/12/2026) · pedida por MrM
+- **Qué es:** la app completa en un solo contenedor (`deploy/demo/`), en la PC de MrM, con un link público por un túnel de Cloudflare. MrM eligió la vía gratis ("aunque mi computadora tenga que estar encendida"); la alternativa era Workers Paid, 5 USD al mes.
+- **No es producción.** Un solo contenedor es solo para esta demo; la arquitectura de microservicios del SRS §1.1 no cambia. Cada servicio corre como proceso aparte y se habla con los demás igual que en `docker-compose.yml`.
+- **Sigue en simulación** (MrM, 22/12/2026): `APP_ENV=development` con el simulador de WhatsApp. La vista previa con IA usa la respuesta fija de las pruebas de interfaz y el bot contesta con el modelo falso, salvo que se defina `OLLAMA_URL`.
+- **Acceso:** una página pide la clave de acceso antes de mostrar cualquier pantalla (`deploy/demo/gate.mjs`). Las contraseñas de los usuarios de demo no son las de `seed.py`.
+- **Sin efecto en el entorno de desarrollo:** contenedores, volumen y puerto propios (127.0.0.1:3900).
