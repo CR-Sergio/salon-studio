@@ -53,7 +53,8 @@ SPOKEN = ((re.compile(r"\bmedio millon\b"), lambda m: "500 mil"), (re.compile(r"
 RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*"
                    rf"(?=\$?\s*(?:\d[\d,.]*\s*{SCALE_WORD}|\d{{1,3}}(?:[,.]\d{{3}})+))")
 TOP = rf"(?:[ \t]*(?:a|o|y|-|/)[ \t]*(\d{{2,4}})\b(?![,.]?\d|[ \t]*{SCALE_WORD}))?"  # "200 a 380": cuenta el tope
-HEADCOUNT = re.compile(rf"(?<![\d,.])(\d[\d,.]*)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!\s+mas\b)")
+EXTRA = r"\s+mas\s*(?:[^\w\s]|$)"  # "20 personas más" se suman a la lista; "250 más o menos" es la lista
+HEADCOUNT = re.compile(rf"(?<![\d,.])(\d[\d,.]*)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!{EXTRA})")
 LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
 PER_TABLE = re.compile(rf"\bmesas?\b\D{{0,20}}\d+\s*{PEOPLE}")  # "¿las mesas son de 10 personas?" no es la lista
 # dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
@@ -158,8 +159,8 @@ def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
     else:
         rest = HEADCOUNT.sub("#", t)
         few = r"unos?" + (r"|unas|somos|seremos|seriamos|serian|aprox\w*" if wanted else "")
-        m = re.search(rf"\b(?:{few})\s+(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|min|hora|dia|ano|mesa|silla|nino|mas\b))", RANGE.sub("", t)) or \
-            (re.fullmatch(r"\s*(?:como\s+)?(\d{2,4})\s*", t) if wanted else None)
+        m = re.search(rf"\b(?:{few})\s+(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|min|hora|dia|ano|mesa|silla|nino)|{EXTRA})", RANGE.sub("", t)) or \
+            (re.fullmatch(r"\s*(?:como\s+)?(\d{2,4})\s*(?:mas o menos)?\W*", t) if wanted else None)
         found = valid(m.start(), m[1]) if m else []
     if not wanted and "?" in t and not re.search(r"\b(?:somos|seremos|seriamos|fueramos|serian)\b", t):
         found = []

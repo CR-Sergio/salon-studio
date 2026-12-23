@@ -92,6 +92,8 @@ def test_un_lead_de_otro_salon_no_se_junta(client, db, env, make_user):  # noqa:
     db.add(row)
     db.commit()
     assert _merged(client, db, env, _portal(client, env), str(row.id))["guest_count"] is None
+    db.refresh(row)
+    assert row.phone is None
 
 
 def test_el_telefono_que_se_completa_es_solo_de_ese_salon(client, db, env, make_user):  # noqa: F811
@@ -387,3 +389,15 @@ def test_mostrar_su_numero_no_pisa_el_telefono_que_capturo_el_vendedor(client, d
     lead = _portal(client, env, "Ana", "8110000002")
     _settle(client, env, _contact(db, env, phone=NEW_PHONE, lead_id=uuid.UUID(lead)), previous_phones={PHONE: _now()})
     assert client.get(f"/api/v1/crm/leads/{lead}", headers=env["h"]).json()["phone"] == "+528110000002"
+
+
+def test_dos_filas_del_mismo_invitado_en_un_evento_no_detienen_el_aviso(client, db, env):  # noqa: F811
+    guest = _guest(db, env, client)
+    ana = _contact(db, env, phone=NEW_PHONE)
+    twin = Guest(event_id=guest.event_id, first_name="Ana otra vez", wa_contact_id=ana.id)
+    guest.phone, guest.wa_contact_id = None, ana.id
+    db.add(twin)
+    db.commit()
+    _settle(client, env, ana, shown=[NEW_PHONE])
+    db.expire_all()
+    assert sorted([guest.phone or "", twin.phone or ""]) == ["", NEW_PHONE]

@@ -168,9 +168,10 @@ def _show_number(db: Session, contact: WaContact, previous: dict[str, datetime],
                                               Lead.phone.is_(None) | Lead.phone.in_(list(previous)))).all():
         lead.phone = contact.phone
         log(db, lead, None, "UPDATED", f"{BOT}: WhatsApp muestra su teléfono; se actualizó")
-    already = select(Guest.event_id).where(Guest.phone == contact.phone)
     for mine in (Guest.wa_contact_id == contact.id, *((Guest.phone == p) & (Guest.created_at < since) for p, since in previous.items())):
-        db.execute(_guests_of_tenant(contact).where(mine, Guest.event_id.not_in(already)).values(phone=contact.phone, wa_contact_id=None))
+        already = select(Guest.event_id).where(Guest.phone == contact.phone)
+        one_per_event = select(Guest.id).where(mine, Guest.event_id.not_in(already)).distinct(Guest.event_id).order_by(Guest.event_id, Guest.created_at, Guest.id)
+        db.execute(_guests_of_tenant(contact).where(Guest.id.in_(one_per_event)).values(phone=contact.phone, wa_contact_id=None))
 
 
 @internal.post("/settle-contact")

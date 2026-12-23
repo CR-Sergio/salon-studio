@@ -108,3 +108,15 @@ def test_corregir_el_tipo_de_evento():
     assert commercial.extract("no es boda, es aniversario", TODAY) == {"event_type": "ANIVERSARIO", "corrects_type": True}
     assert commercial.extract("perdón, son XV años", TODAY) == {"event_type": "XV_ANOS", "corrects_type": True}
     assert "corrects_type" not in commercial.extract("Boda para 200 personas", TODAY)
+
+
+@pytest.mark.parametrize("wants", [("invitados", "presupuesto"), ()])
+@pytest.mark.parametrize("text,guests", [("para 250 personas más o menos", 250), ("250 personas más o menos", 250), ("unos 250 más o menos", 250),
+                                         ("son 150 personas más 20 niños", 150), ("20 personas más", None), ("unos 20 más.", None)])
+def test_mas_o_menos_no_es_agregar_gente(text, guests, wants):
+    assert commercial.extract(text, TODAY, wants=wants).get("guest_count") == guests
+
+
+def test_somos_250_mas_o_menos():
+    assert commercial.extract("Somos 250 más o menos", TODAY)["guest_count"] == 250
+    assert commercial.extract("250 más o menos", TODAY)["guest_count"] == 250
