@@ -17,7 +17,8 @@ MONTHS = {m: i for i, m in enumerate(["enero", "febrero", "marzo", "abril", "may
                                        "octubre", "noviembre", "diciembre"], start=1)}
 DAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 EVENTS = [(r"aniversario", "ANIVERSARIO"), (r"\bboda|nupcial|casamos|casar|\bme caso\b", "BODA"), (r"\bxv\b|quince\s*a|quincea", "XV_ANOS"),
-          (r"corporativ|empresa|congreso", "CORPORATIVO")]  # "aniversario de bodas" es aniversario
+          # "¿son una empresa seria?" no pide un evento corporativo
+          (r"corporativ|empresarial|congreso|\bempresa:|\b(?:de|para) (?:(?:la|mi|una|nuestra) )?empresa\b(?! (?:seri|confiab|responsab))", "CORPORATIVO")]  # "aniversario de bodas" es aniversario
 # Pedir asesor (MrM 20/11/2026): palabras completas y frases, nunca subcadenas: "250 personas" o "por persona" no cuentan
 ASESOR = re.compile(
     r"\b(?:asesor(?:a|es|as)?|humano|(?<!\d\s)ejecutiv[oa]s?"  # "para 200 ejecutivos" son invitados
@@ -261,10 +262,6 @@ def said_event(text: str) -> dict:
     return {"text": BIRTHDAY_XV.sub("", ANNIVERSARY.sub("aniversario", NEGATED.sub(" ", DISCARDED.sub(" ", t)))), "corrects_type": bool(CORRECTS.search(t))}
 
 
-# "¿son una empresa seria?" no pide un evento corporativo: con esa duda no se corta la conversación
-CLEARLY_CORPORATE = re.compile(r"corporativ|congreso|\b(?:de|para) (?:(?:la|mi|una|nuestra) )?empresa\b")
-
-
 def long_date(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{DAYS[d.weekday()]} {d:%d/%m/%Y}"
@@ -418,8 +415,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
         return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
 
-    clear = args.get("event_type") != "CORPORATIVO" or lead.get("said_event_type") or CLEARLY_CORPORATE.search(_plain(text))
-    if args.get("event_type") and lead.get("event_type_offered") is False and clear:
+    if args.get("event_type") and lead.get("event_type_offered") is False:
         tools.handoff(tenant_id, lead_id, "la empresa no ofrece ese tipo de evento")
         return done([Out(f"Ese tipo de evento lo revisa un asesor de {salon}: te escribe en breve por aquí.")], handoff=True)
 

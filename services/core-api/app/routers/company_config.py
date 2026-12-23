@@ -332,6 +332,10 @@ def _save_locations(db: Session, t: Tenant, rows: list[LocationRow]) -> None:
 
 def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
     found = _own_rows(db, DecorationCatalog, t.id, rows, "Catálogo")
+    for row in rows:  # dos conceptos pueden intercambiar su SKU: primero lo sueltan los dos
+        if (item := found.get(row.id)) and item.archived_at is None and row.values().get("sku", item.sku) != item.sku:
+            item.sku = f"~{item.id}"
+    db.flush()
     for row in rows:
         data = row.values()
         data.pop("archived", None)

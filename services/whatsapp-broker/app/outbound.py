@@ -97,7 +97,7 @@ def _as_http():
         code = str(e)
         raise HTTPException(429 if code == "QUOTA_EXCEEDED" else 403,
                             {"code": code, "message": "Llegaste al límite de mensajes de WhatsApp de tu plan" if code == "QUOTA_EXCEEDED"
-                             else "Tu plan no incluye el módulo de WhatsApp"})
+                             else e.message or "WhatsApp no está disponible para este envío"})
 
 
 def run(job: dict) -> dict:

@@ -35,20 +35,22 @@ def effective(tenant: Tenant) -> list[str]:
     return [m for m in contracted(tenant) if m not in FEATURES_DISABLED]
 
 
+def why_off(tenant: Tenant | None, module: Module) -> dict | None:
+    """Por qué no funciona un módulo: no está contratado, o está apagado en este entorno. None si funciona."""
+    if tenant is None or module.value not in contracted(tenant):
+        return {"code": "MODULE_NOT_ENABLED", "module": module.value, "message": "Esta función no está incluida en tu plan. Contacta a Salón Studio para activarla."}
+    if module.value in FEATURES_DISABLED:
+        return {"code": "FEATURE_IN_DEVELOPMENT", "module": module.value, "message": "Esta función todavía está en desarrollo."}
+    return None
+
+
 def require_module(module: Module):
     """Capa 1 (backend): sin el módulo responde 403 con código MODULE_NOT_ENABLED."""
 
     def check(user: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
         tenant = db.get(Tenant, user.tenant_id) if user.tenant_id else None
-        if tenant is None or module.value not in contracted(tenant):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, {
-                "code": "MODULE_NOT_ENABLED", "module": module.value,
-                "message": "Esta función no está incluida en tu plan. Contacta a Salón Studio para activarla.",
-            })
-        if module.value in FEATURES_DISABLED:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, {
-                "code": "FEATURE_IN_DEVELOPMENT", "module": module.value, "message": "Esta función todavía está en desarrollo.",
-            })
+        if off := why_off(tenant, module):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, off)
         return user
 
     return check

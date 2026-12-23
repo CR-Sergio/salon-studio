@@ -154,9 +154,25 @@ def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_u
     if lead_id:
         query = query.where(Quotation.lead_id == lead_id)
     rows = db.scalars(query.order_by(Quotation.created_at.desc())).all()
+    current = _current_totals(db, user.tenant_id, [q for q in rows if q.status == QuotationStatus.DRAFT])
     # A03 avisa en la cotización si su fecha ya es de otro (gap B04 "fecha tomada"); solo las que esperan anticipo
     return [QuotationSummary.model_validate(q).model_copy(update={"date_held_by_other": q.status in (
-        QuotationStatus.SENT, QuotationStatus.ACCEPTED) and not _event(db, q) and taken_by_other(db, q)}) for q in rows]
+        QuotationStatus.SENT, QuotationStatus.ACCEPTED) and not _event(db, q) and taken_by_other(db, q), **current.get(q.id, {})}) for q in rows]
+
+
+def _current_totals(db: Session, tenant_id: uuid.UUID, drafts: list[Quotation]) -> dict[uuid.UUID, dict]:
+    """A07: el borrador vale lo que dicen las reglas de hoy. Al abrirlo se guarda; en la lista solo se calcula, sin tomar candados."""
+    if not drafts:
+        return {}
+    rules, today, lines = get_rules(db, tenant_id), clock.tenant_today(db, tenant_id), {}
+    for i in db.scalars(select(QuotationItem).where(QuotationItem.quotation_id.in_([q.id for q in drafts]))):
+        lines.setdefault(i.quotation_id, []).append(Line(i.category.value, i.quantity, i.unit_price))
+    out = {}
+    for q in drafts:
+        coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
+        result = calculate(lines.get(q.id, []), rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None, today=today)
+        out[q.id] = {k: result[k] for k in ("subtotal", "discount_amount", "total")}
+    return out
 
 
 @router.get("/{quotation_id}", response_model=QuotationOut, summary="Cotización con desglose y reglas aplicadas (A06)")

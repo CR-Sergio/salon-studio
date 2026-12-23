@@ -66,19 +66,24 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
     body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     module = MODULE_BY_KIND.get(body.get("kind", ""))
-    if module is None or module.value not in modules.effective(tenant):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "MODULE_NOT_ENABLED", "module": module.value if module else None,
-                                                        "message": "El tenant no tiene el módulo de WhatsApp"})
+    guest = body.get("guest") or {}
+    if module is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "MODULE_NOT_ENABLED", "module": None, "message": "Tipo de mensaje desconocido"})
+    off = modules.why_off(tenant, module)
+    if off and guest.get("survey_id") and guest.get("purpose") == "ANSWER":  # la encuesta salió con el módulo activo: se termina de contestar
+        off = modules.why_off(tenant, Module.WHATSAPP_COMERCIAL)
+    if off:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, off)
     quantity = max(1, int(body.get("quantity", 1)))
     try:
         if module == Module.WHATSAPP_INVITADOS:  # Sprint 11 · §8.2: evento, pase y sent_at bajo candado, en cada mensaje
             from app.routers.guest_tools import authorize_guest_message  # diferido: guest_tools importa este módulo
-            authorize_guest_message(db, tenant.id, body.get("guest") or {})
+            authorize_guest_message(db, tenant.id, guest)
         modules.check_quota(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity)
     except HTTPException as e:
         db.rollback()
-        if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and (body.get("guest") or {}).get("purpose") in ("SURVEY", "CANCEL_NOTICE"):
-            outgoing.skip(db, body["guest"])  # Q37: sin cupo no se reintenta
+        if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and guest.get("purpose") in ("SURVEY", "CANCEL_NOTICE"):
+            outgoing.skip(db, guest)  # Q37: sin cupo no se reintenta
         raise
     charged_at = clock.now_utc()
     modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity, at=charged_at)

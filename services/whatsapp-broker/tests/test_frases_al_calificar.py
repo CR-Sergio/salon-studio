@@ -47,7 +47,8 @@ def test_invitados_que_ya_se_saben(text, guests):
 
 @pytest.mark.parametrize("text,kind,corrects", [
     ("me caso el 15 de mayo", "BODA", False), ("no queremos boda, queremos xv años", "XV_ANOS", True), ("no es boda es xv años", "XV_ANOS", True),
-    ("boda no, xv años", "XV_ANOS", True), ("era boda pero ahora son xv años", "XV_ANOS", True), ("en ese caso el 15 de mayo", None, False)])
+    ("boda no, xv años", "XV_ANOS", True), ("era boda pero ahora son xv años", "XV_ANOS", True), ("en ese caso el 15 de mayo", None, False),
+    ("¿son una empresa seria?", None, False), ("busco una empresa de banquetes", None, False), ("posada para mi empresa", "CORPORATIVO", False), ("evento empresarial", "CORPORATIVO", False)])
 def test_tipo_de_evento_que_se_corrige(text, kind, corrects):
     got = commercial.extract(text, TODAY)
     assert (got.get("event_type"), got.get("corrects_type", False)) == (kind, corrects)

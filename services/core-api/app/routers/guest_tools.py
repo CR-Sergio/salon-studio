@@ -155,7 +155,7 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
 
 
 def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
-    return Module.WHATSAPP_INVITADOS.value in modules.effective(db.get(Tenant, tenant_id))
+    return modules.why_off(db.get(Tenant, tenant_id), Module.WHATSAPP_INVITADOS) is None
 
 
 def guest_of(db: Session, tenant_id: uuid.UUID, sender: dict) -> Guest | None:

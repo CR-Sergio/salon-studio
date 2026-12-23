@@ -10,7 +10,12 @@ from app.config import CORE_API_INTERNAL_URL, INTERNAL_SECRET
 
 
 class SendBlocked(Exception):
-    """El core-api no autorizó el envío: módulo apagado (403) o límite del plan (429). No se reintenta."""
+    """El core-api no autorizó el envío: módulo apagado (403) o límite del plan (429). No se reintenta.
+    `str(e)` es el código y `message`, lo que explica el core-api."""
+
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(code)
+        self.message = message
 
 
 def sign(raw: bytes) -> str:
@@ -35,7 +40,8 @@ def authorize_send(tenant_id: str, kind: str = "COMMERCIAL", guest: dict | None 
     r = _post("authorize-send", {"tenant_id": tenant_id, "kind": kind, **({"guest": guest} if guest else {})})
     if r.status_code in (403, 429):
         detail = r.json().get("detail", {})
-        raise SendBlocked(detail.get("code", str(r.status_code)) if isinstance(detail, dict) else str(r.status_code))
+        detail = detail if isinstance(detail, dict) else {}
+        raise SendBlocked(detail.get("code", str(r.status_code)), detail.get("message", ""))
     r.raise_for_status()
     return r.json().get("charged_at")
 

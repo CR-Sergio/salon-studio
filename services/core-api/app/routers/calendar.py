@@ -78,7 +78,7 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
             "kind": "APPOINTMENT", "id": str(appt.id), "date": local.date().isoformat(), "time": local.strftime("%H:%M"),
             "title": appt.title, "lead_id": str(lead.id), "lead_name": _lead_name(lead)})
 
-    return {"month": month, "today": clock.tenant_today(db, tid).isoformat(),
+    return {"month": month, "today": clock.tenant_today(db, tid).isoformat(), "hold_hours": rules.tentative_hold_hours,
             "locations": [{"id": str(loc.id), "name": loc.name, "banquet_capacity": loc.banquet_capacity,
                            "cocktail_capacity": loc.cocktail_capacity, "entries": sorted(entries[loc.id], key=lambda e: e["date"])}
                           for loc in locations]}

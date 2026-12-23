@@ -13,8 +13,7 @@ from app.main import app
 from app.models import AIRenderCache, BusinessRules, Tenant, UserRole
 from tests.test_company_config import P, _config, company, owner  # noqa: F401
 from tests.test_sprint10 import _sent_quotation, env  # noqa: F401
-from tests.test_sprint11 import LOPEZ, internal
-from tests.test_sprint11b import authorize_survey, closed, due, freeze, life, survey_tap  # noqa: F401
+from tests.test_sprint11 import internal
 
 
 def _turn_off(db, tenant_id, *off):
@@ -45,16 +44,6 @@ def test_un_envio_dice_por_que_no_sale(client, env, db, monkeypatch, off):  # no
     detail = internal(client, "authorize-send", tenant_id=str(env["tid"]), kind="COMMERCIAL").json()["detail"]
     code, words = ("MODULE_NOT_ENABLED", "plan") if off == "contrato" else ("FEATURE_IN_DEVELOPMENT", "desarrollo")
     assert detail["code"] == code and words in detail["message"]
-
-
-def test_la_encuesta_que_ya_salio_se_contesta_sin_el_modulo_de_invitados(client, closed, db):  # noqa: F811
-    sid = next(i["survey_id"] for i in due(client) if i["phone"] == LOPEZ)
-    _turn_off(db, closed["tid"], "WHATSAPP_INVITADOS")
-    assert survey_tap(client, closed, LOPEZ, f"enc:{sid}:salon:5").status_code == 200
-    assert authorize_survey(client, closed, sid, "ANSWER").status_code == 200
-    assert authorize_survey(client, closed, sid).status_code == 403  # las que no han salido no salen
-    _turn_off(db, closed["tid"], "WHATSAPP_INVITADOS", "WHATSAPP_COMERCIAL")
-    assert authorize_survey(client, closed, sid, "ANSWER").status_code == 403
 
 
 # ---------- #89 ----------

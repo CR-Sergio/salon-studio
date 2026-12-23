@@ -139,7 +139,7 @@ def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
     active = modules.effective(tenant)
     kind = next((k for k, m in whatsapp.MODULE_BY_KIND.items() if m.value in active), None)
     if kind is None:
-        return "MODULE_NOT_ENABLED"
+        return modules.why_off(tenant, Module.WHATSAPP_COMERCIAL)["code"]
     location = db.get(Location, event.location_id)
     hosts = db.scalar(select(EventDetails.host_names).where(EventDetails.event_id == event.id))
     host_detail = (f"Tu reembolso es de ${event.refund_amount:,.2f} MXN, el {_percent(event.refund_percentage)} % de lo pagado."
