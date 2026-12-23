@@ -28,7 +28,7 @@ from app.routers import quotations as qr
 from app.routers.business_rules import expire_due_quotations, get_rules
 from app.routers.whatsapp import _tenant, signed_body
 from app.schemas import QuotationCreate, QuotationUpdate
-from app.tenant_settings import own_event_label, settings_of
+from app.tenant_settings import own_event_label, public_name, settings_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/tools", include_in_schema=False)
 BOT = "Bot de WhatsApp"
@@ -236,7 +236,7 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
         lead.stage = LeadStage.QUALIFIED
         log(db, lead, None, "STAGE_CHANGED", f"{BOT}: datos completos, pasa a QUALIFIED")
     db.commit()
-    return {**_lead_out(db, lead), "tenant": tenant.name}
+    return {**_lead_out(db, lead), "tenant": public_name(tenant, settings_of(db, tenant.id))}
 
 
 def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None) -> bool:

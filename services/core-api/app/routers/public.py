@@ -20,7 +20,7 @@ from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
 from app.security import check_password_length, hash_password
-from app.tenant_settings import brand_of, event_label, settings_of
+from app.tenant_settings import brand_of, event_label, public_name, settings_of
 
 router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
 LINK_FAILS = (20, 300)  # 20 enlaces inválidos cada 5 min por IP
@@ -55,7 +55,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
     renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id,
                                                                         AIRenderCache.rendered_image_url.is_not(None)))
     settings = settings_of(db, tenant.id)
-    return {"tenant": tenant.name, "brand": asdict(brand_of(tenant, settings)), "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
+    return {"tenant": public_name(tenant, settings), "brand": asdict(brand_of(tenant, settings)), "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
             "client": " ".join(filter(None, [lead.first_name, lead.last_name])), "event_type": lead.event_type.value if lead.event_type else None,
             "event_type_label": event_label(settings, lead.event_type.value) if lead.event_type else None,
             "event_date": q.event_date, "location": location.name if location else None, "guests": q.guest_count,
@@ -69,7 +69,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
             "date_passed": qr.date_passed(db, q.tenant_id, q.event_date),
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
             "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
-            "payment": proposals.PAYMENT_PROVIDER.instructions(tenant.name)}
+            "payment": proposals.PAYMENT_PROVIDER.instructions(public_name(tenant, settings))}
 
 
 @router.get("/proposals/{token}", summary="B04: la propuesta del enlace firmado")
@@ -124,7 +124,8 @@ def _invite(db: Session, token: str, request: Request) -> tuple[HostInvite, User
 def get_invite(token: str, request: Request, db: Session = Depends(get_db)):
     inv, user = _invite(db, token, request)
     tenant = db.get(Tenant, inv.tenant_id)
-    return {"tenant": tenant.name, "brand": asdict(brand_of(tenant, settings_of(db, tenant.id))), "name": user.full_name, "needs_email": user.email.endswith("@pendiente.salon-studio.example")}
+    settings = settings_of(db, tenant.id)
+    return {"tenant": public_name(tenant, settings), "brand": asdict(brand_of(tenant, settings)), "name": user.full_name, "needs_email": user.email.endswith("@pendiente.salon-studio.example")}
 
 
 class InviteIn(BaseModel):

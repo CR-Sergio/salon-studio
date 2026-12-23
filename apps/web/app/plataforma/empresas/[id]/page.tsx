@@ -210,7 +210,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-outline/60 pb-4">
         <div className="min-w-0 flex-1">
           <Link href="/plataforma" className="inline-flex items-center gap-1 text-on-surface-variant hover:text-on-surface"><Icon name="arrow_back" className="text-base" />Todas las empresas</Link>
-          <h1 className="truncate font-display text-[28px] leading-9">{config.company.name}</h1>
+          <h1 className="line-clamp-2 break-words font-display text-[28px] leading-9">{config.company.name}</h1>
         </div>
         <Search onPick={show} />
       </div>

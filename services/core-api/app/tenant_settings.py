@@ -31,6 +31,11 @@ def settings_of(db: Session, tenant_id: uuid.UUID) -> TenantSettings:
     return db.get(TenantSettings, tenant_id) or TenantSettings(tenant_id=tenant_id, event_types={}, stage_labels={})
 
 
+def public_name(tenant: Tenant, s: TenantSettings) -> str:
+    """Cómo se presenta la empresa con sus clientes (propuesta, PDF, anfitrión y bot)."""
+    return s.brand_name or tenant.name
+
+
 def brand_of(tenant: Tenant, s: TenantSettings) -> Brand:
     name, _, tagline = (part.strip() for part in tenant.name.partition("·"))
     return Brand(

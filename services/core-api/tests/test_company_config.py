@@ -300,6 +300,7 @@ def test_la_propuesta_en_linea_lleva_la_marca_de_su_empresa(client, owner, compa
     assert sent.status_code == 200, sent.text
     client.cookies.clear()
     p = client.get(f"/api/v1/public/proposals/{proposals.public_url(uuid.UUID(q['id'])).rsplit('/', 1)[1]}").json()
+    assert p["tenant"] == "Los Olivos" and "Los Olivos" in p["payment"]["text"] and "Hacienda Nueva" not in str(p)
     assert p["event_type_label"] == "Quinceañera" and p["event_type"] == "XV_ANOS"
     assert (p["brand"]["name"], p["brand"]["proposal_note"], p["brand"]["contact_phone"]) == ("Los Olivos", "Gracias", "5512345678")
     assert p["brand"]["palette"] == palette("#0A7D5A", r.json()["brand"]["dark_color"])
