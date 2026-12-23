@@ -50,14 +50,15 @@ SPOKEN = ((re.compile(r"\bmedio millon\b"), lambda m: "500 mil"), (re.compile(r"
           (re.compile(r"\b(\d+) millon(?:es)? y medio\b"), lambda m: f"{m[1]}.5 millones"),
           (re.compile(r"\b(\d+) millon(?:es)? (?:y |con )?(\d{1,3}) mil\b"), lambda m: f"{int(m[1]) * 1000 + int(m[2])} mil"))
 # de un rango cuenta el tope: "entre 300 y 400 mil", "300 a 400 mil"
-RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*"
-                   rf"(?=\$?\s*(?:\d[\d,.]*\s*{SCALE_WORD}|\d{{1,3}}(?:[,.]\d{{3}})+))")
-TOP = rf"(?:[ \t]*(?:a|o|y|-|/)[ \t]*(\d{{2,4}})\b(?![,.]?\d|[ \t]*{SCALE_WORD}))?"  # "200 a 380": cuenta el tope
+THOUSANDS = rf"\$?\s*(?:\d[\d,.]*\s*{SCALE_WORD}|\d{{1,3}}(?:[,.]\d{{3}})+)"
+RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*(?={THOUSANDS})")
+NOT_PEOPLE = r"min(?:uto)?s?\b|hora|hrs?\b|[ap]m\b|dia|ano|mesa|silla|nino|meser"
+# "200 a 380": cuenta el tope. Solo en el mismo renglón, de tres cifras y sin que le siga una hora, un teléfono o un precio
+TOP = (rf"(?:[ \t]*(?:a|o|-)[ \t]*(\d{{3}})\b(?![,.:-]\d|[ \t]*(?:\d|{SCALE_WORD}|pesos|mxn|usd|dolares|{NOT_PEOPLE}|por\b|x\b|c/|cada\b|el\b|la\b)))?")
 EXTRA = r"\s+mas\s*(?:[^\w\s/]|$)"  # "20 personas más" se suman a la lista; "250 más o menos" es la lista
-HEADCOUNT = re.compile(rf"(?<![\d,.])(\d[\d,.]*)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!{EXTRA})")
-NOT_PEOPLE = r"min(?:uto)?s?\b|hora|dia|ano|mesa|silla|nino"
+HEADCOUNT = re.compile(rf"(?<![\d,.])(\d(?:[\d,.]*\d)?)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!{EXTRA})")
 LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
-PER_TABLE = re.compile(rf"\bmesas?\b\D{{0,20}}\d+\s*{PEOPLE}")  # "¿las mesas son de 10 personas?" no es la lista
+PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\d{{1,2}}[ \t]*{PEOPLE}(?!\s*:)")  # "¿las mesas son de 10 personas?" no es la lista
 # dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
 NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
 NOT_TOTAL = re.compile(r"\s*(?:pesos\s*)?(?:(?:por|x|c/|cada)\s*(?:persona|invitado|cabeza|platillo|cubierto|uno?\b|pax)|dolares|usd|dls)")
@@ -149,10 +150,14 @@ def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
         n = amount(raw, scale) if scale or re.fullmatch(r"\d{2,4}|\d{1,2}[,.]\d{3}", raw.rstrip(".,")) else None
         return [(at, n)] if n and 10 <= n <= MAX_GUESTS else []
 
+    def top(m: re.Match) -> str:
+        return max(m.group(1), m[2] or "" if m.re.groups > 1 else "", key=lambda x: int(re.sub(r"\D", "", x) or 0))
+
     t = PER_TABLE.sub("#", t)
-    labels = [v for m in LABELED.finditer(t) for v in valid(m.start(), max(m[1], m[2] or "", key=lambda x: int(re.sub(r"\D", "", x) or 0)))]
+    labels = [v for m in LABELED.finditer(t) for v in valid(m.start(), top(m))]
     counts = [v for m in HEADCOUNT.finditer(t) for v in valid(m.start(), m[1], m[2])
-              if not (labels and re.search(r":\s*$", t[:m.start()]))]  # "Mesas: 20 Invitados: 250": la cifra es de la etiqueta anterior
+              if not (labels and re.search(r":\s*$", t[:m.start()]))  # "Mesas: 20 Invitados: 250": la cifra es de la etiqueta anterior
+              and not any(m.start() < at < m.end() and n > v[1] for at, n in labels)]  # "a las 18 invitados: 180"
     if counts:
         found, rest = counts, HEADCOUNT.sub("#", t)
     elif labels:
@@ -160,10 +165,9 @@ def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
     else:
         rest = HEADCOUNT.sub("#", t)
         few = r"unos?" + (r"|unas|somos|seremos|seriamos|serian|aprox\w*" if wanted else "")
-        m = re.search(rf"\b(?:{few})\s+(?:\d{{3}} (?:a|o) (?=\d{{3}}\b))?(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|{NOT_PEOPLE})|{EXTRA})",
-                      RANGE.sub("", t)) or \
+        m = re.search(rf"\b(?:{few})\s+(?:entre\s+\d{{2,4}}\s+y\s+)?(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|{NOT_PEOPLE})|{EXTRA}|(?:[ \t]*(?:a|o)[ \t]*|-){THOUSANDS}){TOP}", t) or \
             (re.fullmatch(r"\s*(?:como\s+)?(?:entre\s+\d{2,4}\s+y\s+|(?:de\s+)?\d{3}[ \t]*(?:a|o|-)[ \t]*(?=\d{3}\b))?(\d{2,4})\s*(?:mas\s*(?:o|/)\s*menos)?[^\w$%]*", t) if wanted else None)
-        found = valid(m.start(), m[1]) if m else []
+        found = valid(m.start(), top(m)) if m else []
     if not wanted and "?" in t and not re.search(r"\b(?:somos|seremos|seriamos|fueramos|serian)\b", t):
         found = []
     return _pick(t, found), rest

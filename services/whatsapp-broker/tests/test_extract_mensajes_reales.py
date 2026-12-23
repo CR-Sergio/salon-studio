@@ -1,4 +1,5 @@
 """C01 · formas comunes de decir presupuesto, fecha e invitados; lo dudoso no se adivina (Operativo §2.1, SRS §4 LEADS)."""
+import random
 from datetime import date
 
 import pytest
@@ -126,7 +127,7 @@ def test_somos_250_mas_o_menos():
     ("entre 200 y 250", 250), ("Entre 200 y 250.", 250), ("entre 2000 y 2500", 2500), ("200 a 250", 250), ("200-250", 250), ("de 200 a 250", 250),
     ("unos 200 a 250", 250), ("entre 200 y 250 más o menos", 250), ("250 personas más/menos", 250), ("unos 250 más/menos", 250), ("250 más/menos", 250),
     ("en lugar de 200 somos 250", 250), ("unos 250 mínimo", 250), ("unos 250 y 20 niños", 250),
-    ("entre 80 y 100", 100), ("de 10 a 12", None), ("10-12", None), ("1500$", None), ("100%", None), ("llegamos en unos 20 min", None), ("entre 200 y 250 mil", None), ("unos 200 a 250 mil", None)])
+    ("entre 80 y 100", 100), ("somos entre 200 y 250", 250), ("unos 250 - $400,000", 250), ("somos entre 200 y 250 mil", None), ("de 10 a 12", None), ("10-12", None), ("1500$", None), ("100%", None), ("llegamos en unos 20 min", None), ("entre 200 y 250 mil", None), ("unos 200 a 250 mil", None)])
 def test_respuestas_cortas_al_numero_de_invitados(text, guests):
     assert commercial.extract(text, TODAY).get("guest_count") == guests
 
@@ -140,3 +141,26 @@ def test_lo_que_sigue_a_los_invitados_no_es_un_rango(text):
 @pytest.mark.parametrize("text", ["2026-2027", "2027 o 2028", "1800 a 2300", "10 a 12"])
 def test_anios_y_horas_no_son_un_rango_de_invitados(text):
     assert "guest_count" not in commercial.extract(text, TODAY)
+
+
+@pytest.mark.parametrize("text", [
+    "boda el 20 de marzo de 2027, de 5 a 11, invitados: 180, presupuesto 400 mil", "boda, horario de 14 a 22, invitados: 180", "a las 18, invitados: 180", "a las 18 invitados: 180",
+    "Invitados: 180 - 844 123 4567\nPresupuesto 400 mil", "invitados: 180 / 350 pesos por persona", "Invitados: 180 - 1800 hrs", "Invitados: 180 - 350 pesos", "Invitados: 180 a 18:00",
+    "18 mesas, 180 personas", "18 mesas\n180 personas", "18 mesas y 180 personas", "unos 180 o 500 el platillo", "unos 180 a 600 cada platillo", "unos 180 a 844 123 4567",
+    "unos 180 a 800 por persona"])
+def test_lo_que_rodea_a_los_invitados_no_los_cambia(text):
+    assert commercial.extract(text, TODAY)["guest_count"] == 180
+    assert commercial.extract(text, TODAY, wants=()).get("guest_count") == 180
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_mensajes_completos_en_cualquier_orden(seed):
+    rnd = random.Random(seed)
+    guests = ["Invitados: 180", "invitados: 180", "180 personas", "180 invitados", "unos 180", "unos 150 a 180", "Invitados: 150 a 180", "entre 150 y 180 personas", "180 personas más o menos"]
+    others = ["Boda", "20 de marzo de 2027", "20/03/2027", "de 5 a 11", "18:00 a 23:00", "a las 18", "18 hrs", "7 pm", "844 123 4567", "tel 55 1234 5678", "presupuesto 400 mil", "$400,000",
+              "350 pesos por persona", "18 mesas", "10 meseros", "20 minutos de show", "gracias"]
+    for _ in range(500):
+        parts = [rnd.choice(guests), *rnd.sample(others, rnd.randint(1, 5))]
+        rnd.shuffle(parts)
+        text = rnd.choice([", ", "\n", "\n- ", " - ", ". ", "; ", " / "]).join(parts)
+        assert commercial.extract(text, TODAY).get("guest_count") == 180, text
