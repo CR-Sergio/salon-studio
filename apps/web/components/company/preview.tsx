@@ -122,7 +122,8 @@ function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null;
   const surcharge = holiday ? (lines[0].total * Number(r.holiday_surcharge_percentage)) / 100 : 0;
   const net = subtotal - discount + surcharge;
   const tax = (net * Number(r.tax_percentage)) / 100;
-  const total = net + tax;
+  const total = Math.round((net + tax) * 100) / 100;
+  const part = (percentage: string) => Math.round(total * Number(percentage)) / 100;
   const venue = draft.locations[0]?.name || "Recinto por definir";
   const row = (label: string, value: string, strong = false) => (
     <div className={`flex justify-between gap-2 ${strong ? "text-sm font-bold" : ""}`}><span>{label}</span><span className="whitespace-nowrap">{value}</span></div>
@@ -157,9 +158,9 @@ function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null;
         </div>
         <div className={`${box} space-y-1`}>
           <p className="font-bold">Pagos</p>
-          {row(`Anticipo ${r.deposit_percentage} % · al aceptar`, cents((total * Number(r.deposit_percentage)) / 100))}
-          {row(`2.º pago ${r.second_payment_percentage} % · ${r.second_payment_days_before} días antes`, cents((total * Number(r.second_payment_percentage)) / 100))}
-          {row(`Liquidación ${r.final_payment_percentage} % · ${r.final_payment_days_before} días antes`, cents((total * Number(r.final_payment_percentage)) / 100))}
+          {row(`Anticipo ${r.deposit_percentage} % · al aceptar`, cents(part(r.deposit_percentage)))}
+          {row(`2.º pago ${r.second_payment_percentage} % · ${r.second_payment_days_before} días antes`, cents(part(r.second_payment_percentage)))}
+          {row(`Liquidación ${r.final_payment_percentage} % · ${r.final_payment_days_before} días antes`, cents(total - part(r.deposit_percentage) - part(r.second_payment_percentage)))}
           <p className="text-on-surface-variant">Fecha apartada {r.tentative_hold_hours} h sin anticipo. Hasta {r.guest_tolerance_percentage} % de invitados extra sin costo; después {cents(r.extra_guest_price)} cada uno.</p>
         </div>
         <div className={box}>

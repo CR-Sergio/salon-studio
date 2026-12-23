@@ -18,5 +18,10 @@ const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i +
 export function applyBrand(brand: Brand): () => void {
   const root = document.documentElement;
   for (const key of Object.keys(VARIABLE) as (keyof Palette)[]) root.style.setProperty(VARIABLE[key], channels(brand.palette[key]));
-  return () => Object.values(VARIABLE).forEach((name) => root.style.removeProperty(name));
+  const title = document.title;
+  document.title = brand.name;
+  return () => {
+    document.title = title;
+    Object.values(VARIABLE).forEach((name) => root.style.removeProperty(name));
+  };
 }

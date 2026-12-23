@@ -133,6 +133,15 @@ test("avisa de los cambios sin guardar antes de perderlos", async ({ page }) => 
   }
   expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
 
+  // «Atrás» dos veces seguidas: la pregunta sigue abierta y no se sale
+  await page.goBack();
+  await expect(warning).toBeVisible();
+  await page.evaluate(() => window.history.back());
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(new RegExp(companyPath));
+  await warning.getByRole("button", { name: "Cancelar" }).click();
+  await expect(website).toHaveValue("quinta-e2e.example");
+
   await page.getByRole("button", { name: "Descartar" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Descartar" }).click();
   await expect(website).toHaveValue("");
@@ -155,6 +164,25 @@ test("un error del servidor conserva lo escrito y lleva a su sección", async ({
   await expect(page.getByRole("heading", { level: 2, name: "Usuarios" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Repetido" }).getByLabel("Correo")).toHaveValue(ADMIN_EMAIL);
   expect(saves).toBe(1);
+});
+
+test("lo que otra persona cambió mientras tanto no se pisa, y 33.3 + 33.4 + 33.3 sí suma 100", async ({ page, browser }) => {
+  await openCompany(page);
+  await section(page, "Pagos y plazos");
+  // el gerente de la empresa cambia sus reglas con esta pantalla ya abierta
+  const salon = await (await browser.newContext()).newPage();
+  const signIn = await salon.request.post("/api/v1/auth/login", { data: { email: ADMIN_EMAIL, password: "olivos2026" }, headers: { "X-Client-Type": "native" } });
+  const headers = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  const rules = async () => (await salon.request.get(`${API}/api/v1/business-rules`, { headers })).json();
+  const { updated_at: _, ...now } = await rules();
+  expect((await salon.request.put(`${API}/api/v1/business-rules`, { headers, data: { ...now, tax_percentage: "8", extra_guest_price: "1500" } })).ok()).toBeTruthy();
+
+  await page.getByRole("spinbutton", { name: "Anticipo", exact: true }).fill("33.3");
+  await page.getByRole("spinbutton", { name: "Segundo pago", exact: true }).fill("33.4");
+  await expect(page.getByText("Suman 100 %")).toBeVisible();
+  await save(page).click();
+  await expect(page.getByText("Cambios guardados")).toBeVisible();
+  expect(await rules()).toMatchObject({ deposit_percentage: "33.30", tax_percentage: "8.00", extra_guest_price: "1500.00" });
 });
 
 test("el panel del dueño no parte textos ni se desborda, de celular a escritorio", async ({ page }) => {
@@ -205,7 +233,7 @@ test("la marca y los nombres propios llegan al portal y a la propuesta de esa em
   await portal.goto("/crm");
   await expect(portal.getByRole("complementary").getByText("Los Olivos")).toBeVisible();
   const gold = (p: Page) => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-gold").trim());
-  expect(await gold(portal)).toBe("10 125 90");
+  expect(await gold(portal)).toBe("9 116 83"); // #0A7D5A un poco más oscuro, para leerse sobre el gris del portal
   await portal.getByRole("button", { name: "Nuevo lead" }).first().click();
   await expect(portal.getByRole("dialog").getByRole("option", { name: "Quinceañera" })).toHaveCount(1);
 
@@ -229,7 +257,7 @@ test("la marca y los nombres propios llegan al portal y a la propuesta de esa em
   await client.goto(new URL(link.trim()).pathname);
   await expect(client.locator("main > header")).toContainText("Los Olivos");
   await expect(client.getByText(/^Quinceañera: celebración/)).toBeVisible();
-  expect(await gold(client)).toBe("10 125 90");
+  expect(await gold(client)).toBe("9 116 83");
 
   await loginAs(portal, "mariana@salon-studio.example");
   await portal.goto("/dashboard");

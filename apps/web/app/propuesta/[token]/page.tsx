@@ -76,16 +76,16 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 
   return (
     <main className="mx-auto min-h-screen max-w-md bg-background pb-28">
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-outline/60 bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="flex items-center gap-2">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-outline/60 bg-surface/95 px-4 py-3 backdrop-blur">
+        <div className="flex min-w-0 items-center gap-2">
           {logo_url ? <img src={logo_url} alt="" className="h-9 max-w-24 object-contain" />
             : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-navy font-display text-white" aria-hidden>{name[0]}</span>}
-          <div className="leading-tight">
+          <div className="min-w-0 break-words leading-tight">
             <p className="text-label uppercase">{name}</p>
             {tagline && <p className="text-label font-normal text-on-surface-variant">{tagline}</p>}
           </div>
         </div>
-        <span className="rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">{p.folio}</span>
+        <span className="shrink-0 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">{p.folio}</span>
       </header>
 
       <div className="space-y-4 px-4 pt-4">

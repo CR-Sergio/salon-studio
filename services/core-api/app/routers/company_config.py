@@ -1,16 +1,20 @@
 """Personalización por empresa (DEC 23/12/2026) · la usa solo el PLATFORM_OWNER.
 
 Una sola lectura y una sola escritura para todo lo que cambia entre empresas. El PATCH recibe las secciones que
-cambiaron y las guarda juntas o ninguna. Los datos de clientes (leads, cotizaciones, eventos) no pasan por aquí.
+cambiaron y las guarda juntas o ninguna. Dentro de cada una solo viene lo que cambió: el salón (A07, A08) u otra persona
+pueden editar lo mismo al mismo tiempo y lo que no se tocó no se pisa. Los datos de clientes (leads, cotizaciones, eventos) no pasan por aquí.
 """
 import hashlib
+import re
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, ClassVar, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from fastapi.exceptions import RequestValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -34,20 +38,26 @@ STAFF = (UserRole.ADMIN, UserRole.SALES)
 CATALOG_MAX = 500
 
 
-def _strip(value: str) -> str:
-    return value.strip()
-
-
 def _website(value: str) -> str:
     value = value.strip()
-    if value and not value.startswith(("https://", "http://")):
-        value = f"https://{value}"
-    return value
+    if not value:
+        return value
+    scheme, sep, rest = value.partition("://")
+    url = f"{scheme.lower()}://{rest}" if sep else f"https://{value}"
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or "." not in (parts.hostname or "") or "@" in parts.netloc or re.search(r"\s", url):
+        raise ValueError("Escribe el sitio web como miempresa.com")
+    return url
 
 
-Text60 = Annotated[str, Field(max_length=60), AfterValidator(_strip)]
+def _text(max_length: int, min_length: int = 0):
+    """Sin espacios en las orillas (y se mide así: «   » es vacío). PostgreSQL no guarda el carácter NUL."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length, pattern=r"^[^\x00]*$")]
+
+
+Text60 = _text(60)
 Color = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
-Label = Annotated[str, Field(min_length=1, max_length=40), AfterValidator(_strip)]
+Label = _text(40, 1)
 Password = Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]
 
 
@@ -59,11 +69,11 @@ class _Section(BaseModel):
 
 
 class CompanyIn(_Section):
-    name: Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_strip)] | None = None
+    name: _text(200, 1) | None = None
     timezone: Annotated[str, AfterValidator(_tz)] | None = None
-    contact_phone: Annotated[str, Field(max_length=40), AfterValidator(_strip)] | None = None
+    contact_phone: _text(40) | None = None
     contact_email: EmailStr | None = None
-    website: Annotated[str, Field(max_length=190), AfterValidator(_website)] | None = None
+    website: Annotated[_text(190), AfterValidator(_website)] | None = None
 
     @model_validator(mode="after")
     def _required(self):
@@ -77,7 +87,7 @@ class BrandIn(_Section):
     tagline: Text60 | None = None
     primary_color: Color | None = None
     dark_color: Color | None = None
-    proposal_note: Annotated[str, Field(max_length=600), AfterValidator(_strip)] | None = None
+    proposal_note: _text(600) | None = None
 
 
 class EventTypeIn(_Section):
@@ -92,39 +102,49 @@ class CrmIn(_Section):
 
 
 class PlanIn(Limits, _Section):
-    modules: list[Module] | None = None
+    modules: dict[Module, bool] | None = None  # solo los que se contratan o se quitan
 
 
-class LocationRow(_Section):
+class _Row(_Section):
+    """Sin `id` es una fila nueva y trae lo obligatorio; con `id` trae solo lo que cambió."""
+    REQUIRED: ClassVar[tuple[str, ...]]
     id: uuid.UUID | None = None
-    name: Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_strip)]
-    address: str | None = None
+
+    @model_validator(mode="after")
+    def _complete(self):
+        for key in self.REQUIRED:
+            if getattr(self, key) is None and (self.id is None or key in self.model_fields_set):
+                raise ValueError(f"Falta un dato obligatorio: {key}")
+        return self
+
+    def values(self) -> dict:
+        return self.model_dump(exclude={"id"}, exclude_unset=True)
+
+
+class LocationRow(_Row):
+    REQUIRED = ("name",)
+    name: _text(200, 1) | None = None
+    address: _text(500) | None = None
     banquet_capacity: int | None = Field(default=None, ge=0, le=INT4_MAX)
     cocktail_capacity: int | None = Field(default=None, ge=0, le=INT4_MAX)
 
 
-class CatalogRow(_Section):
-    id: uuid.UUID | None = None
-    category: CatalogCategory
-    item_name: Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_strip)]
-    sku: Annotated[str, Field(min_length=1, max_length=50), AfterValidator(_strip)]
-    charge_unit: ChargeUnit
-    unit_price: Money
+class CatalogRow(_Row):
+    REQUIRED = ("category", "item_name", "sku", "charge_unit", "unit_price")
+    category: CatalogCategory | None = None
+    item_name: _text(200, 1) | None = None
+    sku: _text(50, 1) | None = None
+    charge_unit: ChargeUnit | None = None
+    unit_price: Money | None = None
     available_in_quoter: bool = True
     archived: bool = False
 
-    @model_validator(mode="after")
-    def _price(self):
-        if self.unit_price == 0:
-            self.available_in_quoter = False  # sin precio no se cotiza
-        return self
 
-
-class UserRow(_Section):
-    id: uuid.UUID | None = None
-    full_name: Annotated[str, Field(min_length=1, max_length=200), AfterValidator(_strip)]
-    email: EmailStr
-    role: Literal[UserRole.ADMIN, UserRole.SALES]
+class UserRow(_Row):
+    REQUIRED = ("full_name", "email", "role")
+    full_name: _text(200, 1) | None = None
+    email: EmailStr | None = None
+    role: Literal[UserRole.ADMIN, UserRole.SALES] | None = None
     password: Password | None = None  # obligatoria al crear; en un usuario existente la cambia
 
     @model_validator(mode="after")
@@ -138,7 +158,7 @@ class ConfigIn(_Section):
     company: CompanyIn | None = None
     brand: BrandIn | None = None
     crm: CrmIn | None = None
-    rules: BusinessRulesIn | None = None
+    rules: dict[str, Any] | None = None  # campos de BusinessRulesIn que cambiaron; {} las marca revisadas
     plan: PlanIn | None = None
     locations: list[LocationRow] | None = Field(default=None, max_length=100)
     catalog: list[CatalogRow] | None = Field(default=None, max_length=CATALOG_MAX)
@@ -232,11 +252,15 @@ def _writable_settings(db: Session, tenant_id: uuid.UUID) -> TenantSettings:
     return s
 
 
+RESET_BY = {"template": {"brand", "plan", "crm", "rules"}, "copy": {"plan", "crm", "rules"}}
+
+
 def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catalog: list, users: list) -> list[CheckOut]:
-    priced = sum(1 for i in catalog if i.available_in_quoter)
-    touched = set()
-    for sections in db.scalars(select(TenantConfigChange.sections).where(TenantConfigChange.tenant_id == t.id)):
-        touched.update(sections)
+    ready = sum(1 for i in catalog if i.available_in_quoter)
+    touched: set[str] = set()
+    for sections in db.scalars(select(TenantConfigChange.sections).where(TenantConfigChange.tenant_id == t.id).order_by(TenantConfigChange.created_at)):
+        # una plantilla o una copia pone valores que nadie ha revisado
+        touched = touched - RESET_BY.get(sections[0], set()) if sections[0] in RESET_BY else touched | set(sections)
     channel = db.scalar(select(WaChannel.id).where(WaChannel.tenant_id == t.id, WaChannel.enabled.is_(True)).limit(1))
     wants_whatsapp = {Module.WHATSAPP_COMERCIAL.value, Module.WHATSAPP_INVITADOS.value} & set(modules.contracted(t))
     rows = [
@@ -246,7 +270,8 @@ def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catal
         ("crm", True, "Tipos de evento y etapas listos", ""),
         ("rules", "rules" in touched, "Reglas revisadas", "Reglas iniciales sin revisar"),
         ("locations", bool(locations), f"{len(locations)} recintos", "Falta dar de alta un recinto"),
-        ("catalog", priced > 0, f"{priced} de {len(catalog)} conceptos con precio", "Ningún concepto tiene precio: no se puede cotizar"),
+        ("catalog", ready > 0, f"{ready} de {len(catalog)} conceptos listos para cotizar",
+         "Los conceptos con precio están ocultos del cotizador" if any(i.unit_price > 0 for i in catalog) else "Ningún concepto tiene precio: no se puede cotizar"),
         ("users", any(u.role == UserRole.ADMIN for u in users), f"{len(users)} usuarios", "Falta un usuario de Gerencia General"),
     ]
     if wants_whatsapp:
@@ -290,7 +315,7 @@ def _save_locations(db: Session, t: Tenant, rows: list[LocationRow]) -> None:
     found = _own_rows(db, Location, t.id, rows, "Recintos")
     count = db.scalar(select(func.count()).select_from(Location).where(Location.tenant_id == t.id))
     for row in rows:
-        data = row.model_dump(exclude={"id"}, exclude_unset=True)
+        data = row.values()
         if row.id:
             for key, value in data.items():
                 setattr(found[row.id], key, value)
@@ -303,8 +328,11 @@ def _save_locations(db: Session, t: Tenant, rows: list[LocationRow]) -> None:
 def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
     found = _own_rows(db, DecorationCatalog, t.id, rows, "Catálogo")
     for row in rows:
-        data = row.model_dump(exclude={"id", "archived"})
+        data = row.values()
+        data.pop("archived", None)
         item = found.get(row.id)
+        if data.get("unit_price") == 0:
+            data["available_in_quoter"] = False  # quitar el precio lo saca del cotizador
         if item is None:
             if not row.archived:
                 db.add(DecorationCatalog(tenant_id=t.id, **data))
@@ -329,9 +357,10 @@ def _save_users(db: Session, t: Tenant, rows: list[UserRow]) -> None:
             db.add(User(tenant_id=t.id, email=row.email.lower(), full_name=row.full_name, role=row.role, password_hash=hash_password(row.password)))
             count += 1
             continue
-        if row.password or user.role != row.role or user.email != row.email.lower():
+        email, role = (row.email or user.email).lower(), row.role or user.role
+        if row.password or user.role != role or user.email != email:
             user.session_version = (user.session_version or 0) + 1  # sus sesiones abiertas dejan de valer
-        user.email, user.full_name, user.role = row.email.lower(), row.full_name, row.role
+        user.email, user.full_name, user.role = email, row.full_name or user.full_name, role
         if row.password:
             user.password_hash = hash_password(row.password)
     db.flush()
@@ -341,11 +370,20 @@ def _save_users(db: Session, t: Tenant, rows: list[UserRow]) -> None:
 
 def _save_plan(t: Tenant, plan: PlanIn) -> None:
     data = plan.changes()
-    if "modules" in data:
-        t.modules = [m.value for m in plan.modules or [] if m != Module.CORE]
-        data.pop("modules")
+    switch = {m.value: on for m, on in (data.pop("modules", None) or {}).items() if m != Module.CORE}
+    if switch:
+        t.modules = [m for m in t.modules or [] if switch.get(m, True)] + [m for m, on in switch.items() if on and m not in (t.modules or [])]
     for key, value in data.items():
         setattr(t, key, value)
+
+
+def _merged_rules(rules, sent: dict) -> dict:
+    """Lo guardado más lo que cambió, validado junto: los pagos suman 100 y los plazos van en orden (Operativo §3.1)."""
+    now = BusinessRulesOut.model_validate(rules).model_dump(mode="json", exclude={"updated_at"})
+    try:
+        return BusinessRulesIn.model_validate({**now, **sent}).model_dump(mode="json")
+    except ValidationError as e:
+        raise RequestValidationError([{**err, "loc": ("body", "rules", *err["loc"])} for err in e.errors()])
 
 
 def _save_rules(rules, values: dict) -> None:
@@ -359,7 +397,7 @@ def _save_company_and_brand(t: Tenant, s: TenantSettings, body: ConfigIn) -> Non
         if key in company:
             setattr(t, key, company.pop(key))
     for key, value in {**company, **(body.brand.changes() if body.brand else {})}.items():
-        setattr(s, key, value or None)
+        setattr(s, key, value if key == "tagline" else value or None)  # una frase vacía es «sin frase», no «la de fábrica»
 
 
 def _save_crm(s: TenantSettings, crm: CrmIn) -> None:
@@ -387,11 +425,12 @@ def apply_template(db: Session, t: Tenant, key: str) -> None:
 
 
 def _rules_row(db: Session, tenant_id: uuid.UUID):
-    """Las reglas dentro de la transacción en curso: get_rules hace commit al crearlas."""
-    rules = db.scalar(select(BusinessRules).where(BusinessRules.tenant_id == tenant_id))
+    """Las reglas dentro de la transacción en curso y con candado (A07 las edita también): get_rules hace commit al crearlas."""
+    rules = db.scalar(select(BusinessRules).where(BusinessRules.tenant_id == tenant_id).with_for_update().execution_options(populate_existing=True))
     if rules is None:
         rules = BusinessRules(tenant_id=tenant_id, **default_rules())
         db.add(rules)
+        db.flush()
     return rules
 
 
@@ -408,11 +447,11 @@ def copy_from(db: Session, t: Tenant, source: Tenant) -> None:
     """Copia cómo trabaja otra empresa, no lo que es suyo: ni marca, ni contacto, ni precios, ni cupones."""
     if source.id == t.id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Elige otra empresa")
-    source_rules = get_rules(db, source.id)  # puede hacer commit: va antes de cualquier cambio
+    source_rules = db.scalar(select(BusinessRules).where(BusinessRules.tenant_id == source.id))
     src, dst = settings_of(db, source.id), _writable_settings(db, t.id)
     dst.event_types, dst.stage_labels = dict(src.event_types or {}), dict(src.stage_labels or {})
     t.modules = list(source.modules or [])
-    values = BusinessRulesOut.model_validate(source_rules).model_dump(mode="json")
+    values = BusinessRulesOut.model_validate(source_rules).model_dump(mode="json") if source_rules else default_rules()
     own = _rules_row(db, t.id)
     _save_rules(own, {k: v for k, v in values.items() if k not in ("updated_at", "extra_guest_price", "custom_holidays")})
     items = db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == source.id, DecorationCatalog.archived_at.is_(None)))
@@ -455,8 +494,9 @@ def save_config(tenant_id: uuid.UUID, body: ConfigIn, user: User = Depends(platf
         _save_company_and_brand(t, s, body)
         if body.crm:
             _save_crm(s, body.crm)
-    if body.rules:
-        _save_rules(_rules_row(db, t.id), body.rules.model_dump(mode="json"))
+    if body.rules is not None:
+        rules = _rules_row(db, t.id)
+        _save_rules(rules, _merged_rules(rules, body.rules))
     try:
         if body.locations is not None:
             _save_locations(db, t, body.locations)
@@ -488,7 +528,7 @@ def apply(tenant_id: uuid.UUID, body: ApplyIn, user: User = Depends(platform_own
         start_from_template(db, t, body.template, user)
     else:
         copy_from(db, t, _tenant(db, body.from_tenant_id))
-        _log(db, t, user, ["template"])
+        _log(db, t, user, ["copy"])
     db.commit()
     return _config_out(db, t)
 
@@ -503,7 +543,7 @@ def upload_logo(tenant_id: uuid.UUID, file: UploadFile = File(...), user: User =
     modules.lock_tenant(db, t.id)
     s = _writable_settings(db, t.id)
     s.logo_png, s.logo_version = png, hashlib.sha256(png).hexdigest()[:16]
-    _log(db, t, user, ["brand"])
+    _log(db, t, user, ["logo"])
     db.commit()
     return _config_out(db, t)
 
@@ -514,7 +554,7 @@ def delete_logo(tenant_id: uuid.UUID, user: User = Depends(platform_owner), db: 
     modules.lock_tenant(db, t.id)
     s = _writable_settings(db, t.id)
     s.logo_png = s.logo_version = None
-    _log(db, t, user, ["brand"])
+    _log(db, t, user, ["logo"])
     db.commit()
     return _config_out(db, t)
 

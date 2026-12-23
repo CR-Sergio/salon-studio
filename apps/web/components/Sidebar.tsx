@@ -61,7 +61,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
         </button>}
         {sections.map((section) => (
           <nav key={section.title} aria-label={section.title}>
-            <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/50">{section.title}</p>
+            <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/70">{section.title}</p>
             <ul className="flex flex-col gap-0.5">
               {section.items.map((item) => {
                 const active = item.href && pathname.startsWith(item.href);

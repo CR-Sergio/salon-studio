@@ -44,6 +44,21 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");
   }, [router, reloadLocations]);
 
+  // Otra pestaña pudo entrar con otra cuenta (la sesión es del navegador): al volver aquí no se captura en la empresa equivocada
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const check = () => {
+      if (document.visibilityState === "visible") api<User>("/auth/me").then((me) => { if (me.id !== userId) window.location.reload(); }).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [userId]);
+
   const brand = user?.tenant?.brand;
   useLayoutEffect(() => (brand ? applyBrand(brand) : undefined), [brand]);
 

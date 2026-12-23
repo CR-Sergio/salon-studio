@@ -29,16 +29,16 @@ export interface CompanyConfig {
   last_change: { sections: string[]; user: string | null; created_at: string } | null;
 }
 
-/** Solo las secciones que cambiaron: se guardan todas o ninguna. `rules` va completa; locations, catalog y users, solo las filas tocadas. */
+/** Solo lo que cambió, campo por campo: se guarda todo o nada. Una fila sin id es nueva y va completa. */
 export interface ConfigPatch {
   company?: Partial<CompanyInfo>;
   brand?: Partial<BrandInfo>;
-  crm?: Partial<CrmInfo>;
-  rules?: BusinessRules;
-  plan?: Partial<Limits> & { modules?: Module[] };
-  locations?: LocationRow[];
-  catalog?: CatalogRow[];
-  users?: UserRow[];
+  crm?: { event_types?: EventTypeSetting[]; stage_labels?: Partial<CrmInfo["stage_labels"]> };
+  rules?: Partial<BusinessRules>; // {} las marca revisadas
+  plan?: Partial<Limits> & { modules?: Partial<Record<Module, boolean>> };
+  locations?: Partial<LocationRow>[];
+  catalog?: Partial<CatalogRow>[];
+  users?: Partial<UserRow>[];
 }
 
 export interface CompanyTemplate {

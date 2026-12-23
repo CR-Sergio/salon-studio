@@ -148,7 +148,7 @@ def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
         r = _signed_post("/internal/jobs", {
             "kind": kind, "action": "SEND_CANCEL_NOTICE", "tenant_id": str(event.tenant_id), "event_id": str(event.id), "modules": active,
             "host": {**address_of(db, lead), "lead_id": str(lead.id), "vars": {
-                "name": lead.first_name, "event": event_phrase(event, hosts), "event_date": event.event_date.isoformat(), "location": location.name,
+                "name": lead.first_name, "event": event_phrase(db, event, hosts), "event_date": event.event_date.isoformat(), "location": location.name,
                 "detail": host_detail}}})
     except HTTPException:
         return "BROKER_UNAVAILABLE"

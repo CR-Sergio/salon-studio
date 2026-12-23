@@ -59,7 +59,7 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
           <p role={error ? "alert" : undefined} className={`mt-2 ${error ? "text-error" : "text-on-surface-variant"}`}>{error || "Cargando…"}</p>
         ) : (
           <form onSubmit={submit} className="mt-3 space-y-3">
-            <p className="text-on-surface-variant">Hola, {invite.name}. {invite.tenant} confirmó tu fecha: crea tu acceso para preparar tu evento.</p>
+            <p className="break-words text-on-surface-variant">Hola, {invite.name}. {invite.tenant} confirmó tu fecha: crea tu acceso para preparar tu evento.</p>
             {invite.needs_email && (
               <label className="block space-y-1"><span className="text-label text-on-surface-variant">Tu correo</span>
                 <input name="email" type="email" required autoComplete="email" className={inputCls} /></label>

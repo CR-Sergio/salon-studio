@@ -88,7 +88,7 @@ table {{ width: 100%; border-collapse: collapse; }}
 .summary {{ width: 55%; margin-left: 45%; margin-top: 10px; }} .summary td {{ padding: 3px 4px; }}
 .total td {{ border-top: 2px solid {colors["dark"]}; font-size: 12pt; font-weight: bold; color: {colors["primary"]}; padding-top: 6px; }}
 h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
-.note {{ color: #44474C; font-size: 8.5pt; }}
+.note {{ color: #44474C; font-size: 8.5pt; }} .own {{ white-space: pre-line; }}
 .render {{ width: 100%; border-radius: 6px; margin: 4px 0; }}
 </style></head><body>
 <header>{mark}<div class="sub">PROPUESTA DE EVENTO</div></header>
@@ -113,7 +113,7 @@ h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
 ({tol['guests']} invitados) sin costo; cada persona excedente: {mxn(tol['extra_guest_price'])}.</p>
 <p class="note">Política de cancelación: {escape(policy)}.</p>
 <p class="note">Precios en pesos mexicanos. Propuesta válida hasta el {fmt_date(q.valid_until)}.</p>
-{f'<p class="note">{escape(brand.proposal_note)}</p>' if brand and brand.proposal_note else ''}
+{f'<p class="note own">{escape(brand.proposal_note)}</p>' if brand and brand.proposal_note else ''}
 {f'<p class="note"><b>{escape(tenant_name)}</b> · {escape(contact)}</p>' if contact else ''}
 </body></html>"""
 

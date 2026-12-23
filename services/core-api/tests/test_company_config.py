@@ -1,5 +1,7 @@
 """Personalización por empresa · DEC 23/12/2026."""
 import io
+import json
+import time
 import uuid
 from datetime import timedelta
 
@@ -7,7 +9,7 @@ import pytest
 from PIL import Image
 from sqlalchemy import select
 
-from app import clock
+from app import ai, clock
 from app.branding import DEFAULT_PALETTE, contrast, palette
 from app.models import Coupon, DecorationCatalog, Tenant, TenantSettings, User, UserRole
 from app.security import create_token, hash_password
@@ -50,14 +52,16 @@ def _check(config, section):
     return next(c for c in config["checklist"] if c["section"] == section)
 
 
-@pytest.mark.parametrize("primary", ["#FFFF00", "#FFFFFF", "#000000", "#FF69B4", "#00FFCC", "#7F7F7F", "#1F5C99"])
-@pytest.mark.parametrize("dark", [None, "#FFFFFF", "#000000", "#88CC44"])
+@pytest.mark.parametrize("primary", ["#FFFF00", "#D32F2F", "#FFFFFF", "#000000", "#FF69B4", "#00FFCC", "#7F7F7F", "#1F5C99"])
+@pytest.mark.parametrize("dark", [None, "#B71C1C", "#FFFFFF", "#000000", "#88CC44"])
 def test_cualquier_color_de_marca_da_textos_legibles(primary, dark):
     p = palette(primary, dark)
     assert contrast(p["primary"], "#FFFFFF") >= 4.5  # texto blanco del botón
-    assert contrast(p["dark"], "#FFFFFF") >= 7  # menú lateral
+    assert contrast(p["dark"], "#FFFFFF") >= 9  # menú lateral, con texto blanco al 70 %
     assert contrast(p["soft"], p["dark"]) >= 4.5  # opción activa del menú
     assert contrast(p["ink"], p["soft"]) >= 4.5  # etiquetas
+    assert contrast(p["primary"], "#E8E8E5") >= 4.5  # importes sobre gris
+    assert contrast(p["soft"], "#FFFFFF") >= 1.4  # fecha apartada en el calendario
 
 
 def test_sin_personalizar_se_ve_igual_que_antes(client, make_user):
@@ -120,7 +124,7 @@ def test_un_solo_guardado_cambia_todo_y_el_salon_lo_ve(client, owner, company):
         "company": {"contact_phone": "55 1234 5678", "website": "quintareal.example"},
         "brand": {"brand_name": "Quinta Real", "tagline": "Eventos", "primary_color": "#0A7D5A", "proposal_note": "Gracias por elegirnos"},
         "crm": {"event_types": [{"code": "XV_ANOS", "label": "Quinceañera", "active": True}], "stage_labels": {"APPOINTMENT": "Recorrido"}},
-        "rules": rules, "plan": {"modules": [], "max_users": 3},
+        "rules": rules, "plan": {"modules": {"WHATSAPP_COMERCIAL": False, "WHATSAPP_INVITADOS": False, "AMBIENTACION_IA": False}, "max_users": 3},
         "locations": [{"name": "Patio", "banquet_capacity": 200}],
         "catalog": [{**banquet, "unit_price": "850", "available_in_quoter": True}],
         "users": [{"full_name": "Vendedora", "email": "Ventas@Quinta.example", "role": "SALES", "password": "ventas12345"}]})
@@ -143,7 +147,7 @@ def test_si_una_seccion_falla_no_se_guarda_ninguna(client, owner, company):
     tid = company(max_locations=1)
     before = _config(client, owner, tid)
     r = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={
-        "brand": {"tagline": "No debe quedar"}, "crm": {"stage_labels": {"NEW": "Tampoco"}}, "plan": {"modules": ["CROQUIS_2D"]},
+        "brand": {"tagline": "No debe quedar"}, "crm": {"stage_labels": {"NEW": "Tampoco"}}, "plan": {"modules": {"CROQUIS_2D": True}},
         "locations": [{"name": "Uno"}, {"name": "Dos"}]})
     assert r.status_code == 409 and r.json()["detail"]["code"] == "LIMIT_REACHED"
     assert _config(client, owner, tid) == before
@@ -304,3 +308,144 @@ def test_la_propuesta_en_linea_lleva_la_marca_de_su_empresa(client, owner, compa
     assert p["event_type_label"] == "Quinceañera" and p["event_type"] == "XV_ANOS"
     assert (p["brand"]["name"], p["brand"]["proposal_note"], p["brand"]["contact_phone"]) == ("Los Olivos", "Gracias", "5512345678")
     assert p["brand"]["palette"] == palette("#0A7D5A", r.json()["brand"]["dark_color"])
+
+
+def _patch(client, owner, tid, body):
+    r = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_dos_personas_a_la_vez_no_se_pisan(client, owner, company):
+    tid = company(template="BODAS_GALAS")
+    item = _config(client, owner, tid)["catalog"][0]
+    _patch(client, owner, tid, {"locations": [{"name": "Patio", "banquet_capacity": 200}],
+                                "users": [{"full_name": "Vendedora", "email": "v@pisar.example", "role": "SALES", "password": "ventas12345"}]})
+    c = _config(client, owner, tid)
+    patio, seller = c["locations"][0], next(u for u in c["users"] if u["role"] == "SALES")
+    # una persona
+    _patch(client, owner, tid, {"rules": {"tax_percentage": "8"}, "catalog": [{"id": item["id"], "unit_price": "850", "available_in_quoter": True}],
+                                "crm": {"event_types": [{"code": "BODA", "label": "Bodorrio", "active": True}], "stage_labels": {"NEW": "Recién"}},
+                                "plan": {"modules": {"AMBIENTACION_IA": False}}, "locations": [{"id": patio["id"], "banquet_capacity": 350}],
+                                "users": [{"id": seller["id"], "role": "ADMIN"}]})
+    # la otra, que abrió la pantalla antes, cambia lo de al lado
+    c = _patch(client, owner, tid, {"rules": {"quote_validity_days": 15}, "catalog": [{"id": item["id"], "item_name": "Otro nombre"}],
+                                    "crm": {"event_types": [{"code": "XV_ANOS", "label": "Quince", "active": True}], "stage_labels": {"WON": "Cerrado"}},
+                                    "plan": {"modules": {"CROQUIS_2D": True}}, "locations": [{"id": patio["id"], "name": "Patio Real"}],
+                                    "users": [{"id": seller["id"], "full_name": "Ana"}]})
+    saved = next(i for i in c["catalog"] if i["id"] == item["id"])
+    assert (saved["item_name"], saved["unit_price"], saved["available_in_quoter"]) == ("Otro nombre", "850.00", True)
+    assert (c["rules"]["tax_percentage"], c["rules"]["quote_validity_days"]) == ("8.00", 15)
+    assert {t["code"]: t["label"] for t in c["crm"]["event_types"]}["BODA"] == "Bodorrio"
+    assert (c["crm"]["stage_labels"]["NEW"], c["crm"]["stage_labels"]["WON"]) == ("Recién", "Cerrado")
+    assert "AMBIENTACION_IA" not in c["tenant"]["modules"] and "CROQUIS_2D" in c["tenant"]["modules"]
+    assert (c["locations"][0]["name"], c["locations"][0]["banquet_capacity"]) == ("Patio Real", 350)
+    assert next((u["full_name"], u["role"]) for u in c["users"] if u["id"] == seller["id"]) == ("Ana", "ADMIN")
+
+
+def test_dar_por_buenas_las_reglas_no_cambia_ninguna_y_otra_plantilla_pide_revisarlas_de_nuevo(client, owner, company):
+    tid, other = company(template="BODAS_GALAS"), company("Otra")
+    _patch(client, owner, tid, {"rules": {"extra_guest_price": "1500"}})
+    c = _patch(client, owner, tid, {"rules": {}})
+    assert c["rules"]["extra_guest_price"] == "1500.00" and _check(c, "rules")["done"]
+    for source in ({"from_tenant_id": other}, {"template": "CORPORATIVO"}):
+        _patch(client, owner, tid, {"rules": {}})
+        c = client.post(f"{P}/tenants/{tid}/config/apply", headers=owner, json=source).json()
+        assert not _check(c, "rules")["done"], source
+
+
+def test_reglas_que_juntas_no_cuadran_se_rechazan_con_su_campo(client, owner, company):
+    tid = company()
+    r = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"rules": {"deposit_percentage": "90"}})
+    assert r.status_code == 422 and r.json()["detail"][0]["loc"][:2] == ["body", "rules"]
+    r = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"rules": {"cancellation_policy_json": [{"min_days_before": 0, "refund_percentage": "150"}]}})
+    assert r.status_code == 422 and "cancellation_policy_json" in r.json()["detail"][0]["loc"]
+
+
+@pytest.mark.parametrize("body", [
+    {"locations": [{"name": "   "}]}, {"locations": [{"banquet_capacity": 10}]}, {"brand": {"brand_name": "a\x00b"}}, {"plan": {"max_users": 3_000_000_000}},
+    {"company": {"website": "mailto:a@b.com"}}, {"company": {"website": "javascript:alert(1)"}}, {"company": {"timezone": "America"}},
+])
+def test_datos_que_no_sirven_se_rechazan(client, owner, company, body):
+    assert client.patch(f"{P}/tenants/{company()}/config", headers=owner, json=body).status_code == 422
+
+
+def test_sitio_web_con_mayusculas_del_celular(client, owner, company):
+    assert _patch(client, owner, company(), {"company": {"website": "Https://Olivos.mx/bodas"}})["company"]["website"] == "https://Olivos.mx/bodas"
+
+
+def test_sin_precio_sale_del_cotizador_y_la_cortesia_no_se_oculta_sola(client, owner, company, db):
+    tid = company(template="BODAS_GALAS")
+    item = _config(client, owner, tid)["catalog"][0]
+    row = lambda c: next(i for i in c["catalog"] if i["id"] == item["id"])  # noqa: E731
+    assert not row(_patch(client, owner, tid, {"catalog": [{"id": item["id"], "unit_price": "0", "available_in_quoter": True}]}))["available_in_quoter"]
+    db.get(DecorationCatalog, uuid.UUID(item["id"])).available_in_quoter = True  # cortesía que el salón puso en A08
+    db.commit()
+    assert row(_patch(client, owner, tid, {"catalog": [{"id": item["id"], "item_name": "Cortesía"}]}))["available_in_quoter"]
+
+
+def test_limite_de_usuarios_y_conceptos_archivados(client, owner, company):
+    tid = company(template="BODAS_GALAS")
+    item = _config(client, owner, tid)["catalog"][0]
+    _patch(client, owner, tid, {"plan": {"max_users": 1}, "catalog": [{"id": item["id"], "archived": True}]})
+    user = {"full_name": "B", "email": "b@limite.example", "role": "SALES", "password": "ventas12345"}
+    assert client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"users": [user]}).status_code == 409
+    assert client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"catalog": [{"id": item["id"], "item_name": "X"}]}).status_code == 409
+
+
+def test_cambiar_rol_o_correo_cierra_la_sesion_y_el_nombre_no(client, owner, company):
+    tid = company()
+    login = {"email": "s@sesion.example", "password": "ventas12345"}
+    user = next(u for u in _patch(client, owner, tid, {"users": [{"full_name": "S", "role": "SALES", **login}]})["users"] if u["email"] == login["email"])
+    for change, alive in (({"full_name": "Otra"}, True), ({"role": "ADMIN"}, False), ({"email": "s2@sesion.example"}, False)):
+        client.cookies.clear()
+        h = {"Authorization": "Bearer " + client.post("/api/v1/auth/login", json=login, headers={"X-Client-Type": "native"}).json()["access_token"]}
+        _patch(client, owner, tid, {"users": [{"id": user["id"], **change}]})
+        client.cookies.clear()
+        assert (client.get("/api/v1/me", headers=h).status_code == 200) is alive, change
+
+
+def test_la_frase_se_puede_dejar_vacia(client, owner, company):
+    tid = company("Salón Rojo · Banquetes")
+    assert _config(client, owner, tid)["brand"]["tagline"] == "Banquetes"
+    assert _patch(client, owner, tid, {"brand": {"tagline": ""}})["brand"]["tagline"] is None
+
+
+def test_logo_casi_blanco_se_explica_y_uno_acostado_se_endereza(client, owner, company):
+    tid = company()
+    buf = io.BytesIO()
+    Image.new("RGBA", (300, 100), (255, 255, 255, 255)).save(buf, "PNG")
+    r = client.put(f"{P}/tenants/{tid}/logo", files={"file": ("l.png", buf.getvalue())}, headers=owner)
+    assert r.status_code == 422 and "fondos claros" in r.json()["detail"]
+    buf, exif = io.BytesIO(), Image.Exif()
+    exif[0x0112] = 6
+    Image.new("RGB", (300, 100), "#204060").save(buf, "JPEG", exif=exif)
+    url = client.put(f"{P}/tenants/{tid}/logo", files={"file": ("l.jpg", buf.getvalue())}, headers=owner).json()["brand"]["logo_url"]
+    size = Image.open(io.BytesIO(client.get(url).content)).size
+    assert size[1] > size[0]
+    client.delete(f"{P}/tenants/{tid}/logo", headers=owner)
+    assert not _check(_config(client, owner, tid), "brand")["done"], "subir y quitar un logo no es revisar la marca"
+
+
+def test_el_bot_usa_el_nombre_comercial_y_entiende_los_tipos_de_la_empresa(client, owner, company):
+    tid = company(template="CORPORATIVO")
+    _patch(client, owner, tid, {"brand": {"brand_name": "Los Olivos"}, "crm": {"event_types": [
+        {"code": "OTRO", "label": "Bautizo", "active": True}, {"code": "BODA", "label": "Boda", "active": True}]}})
+
+    def says(text, phone):
+        body = json.dumps({"exp": int(time.time()) + 60, "tenant_id": tid, "phone": phone, "args": {"text": text, "event_type": "CORPORATIVO"}}).encode()
+        return client.post("/api/v1/internal/whatsapp/tools/find-or-create-lead", content=body, headers={"X-Signature": ai.sign(body)}).json()
+
+    lead = says("cotización para una cena de empresa", "+528110000001")
+    assert (lead["event_type"], lead["event_type_label"], lead["tenant"]) == ("ANIVERSARIO", "Cena de empresa", "Los Olivos")
+    assert says("quiero un BAUTIZO", "+528110000002")["event_type"] == "OTRO"
+    assert says("una convencion para 200", "+528110000003")["event_type"] == "CORPORATIVO"
+    assert says("hola", "+528110000004")["said_event_type"] is None
+
+
+def test_un_nombre_igual_al_de_fabrica_no_cambia_como_habla_el_bot():
+    from app.models import EventType
+    from app.tenant_settings import own_event_label
+
+    s = TenantSettings(event_types={"BODA": {"label": "Boda", "active": True}, "XV_ANOS": {"label": "Quinceañera", "active": True}})
+    assert own_event_label(s, EventType.BODA) is None and own_event_label(s, EventType.XV_ANOS) == "Quinceañera"

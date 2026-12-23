@@ -7,11 +7,14 @@ Funciones puras.
 import colorsys
 import io
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 DEFAULT_PALETTE = {"primary": "#7B5811", "soft": "#FDCD7C", "ink": "#78550E", "dark": "#121C2A"}  # IDENTIDAD_VISUAL.md
 WHITE = "#FFFFFF"
-AA, AAA = 4.5, 7.0
+AA = 4.5
+MENU = 9.0  # el menú también lleva texto blanco al 70 %: con 9:1 ese texto sigue en AA
+GREY = "#E8E8E5"  # surface-high, el fondo más oscuro donde se escribe con el color principal
+VISIBLE = 1.4  # el color suave marca fechas y etapas sobre blanco: tiene que distinguirse
 LOGO_MAX_BYTES = 3 * 2**20
 LOGO_BOX = (480, 160)
 
@@ -47,16 +50,23 @@ def _shift(color: str, against: str, ratio: float, step: float) -> str:
 def palette(primary: str | None, dark: str | None) -> dict[str, str]:
     if not primary and not dark:
         return dict(DEFAULT_PALETTE)
-    menu = _shift(dark or DEFAULT_PALETTE["dark"], WHITE, AAA, -0.02)
+    menu = _shift(dark or DEFAULT_PALETTE["dark"], WHITE, MENU, -0.02)
     if not primary:
         return {**DEFAULT_PALETTE, "dark": menu}
-    button = _shift(primary, WHITE, AA, -0.02)
-    soft = _shift(_with_lightness(primary, 0.78), menu, AAA, 0.02)
+    button = _shift(primary, GREY, AA, -0.02)
+    soft = _shift(_shift(_with_lightness(primary, 0.78), menu, AA, 0.02), WHITE, VISIBLE, -0.02)
     return {"primary": button, "soft": soft, "ink": _shift(button, soft, AA, -0.02), "dark": menu}
 
 
 class LogoError(ValueError):
     pass
+
+
+def _shows_on_white(img: Image.Image) -> bool:
+    """El logo va sobre blanco en el menú, la propuesta y el PDF: algo de lo que se ve tiene que contrastar."""
+    on_white = Image.alpha_composite(Image.new("RGBA", img.size, WHITE), img).convert("L")
+    dark = sum(on_white.histogram()[:215])
+    return dark >= img.width * img.height * 0.005
 
 
 def normalize_logo(data: bytes) -> bytes:
@@ -69,12 +79,14 @@ def normalize_logo(data: bytes) -> bytes:
             raise LogoError("Usa un logo PNG, JPG o WebP")
         if img.width * img.height > 25_000_000:
             raise LogoError("El logo tiene demasiados pixeles")
-        img = img.convert("RGBA")
+        img = ImageOps.exif_transpose(img).convert("RGBA")
     except LogoError:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
         raise LogoError("El archivo no es una imagen válida")
     img.thumbnail(LOGO_BOX, Image.Resampling.LANCZOS)
+    if not _shows_on_white(img):
+        raise LogoError("Ese logo es casi blanco y no se vería. Sube la versión para fondos claros")
     out = io.BytesIO()
     img.save(out, "PNG")
     return out.getvalue()

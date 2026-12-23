@@ -86,7 +86,7 @@ async def surveys_due(request: Request, db: Session = Depends(get_db)):
     for survey, event, guest, hosts, location in _due(db, SurveyResponse, query, (SurveyResponse.guest_id.is_not(None), Event.survey_due_at, SurveyResponse.id), now):
         lead = _lead_of(db, event) if guest is None else None
         items.append({"survey_id": str(survey.id), "tenant_id": str(event.tenant_id), **(guest.address if guest else address_of(db, lead)),
-                      "vars": {"name": guest.first_name if guest else lead.first_name, "event": event_phrase(event, hosts), "location": location}})
+                      "vars": {"name": guest.first_name if guest else lead.first_name, "event": event_phrase(db, event, hosts), "location": location}})
     return {"items": items}
 
 
@@ -99,7 +99,7 @@ async def cancel_notices_due(request: Request, db: Session = Depends(get_db)):
              .join(Guest, Guest.id == CancelNotice.guest_id)
              .where(Event.status == EventStatus.CANCELLED, Event.event_date >= _today(now), Guest.has_whatsapp))
     return {"items": [{"notice_id": str(notice.id), "tenant_id": str(event.tenant_id), **guest.address,
-                       "vars": {"name": guest.first_name, "event": event_phrase(event, hosts), "event_date": event.event_date.isoformat(),
+                       "vars": {"name": guest.first_name, "event": event_phrase(db, event, hosts), "event_date": event.event_date.isoformat(),
                                 "location": location, "detail": "Si tienes dudas, escribe al salón."}}
                       for notice, event, guest, hosts, location in _due(db, CancelNotice, query, (Event.event_date, CancelNotice.id), now)]}
 

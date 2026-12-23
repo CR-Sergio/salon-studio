@@ -47,6 +47,30 @@ function byCommas(line: string): string[] {
   return out.map((c) => c.text);
 }
 
+/** Renglones de lo que copia Excel: una celda con salto de línea, tabulador o comillas viene entre comillas dobles. */
+function byTabs(text: string): { cells: string[]; line: number; raw: string }[] {
+  const out: { cells: string[]; line: number; raw: string }[] = [];
+  let cells: string[] = [];
+  let line = 1;
+  let start = { at: 0, line: 1 };
+  for (let i = 0; i <= text.length; ) {
+    const quoted = text[i] === '"' ? /^"((?:[^"]|"")*)"(?=\t|\r?\n|$)/.exec(text.slice(i)) : null;
+    const source = quoted ? quoted[0] : /^[^\t\n]*/.exec(text.slice(i))![0];
+    cells.push((quoted ? quoted[1].replaceAll('""', '"') : source).replace(/\s+/g, " ").trim());
+    line += source.split("\n").length - 1;
+    i += source.length;
+    if (text[i] === "\r") i++;
+    if (text[i] !== "\t") {
+      out.push({ cells, line: start.line, raw: text.slice(start.at, i).trim() });
+      cells = [];
+      line++;
+      start = { at: i + 1, line };
+    }
+    i++;
+  }
+  return out;
+}
+
 function money(v: string): number | null {
   const s = v.replace(/mxn|\$|\s/gi, "");
   return /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(s) ? Number(s.replaceAll(",", "")) : null;
@@ -67,20 +91,19 @@ export function freeSku(catalog: { sku: string }[]): string {
 }
 
 export function planPrices<T extends PriceRow>(text: string, catalog: T[], words: Words, newKey: () => string) {
-  const lines = text.split(/\r?\n/).map((raw, i) => ({ raw, line: i + 1 })).filter((l) => l.raw.trim());
-  const tabs = lines.some((l) => l.raw.includes("\t"));
-  const split = (raw: string) => (tabs ? raw.split("\t") : byCommas(raw)).map((c) => c.trim());
+  const all = text.includes("\t") ? byTabs(text) : text.split(/\r?\n/).map((raw, i) => ({ raw, line: i + 1, cells: byCommas(raw).map((c) => c.trim()) }));
+  const lines = all.filter((l) => l.raw.trim());
 
   let columns = ORDER;
-  const first = lines.length ? split(lines[0].raw).map(plain) : [];
+  const first = lines.length ? lines[0].cells.map(plain) : [];
   if (first.some((c) => HEADERS.name.test(c)) && first.some((c) => HEADERS.price.test(c))) {
-    columns = first.map((c) => ORDER.find((k) => HEADERS[k].test(c))!);
+    const priced = first.some((c) => c.startsWith("precio"));
+    columns = first.map((c) => ORDER.find((k) => HEADERS[k].test(c) && !(priced && c.startsWith("costo")))!); // con las dos, el de venta
     lines.shift();
   }
 
   const next: (T | PriceRow)[] = [...catalog];
-  const results: PriceResult<T>[] = lines.map(({ raw, line }) => {
-    const cells = split(raw);
+  const results: PriceResult<T>[] = lines.map(({ raw, line, cells }) => {
     const get = (k: Column) => cells[columns.indexOf(k)] ?? "";
     const fail = (why: string) => ({ line, ok: false as const, why, text: raw.trim() });
     const [name, priceText, unitText, categoryText, sku] = ORDER.map(get);
@@ -97,11 +120,12 @@ export function planPrices<T extends PriceRow>(text: string, catalog: T[], words
     if (categoryText && !category) return fail(`No se entiende la categoría «${categoryText}»`);
 
     let at = sku ? next.findIndex((i) => plain(i.sku) === plain(sku)) : -1;
-    if (at < 0) at = next.findIndex((i) => plain(i.item_name) === plain(name));
+    // con un SKU que no existe es otro producto, salvo el concepto de la plantilla que aún no tiene precio: ese toma el SKU
+    if (at < 0) at = next.findIndex((i) => plain(i.item_name) === plain(name) && (!sku || !Number(i.unit_price)));
     if (at >= 0) {
       const old = next[at];
       const row = {
-        ...old, unit_price: String(price), available_in_quoter: Number(old.unit_price) > 0 ? old.available_in_quoter : true,
+        ...old, sku: sku || old.sku, unit_price: String(price), available_in_quoter: Number(old.unit_price) > 0 ? old.available_in_quoter : true,
         ...(old.archived && { archived: false }),
       };
       next[at] = row;

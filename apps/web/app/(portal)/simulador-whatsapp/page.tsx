@@ -52,7 +52,7 @@ ${b.location.address}` : ""}`;
 
 export default function SimulatorPage() {
   const { user } = usePortal();
-  const salon = user.tenant?.name ?? "Tu salón";
+  const salon = user.tenant?.brand.name ?? "Tu salón";
   const initials = salon.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [phone, setPhone] = useState("8112345678");
@@ -136,7 +136,7 @@ export default function SimulatorPage() {
           <span className="grid h-10 w-10 place-items-center rounded-full bg-navy font-display text-gold-soft">{initials}</span>
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate font-semibold">{salon}</p>
-            <p className="text-label font-normal text-white/80">● En línea · Salón Studio Bot</p>
+            <p className="text-label font-normal text-white/80">● En línea · Asistente virtual</p>
           </div>
           <span className="material-symbols-outlined" aria-hidden>call</span>
         </header>

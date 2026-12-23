@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ from app import modules
 from app.db import get_db
 from app.models import AiProvider, Location, Module, Tenant, UsageKind, User, UserRole
 from app.routers.ai_admin import tenant_override
+from app.schemas import INT4_MAX
 from app.security import check_password_length, hash_password, platform_owner
 
 router = APIRouter(prefix="/api/v1/platform", tags=["Plataforma (super admin)"])
@@ -28,21 +29,21 @@ Limit = int | None
 def _tz(value: str) -> str:
     try:
         ZoneInfo(value)
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # "America" es una carpeta, no una zona
         raise ValueError(f"Zona horaria desconocida: {value}")
     return value
 
 
 class Limits(BaseModel):
-    max_renders_month: Limit = Field(default=None, ge=0)
-    max_users: Limit = Field(default=None, ge=1)
-    max_locations: Limit = Field(default=None, ge=0)
-    max_whatsapp_month: Limit = Field(default=None, ge=0)
+    max_renders_month: Limit = Field(default=None, ge=0, le=INT4_MAX)
+    max_users: Limit = Field(default=None, ge=1, le=INT4_MAX)
+    max_locations: Limit = Field(default=None, ge=0, le=INT4_MAX)
+    max_whatsapp_month: Limit = Field(default=None, ge=0, le=INT4_MAX)
 
 
 class UserIn(BaseModel):
     email: EmailStr
-    full_name: str = Field(min_length=1, max_length=200)
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     password: Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]  # bcrypt: hasta 72 bytes
     role: UserRole = UserRole.ADMIN
 
@@ -68,10 +69,10 @@ class TenantUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     timezone: str | None = None
     modules: list[Module] | None = None
-    max_renders_month: Limit = Field(default=None, ge=0)
-    max_users: Limit = Field(default=None, ge=1)
-    max_locations: Limit = Field(default=None, ge=0)
-    max_whatsapp_month: Limit = Field(default=None, ge=0)
+    max_renders_month: Limit = Field(default=None, ge=0, le=INT4_MAX)
+    max_users: Limit = Field(default=None, ge=1, le=INT4_MAX)
+    max_locations: Limit = Field(default=None, ge=0, le=INT4_MAX)
+    max_whatsapp_month: Limit = Field(default=None, ge=0, le=INT4_MAX)
     ai_provider_override: AiProvider | None = None  # P-22: forzar un proveedor para este tenant (None = el global)
 
     _check_tz = field_validator("timezone")(lambda cls, v: v if v is None else _tz(v))

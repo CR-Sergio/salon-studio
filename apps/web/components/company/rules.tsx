@@ -5,7 +5,7 @@ import { useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { CATEGORY_LABEL, type BusinessRules, type CatalogCategory } from "@/lib/api";
 import { shortDate } from "@/lib/format";
-import type { Draft, SectionId } from "./draft";
+import { paymentsSum, type Draft, type SectionId } from "./draft";
 import { Card, Field, Icon, ghost, type Set } from "./fields";
 
 type Props = { section: SectionId; draft: Draft; set: Set; holidays: Record<string, string> };
@@ -17,7 +17,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
     <Field label={label} hint={hint} setting={`rules.${k}`} type="number" min={0} max={100} step="0.01" suffix="%" value={r[k] as string} onChange={(v) => up(k, v)} />
   );
   const whole = (k: keyof BusinessRules, label: string, suffix: string) => (
-    <Field label={label} setting={`rules.${k}`} type="number" min={0} suffix={suffix} value={r[k] as number} onChange={(v) => up(k, Number(v))} />
+    <Field label={label} setting={`rules.${k}`} type="number" min={0} suffix={suffix} value={r[k] as number} onChange={(v) => up(k, (v === "" ? "" : Number(v)) as number)} />
   );
   // Cambiar anticipo o 2.º pago acomoda la liquidación para que siempre sumen 100
   const share = (k: "deposit_percentage" | "second_payment_percentage", v: string) =>
@@ -28,7 +28,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
     });
 
   if (section === "pagos") {
-    const sum = Number(r.deposit_percentage) + Number(r.second_payment_percentage) + Number(r.final_payment_percentage);
+    const sum = paymentsSum(r);
     const share_ = (k: "deposit_percentage" | "second_payment_percentage", label: string, hint: string) => (
       <Field label={label} hint={hint} setting={`rules.${k}`} type="number" min={0} max={100} suffix="%" value={r[k]} onChange={(v) => share(k, v)} />
     );

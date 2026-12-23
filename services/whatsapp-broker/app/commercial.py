@@ -227,7 +227,9 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     """Un turno del bot comercial. Devuelve (mensajes, nuevo estado, lead_id, pasar_a_humano)."""
     state = dict(state)
     args = {} if reply_id else extract(text, today, state.get("wants", () if state.get("checked") else FIELD_Q))
-    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **args)
+    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, text=None if reply_id else text, **args)
+    if lead.get("said_event_type"):  # lo nombró como lo llama la empresa
+        args["event_type"] = lead["said_event_type"]
     lead_id, salon = lead["lead_id"], lead.get("tenant", "el salón")
     hello = None if state.get("greeted") else (f"¡Hola{', ' + name.split()[0] if name else ''}! Gracias por escribir a {salon}. "
                                                  "Soy el asistente virtual y te ayudo con disponibilidad, apartado de fecha y dudas.")
@@ -320,6 +322,9 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             buttons = tuple({"id": f"hold:{f['location_id']}", "title": f"Apartar {f['name']}"} for f in free) + \
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])
+        if avail.get("no_locations"):
+            tools.handoff(tenant_id, lead_id, "la empresa no tiene recintos dados de alta")
+            return done([Out(f"Un asesor de {salon} revisa la disponibilidad del {long_date(avail['date'])} y te escribe en breve por aquí.")], handoff=True)
         if (lead.get("guest_count") or 0) > (avail.get("max_capacity") or float("inf")):
             state["wants"] = [*lead["missing"], "invitados"]  # la respuesta puede ser solo "300"
             return done([Out(f"Para {lead['guest_count']} invitados no tenemos un recinto: el más grande es para {avail['max_capacity']}. "

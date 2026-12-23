@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { SECTIONS, changes, errorTarget, problems, search, toDraft, toPatch, type Draft, type PreviewKind, type SectionId, type Target } from "@/components/company/draft";
+import { SECTIONS, changes, errorTarget, errorText, problems, search, toDraft, toPatch, type Draft, type PreviewKind, type SectionId, type Target } from "@/components/company/draft";
 import { Icon, ghost, primary, type Set } from "@/components/company/fields";
 import { CatalogSection, LocationsSection, UsersSection } from "@/components/company/offer";
 import { Preview } from "@/components/company/preview";
@@ -114,12 +114,19 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       leaving.current = true;
       out.click();
     };
-    // «Atrás» no se puede cancelar: se deja una entrada repetida en el historial y, al volver a la anterior, se pregunta
+    // «Atrás» no se puede cancelar: se deja una entrada repetida en el historial. Al volver a la anterior se repone de
+    // inmediato (otro «Atrás» con la pregunta abierta tampoco sale) y, si aceptan, se retroceden las dos
+    let asking = false;
     const back = async () => {
       if (leaving.current) return;
-      if (!(await ask())) return window.history.pushState(window.history.state, "", window.location.href);
+      window.history.pushState(window.history.state, "", window.location.href);
+      if (asking) return;
+      asking = true;
+      const out = await ask();
+      asking = false;
+      if (!out) return;
       leaving.current = true;
-      window.history.back();
+      window.history.go(-2);
     };
     if (!guarded.current) {
       window.history.pushState(window.history.state, "", window.location.href);
@@ -173,8 +180,8 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo guardar");
       const at = errorTarget(e, sent);
+      setError(errorText(e, at));
       if (at) showTarget(at);
     } finally {
       setBusy(false);
@@ -194,16 +201,16 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       const c = await send();
       setConfig(c);
     });
-  // «Están bien así»: guardar las reglas sin cambios ya las marca revisadas. Lo pendiente de otras secciones se queda
+  // «Están bien así»: sin mandar ninguna regla, solo quedan revisadas (el salón pudo cambiarlas mientras tanto). Lo pendiente de otras secciones se queda
   const reviewRules = () =>
     run(async () => {
-      const c = await companyConfig.save(id, { rules: base.rules });
+      const c = await companyConfig.save(id, { rules: {} });
       const saved = toDraft(c);
       setConfig(c);
       setBase({ ...base, rules: saved.rules });
       setDraft((d) => d && { ...d, rules: saved.rules });
       setNotice("Reglas marcadas como revisadas");
-    }, { rules: base.rules });
+    }, { rules: {} });
 
   return (
     <div className="pb-44 sm:pb-24">

@@ -510,10 +510,14 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 | Códigos del SRS | `NEW`, `QUALIFIED`, `WON` y los `event_type` no cambian: solo cambia el nombre que se ve | `app/tenant_settings.py` |
 | Dónde se ve la marca | Portal, propuesta en línea y su PDF, acceso del anfitrión, pase del invitado y las respuestas del bot. Los colores se ajustan solos para cumplir WCAG AA | `app/branding.py`, `lib/brand.ts` |
 | Quién entra | Solo PLATFORM_OWNER con verificación en dos pasos. No ve leads, eventos ni conversaciones | `app/routers/company_config.py` |
+| Dos personas a la vez | Al guardar viaja solo lo que se cambió, campo por campo, y se combina con lo que haya en ese momento. Lo que otra persona guardó mientras tanto se conserva | `components/company/draft.ts`, `tests/test_company_config.py`, `apps/web/e2e/empresas.spec.ts` |
+| Logo casi blanco | Se rechaza con un aviso, porque no se vería en la propuesta ni en el PDF, que son blancos | `app/branding.py` |
+| Módulo de invitados apagado | Quien escribe pasa al bot comercial, y un toque viejo ya no cambia la confirmación | `app/routers/guest_tools.py`, `tests/test_marca_en_invitados.py` |
+| Empresa sin recintos | El bot pasa la conversación a un asesor, sin decir que la fecha está ocupada | broker `tests/test_bot_empresa_personalizada.py` |
 | Conceptos de la plantilla | Entran al catálogo en $0 y fuera del cotizador hasta tener precio | `app/company_templates.py` |
 | Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla» hasta que alguien los cambia; los colores de la plantilla no cuentan como marca lista. Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
 | Punto de partida | Una empresa nueva nace de una plantilla de giro o copia cómo trabaja otra (sin marca, contacto ni precios) | `app/plataforma/page.tsx` |
-| Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe (SKU o nombre) solo cambia de precio; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
+| Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe solo cambia de precio: manda el SKU y, si la fila no trae, el nombre. El mismo nombre con otro SKU es un concepto nuevo, salvo que sea uno de la plantilla todavía sin precio; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
 - Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?

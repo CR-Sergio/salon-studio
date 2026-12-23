@@ -38,6 +38,15 @@ assert.deepEqual(done.results.map((r) => r.ok && r.action), ["update", "update"]
 assert.deepEqual(done.catalog.map((i) => [i.key, i.item_name, i.unit_price, i.available_in_quoter]), [["a", "Menú 3 tiempos", "780", true], ["b", "Barra libre", "450", false]]);
 // Repetido dentro de la misma lista: un solo concepto con el último precio
 assert.deepEqual(run("Flan\t50\nFlan\t60").catalog.map((i) => [i.item_name, i.unit_price]), [["Flan", "60"]]);
+// Celdas de Excel con salto de línea o comillas
+assert.deepEqual(lines('"Menú 5 tiempos\ncon postre"\t950\tpor persona\n"Mesa 10"" vidrio"\t80'), [["new", "Menú 5 tiempos con postre", "950"], ["new", 'Mesa 10" vidrio', "80"]]);
+assert.equal(run('"A\nB"\t1\nC\tx').results[1].line, 3);
+assert.deepEqual(lines('Mantel 60"\t45'), [["new", 'Mantel 60"', "45"]]);
+// Con «Costo» y «Precio» vale el de venta, en cualquier orden
+assert.deepEqual(lines("Concepto\tCosto\tPrecio\nMesa imperial\t300\t750"), [["new", "Mesa imperial", "750"]]);
+// Mismo nombre con otro SKU es otro producto; el de la plantilla sin precio toma el SKU de la lista
+assert.deepEqual(run("Silla\t45\t\t\tST-B\nSilla\t60\t\t\tST-D").catalog.map((i) => [i.sku, i.unit_price]), [["ST-B", "45"], ["ST-D", "60"]]);
+assert.deepEqual(run("Silla\t45\t\t\tST-B", [item("a", "Silla", "SIL-001")]).catalog.map((i) => [i.key, i.sku, i.unit_price]), [["a", "ST-B", "45"]]);
 // SKU automático que no choca con los que hay
 const auto = run("Uno\t1\nDos\t2", [item("a", "X", "NVO-1", "5")]).catalog.map((i) => i.sku);
 assert.deepEqual(auto, ["NVO-1", "NVO-2", "NVO-3"]);

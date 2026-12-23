@@ -62,33 +62,55 @@ export function toDraft(c: CompanyConfig): Draft {
   };
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// El orden de una lista de claves (módulos, categorías) no es un cambio; «archived: false» tampoco
+const plainValue = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? [...v].sort() : v);
+const same = (a: unknown, b: unknown) => JSON.stringify(plainValue(a)) === JSON.stringify(plainValue(b));
 const changed = <T extends object>(now: T, before: T) =>
-  Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, before[k as keyof T]))) as Partial<T>;
-const touched = <T extends { key: string }>(now: T[], before: T[]) => now.filter((row) => !same(row, before.find((b) => b.key === row.key)));
+  Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v || undefined, before[k as keyof T] || undefined))) as Partial<T>;
+const touched = <T extends { key: string }>(now: T[], before: T[]) => now.filter((row) => {
+  const old = before.find((b) => b.key === row.key);
+  return !old || Object.keys(changed(row, old)).length > 0;
+});
+/** Lo que cambió de cada fila. Mandar la fila completa pisaría lo que el salón u otra persona cambió mientras tanto. */
+const edited = <T extends { key: string; id?: string }>(now: T[], before: T[]) =>
+  touched(now, before).map((row) => {
+    const old = before.find((b) => b.key === row.key);
+    const { key: _, ...rest } = old ? ({ id: row.id, ...changed(row, old) } as unknown as T) : row;
+    return rest as Omit<Partial<T>, "key">;
+  });
 const orNull = (v: string) => (v.trim() === "" ? null : Number(v));
 
+/** Solo los campos tocados, en todas las secciones. */
 export function toPatch(d: Draft, base: Draft): ConfigPatch {
   const patch: ConfigPatch = {};
   const company = changed(d.company, base.company);
   if (Object.keys(company).length) patch.company = { ...company, ...("contact_email" in company && { contact_email: company.contact_email?.trim() || null }) };
   const brand = changed(d.brand, base.brand);
   if (Object.keys(brand).length) patch.brand = brand;
-  const crm = changed(d.crm, base.crm);
-  if (Object.keys(crm).length) patch.crm = crm;
-  if (!same(d.rules, base.rules)) patch.rules = d.rules;
+  const stages = changed(d.crm.stage_labels, base.crm.stage_labels);
+  const types = d.crm.event_types.filter((e) => !same(e, base.crm.event_types.find((b) => b.code === e.code)));
+  if (types.length || Object.keys(stages).length) patch.crm = { ...(types.length && { event_types: types }), ...(Object.keys(stages).length && { stage_labels: stages }) };
+  const rules = changed(d.rules, base.rules);
+  if (Object.keys(rules).length) patch.rules = rules;
   const { modules, ...limits } = changed(d.plan, base.plan);
-  if (modules || Object.keys(limits).length)
-    patch.plan = { ...(modules && { modules }), ...Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, orNull(v as string)])) };
-  const locations = touched(d.locations, base.locations);
+  if (modules || Object.keys(limits).length) {
+    const switched = [...new Set([...d.plan.modules, ...base.plan.modules])].filter((m) => d.plan.modules.includes(m) !== base.plan.modules.includes(m));
+    patch.plan = {
+      ...(modules && { modules: Object.fromEntries(switched.map((m) => [m, d.plan.modules.includes(m)])) }),
+      ...Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, orNull(v as string)])),
+    };
+  }
+  const locations = edited(d.locations, base.locations);
   if (locations.length)
-    patch.locations = locations.map(({ key: _, address, banquet_capacity, cocktail_capacity, ...l }) => ({
-      ...l, address: address.trim() || null, banquet_capacity: orNull(banquet_capacity), cocktail_capacity: orNull(cocktail_capacity),
+    patch.locations = locations.map(({ address, banquet_capacity, cocktail_capacity, ...l }) => ({
+      ...l, ...(address !== undefined && { address: address.trim() || null }),
+      ...(banquet_capacity !== undefined && { banquet_capacity: orNull(banquet_capacity) }),
+      ...(cocktail_capacity !== undefined && { cocktail_capacity: orNull(cocktail_capacity) }),
     }));
-  const catalog = touched(d.catalog, base.catalog);
-  if (catalog.length) patch.catalog = catalog.map(({ key: _, ...i }) => ({ ...i, unit_price: i.unit_price.trim() || "0" }));
-  const users = touched(d.users, base.users);
-  if (users.length) patch.users = users.map(({ key: _, password, ...u }) => ({ ...u, ...(password && { password }) }));
+  const catalog = edited(d.catalog, base.catalog);
+  if (catalog.length) patch.catalog = catalog.map(({ unit_price, ...i }) => ({ ...i, ...(unit_price !== undefined && { unit_price: unit_price.trim() || "0" }) }));
+  const users = edited(d.users, base.users);
+  if (users.length) patch.users = users.map(({ password, ...u }) => ({ ...u, ...(password && { password }) }));
   return patch;
 }
 
@@ -114,6 +136,9 @@ export const SECTIONS: { id: SectionId; group: string; label: string; icon: stri
 ];
 
 export interface Problem { section: SectionId; setting: string; message: string }
+/** En centésimas: 33.3 + 33.4 + 33.3 con decimales de máquina no da 100. */
+export const paymentsSum = (r: BusinessRules) =>
+  [r.deposit_percentage, r.second_payment_percentage, r.final_payment_percentage].reduce((sum, v) => sum + Math.round(Number(v) * 100), 0) / 100;
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const repeated = (values: unknown[]) => new Set(values).size !== values.length;
 
@@ -122,11 +147,16 @@ export function problems(d: Draft): Problem[] {
   const out: Problem[] = [];
   const add = (section: SectionId, setting: string, message: string) => out.push({ section, setting, message });
   const r = d.rules;
-  const sum = Number(r.deposit_percentage) + Number(r.second_payment_percentage) + Number(r.final_payment_percentage);
+  const sum = paymentsSum(r);
+  const outside = (v: unknown, max = 100) => String(v).trim() === "" || !(Number(v) >= 0 && Number(v) <= max);
   if (!d.company.name.trim()) add("empresa", "company.name", "Falta el nombre de la empresa.");
   if (d.company.contact_email && !EMAIL.test(d.company.contact_email)) add("empresa", "company.contact_email", "El correo de contacto está incompleto.");
   if (sum !== 100) add("pagos", "rules.final_payment_percentage", `Anticipo, 2.º pago y liquidación deben sumar 100 % (suman ${sum} %).`);
   if (Number(r.final_payment_percentage) < 0) add("pagos", "rules.deposit_percentage", "Anticipo y 2.º pago juntos pasan de 100 %.");
+  for (const k of ["second_payment_days_before", "final_payment_days_before", "tentative_hold_hours", "quote_validity_days"] as const)
+    if (outside(r[k], 9999) || !Number.isInteger(Number(r[k]))) add("pagos", `rules.${k}`, `${named(`rules.${k}`).label}: escribe un número entero, sin signo.`);
+  if (r.cancellation_policy_json.some((t) => outside(t.min_days_before, 9999) || outside(t.refund_percentage))) add("cancelacion", "rules.cancellation_policy_json", "Cada renglón de cancelación necesita los días y un reembolso de 0 a 100 %.");
+  if (r.volume_discount_tiers.some((t) => outside(t.min_guests, 99999) || Number(t.min_guests) < 1 || outside(t.discount_percentage))) add("invitados", "rules.volume_discount_tiers", "Cada descuento necesita desde cuántos invitados y un porcentaje de 0 a 100 %.");
   if (r.second_payment_days_before <= r.final_payment_days_before) add("pagos", "rules.second_payment_days_before", "El 2.º pago debe vencer antes que la liquidación (más días antes del evento).");
   if (!r.cancellation_policy_json.some((t) => Number(t.min_days_before) === 0)) add("cancelacion", "rules.cancellation_policy_json", "La cancelación necesita un renglón desde 0 días.");
   if (repeated(r.cancellation_policy_json.map((t) => Number(t.min_days_before)))) add("cancelacion", "rules.cancellation_policy_json", "Hay dos renglones de cancelación con los mismos días.");
@@ -231,11 +261,19 @@ const SERVER_HINTS: [RegExp, string][] = [
   [/etapas/i, "crm.stage_labels"], [/sku|concepto|cat[áa]logo/i, "catalog"], [/recinto/i, "locations"], [/usuario|correo|gerencia/i, "users"],
 ];
 
+/** El 422 del servidor con el nombre que se ve en la pantalla, no el de la base. */
+export function errorText(error: unknown, at: Target | null): string {
+  const detail = error instanceof ApiError ? error.detail : null;
+  const first = Array.isArray(detail) ? (detail[0] as { msg?: string } | undefined) : undefined;
+  if (!first || !at) return error instanceof Error ? error.message : "No se pudo guardar";
+  return first.msg?.startsWith("Value error, ") ? first.msg.slice(13) : `Revisa «${named(at.setting).label}»: hay un dato que no se puede guardar.`;
+}
+
 /** A qué campo llevar cuando el servidor rechaza el guardado. */
 export function errorTarget(error: unknown, patch: ConfigPatch): Target | null {
   const detail = error instanceof ApiError ? error.detail : null;
   const loc: unknown[] = Array.isArray(detail) ? detail[0]?.loc ?? [] : [];
-  const field = SEARCH.find(([s]) => s === `${loc[1]}.${loc.at(-1)}`);
+  const field = SEARCH.find(([s]) => s === `${loc[1]}.${loc[2]}`);
   if (field) return { setting: field[0], section: field[1] };
   const sent = Object.keys(patch);
   const message = error instanceof Error ? error.message : "";
