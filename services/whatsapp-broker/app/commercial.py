@@ -338,7 +338,7 @@ def _hold_buttons(locations: dict[str, str]) -> tuple:
 
 VISIT_WHEN = "¿Qué día y a qué hora te gustaría venir? (por ejemplo: el sábado a las 11)"
 CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
-GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b")
+GOES = re.compile(r"\b(?:ir|voy|vamos(?! (?:por|con)\b)|iria|iriamos|pasar|paso)\b")
 CAN = re.compile(r"\b(?:puedo|podemos)\b")
 YES = set("si sip claro va vale ok dale sale perfecto anotala anotame anota".split())
 POLITE = set("por favor porfa gracias esta bien".split())  # acompañan un sí; «gracias» solo no lo es
@@ -378,8 +378,9 @@ def _read_visit(text: str, pending: dict | None, wants: list | tuple, today: dat
         days = _dates(joined, today, of_event=False)
         return _slot(days[0][2] if days else visits.relative_day(joined, today), visits.hour(joined), pending)
 
-    # si también se le preguntó la fecha del evento, o se le ofrecieron otras, «el 20 de marzo» es esa
-    of_event = not asks and not any(map(GOES.search, near)) and any("fecha" in wants or d.isoformat() in offered_dates
+    # si se le preguntó por otra fecha del evento, «el 20 de marzo» es esa; «puedo el 5 de enero» solo si es una de las ofrecidas
+    choosing = "fecha" in wants or offered_dates and not any(map(CAN.search, near))
+    of_event = not asks and not any(map(GOES.search, near)) and any(choosing or d.isoformat() in offered_dates
                                                                    for _, _, d in _dates(" , ".join(near), today, of_event=False))
     if only_visit and not of_event:
         if not asks and (not near or (pending or {}).get("stale") and not visits.hour(" , ".join(near))):
@@ -530,8 +531,6 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             return done([Out(f"Tu propuesta {sent['folio']} ya está lista; puedes verla y aceptarla en línea aquí: {sent['proposal_url']}")])
         return done([Out(bot.QUOTE)])
 
-    if args.get("tentative_date"):
-        state.pop("alternatives", None)
     if args.get("tentative_date", today.isoformat()) < today.isoformat():
         return done([Out(f"El {long_date(args['tentative_date'])} ya pasó. ¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
 
@@ -572,6 +571,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     if day and not current_event and (state.get("checked") != day or again or resized):
         state["checked"], state["size"] = day, size
         state.pop("offer", None)
+        state.pop("alternatives", None)
         avail = tools.check_availability(tenant_id, day, size, lead_id)
         other_day, first = state.pop("other_day", None), ""
         if other_day and not avail["free"] and not avail.get("no_locations"):
