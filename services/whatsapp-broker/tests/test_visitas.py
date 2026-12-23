@@ -300,3 +300,14 @@ def test_si_el_bot_ya_no_pregunta_por_la_visita_la_fecha_es_la_del_evento(taken,
     _, state, _ = turn(before, taken)
     turn(answer, state)
     assert booked == [] and new_lead["tentative_date"] == day
+
+
+@pytest.mark.parametrize("answer, visit", [("el 5 de enero a las 11", "2027-01-05T11:00"), ("puedo el 5 de enero a las 11", "2027-01-05T11:00"),
+                                           ("voy el 5 de enero al mediodía", "2027-01-05T12:00"), ("podemos ir el 5 de enero por la tarde, a las 5", "2027-01-05T17:00")])
+@pytest.mark.parametrize("before", [None, "Boda para 200 invitados el 20 de marzo, presupuesto 400 mil"])
+def test_si_solo_se_pregunto_por_la_visita_la_fecha_es_de_la_visita(booked, new_lead, before, answer, visit):
+    state = turn(before, {})[1] if before else {}
+    out, state, _ = turn("Quiero visitar el salón", state)
+    assert out.text.endswith(commercial.VISIT_WHEN)
+    turn(answer, state)
+    assert booked == [visit] and new_lead.get("tentative_date") == ("2027-03-20" if before else None)

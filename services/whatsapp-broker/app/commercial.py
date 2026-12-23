@@ -338,7 +338,7 @@ def _hold_buttons(locations: dict[str, str]) -> tuple:
 
 VISIT_WHEN = "¿Qué día y a qué hora te gustaría venir? (por ejemplo: el sábado a las 11)"
 CLAUSE = re.compile(r"([,.;?!\n]|\by\b)")
-GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b(?!.*\b(?:por|con|al)\b)")  # «vamos por el 27 de marzo» elige fecha
+GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b(?!.*\b(?:por|con|al) (?:el )?(?:\w+ )?\d)")  # «vamos por el 27 de marzo» elige fecha
 CAN = re.compile(r"\b(?:puedo|podemos)\b")
 YES = set("si sip claro va vale ok dale sale perfecto anotala anotame anota".split())
 POLITE = set("por favor porfa gracias esta bien".split())  # acompañan un sí; «gracias» solo no lo es
@@ -352,9 +352,9 @@ class Visit(NamedTuple):
     rest: str
 
 
-def _read_visit(text: str, pending: dict | None, wants: list | tuple, today: date, asks: bool, asked: bool, offered_dates: list) -> Visit:
+def _read_visit(text: str, pending: dict | None, wants: list | tuple, today: date, asks: bool, asked: str, offered_dates: list) -> Visit:
     """Solo se da por bueno el mensaje que no dice más que la visita y cuándo («quiero una cita, el sábado, a las 11»), y solo si la pide (`asks`)
-    o contesta al bot, que acababa de preguntar por ella (`asked`)."""
+    o contesta al bot, que acababa de preguntar por ella (`asked`: "solo" si no preguntó nada más)."""
     t = visits.spoken(_plain(text))
     if not asks and asked and (pending or {}).get("day") and re.fullmatch(r"\s*\d{1,2}\s*", t):  # contesta solo «11»
         t = f"a las {t.strip()}"
@@ -381,7 +381,7 @@ def _read_visit(text: str, pending: dict | None, wants: list | tuple, today: dat
 
     # «el 20 de marzo» es la fecha del evento si era lo que se le preguntaba; «voy el 5 de enero» es la visita
     ours = asked and not offered_dates or any(map(CAN.search, near))
-    of_event = not asks and not any(map(GOES.search, near)) and any("fecha" in wants or d.isoformat() in offered_dates or not ours
+    of_event = not asks and asked != "solo" and not any(map(GOES.search, near)) and any("fecha" in wants or d.isoformat() in offered_dates or not ours
                                                                    for _, _, d in _dates(" , ".join(near), today, of_event=False))
     if only_visit and not of_event:
         if not asks and (not near or not asked and not visits.hour(" , ".join(near))):
@@ -402,14 +402,14 @@ def _slot(day: date | None, at: time | None, pending: dict | None) -> dict:
 def _visit_reply(tenant_id: str, lead_id: str, slot: dict, state: dict) -> str:
     """Anota la visita, o pide lo que falta."""
     day, at = slot["day"], slot["hour"]
-    state["asked_visit"] = not (day and at)
+    state["asked_visit"] = "" if day and at else "tambien"
     if not day:
         return f"Con gusto te recibimos. ¿Qué día te gustaría venir a las {at}?" if at else f"Con gusto te recibimos. {VISIT_WHEN}"
     if not at:
         return f"Con gusto te recibimos. ¿A qué hora te gustaría venir el {long_date(day)}?"
     booked = tools.book_appointment(tenant_id, lead_id, f"{day}T{at}")
     if booked is None:
-        state["visit"], state["asked_visit"] = {}, True
+        state["visit"], state["asked_visit"] = {}, "tambien"
         return f"El {long_date(day)} a las {at} ya pasó. {VISIT_WHEN}"
     del state["visit"]
     did = "Listo, cambié tu visita al" if booked.get("rescheduled") else "¡Listo! Anoté tu visita al salón para el"
@@ -422,7 +422,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     state = dict(state)
     wants, pending, asks_visit = state.get("wants", () if state.get("checked") else FIELD_Q), state.get("visit"), not reply_id and wants_visit(text)
     offered_visit, offered_dates, visit = state.pop("visit_offer", None), state.get("alternatives", []), Visit(None, None, text)
-    asked_visit = state.pop("asked_visit", False)
+    asked_visit = state.pop("asked_visit", "")
     accepts = bool(offered_visit) and not reply_id and "?" not in text and bool((words := set(re.findall(r"\w+", _plain(text)))) & YES) and words <= YES | POLITE
     reads = not accepts and not reply_id and (asks_visit or pending is not None)
     if accepts:
@@ -457,12 +457,12 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     if slot is not None or guess:
         state["visit"] = slot or pending or {}
 
-    def done(outs: list[Out], handoff: bool = False, visit_too: bool = True):
+    def done(outs: list[Out], handoff: bool = False, only_visit: bool = False):
         if guess and not handoff:
-            state["visit_offer"], state["asked_visit"] = guess, True
+            state["visit_offer"], state["asked_visit"] = guess, "solo" if only_visit else "tambien"
             outs = [*outs[:-1], outs[-1]._replace(text=f"{outs[-1].text}\n\nSobre tu visita: ¿te la anoto para el {long_date(guess['day'])} a las "
                                                        f"{guess['hour']}? Contesta «sí», o dime otro día y hora.")]
-        elif slot is not None and visit_too and not handoff:  # también dio datos del evento o preguntó un precio: primero eso
+        elif slot is not None and not only_visit and not handoff:  # también dio datos del evento o preguntó un precio: primero eso
             outs = [*outs[:-1], outs[-1]._replace(text=f"{outs[-1].text}\n\nSobre tu visita: {_visit_reply(tenant_id, lead_id, slot, state)}")]
         if hello and outs:  # el saludo va en el primer mensaje, como en C01
             outs = [Out(f"{hello}\n\n{outs[0].text}", outs[0].buttons)] + outs[1:]
@@ -503,9 +503,11 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         return done([Out(f"Ese tipo de evento lo revisa un asesor de {salon}: te escribe en breve por aquí.")], handoff=True)
 
     if guess and not rest:
-        return done([Out("Con gusto te recibimos.")])
+        return done([Out("Con gusto te recibimos.")], only_visit=True)
     if slot is not None and not guess and not args and not bot.PRICE.search(text):
-        return done([Out(_visit_reply(tenant_id, lead_id, slot, state))], visit_too=False)
+        reply = _visit_reply(tenant_id, lead_id, slot, state)
+        state["asked_visit"] = state.get("asked_visit") and "solo"
+        return done([Out(reply)], only_visit=True)
 
     # "presupuesto 400 mil" (C01) es un dato, no una pregunta de precio; "mi presupuesto es 300 mil, ¿me alcanza?" sí lo es
     if bot.PRICE.search(text) and not (args.get("budget") and "?" not in text):
