@@ -4,11 +4,12 @@
 import { useState } from "react";
 import { STAGES, type CatalogCategory, type Module } from "@/lib/api";
 import { cents, plural } from "@/lib/format";
-import { palette, type Draft, type PreviewKind, type SectionId } from "./draft";
+import type { Palette } from "@/lib/company-config";
+import type { Draft, PreviewKind, SectionId } from "./draft";
 import { Icon } from "./fields";
 
 type Props = { draft: Draft; logoUrl: string | null; section: SectionId; kind: PreviewKind };
-type Colors = ReturnType<typeof palette>;
+type Colors = Palette;
 
 const MENU: [string, string, Module?][] = [
   ["dashboard", "Dashboard"], ["contacts", "CRM de Leads"], ["calculate", "Cotizador"], ["auto_awesome", "Ambientación IA", "AMBIENTACION_IA"],
@@ -176,8 +177,8 @@ function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null;
 
 const TABS: [PreviewKind, string][] = [["portal", "Portal"], ["propuesta", "Propuesta"], ["crm", "CRM"]];
 
-export function Preview(p: Props & { onKind: (k: PreviewKind) => void }) {
-  const c = palette(p.draft.brand.primary_color, p.draft.brand.dark_color);
+export function Preview(p: Props & { colors: Palette; onKind: (k: PreviewKind) => void }) {
+  const c = p.colors;
   return (
     <section aria-label="Vista previa" className="flex max-h-full flex-col overflow-hidden rounded-card border border-outline bg-surface shadow-card">
       <div className="flex items-center justify-between gap-2 border-b border-outline px-3 py-2">

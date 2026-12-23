@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { MODULE_LABEL, PROVIDER_LABEL, STAGES, api, type AiProvider, type Module, type TenantAdmin } from "@/lib/api";
-import { LIMITS, isColor, palette, type Draft } from "./draft";
+import { LIMITS, isColor, type Draft } from "./draft";
+import type { Palette } from "@/lib/company-config";
 import { Card, Field, Icon, card, ghost, type Set } from "./fields";
 
 type Props = { draft: Draft; set: Set };
@@ -42,13 +43,12 @@ function ColorField({ label, hint, setting, value, onChange }: { label: string; 
   );
 }
 
-export function BrandSection({ draft, set, logoUrl, busy, onLogo, onRemoveLogo }: Props & {
-  logoUrl: string | null; busy: boolean; onLogo: (f: File) => void; onRemoveLogo: () => void;
+export function BrandSection({ draft, set, used, logoUrl, busy, onLogo, onRemoveLogo }: Props & {
+  used: Palette | null; logoUrl: string | null; busy: boolean; onLogo: (f: File) => void; onRemoveLogo: () => void;
 }) {
   const b = draft.brand;
   const up = (k: keyof Draft["brand"]) => (v: string) => set("brand", { ...b, [k]: v });
-  const used = palette(b.primary_color, b.dark_color);
-  const adjusted = (isColor(b.primary_color) && used.primary !== b.primary_color.toUpperCase()) || (isColor(b.dark_color) && used.dark !== b.dark_color.toUpperCase());
+  const adjusted = !!used && ((isColor(b.primary_color) && used.primary !== b.primary_color.toUpperCase()) || (isColor(b.dark_color) && used.dark !== b.dark_color.toUpperCase()));
   return (
     <div className="space-y-4">
       <Card title="Logo" note="PNG, JPG o WebP, hasta 3 MB. Se guarda al elegirlo.">
@@ -191,7 +191,7 @@ export function WhatsappSection({ tenantId, contracted }: { tenantId: string; co
       </p>
       {!contracted && <p className="mt-2 text-on-surface-variant">Esta empresa no tiene contratado ningún módulo de WhatsApp.</p>}
       <p className="mt-3 text-on-surface-variant">Las credenciales de Meta se capturan y se prueban en la pantalla de WhatsApp.</p>
-      <Link href="/plataforma/whatsapp" className={`${ghost} mt-3 inline-flex items-center gap-2`}>Abrir WhatsApp<Icon name="arrow_forward" /></Link>
+      <Link href={`/plataforma/whatsapp?empresa=${tenantId}`} className={`${ghost} mt-3 inline-flex items-center gap-2`}>Abrir WhatsApp<Icon name="arrow_forward" /></Link>
     </Card>
   );
 }

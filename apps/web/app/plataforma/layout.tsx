@@ -50,7 +50,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
         </nav>
         <div className="ml-auto flex items-center gap-3 text-white/80">
           <span>{user.full_name}</span>
-          <button type="button" onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+          <button type="button" data-leave onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
             Salir
           </button>
         </div>

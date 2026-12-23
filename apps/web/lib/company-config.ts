@@ -21,6 +21,7 @@ export interface CompanyConfig {
   brand: BrandInfo & { palette: Palette; logo_url: string | null };
   crm: CrmInfo;
   rules: BusinessRules & { updated_at: string };
+  legal_holidays: Record<string, string>; // clave → nombre (Operativo §3.1)
   locations: (LocationRow & { id: string })[];
   catalog: (CatalogRow & { id: string })[];
   users: (UserRow & { id: string })[];
@@ -51,6 +52,7 @@ export const companyConfig = {
   templates: () => api<CompanyTemplate[]>("/platform/company-templates"),
   read: (id: string) => api<CompanyConfig>(`${base(id)}/config`),
   save: (id: string, patch: ConfigPatch) => api<CompanyConfig>(`${base(id)}/config`, send("PATCH", patch)),
+  palette: (primary: string, dark: string) => api<Palette>(`/platform/palette?${new URLSearchParams({ primary, dark })}`),
   apply: (id: string, source: { template: string } | { from_tenant_id: string }) => api<CompanyConfig>(`${base(id)}/config/apply`, send("POST", source)),
   uploadLogo: (id: string, file: File) => {
     const form = new FormData();

@@ -8,15 +8,9 @@ import { shortDate } from "@/lib/format";
 import type { Draft, SectionId } from "./draft";
 import { Card, Field, Icon, ghost, type Set } from "./fields";
 
-const LEGAL: [string, string][] = [
-  ["ANIO_NUEVO", "Año Nuevo"], ["CONSTITUCION", "Día de la Constitución"], ["BENITO_JUAREZ", "Natalicio de Benito Juárez"],
-  ["TRABAJO", "Día del Trabajo"], ["INDEPENDENCIA", "Día de la Independencia"], ["TRANSMISION_PODER", "Transmisión del Poder Ejecutivo"],
-  ["REVOLUCION", "Día de la Revolución"], ["NAVIDAD", "Navidad"], ["FIN_DE_ANIO", "Fin de año"],
-];
+type Props = { section: SectionId; draft: Draft; set: Set; holidays: Record<string, string> };
 
-type Props = { section: SectionId; draft: Draft; set: Set };
-
-export function RulesSection({ section, draft, set }: Props) {
+export function RulesSection({ section, draft, set, holidays }: Props) {
   const r = draft.rules;
   const up = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => set("rules", (now) => ({ ...now, [k]: v }));
   const pct = (k: keyof BusinessRules, label: string, hint?: string) => (
@@ -108,7 +102,7 @@ export function RulesSection({ section, draft, set }: Props) {
       <CustomHolidays dates={r.custom_holidays} onChange={(v) => up("custom_holidays", v)} />
       <Card title="Festivos de ley que sí cobran recargo" note="Desmarca los que no aplican." setting="rules.excluded_legal_holidays">
         <div className="grid gap-2 sm:grid-cols-2">
-          {LEGAL.map(([key, name]) => (
+          {Object.entries(holidays).map(([key, name]) => (
             <label key={key} className="flex items-center gap-2">
               <input type="checkbox" className="h-5 w-5 accent-gold" checked={!r.excluded_legal_holidays.includes(key)}
                 onChange={(e) => up("excluded_legal_holidays", e.target.checked ? r.excluded_legal_holidays.filter((k) => k !== key) : [...r.excluded_legal_holidays, key])} />

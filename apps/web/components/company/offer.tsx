@@ -4,8 +4,10 @@
 import { useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { CATEGORY_LABEL, CHARGE_UNIT_LABEL, ROLE_LABEL, type CatalogCategory, type ChargeUnit } from "@/lib/api";
+import { freeSku, planPrices } from "@/lib/price-list";
+import { cents, plural } from "@/lib/format";
 import { newKey, type Draft } from "./draft";
-import { Field, Icon, card, ghost, type Set } from "./fields";
+import { Field, Icon, card, ghost, primary, type Set } from "./fields";
 
 type Props = { draft: Draft; set: Set };
 
@@ -34,6 +36,8 @@ export function LocationsSection({ draft, set }: Props) {
 
 export function CatalogSection({ draft, set }: Props) {
   const [mode, setMode] = useState<"prices" | "items">("prices");
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
   const rows = draft.catalog;
   const live = rows.filter((i) => !i.archived);
   const up = (key: string, change: Partial<Draft["catalog"][number]>) => set("catalog", rows.map((i) => (i.key === key ? { ...i, ...change } : i)));
@@ -47,7 +51,7 @@ export function CatalogSection({ draft, set }: Props) {
   const ready = live.filter((i) => i.available_in_quoter && Number(i.unit_price) > 0).length;
 
   function add() {
-    set("catalog", [...rows, { key: newKey(), category: "BANQUETE", item_name: "", sku: `NVO-${rows.length + 1}`, charge_unit: "POR_EVENTO", unit_price: "", available_in_quoter: false }]);
+    set("catalog", [...rows, { key: newKey(), category: "BANQUETE", item_name: "", sku: freeSku(rows), charge_unit: "POR_EVENTO", unit_price: "", available_in_quoter: false }]);
     setMode("items");
   }
 
@@ -62,6 +66,13 @@ export function CatalogSection({ draft, set }: Props) {
         </div>
         <p className="font-semibold">{ready} de {live.length} listos para cotizar</p>
       </div>
+      <button type="button" aria-expanded={pasting} onClick={() => { setPasting(!pasting); setPasted(""); }} className={`${ghost} flex items-center gap-2`}>
+        <Icon name="content_paste" />Pegar lista de Excel
+      </button>
+      {pasted && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{pasted}</p>}
+      {pasting && (
+        <PasteList rows={rows} onAdd={(next, summary) => { set("catalog", next); setPasting(false); setPasted(summary); }} />
+      )}
       <div data-setting="catalog" className={`${card} space-y-4`}>
         {live.length === 0 && <p className="text-on-surface-variant">Catálogo vacío.</p>}
         {categories.map((c) => (
@@ -129,6 +140,49 @@ export function CatalogSection({ draft, set }: Props) {
       </div>
       <button type="button" onClick={add} className={ghost}>+ Agregar concepto</button>
     </div>
+  );
+}
+
+function PasteList({ rows, onAdd }: { rows: Draft["catalog"]; onAdd: (next: Draft["catalog"], summary: string) => void }) {
+  const [text, setText] = useState("");
+  const plan = planPrices(text, rows, { categories: CATEGORY_LABEL, units: CHARGE_UNIT_LABEL }, newKey);
+  const good = plan.results.flatMap((r) => (r.ok ? [r] : []));
+  const bad = plan.results.flatMap((r) => (r.ok ? [] : [r]));
+  const added = good.filter((r) => r.action === "new").length;
+  const summary = () =>
+    `Listo: ${plural(added, "concepto nuevo", "conceptos nuevos")} y ${plural(good.length - added, "precio actualizado", "precios actualizados")} en el borrador. ` +
+    (bad.length ? `No entraron los renglones ${bad.map((r) => r.line).join(", ")}. ` : "") + "Falta guardar los cambios.";
+  return (
+    <section aria-label="Pegar lista de Excel" className={`${card} space-y-3`}>
+      <label className="block space-y-1">
+        <span className="text-label text-on-surface-variant">Pega aquí las columnas: nombre, precio y, si quieres, unidad, categoría y SKU</span>
+        <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Banquete premium\t$1,250.50\tpor persona"}
+          className={`${inputCls} h-auto py-2 font-mono`} />
+      </label>
+      {plan.results.length > 0 && (
+        <ul aria-label="Vista previa de la lista" className="max-h-64 divide-y divide-outline/40 overflow-y-auto rounded-control border border-outline">
+          {plan.results.map((r) =>
+            r.ok ? (
+              <li key={r.line} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
+                <span className="min-w-40 flex-1">
+                  <span className="block font-semibold">{r.row.item_name}</span>
+                  <span className="text-label font-normal text-on-surface-variant">{CATEGORY_LABEL[r.row.category]} · {CHARGE_UNIT_LABEL[r.row.charge_unit]} · {r.row.sku}</span>
+                </span>
+                <span className="font-semibold tabular-nums">{cents(Number(r.row.unit_price))}</span>
+                <span className="rounded-full bg-success-bg px-2 py-0.5 text-label text-success">{r.action === "new" ? "Nuevo" : "Cambia el precio"}</span>
+              </li>
+            ) : (
+              <li key={r.line} className="bg-error-bg px-3 py-1.5 text-error">
+                <span className="font-semibold">Renglón {r.line}: {r.why}.</span> <span className="break-all">{r.text}</span>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      <button type="button" disabled={!good.length} onClick={() => onAdd(plan.catalog, summary())} className={primary}>
+        Agregar {plural(good.length, "renglón", "renglones")} al borrador
+      </button>
+    </section>
   );
 }
 

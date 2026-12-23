@@ -1,5 +1,5 @@
 // Borrador de la pantalla de configuración: lo que se edita, cómo se compara con lo guardado y qué se manda al PATCH.
-import type { BusinessRules, Limits, Module, TenantAdmin } from "@/lib/api";
+import { ApiError, type BusinessRules, type Limits, type Module, type TenantAdmin } from "@/lib/api";
 import type { BrandInfo, CatalogRow, CompanyConfig, CompanyInfo, ConfigPatch, CrmInfo, LocationRow, SectionKey, UserRow } from "@/lib/company-config";
 
 export type Row<T> = T & { key: string };
@@ -113,12 +113,6 @@ export const SECTIONS: { id: SectionId; group: string; label: string; icon: stri
   { id: "whatsapp", group: "Su equipo", label: "WhatsApp", icon: "chat", check: "whatsapp", part: null, preview: "portal", intro: "El número desde el que escribe el asistente." },
 ];
 
-export function isDirty(s: (typeof SECTIONS)[number], d: Draft, base: Draft): boolean {
-  if (!s.part) return false;
-  if (s.rules) return s.rules.some((k) => !same(d.rules[k], base.rules[k]));
-  return !same(d[s.part], base[s.part]);
-}
-
 export interface Problem { section: SectionId; setting: string; message: string }
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const repeated = (values: unknown[]) => new Set(values).size !== values.length;
@@ -203,41 +197,50 @@ export function search(q: string) {
     .slice(0, 7);
 }
 
-// Misma cuenta que core-api/app/branding.py, para que la vista previa enseñe los colores que se van a usar (contraste legible).
-const channels = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
-const luminance = (c: string) => {
-  const [r, g, b] = channels(c).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const contrast = (a: string, b: string) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-};
-const lightnessOf = (c: string) => (Math.max(...channels(c)) + Math.min(...channels(c))) / 2;
-function withLightness(c: string, l: number) {
-  const [r, g, b] = channels(c);
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-  const s = d === 0 ? 0 : d / (1 - Math.abs(max + min - 1));
-  const h = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => {
-    const k = (n + h * 2) % 12;
-    return Math.round((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255).toString(16).padStart(2, "0");
-  };
-  return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
-}
-function shift(c: string, against: string, ratio: number, step: number) {
-  let result = c, l = lightnessOf(c);
-  while (contrast(result, against) < ratio && (step < 0 ? l > 0 : l < 1)) {
-    l = Math.min(1, Math.max(0, l + step));
-    result = withLightness(c, l);
-  }
-  return result;
-}
 export const isColor = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
-export function palette(primary: string, dark: string) {
-  const menu = shift(isColor(dark) ? dark : "#121C2A", "#FFFFFF", 7, -0.02);
-  const button = shift(isColor(primary) ? primary : "#7B5811", "#FFFFFF", 4.5, -0.02);
-  const soft = shift(withLightness(isColor(primary) ? primary : "#7B5811", 0.78), menu, 7, 0.02);
-  return { primary: button, soft, ink: shift(button, soft, 4.5, -0.02), dark: menu };
+
+export interface Target { section: SectionId; setting: string }
+export interface Change extends Target { label: string }
+
+const named = (setting: string): Change => {
+  const [, section, label] = SEARCH.find(([s]) => s === setting)!;
+  return { section, setting, label };
+};
+
+/** Lo que cambió respecto a lo guardado, un renglón por cosa, para contarlo y poder ir a verlo. */
+export function changes(d: Draft, base: Draft): Change[] {
+  const out: Change[] = [];
+  for (const part of ["company", "brand", "rules", "plan"] as const)
+    for (const k of Object.keys(changed<object>(d[part], base[part]))) out.push(named(`${part}.${k}`));
+  for (const e of d.crm.event_types)
+    if (!same(e, base.crm.event_types.find((b) => b.code === e.code))) out.push({ ...named("crm.event_types"), label: `Tipo de evento «${e.label}»` });
+  for (const [code, label] of Object.entries(d.crm.stage_labels))
+    if (label !== base.crm.stage_labels[code as keyof Draft["crm"]["stage_labels"]]) out.push({ ...named("crm.stage_labels"), label: `Etapa «${label}»` });
+  for (const l of touched(d.locations, base.locations)) out.push({ ...named("locations"), label: `Recinto «${l.name || "nuevo"}»` });
+  for (const i of touched(d.catalog, base.catalog)) {
+    const before = base.catalog.find((b) => b.key === i.key);
+    const name = `«${i.item_name || "sin nombre"}»`;
+    const label = !before ? `Concepto nuevo ${name}` : i.archived ? `Quitar ${name}` : i.unit_price !== before.unit_price ? `Precio de ${name}` : `Concepto ${name}`;
+    out.push({ ...named("catalog"), label });
+  }
+  for (const u of touched(d.users, base.users)) out.push({ ...named("users"), label: `Usuario «${u.full_name || "nuevo"}»` });
+  return out;
+}
+
+const SERVER_HINTS: [RegExp, string][] = [
+  [/etapas/i, "crm.stage_labels"], [/sku|concepto|cat[áa]logo/i, "catalog"], [/recinto/i, "locations"], [/usuario|correo|gerencia/i, "users"],
+];
+
+/** A qué campo llevar cuando el servidor rechaza el guardado. */
+export function errorTarget(error: unknown, patch: ConfigPatch): Target | null {
+  const detail = error instanceof ApiError ? error.detail : null;
+  const loc: unknown[] = Array.isArray(detail) ? detail[0]?.loc ?? [] : [];
+  const field = SEARCH.find(([s]) => s === `${loc[1]}.${loc.at(-1)}`);
+  if (field) return { setting: field[0], section: field[1] };
+  const sent = Object.keys(patch);
+  const message = error instanceof Error ? error.message : "";
+  const hint = SERVER_HINTS.find(([re, s]) => re.test(message) && sent.includes(s.split(".")[0]))?.[1];
+  const part = String(loc[1] ?? hint ?? (sent.length === 1 ? sent[0] : ""));
+  const first = SEARCH.find(([s]) => s === part) ?? SEARCH.find(([s]) => s.startsWith(`${part}.`));
+  return first ? { setting: first[0], section: first[1] } : null;
 }

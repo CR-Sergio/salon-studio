@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { api, type TenantAdmin } from "@/lib/api";
 import { dateTime } from "@/lib/format";
@@ -18,7 +18,8 @@ const FIELDS = [
   ["app_secret", "App Secret"], ["verify_token", "Verify token"],
 ] as const;
 
-function TenantChannels({ tenant }: { tenant: TenantAdmin }) {
+function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boolean }) {
+  const card = useRef<HTMLElement>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,6 +28,12 @@ function TenantChannels({ tenant }: { tenant: TenantAdmin }) {
     api<Channel[]>(`/platform/tenants/${tenant.id}/whatsapp`).then(setChannels).catch((e) => setError(e.message));
   }, [tenant.id]);
   useEffect(load, [load]);
+  // Desde la configuración de una empresa se llega con ?empresa=<id> (DEC 23/12/2026): su tarjeta queda a la vista y enfocada
+  useEffect(() => {
+    if (!focused) return;
+    card.current?.scrollIntoView({ block: "start" });
+    card.current?.focus({ preventScroll: true });
+  }, [focused]);
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -52,7 +59,7 @@ function TenantChannels({ tenant }: { tenant: TenantAdmin }) {
 
   const meta = channels.find((c) => c.provider === "META_CLOUD");
   return (
-    <article className="space-y-3 rounded-card border border-outline bg-surface p-5 shadow-card" aria-label={`WhatsApp de ${tenant.name}`}>
+    <article ref={card} tabIndex={-1} className={`scroll-mt-4 space-y-3 rounded-card border bg-surface p-5 shadow-card ${focused ? "border-gold ring-2 ring-gold/60" : "border-outline"}`} aria-label={`WhatsApp de ${tenant.name}`}>
       <div className="flex items-center justify-between">
         <h2 className="text-card text-on-surface">{tenant.name}</h2>
         <button type="button" onClick={() => setEditing(!editing)} className="rounded-control border border-outline px-3 py-1.5 font-semibold hover:bg-surface-low">
@@ -96,10 +103,12 @@ function TenantChannels({ tenant }: { tenant: TenantAdmin }) {
 export default function WhatsAppPanelPage() {
   const [tenants, setTenants] = useState<TenantAdmin[]>([]);
   const [tenantsError, setTenantsError] = useState("");
+  const [wanted, setWanted] = useState<string | null>(null);
   // null = cargando; un error se dice como error, nunca como "Sin mensajes fallidos" (PLAN_FASE3 §10 Sprint 9)
   const [dead, setDead] = useState<Dead[] | null>(null);
   const [deadError, setDeadError] = useState("");
   useEffect(() => {
+    setWanted(new URLSearchParams(window.location.search).get("empresa"));
     api<TenantAdmin[]>("/platform/tenants").then(setTenants).catch((e) => setTenantsError(`No se pudieron cargar los salones: ${e.message}`));
     api<Dead[]>("/platform/whatsapp/dead-letters").then(setDead).catch((e) => setDeadError(`No se pudo cargar la cola de fallidos: ${e.message}`));
   }, []);
@@ -111,7 +120,7 @@ export default function WhatsAppPanelPage() {
         Cada salón usa su propio número de la Meta Cloud API. La guía para probar sin pagar está en <code>docs/GUIA_WHATSAPP.md</code>.
       </p>
       {tenantsError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{tenantsError}</p>}
-      {tenants.map((t) => <TenantChannels key={t.id} tenant={t} />)}
+      {tenants.map((t) => <TenantChannels key={t.id} tenant={t} focused={t.id === wanted} />)}
       <section aria-labelledby="dead-title" className="space-y-3">
         <h2 id="dead-title" className="text-card text-on-surface">Cola de fallidos</h2>
         {deadError ? <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{deadError}</p>
