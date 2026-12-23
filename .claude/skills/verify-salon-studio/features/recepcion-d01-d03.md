@@ -4,7 +4,7 @@ La app valida pases sin internet y guarda las entradas hasta que vuelve la red (
 
 ## Driving it
 
-**Cámara, sin red y sincronización:** `cs` no puede poner una imagen frente a la cámara ni cortar la red. La receta es la prueba "Puerta" de `apps/web/e2e/sprint12.spec.ts`, que usa la imagen del pase que salió por WhatsApp. Necesita S3 en 8333 y esta instancia apagada (comparten base):
+**Cámara, sin red y sincronización:** `cs` no puede poner una imagen frente a la cámara ni cortar la red. La receta son las pruebas "Puerta" y "Puerta con red" (dos puertas a la vez, entradas pendientes y cierre) de `apps/web/e2e/sprint12.spec.ts`, que usa la imagen del pase que salió por WhatsApp. Necesita S3 en 8333 y esta instancia apagada (comparten base):
 
 ```bash
 bash .claude/skills/verify-salon-studio/verify.sh down

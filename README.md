@@ -174,7 +174,7 @@ No se resuelve creando cuentas. Lo marcado con **(bloquea)** va antes de atender
 - [ ] Pasarela de pago. Falta que MrM elija Mercado Pago o Stripe.
 - [ ] Recordatorio de cita por WhatsApp: la plantilla está prevista, pero la app todavía no lo manda.
 - [ ] Calidad de la vista previa con IA, en pausa desde el 12/11/2026.
-- [ ] App de recepción: generarla con Expo (`EXPO_PUBLIC_API_URL=https://TU-DOMINIO`), decidir el nombre y el identificador en las tiendas, y probarla con teléfonos reales, sin red y de noche. La app necesita que el proxy deje pasar `/api/v1`, como ya lo hace la web.
+- [ ] App de recepción: generarla con Expo (`EXPO_PUBLIC_API_URL=https://TU-DOMINIO`, siempre con `https`), decidir el nombre y el identificador en las tiendas, y probarla con teléfonos reales, sin red y de noche. La app necesita que el proxy deje pasar `/api/v1`, como ya lo hace la web.
 - [ ] Vigilancia: avisos si se cae un servicio, falla un respaldo o se llena el disco.
 
 **Legal:** cada salón maneja teléfonos y alergias de los invitados. Un abogado debe revisar el aviso de privacidad, los términos de uso y el contrato con los salones. Meta también pide la dirección pública de un aviso de privacidad para publicar la app.

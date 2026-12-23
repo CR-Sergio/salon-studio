@@ -16,7 +16,7 @@ Preconditions: `cs login mariana` y un evento confirmado con invitados ([cierre-
 4. **Lado del dato.** `cs api-get /events/$E/layout --as mariana --expr "d => [d.version, d.tables.map(t => [t.number, t.seated, t.seats])]"`.
 5. **Conflicto.** Con la pantalla abierta, guarda por la API la misma versión (`cs api-post /events/$E/layout --as mariana --method PUT --json …`) y agrega otra mesa en pantalla → `cs wait-text "Alguien más cambió el croquis"`.
 
-Arrastrar no se puede con `cs`: lo cubre `apps/web/e2e/sprint12.spec.ts` (mueve una mesa, sale el aviso de pasillo y se deshace).
+Arrastrar no se puede con `cs`: lo cubre `apps/web/e2e/sprint12.spec.ts` (mueve una mesa, sale el aviso de pasillo y se deshace). También cubre el reintento sin red y a dos personas editando a la vez.
 
 ## Gotchas
 

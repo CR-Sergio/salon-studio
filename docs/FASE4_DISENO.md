@@ -28,11 +28,13 @@ Una entrada no se edita ni se borra: es lo que pasó en la puerta.
 
 **Reglas del servidor** (`app/seating.py`, `app/routers/layout.py`)
 1. Ninguna figura, ya girada, sale del recinto (`OUT_OF_ROOM`).
-2. En una mesa no se sientan más personas que lugares (`TABLE_FULL`). Vale igual en el croquis y al cambiar la mesa en B03. La importación del Excel entra completa: el croquis marca la mesa que quedó pasada.
+2. En una mesa no se sientan más personas que lugares (`TABLE_FULL`). Vale igual en el croquis y en B03, al cambiar la mesa o al dar más pases a una fila sentada. La importación del Excel entra completa: el croquis marca la mesa que quedó pasada. Quien declinó no ocupa lugar; si vuelve a confirmar y su mesa ya se llenó, queda sin mesa. Con `CROQUIS_2D` apagado no hay cupo, porque nadie podría dar más lugares.
 3. Quitar una mesa con personas pide confirmación (`TABLE_HAS_GUESTS`).
 4. Quien guarda sobre un croquis viejo recibe `LAYOUT_CHANGED` y ve la versión nueva. Lo suyo no se encima.
 
-Todo lo que mueve mesas o personas toma primero el mismo candado, así que el cupo se revisa una vez a la vez.
+Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis, evento e invitados. Así el cupo se revisa una vez a la vez y dos personas trabajando no se bloquean entre sí.
+
+**Si falla la red**, el cambio se queda en pantalla como «Sin guardar» y se reintenta solo. Si alguien más guardó antes, se carga lo suyo y se vacía el historial: deshacer sobre el plano viejo borraría sus cambios.
 
 **Avisos que no impiden guardar** (`lib/layout-geometry.ts`): pasillo menor a 1.20 m y figuras encimadas. El pasillo se mide entre sillas ocupadas: 0.45 m por silla en cada lado con lugares.
 
@@ -58,19 +60,23 @@ Todo lo que mueve mesas o personas toma primero el mismo candado, así que el cu
 
 **Guardar y sincronizar.** La entrada se escribe en el teléfono **antes** de pintar el verde. Si no se pudo escribir, no hay verde. La cola se manda con `POST /events/{id}/check-ins` y cada entrada sale de la cola cuando el servidor la contesta. Reenviar no duplica, porque el `id` ya existe.
 
+**Con red**, antes del verde el teléfono pregunta al servidor qué registraron las otras puertas y espera hasta 1.5 s; si no contesta, decide con su lista. Si aun así entraron más personas que pases, el resultado lo avisa. Las respuestas del servidor se ordenan por `generated_at`: la más vieja se descarta.
+
+**Las entradas pendientes** se mandan cada 15 s desde cualquier pantalla de la app, aunque la puerta ya esté cerrada.
+
 **La hora** usa la diferencia entre el reloj del servidor y el del teléfono, medida en cada sincronización.
 
-**Lo que cambia al entrar alguien:** su respuesta queda congelada (Q20, Q26), B01 lo muestra en «Llegadas» y A10 llena los asistentes con las personas que entraron (Q14); se puede corregir.
+**Lo que cambia al entrar alguien:** su respuesta queda congelada (Q20, Q26), B01 lo muestra en «Llegadas» y A10 llena los asistentes con las personas que entraron (Q14); se puede corregir. Si entra alguien mientras se cierra el evento, el cierre no se guarda con el número viejo (`ARRIVALS_CHANGED`): se muestra el nuevo y se vuelve a confirmar.
 
 **Límite conocido (Q19).** Dos teléfonos sin red al mismo tiempo no se ven entre sí, y una fila de N puede entrar de más. El servidor registra las dos entradas, porque ya pasaron, y B01 avisa «Entraron más personas que pases».
 
-**Datos en el teléfono.** La sesión va en el llavero del sistema. Las listas de eventos se borran a los 3 días, o al cerrar sesión, salvo que deban entradas.
+**Datos en el teléfono.** La sesión va en el llavero del sistema. Las listas de eventos se borran a los 3 días, al cerrar sesión o al entrar con otra cuenta, salvo que deban entradas.
 
 ## 6. Pruebas
 
 | Qué | Dónde |
 |---|---|
-| Asientos, croquis y puerta en el servidor | `tests/test_seating.py`, `test_layout.py`, `test_door.py` |
+| Asientos, croquis y puerta en el servidor | `tests/test_seating.py`, `test_layout.py`, `test_door.py`, `test_croquis_a_la_vez.py` |
 | El mismo pase en servidor y teléfono | `tests/test_pass_vectors.py` y `apps/mobile/src/door/door.test.mts` |
 | Cola, cortes de red y reinicios del teléfono | `apps/mobile/src/door/store.test.mts` |
 | Croquis y puerta en pantalla, con la imagen real del pase | `apps/web/e2e/sprint12.spec.ts` |

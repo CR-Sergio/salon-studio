@@ -540,18 +540,23 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 | Pasillo de meseros | Aviso, no bloqueo, si queda a menos de 1.20 m (el número del mockup B02). Se mide entre sillas ocupadas: 0.45 m por silla en cada lado con lugares | `lib/layout-geometry.check.mts` |
 | Asientos | Se asigna mesa, no silla. El mockup dibuja sillas y así se ven, pero ninguna lleva nombre | `tests/test_layout.py` |
 | Asignar automáticamente | Por grupo, como pide Operativo §2.4. El mockup menciona también preferencia de menú: no se usa, porque separaría familias | `tests/test_seating.py` |
-| Mesa llena | Se rechaza en B02 y en B03. La importación del Excel no se rechaza por esto: el croquis marca la mesa pasada | `tests/test_layout.py` |
+| Mesa llena | Se rechaza en B02 y en B03, también al dar más pases a una fila sentada. Quien declinó y vuelve a confirmar queda sin mesa si la suya se llenó. La importación del Excel no se rechaza por esto: el croquis marca la mesa pasada | `tests/test_layout.py` |
 | Recinto sin medidas | No hay croquis hasta capturar largo y ancho en Recintos | `tests/test_layout.py` |
 | Etiqueta VIP de D02 y D03 | No se muestra: ningún documento ni dato la define | — |
 | Pase de varias personas | La app pregunta cuántas entran y las demás pueden llegar después con el mismo pase | `apps/web/e2e/sprint12.spec.ts` |
 | Entrada a mano | Permitida para cualquier fila de la lista, con aviso si no confirmó. Queda marcada como manual | `tests/test_door.py` |
 | Horario de la puerta | Registra entradas desde el día del evento, en la zona del salón, y también después de medianoche | `tests/test_door.py` |
 | Asistentes en A10 | Se llenan con las personas que entraron (Q14) y el salón puede corregirlos | `apps/web/e2e/sprint12.spec.ts` |
-| Módulos | `CROQUIS_2D` y `CHECKIN_QR` vienen encendidos; antes estaban apagados porque no existían | `app/modules.py` |
+| Módulos | `CROQUIS_2D` y `CHECKIN_QR` vienen encendidos; antes estaban apagados porque no existían. Las plantillas Bodas y galas y Jardín y hacienda los incluyen | `app/modules.py`, `app/company_templates.py` |
+| Entradas mientras se cierra | A10 no cierra con un número de llegadas viejo: muestra el nuevo y pide confirmar otra vez | `tests/test_door.py` |
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
 - Quién usa la app de la puerta: hoy entra cualquier ADMIN o SALES del salón, y esa misma cuenta abre el CRM. ¿Quieres un usuario solo de recepción?
 - Corregir una entrada registrada por error: hoy no se puede deshacer; se corrige la asistencia al cerrar el evento. ¿Quieres un botón para anularla?
 - Q19, dos puertas sin internet: cada teléfono solo conoce sus propias entradas, así que una fila puede entrar de más. Se registra y se avisa en el panel. ¿Basta con eso, o prefieres un solo teléfono cuando no hay red?
+- Si a un invitado se le cambia la mesa después de recibir su pase, el pase que ya tiene conserva la mesa anterior; la app de la puerta sí muestra la nueva. ¿Quieres que se le reenvíe solo?
+- Quien llega después de cerrar el evento queda registrado en la puerta, pero el excedente ya no se recalcula. ¿Quieres poder reabrir el cierre?
+- Quien entra a mano sin haber confirmado queda como «entró sin confirmar» y su respuesta ya no cambia. ¿Debe contar como confirmado?
+- ¿Están bien los dos módulos dentro de las plantillas Bodas y galas y Jardín y hacienda?
 - Nombre e identificador de la app en las tiendas, y quién abre las cuentas de Expo, Google y Apple.
 - Siguen abiertos Q18 (tope de 20 pases por fila), Q21 (cuántas sillas para bebé) y Q23 (aviso de aforo al importar).
