@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app import modules
+from app.clock import now_utc
 from app.models import Lead, UserRole, WaContact
 from app.routers import whatsapp, whatsapp_portal
 
@@ -28,8 +29,8 @@ def test_mensaje_del_vendedor_va_al_contacto_tomado_aunque_se_edite_el_telefono_
     lead_b = Lead(tenant_id=admin.tenant_id, first_name="Beto", phone=PHONE_B)
     db.add_all([lead_a, lead_b])
     db.flush()
-    db.add_all([WaContact(tenant_id=admin.tenant_id, channel_id=channel.id, phone=PHONE_A, lead_id=lead_a.id),
-                WaContact(tenant_id=admin.tenant_id, channel_id=channel.id, phone=PHONE_B, lead_id=lead_b.id)])
+    db.add_all([WaContact(tenant_id=admin.tenant_id, channel_id=channel.id, phone=PHONE_A, lead_id=lead_a.id, last_inbound_at=now_utc()),
+                WaContact(tenant_id=admin.tenant_id, channel_id=channel.id, phone=PHONE_B, lead_id=lead_b.id, last_inbound_at=now_utc())])
     db.commit()
     base = f"/api/v1/whatsapp/leads/{lead_a.id}/conversation"
     assert client.post(f"{base}/mode", json={"mode": "HUMAN"}, headers=h).status_code == 200

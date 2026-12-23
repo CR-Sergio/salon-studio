@@ -70,7 +70,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Prop
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="guest-edit-title"
-      className="w-full max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+      className="w-[calc(100%-2rem)] max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
       <form onSubmit={save} className="space-y-4 p-6">
         <div className="flex items-start justify-between">
           <div>
@@ -114,7 +114,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Prop
             {menu.map((m) => (
               <label key={m.code} className="flex items-center justify-between gap-3">
                 <span>{m.name}</span>
-                <input type="number" min={0} max={20} value={form.menu_counts[m.code] ?? 0} className={`${inputCls} w-20`}
+                <input type="number" min={0} max={20} value={form.menu_counts[m.code] ?? 0} className={`${inputCls} max-w-20`}
                   onChange={(e) => setForm({ ...form, menu_counts: { ...form.menu_counts, [m.code]: Math.max(0, Number(e.target.value) || 0) } })} />
               </label>
             ))}
@@ -127,9 +127,9 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Prop
           <legend className="text-label text-on-surface-variant">Respuesta registrada por el salón</legend>
           <p className="text-on-surface-variant">Para cuando el invitado no puede responder por WhatsApp (por ejemplo, después de la fecha límite).</p>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2">
-              <span className="text-label text-on-surface-variant">Platillo de la fila</span>
-              <select value={dish} onChange={(e) => setDish(e.target.value)} className={`${inputCls} w-56`}>
+            <label className="w-full space-y-1 sm:flex sm:items-center sm:gap-2 sm:space-y-0">
+              <span className="whitespace-nowrap text-label text-on-surface-variant">Platillo de la fila</span>
+              <select value={dish} onChange={(e) => setDish(e.target.value)} className={inputCls}>
                 {menu.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
               </select>
             </label>

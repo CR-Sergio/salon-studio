@@ -33,6 +33,7 @@ from app.schemas import (
     QuotationUpdate,
 )
 from app.security import crm_user
+from app.tenant_settings import brand_of, event_label, public_name, settings_of
 
 router = APIRouter(prefix="/api/v1/quotations", tags=["Cotizador"])
 
@@ -303,9 +304,13 @@ def _lead(db: Session, q: Quotation) -> Lead:
     return db.get(Lead, q.lead_id)
 
 
+def date_passed(db: Session, tenant_id: uuid.UUID, event_date: date | None) -> bool:
+    return event_date is not None and event_date < clock.tenant_today(db, tenant_id)
+
+
 def _reject_past_date(db: Session, tenant_id: uuid.UUID, event_date: date | None) -> None:
     # Operativo §2.3: el anticipo bloquea la fecha de un evento futuro (hoy cuenta, como en el bot)
-    if event_date and event_date < clock.tenant_today(db, tenant_id):
+    if date_passed(db, tenant_id, event_date):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La fecha del evento ya pasó")
 
 
@@ -341,6 +346,7 @@ def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Dep
         raise HTTPException(status.HTTP_409_CONFLICT, f"La propuesta venció el {q.valid_until:%d/%m/%Y}; crea una nueva")
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
+    _reject_past_date(db, q.tenant_id, q.event_date)
     q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
     q.accepted_by_user_id = user.id  # None si fue el cliente en B04 (SystemActor)
     if request is not None:  # el seed acepta sin petición
@@ -465,9 +471,12 @@ def quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: S
     lead = db.get(Lead, q.lead_id)
     location = db.get(Location, q.location_id) if q.location_id else None
     tenant = db.get(Tenant, user.tenant_id)
-    html = quotation_html(q, tenant.name, " ".join(filter(None, [lead.first_name, lead.last_name])),
-                          lead.event_type.value if lead.event_type else None, location.name if location else None,
-                          get_rules(db, user.tenant_id).cancellation_policy_json or [], renders=_render_urls(db, tenant, q.id))
+    settings = settings_of(db, tenant.id)
+    brand = brand_of(tenant, settings)
+    html = quotation_html(q, public_name(tenant, settings), " ".join(filter(None, [lead.first_name, lead.last_name])),
+                          event_label(settings, lead.event_type.value) if lead.event_type else None, location.name if location else None,
+                          get_rules(db, user.tenant_id).cancellation_policy_json or [], renders=_render_urls(db, tenant, q.id),
+                          brand=brand, logo=settings.logo_png)
     try:
         content = to_pdf(html)
     except OSError:  # WeasyPrint sin Pango (p. ej. Windows sin GTK): corre en la imagen Docker

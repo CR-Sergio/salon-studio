@@ -45,7 +45,7 @@ export default function EventPanelPage() {
     }
   }
 
-  if (!s) return <main className="flex-1 px-8 pt-6 text-on-surface-variant">{error || "Cargando…"}</main>;
+  if (!s) return <main className="flex-1 px-4 pt-6 md:px-8 text-on-surface-variant">{error || "Cargando…"}</main>;
   const { people, event } = s;
   const open = event.status === "CONFIRMED";
   const chosen = s.dishes.reduce((a, d) => a + d.count, 0);
@@ -82,24 +82,24 @@ export default function EventPanelPage() {
         </section>
 
         <section aria-labelledby="rsvp-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 id="rsvp-title" className="flex items-center gap-2 text-card text-on-surface">
               <span className="material-symbols-outlined text-gold" aria-hidden>group</span>Confirmaciones (RSVP)
             </h2>
-            {event.max_capacity && <span className="rounded-full bg-surface-low px-3 py-1 text-label text-on-surface-variant">Aforo: {event.max_capacity} pax</span>}
+            {event.max_capacity && <span className="whitespace-nowrap rounded-full bg-surface-low px-3 py-1 text-label text-on-surface-variant">Aforo: {event.max_capacity} pax</span>}
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3 text-center" aria-live="polite">
-            <div className="rounded-card border border-success/30 bg-success-bg p-3 text-success">
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center sm:gap-3" aria-live="polite">
+            <div className="rounded-card border border-success/30 bg-success-bg px-1 py-3 text-success sm:px-3">
               <p className="text-label">Confirmados</p>
               <p className="font-display text-3xl" data-testid="b01-confirmados">{people.confirmed}</p>
               <p className="text-label font-normal">de {event.max_capacity ?? people.total}</p>
             </div>
-            <div className="rounded-card border border-error/30 bg-error-bg p-3 text-error">
+            <div className="rounded-card border border-error/30 bg-error-bg px-1 py-3 text-error sm:px-3">
               <p className="text-label">No asistirán</p>
               <p className="font-display text-3xl" data-testid="b01-declinados">{people.declined}</p>
               <p className="text-label font-normal">Bajas</p>
             </div>
-            <div className="rounded-card border border-gold-soft bg-[#FFF8E6] p-3 text-gold-ink">
+            <div className="rounded-card border border-gold-soft bg-[#FFF8E6] px-1 py-3 sm:px-3 text-gold-ink">
               <p className="text-label">Pendientes</p>
               <p className="font-display text-3xl" data-testid="b01-pendientes">{people.pending}</p>
               <p className="text-label font-normal">Sin respuesta</p>

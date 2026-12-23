@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
+import { Tiers } from "@/components/Tiers";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
   type BusinessRules, type CatalogCategory, type CatalogItem, type Coupon,
 } from "@/lib/api";
+import { mergeRules, paymentsSum } from "@/lib/rules-merge";
 import { cents, dateTime, salonYear, shortDate } from "@/lib/format";
 
 // Mockup A07 · Reglas de negocio · SRS §4 BUSINESS_RULES · Operativo §3.1 "parametrizar sin programar" · DEC P-9, P-11, P-13
@@ -34,17 +36,26 @@ export default function RulesPage() {
   }, []);
   useEffect(load, [load]);
 
-  if (!rules || !saved) return <main className="p-8 text-on-surface-variant">{error || "Cargando reglas…"}</main>;
+  if (!rules || !saved) return <main className="p-4 md:p-8 text-on-surface-variant">{error || "Cargando reglas…"}</main>;
 
   const dirty = JSON.stringify(rules) !== JSON.stringify(saved);
-  const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => setRules({ ...rules, [k]: v });
-  const sum = Number(rules.deposit_percentage) + Number(rules.second_payment_percentage) + Number(rules.final_payment_percentage);
+  const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => { setError(""); setRules({ ...rules, [k]: v }); };
+  const sum = paymentsSum(rules);
 
   async function save() {
     setBusy(true);
     setError("");
     try {
-      const { updated_at: _, ...body } = rules!;
+      const now = await api<BusinessRules>("/business-rules");
+      const merged = mergeRules(rules!, saved!, now);
+      if (merged.conflicts.length) {
+        setSaved(now);
+        setRules(merged.rules);
+        setNotice("");
+        setError("Otra persona cambió estas mismas reglas mientras tanto. Ya ves lo que guardó; revisa y vuelve a poner lo tuyo si hace falta.");
+        return;
+      }
+      const { updated_at: _, ...body } = merged.rules;
       const r = await api<BusinessRules>("/business-rules", { method: "PUT", body: JSON.stringify(body) });
       setSaved(r);
       setRules(r);
@@ -61,14 +72,14 @@ export default function RulesPage() {
     <label className="block space-y-1">
       <span className="text-label text-on-surface-variant">{label}</span>
       <span className="relative block">
-        <input type="number" min={0} step={step} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} h-11 pr-10 text-lg font-semibold`} />
+        <input type="number" min={0} step={step} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} h-11 pr-14 text-lg font-semibold`} />
         {suffix && <span className="absolute right-3 top-2.5 text-on-surface-variant">{suffix}</span>}
       </span>
     </label>
   );
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-28 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-28 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
           <h1 className="font-display text-[32px] leading-10 text-on-surface">Reglas de negocio</h1>
@@ -85,7 +96,7 @@ export default function RulesPage() {
             type="button"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 font-semibold ${tab === t.id ? "border-navy text-on-surface" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}
+            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 font-semibold 2xl:px-4 ${tab === t.id ? "border-navy text-on-surface" : "border-transparent text-on-surface-variant hover:text-on-surface"}`}
           >
             <span className="material-symbols-outlined text-xl" aria-hidden>{t.icon}</span>
             {t.label}
@@ -195,7 +206,7 @@ export default function RulesPage() {
             <section className={card} aria-label="Aforo">
               <h2 className="text-xl font-bold">Tolerancia de aforo</h2>
               <p className="mb-4 text-on-surface-variant">Invitados de cortesía sin costo y cobro por persona excedente.</p>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {num(rules.guest_tolerance_percentage, (v) => set("guest_tolerance_percentage", v), "Tolerancia", "%", "0.01")}
                 {num(rules.extra_guest_price, (v) => set("extra_guest_price", v), "Costo por persona excedente", "MXN", "0.01")}
               </div>
@@ -225,8 +236,15 @@ export default function RulesPage() {
         )}
       </fieldset>
 
+      {/* sin cambios pendientes no hay barra: el aviso de que otra persona cambió lo mismo va solo */}
+      {error && !dirty && (
+        <div role="alert" className="fixed bottom-6 right-6 z-40 max-w-sm rounded-card border border-error/40 bg-error-bg px-4 py-3 text-error shadow-card">
+          {error}
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => setError("")}>Entendido</button>
+        </div>
+      )}
       {isAdmin && dirty && (
-        <div className="fixed bottom-0 left-[260px] right-0 z-30 flex items-center justify-between gap-4 border-t border-outline bg-surface px-8 py-4 shadow-card">
+        <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-outline bg-surface px-4 py-4 md:left-sidebar md:px-8 shadow-card">
           <div>
             <p className="font-semibold">Tienes cambios sin guardar</p>
             {error ? <p role="alert" className="text-error">{error}</p> : <p className="text-label text-on-surface-variant">Al guardar se recalculan las cotizaciones en borrador.</p>}
@@ -252,29 +270,6 @@ export default function RulesPage() {
 }
 
 // Tabla de tramos editable (cancelación y volumen)
-function Tiers({ rows, labels, onChange, blank }: {
-  rows: (string | number)[][]; labels: [string, string]; onChange: (rows: (string | number)[][]) => void; blank: [number, number];
-}) {
-  const update = (i: number, j: number, v: string) => onChange(rows.map((r, k) => (k === i ? r.map((x, m) => (m === j ? v : x)) : r)));
-  return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[1fr_1fr_44px] gap-3 text-label uppercase tracking-wider text-on-surface-variant">
-        <span>{labels[0]}</span><span>{labels[1]}</span><span />
-      </div>
-      {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-[1fr_1fr_44px] gap-3">
-          <input aria-label={`${labels[0]} (tramo ${i + 1})`} type="number" min={0} value={r[0]} onChange={(e) => update(i, 0, e.target.value)} className={inputCls} />
-          <input aria-label={`${labels[1]} (tramo ${i + 1})`} type="number" min={0} max={100} step="0.01" value={r[1]} onChange={(e) => update(i, 1, e.target.value)} className={inputCls} />
-          <button type="button" aria-label={`Quitar tramo ${i + 1}`} onClick={() => onChange(rows.filter((_, k) => k !== i))} className="rounded-control text-error hover:bg-error-bg">
-            <span className="material-symbols-outlined" aria-hidden>delete</span>
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={() => onChange([...rows, blank])} className="font-semibold text-gold hover:underline">+ Agregar tramo</button>
-    </div>
-  );
-}
-
 // DEC 05/11/2026: festivos de ley calculados por año (la API los da) + fechas propias del salón y exclusiones
 function Holidays({ custom, excluded, onChange }: { custom: string[]; excluded: string[]; onChange: (custom: string[], excluded: string[]) => void }) {
   const [year, setYear] = useState(salonYear());
@@ -317,7 +312,7 @@ function Holidays({ custom, excluded, onChange }: { custom: string[]; excluded: 
           const off = !r.own && excluded.includes(r.key);
           return (
             <li key={`${r.date}-${r.key}`} className={`flex items-center justify-between gap-3 py-2 ${off ? "text-on-surface-variant line-through" : ""}`}>
-              <span className="flex items-center gap-3">
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="w-24 font-semibold">{shortDate(r.date)}</span>
                 {r.name}
                 <span className={`rounded-full px-2 py-0.5 text-label no-underline ${r.own ? "bg-gold-soft/40 text-gold-ink" : "bg-surface-high"}`}>{r.own ? "Del salón" : "Ley"}</span>
@@ -373,9 +368,9 @@ function OvertimeItems() {
       <p className="mb-4 text-on-surface-variant">Viven en el catálogo como insumos por hora y se agregan a la cotización como cualquier concepto.</p>
       <ul className="divide-y divide-outline/60">
         {overtime.map((i) => (
-          <li key={i.id} className="flex items-center justify-between py-2">
+          <li key={i.id} className="flex items-center justify-between gap-3 py-2">
             <span>{i.item_name}</span>
-            <span className="font-semibold">{cents(i.unit_price)} <span className="text-label font-medium text-on-surface-variant">{CHARGE_UNIT_LABEL[i.charge_unit]}</span></span>
+            <span className="whitespace-nowrap font-semibold">{cents(i.unit_price)} <span className="text-label font-medium text-on-surface-variant">{CHARGE_UNIT_LABEL[i.charge_unit]}</span></span>
           </li>
         ))}
         {overtime.length === 0 && <li className="py-2 text-on-surface-variant">Aún no hay insumos por hora en el catálogo.</li>}

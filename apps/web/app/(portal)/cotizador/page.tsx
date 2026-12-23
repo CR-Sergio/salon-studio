@@ -35,16 +35,16 @@ export default function QuotationsPage() {
   }
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
           <h1 className="font-display text-[32px] leading-10 text-on-surface">Cotizador</h1>
           <p className="mt-1 text-on-surface-variant">Propuestas armadas desde el catálogo activo con las reglas de negocio aplicadas.</p>
         </div>
-        <form onSubmit={create} className="flex items-end gap-2">
-          <label className="space-y-1">
+        <form onSubmit={create} className="flex w-full items-end gap-2 sm:w-auto">
+          <label className="min-w-0 flex-1 space-y-1 sm:w-72">
             <span className="text-label text-on-surface-variant">Nueva cotización para</span>
-            <select name="lead_id" required defaultValue="" className={`${inputCls} w-72`}>
+            <select name="lead_id" required defaultValue="" className={inputCls}>
               <option value="" disabled>Elige un lead</option>
               {leads.map((l) => <option key={l.id} value={l.id}>{leadName(l)}</option>)}
             </select>
@@ -60,7 +60,7 @@ export default function QuotationsPage() {
       {quotes?.length === 0 && <p className="mt-6 rounded-card border border-dashed border-outline bg-surface p-10 text-center">Aún no hay cotizaciones.</p>}
       {!!quotes?.length && (
         <div className="mt-6 overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
-          <table className="w-full text-left">
+          <table className="w-full whitespace-nowrap text-left">
             <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
               <tr>
                 <th className="px-4 py-3">Folio</th><th className="px-4 py-3">Cliente</th><th className="px-4 py-3">Fecha del evento</th>

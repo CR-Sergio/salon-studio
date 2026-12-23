@@ -4,9 +4,10 @@ Solo entra el PLATFORM_OWNER `plataforma@salon-studio.example`. Cualquier otro r
 
 ## Sub-features
 
-- `pl-tenants` `/plataforma`, "Salones y planes": "Nuevo salón" y "Editar <tenant>" con módulos y límites ("Renders al mes", "Mensajes WhatsApp al mes", "Usuarios", "Recintos"). Un módulo quitado le aparece al salón con candado ("Disponible en tu plan").
+- `pl-tenants` `/plataforma`, "Empresas": la lista con módulos y uso ("0 de 30"), "Nueva empresa" (nombre, plantilla de giro o "Copiar cómo trabaja otra empresa", y quien la administra) y "Configurar <empresa>".
+- `pl-empresa` `/plataforma/empresas/<id>`: franja "Falta para entregar", buscador "Buscar un ajuste", nav "Secciones" (empresa, marca, plan, CRM, 4 de reglas con una sola marca y "Están bien así", recintos, catálogo con "Pegar lista de Excel", usuarios, WhatsApp), vista previa y la barra "Guardar cambios" / "Descartar" con los cambios sin guardar. Un módulo quitado le aparece al salón con candado ("Disponible en tu plan").
 - `pl-ia` `/plataforma/ia`, "Procesamiento IA": "Guardar credenciales" de RunPod (la llave nunca se muestra completa), "Probar conexión", "Activar" (deshabilitado sin una prueba aprobada), respaldo, modelo del bot e historial.
-- `pl-whatsapp` `/plataforma/whatsapp`: tarjeta "WhatsApp de <tenant>" con "Conectar número de Meta" / "Cambiar credenciales" y "Probar conexión", más la tabla "Cola de fallidos".
+- `pl-whatsapp` `/plataforma/whatsapp`: tarjeta "WhatsApp de <tenant>" (con `?empresa=<id>`, a donde lleva "Abrir WhatsApp" de la empresa, esa tarjeta queda enfocada) con "Conectar número de Meta" / "Cambiar credenciales" y "Probar conexión", más la tabla "Cola de fallidos".
 
 ## How to get to it (user POV)
 
@@ -18,13 +19,20 @@ Preconditions: activa el TOTP del dueño con la receta de [acceso.md](acceso.md)
 
 **Entrar como el dueño.** `cs login plataforma` → `sesión de plataforma · /plataforma`. Llena el código TOTP con la clave de `.verify-run/platform.json`; si el código de esa ventana de 30 s ya se usó (por otro `--as plataforma` o `cs module`), espera a la siguiente.
 
-- **Tenants.**
-  1. `cs click --role button --name "Editar Hacienda Demo"`.
-  2. `cs click --role checkbox --name "Ambientación IA"`, que la desmarca (es la casilla `AMBIENTACION_IA`).
-  3. `cs fill --label "Renders al mes" --value 30` y `cs click --role button --name Guardar --exact`.
-  4. `cs wait-text "0 / 30"` → la fila de Hacienda Demo muestra el uso.
+- **Módulos y límites.**
+  1. `cs click --role link --name "Configurar Hacienda Demo"` y `cs click --role button --name "Módulos y plan"`.
+  2. `cs click --role checkbox --name "Ambientación IA"`, que la desmarca.
+  3. `cs fill --label "Imágenes con IA al mes" --value 30` y `cs click --role button --name "Guardar cambios"` → `cs wait-text "Cambios guardados"`.
+  4. `cs click --role link --name "Todas las empresas"` y `cs wait-text "0 de 30"`.
   5. Como su ADMIN: `cs login admin2` y `cs snapshot | grep "Ambientación IA lock"` → en el menú, "Ambientación IA" sale sin link y con el candado (`title` "Disponible en tu plan"). Hacienda Demo no tiene recintos, así que `/recintos` no muestra la región de fotos (donde también saldría "Disponible en tu plan").
   6. Al terminar, `cs module AMBIENTACION_IA on --as admin2`, para no dejar al salón sin el módulo. Después vuelve a entrar con `cs login plataforma`.
+- **Empresa nueva y configuración.**
+  1. `cs click --role button --name "Nueva empresa"`, `cs fill --label "Nombre de la empresa" --value "Quinta Verify"`, `cs click --role radio --name "Jardín o hacienda"`, llena "Nombre completo", "Correo para entrar" y "Contraseña inicial (8 o más)" y `cs click --role button --name "Crear y configurar"`.
+  2. `cs snapshot --within "Falta para entregar"` lista los pendientes; cada botón abre su sección.
+  3. En la nav usa `--within "Secciones"` para "WhatsApp" (la franja de pendientes tiene botones que lo repiten). Las capturas piden `cs screenshot --path <archivo.png>`.
+  4. Reglas: `cs click --role button --name "Pagos y plazos"` y `cs click --role button --name "Están bien así"`.
+  5. Excel: `cs click --role button --name "Catálogo y precios"`, `cs click --role button --name "Pegar lista de Excel"`, llena el área con `cs fill --css textarea --value $'Fuente de chocolate, 900\nMal renglón, abc'` y revisa la lista "Vista previa de la lista" antes de "Agregar 1 renglón al borrador".
+  6. `cs click --role button --name "Ver cuáles"` muestra los cambios; "Guardar cambios" los manda juntos.
 - **IA.**
   1. `cs goto /plataforma/ia`.
   2. `cs fill --label "API key de RunPod" --value ficticia-runpod-key-1234567890`.

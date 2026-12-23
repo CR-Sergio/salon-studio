@@ -72,7 +72,7 @@ Paso a paso para la app, el número de prueba y el webhook: [`docs/GUIA_WHATSAPP
 - [ ] Nombre para mostrar, y un PIN de dos pasos para el número. Guarda el PIN.
 - [ ] **Forma de pago.** Desde el 01/10/2026 Meta cobra los mensajes de servicio después de 1,000 gratis al mes por número, y sin forma de pago deja de entregarlos. Las plantillas se cobran por mensaje entregado.
 - [ ] Usuario del sistema con token permanente y permisos `whatsapp_business_messaging` y `whatsapp_business_management`.
-- [ ] Webhook con la dirección `https://TU-DOMINIO/api/v1/webhooks/whatsapp`, suscrito a `messages`.
+- [ ] Webhook con la dirección `https://TU-DOMINIO/api/v1/webhooks/whatsapp`, suscrito a `messages` y a `user_id_update` (avisa cuando Meta le cambia el identificador a un cliente).
 - [ ] Las 5 plantillas que usa la app, en español de México (`es_MX`) y **aprobadas**: `invitacion_evento`, `pase_listo`, `acceso_anfitrion`, `aviso_cancelacion` y `encuesta_evento`. Variables y botones exactos: [guía, §5](docs/GUIA_WHATSAPP.md#5-plantillas).
 
 **Se captura en la app**, en `/plataforma` → WhatsApp del salón. Se guarda cifrado:
@@ -159,18 +159,17 @@ Van en el `.env` del servidor, **nunca en git ni en un chat**. Las claves de pro
    ```
 
 3. Entra a `/plataforma`, activa la verificación en dos pasos con una app como Google Authenticator y guarda los códigos de respaldo.
-4. Crea cada salón: nombre, zona horaria, módulos contratados, límites y su primer administrador.
+4. Crea cada empresa en `/plataforma` → «Nueva empresa»: elige la plantilla de su giro (o copia otra empresa) y completa lo que pide «Falta para entregar»: contacto, marca, reglas, recintos, precios y usuarios. Todo se cambia ahí mismo después.
 5. Conecta su WhatsApp (§4) y elige los proveedores de IA (§5 y §6).
-6. El administrador del salón captura recintos, catálogo con precios, reglas de negocio, política de cancelación y fotos.
+6. El administrador del salón sube las fotos de sus recintos y revisa sus reglas y política de cancelación.
 
 ## 9. Lo que falta programar
 
 No se resuelve creando cuentas. Lo marcado con **(bloquea)** va antes de atender al primer cliente real.
 
 - [ ] **(bloquea)** Despliegue de producción: contenedor para la web y una configuración aparte de `docker-compose.yml` que reciba las variables de §7.
-- [ ] **(bloquea)** Clientes de WhatsApp con nombre de usuario. Desde 2026, Meta puede entregar sus mensajes **sin teléfono**, solo con un identificador. Hoy el broker solo conoce teléfonos y juntaría a esas personas en una sola conversación.
 - [ ] **(bloquea)** Política de seguridad de contenido (CSP) en la web y límite de intentos en Redis, pendientes de la revisión de seguridad.
-- [ ] Prueba completa con el número de prueba de Meta: hasta hoy solo se ha probado con el simulador.
+- [ ] Prueba completa con el número de prueba de Meta: hasta hoy solo se ha probado con el simulador. Incluye a un cliente con nombre de usuario, que Meta puede entregar sin teléfono: el bot ya lo atiende, pero solo se probó con mensajes hechos según la documentación de Meta.
 - [ ] Pasarela de pago. Falta que MrM elija Mercado Pago o Stripe.
 - [ ] Recordatorio de cita por WhatsApp: la plantilla está prevista, pero la app todavía no lo manda.
 - [ ] Calidad de la vista previa con IA, en pausa desde el 12/11/2026.

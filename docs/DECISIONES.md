@@ -458,9 +458,75 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 - **Invitado de un evento cancelado que escribe.** Recibe una respuesta corta ("se canceló la boda de…") y no se crea un prospecto. Lo atiende el bot de ventas, como siempre, si pide cotizar, apartar o hablar con una persona, si habla de un evento propio o si su teléfono ya es de un prospecto. Solo cuenta quien recibió la invitación o ya contestó. Un evento vigente le gana al cancelado. Termina con el borrado de los 90 días, que quita su teléfono (`guest_tools.cancelled_invitation`, `guests_bot.on_cancelled`).
 - **Todo sigue en simulación.** Lo que hay que crear para producción está en `README.md`.
 
-**Antes de conectar Meta (hallazgo del 22/12/2026):** los clientes con nombre de usuario de WhatsApp pueden llegar sin teléfono, solo con un identificador (`from_user_id`). El broker solo conoce teléfonos y los juntaría en un mismo contacto. En simulación no ocurre. Está en `README.md` §9 como bloqueante.
+**Correcciones antes de conectar Meta (MrM, 22/12/2026, "Corregir todo ahora"):**
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Cliente de WhatsApp sin teléfono | Quien usa nombre de usuario puede llegar solo con su identificador de Meta (BSUID, `from_user_id`). Cada identificador es un contacto con su propia conversación y su propio lead, y se le contesta por `recipient`. `LEADS.phone` sigue siendo el atributo del SRS §4, pero acepta quedar vacío solo en estos leads; al crear un lead desde el portal sigue siendo obligatorio. La ficha dice "WhatsApp no lo muestra" y el vendedor puede capturarlo a mano | `app/identity.py` del broker; migración 0028; `test_cliente_sin_telefono.py` de los dos servicios |
+| Cuándo se reconoce a la misma persona | Cuando Meta manda juntos su teléfono y su identificador (en un mensaje o en el estado de un envío), o cuando contesta a un mensaje que se le mandó a su teléfono, como el botón de la invitación. Entonces sus dos conversaciones se juntan. Un teléfono que el cliente solo **escribe** en el chat no se usa para reconocerlo: cualquiera podría escribir el de otra persona y ver su propuesta | `identity.find` |
+| Dos conversaciones que se juntan y ya tenían lead cada una | El broker avisa al core-api, que decide cuál lead sigue con la regla de la fila siguiente. Ese toma del otro solo los datos que le faltaban. El otro queda con una nota en su bitácora, que dice que se puede archivar solo si no tiene cotizaciones; archivar lo decide el salón. Se avisa aunque el cliente no vuelva a escribir. Si se juntan mientras el bot contesta, la respuesta sale una sola vez | `identity._merge`, `worker.settle`, `bot_tools.settle_contact`; `test_conversaciones_que_se_juntan.py` de los dos servicios |
+| De qué lead es la conversación de un cliente con varios leads | En este orden: el que tiene un evento confirmado, el abierto que tiene propuesta enviada, el abierto que ya tenía la conversación (aunque el vendedor le haya capturado otro número) y el más nuevo | `bot_tools._choose` |
+| Cliente que cambia de número | Cuando Meta avisa que cambió su identificador, se le escribe al identificador nuevo, no al teléfono viejo. Cuando muestra su número nuevo, sigue en su misma conversación y el sistema lo actualiza en su lead y en sus invitaciones. Si otra persona escribe antes desde el número viejo, abre su propia conversación y su propio lead; ese número se quita del lead y de las invitaciones del dueño anterior, a quien se le sigue escribiendo en su conversación (`guests.wa_contact_id`). La otra persona no recibe su propuesta, evento, pase, avisos ni enlaces | `identity.find`, `worker.settle`, `bot_tools.settle_contact`; migración 0029; `test_conversaciones_que_se_juntan.py` de los dos servicios |
+| Vendedor que toma la conversación mientras el bot redacta | El bot ya no contesta ni le quita la conversación | `worker._save_turn` |
+| Base de datos o Redis caídos un momento | El worker sigue vivo y cada minuto vuelve a encolar lo que lleva más de 2 minutos sin atenderse. El webhook acepta el mensaje aunque Redis falle | `worker.recover`, `test_worker_se_recupera.py` |
+| Propuesta con la fecha pasada (#53) | No se acepta ni en B04 ni en A06 (422) y sigue como enviada. B04 lo avisa y quita el botón. El bot contesta y pide otra fecha. Tampoco se manda por WhatsApp | `test_b04_fecha_pasada.py`, `test_apartado_fecha_pasada.py` |
+| Importar invitados (#54) | Se leen solo las filas que el archivo trae, sin rellenar los huecos, y fuera del event loop. Dos listas del mismo evento se importan una después de la otra. Si el evento se cancela mientras se lee el archivo, no se guarda nada | `test_guest_import_celda_lejana.py`, `test_guest_import_a_la_vez.py` |
+| Montos, fechas e invitados que lee el bot (#55) | Coma o punto decimal, centavos y miles. "1,5" sin decir "millones" o "mil" no se adivina: el bot vuelve a preguntar. Una fecha o un número de personas nunca es presupuesto. Tampoco un anticipo, un pago, lo que cobra otro salón, un precio por persona u otra moneda. Una cantidad sin la palabra "presupuesto" y las respuestas cortas ("250", "400,000") solo cuentan mientras el bot todavía no tiene ese dato. De un rango se guarda el tope, en dinero y en invitados. Si el cliente se corrige ("ya no el 9, mejor el 16"; "no es boda, es aniversario"), vale lo nuevo. La fecha de una visita o de un pago no es la del evento, y una pregunta ("¿las mesas son de 10 personas?") no cambia los invitados | `commercial.extract`, `test_extract_coma_decimal.py`, `test_extract_mensajes_reales.py` |
+| Cifra de invitados que el bot no entiende | La vuelve a pedir ("¿Me escribes solo el número?") y no ofrece la fecha. Un tope de rango cuenta solo en el mismo renglón, y no si es una hora, un teléfono o un precio | `test_bot_fecha_y_cupo.py`, `test_extract_mensajes_reales.py` |
+| Más invitados que el recinto más grande | El bot dice la capacidad máxima y ofrece un asesor; ya no contesta que la fecha está ocupada. Lo vuelve a revisar si cambia el número de invitados | `test_bot_fecha_y_cupo.py` |
+| Reenviar acceso del anfitrión (#57) | Si el lead ganado no tiene acceso porque su correo era de otro usuario, «Reenviar acceso» lo crea con el correo ya corregido, con las reglas de #22. También usa el correo corregido si el anfitrión aún no activa su cuenta, o si el lead quedó ligado por error a la cuenta de otro, que deja de ver ese evento. Si varios leads compartían la cuenta que se corrige, cada quien queda con la suya: el enlace anterior deja de servir y la bitácora pide usar «Reenviar acceso» | `test_host_correo_corregido.py` |
+| Teléfono mal capturado | Al corregirlo en «Editar datos», lo que se mandó al número equivocado deja de contar como conversación de ese lead si nadie había escrito desde ahí. Quien tenga ese número no recibe la propuesta ni el acceso. Si ya habían escrito desde ese número, la conversación sigue en el lead (#48) | `leads.update_lead`; `test_conversaciones_que_se_juntan.py` |
+| «Editar datos» en A03 | Guarda solo los campos que se cambiaron desde que se abrió el formulario: antes borraba lo que el bot capturaba mientras tanto, o las listas si llegaban tarde | `apps/web/e2e/editar-lead.spec.ts` |
 
 **Pendientes de MrM (22/12/2026), hoy funcionan como se describe:**
 - Evento pasado sin cerrar: el bot trata a ese cliente como si su evento siguiera vigente hasta que alguien lo cierra.
 - RSVP después de un evento sin fecha límite: los botones siguen aceptando la respuesta hasta que se cierra.
+- Cliente sin teléfono: el bot no se lo pide. ¿Debe pedirlo para que el vendedor pueda llamarle?
+- Presupuesto en rango: se guarda el tope. ¿Prefieres el mínimo?
+- Número de WhatsApp que pasa a otra persona sin que Meta lo avise: el sistema no lo puede distinguir y la trata como al dueño anterior. ¿Quieres que el bot confirme el nombre cuando pasó mucho tiempo?
+- Anfitrión que ya activó su cuenta con el correo de otro cliente: ese otro cliente queda ligado a la misma cuenta por la regla #22 y corregir el correo ya no los separa. Hoy se resuelve capturando otro correo al segundo. ¿Quieres un botón para separarlos?
 - Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).
+
+## Centro de configuración por empresa (MrM, 23/12/2026)
+
+No está en el SRS ni en la Definición Operativa: lo pidió MrM para que su equipo (PLATFORM_OWNER) personalice el programa de cada empresa en menos de 30 minutos, con cada ajuste a máximo 3 clics. Extiende el panel `/plataforma` (DEC 06/11/2026). Vive en `/plataforma/empresas/{id}`.
+
+**De dónde sale.** NetSuite SuiteSuccess, SAP (Business Configuration y el "scoping" de Service Cloud), Oracle (Functional Setup Manager), Salesforce y Business Central hacen lo mismo: una plantilla por giro ya configurada, una lista de lo que falta y los ajustes guardados como datos de cada cliente, nunca como código aparte.
+
+**Cómo se eligió.** Tres agentes construyeron tres diseños sobre la misma API y se midieron con el mismo guion (dar de alta y configurar completa una empresa ficticia). Los minutos son una estimación con tiempos estándar por tecla y clic (KLM); no incluyen leer ni conseguir los datos del cliente, y ninguna persona los cronometró.
+
+| Diseño | Clics al ajuste más lejano | Clics del guion | Desplazamientos | Minutos estimados |
+|---|---|---|---|---|
+| A · Asistente por pasos | 2 | 41 | 0 | 4.7 |
+| B · Una sola página larga | 1 | 28 | 22 | 4.7 |
+| **C · Secciones con buscador y vista previa (elegido)** | 2 | 41 | 7 | 4.9 |
+
+Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se tomó la franja de pendientes; se agregaron copiar otra empresa y pegar precios de Excel.
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Lo que falta | Franja «Falta para entregar» con un botón por pendiente de la API; la barra de guardar cuenta y lista los cambios, con «Descartar» | `app/plataforma/empresas/[id]/page.tsx` |
+| Datos | `tenant_settings` (marca, contacto, nombres de tipos de evento y etapas) y `tenant_config_changes` (quién cambió qué sección). Sin fila, la empresa se ve como antes. El logo se normaliza y se guarda en la base. Un guardado es una sola transacción: entra todo o nada | migración `0030`, `app/routers/company_config.py` |
+| Códigos del SRS | `NEW`, `QUALIFIED`, `WON` y los `event_type` no cambian: solo cambia el nombre que se ve | `app/tenant_settings.py` |
+| Dónde se ve la marca | Portal, propuesta en línea y su PDF, acceso del anfitrión, pase del invitado y las respuestas del bot. Los colores se ajustan solos para cumplir WCAG AA | `app/branding.py`, `lib/brand.ts` |
+| Quién entra | Solo PLATFORM_OWNER con verificación en dos pasos. No ve leads, eventos ni conversaciones | `app/routers/company_config.py` |
+| Dos personas a la vez | Al guardar viaja solo lo que se cambió, campo por campo, y se combina con lo que haya en ese momento. Lo que otra persona guardó mientras tanto se conserva | `components/company/draft.ts`, `tests/test_company_config.py`, `apps/web/e2e/empresas.spec.ts` |
+| La misma regla, dos personas | Si otra persona cambió la misma regla (o los pagos, que se validan juntos), no se guarda encima: la pantalla muestra lo que guardó y dice cuál fue. Vale en `/plataforma` y en A07 | `lib/rules-merge.ts` (`rules-merge.check.mts`) |
+| Concepto sin precio | No se cotiza, no se cobra en el cierre y el bot no lo ofrece. En A08 el salón todavía puede cotizar algo en $0.00 como cortesía, pero la pantalla lo pregunta | `DecorationCatalog.offered`, `tests/test_company_config.py`, `tests/test_marca_en_invitados.py` |
+| Tipo de evento que la empresa no ofrece | El bot no aparta la fecha: pasa la conversación a un asesor. *Pendiente de MrM: si prefiere que el bot diga que no hacen ese evento* | broker `tests/test_bot_empresa_personalizada.py` |
+| Logo casi blanco | Se rechaza con un aviso, porque no se vería en la propuesta ni en el PDF, que son blancos | `app/branding.py` |
+| Módulo de invitados apagado | Quien escribe pasa al bot comercial, y un toque viejo ya no cambia la confirmación | `app/routers/guest_tools.py`, `tests/test_marca_en_invitados.py` |
+| Cliente que ya venía de un tipo que se deja de ofrecer | Conserva su cotización y su apartado, y el bot lo sigue atendiendo | `tests/test_company_config.py` |
+| Empresa sin recintos | El bot pasa la conversación a un asesor, sin decir que la fecha está ocupada | broker `tests/test_bot_empresa_personalizada.py` |
+| Conceptos de la plantilla | Entran al catálogo en $0 y fuera del cotizador hasta tener precio | `app/company_templates.py` |
+| Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla» hasta que alguien los cambia; los colores de la plantilla no cuentan como marca lista. Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
+| Punto de partida | Una empresa nueva nace de una plantilla de giro o copia cómo trabaja otra (sin marca, contacto ni precios) | `app/plataforma/page.tsx` |
+| Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe solo cambia de precio: manda el SKU y, si la fila no trae, el nombre. El mismo nombre con otro SKU es un concepto nuevo, salvo que sea uno de la plantilla todavía sin precio, que además toma la unidad y la categoría de la lista. Si la clave es de un concepto de la plantilla sin precio y el nombre es otro, entra como concepto nuevo con otra clave; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
+
+**Medición final (23/12/2026), mismo guion.** Los 38 ajustes quedan a 2 clics o menos (1.87 en promedio). Configurar la empresa ficticia pide 41 clics, 3 desplazamientos y unos 4.8 minutos estimados (KLM).
+
+**Revisión.** Se hicieron las 3 rondas del tope, cada una con seis cazadores y el revisor de zona roja. Todo lo alto y medio que causó este cambio se corrigió; el revisor final dio PASA. Los errores que ya existían quedan en issues `[R6·…]`.
+
+**Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
+- Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
+- Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?

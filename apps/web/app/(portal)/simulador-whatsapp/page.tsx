@@ -52,8 +52,8 @@ ${b.location.address}` : ""}`;
 
 export default function SimulatorPage() {
   const { user } = usePortal();
-  const salon = user.tenant?.name ?? "Tu salón";
-  const initials = salon.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  const salon = user.tenant?.brand.name ?? "Tu salón";
+  const initials = salon.split(" ").map((w) => [...w][0] ?? "").slice(0, 2).join("").toUpperCase();
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [phone, setPhone] = useState("8112345678");
   const [name, setName] = useState("Ana López");
@@ -97,10 +97,10 @@ export default function SimulatorPage() {
     }
   }
 
-  if (enabled === null) return <main className="flex-1 px-8 pt-6 text-on-surface-variant">Cargando…</main>;
+  if (enabled === null) return <main className="flex-1 px-4 pt-6 md:px-8 text-on-surface-variant">Cargando…</main>;
   if (!enabled)
     return (
-      <main className="flex-1 bg-background px-8 pt-6">
+      <main className="flex-1 bg-background px-4 pt-6 md:px-8">
         <section className="max-w-xl rounded-card border border-outline bg-surface p-6 shadow-card">
           <h1 className="font-display text-3xl text-on-surface">Simulador de WhatsApp</h1>
           <p className="mt-2 text-on-surface-variant">El simulador solo existe en desarrollo (WHATSAPP_SIMULATOR=1). En producción el bot atiende el número real del salón.</p>
@@ -109,8 +109,8 @@ export default function SimulatorPage() {
     );
 
   return (
-    <main className="flex flex-1 flex-wrap gap-8 overflow-y-auto bg-background px-8 pb-10 pt-6">
-      <section className="w-80 space-y-4" aria-labelledby="sim-title">
+    <main className="flex flex-1 flex-wrap gap-8 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
+      <section className="w-full space-y-4 sm:w-80" aria-labelledby="sim-title">
         <h1 id="sim-title" className="font-display text-3xl text-on-surface">Simulador de WhatsApp</h1>
         <p className="text-on-surface-variant">
           Escribe como si fueras un cliente. El mensaje pasa por el mismo webhook firmado, la cola y el bot que en producción, pero no sale nada a WhatsApp.
@@ -130,19 +130,19 @@ export default function SimulatorPage() {
       </section>
 
       {/* Teléfono como en los mockups C01-C05 */}
-      <section aria-label="Teléfono simulado" className="flex h-[720px] w-[400px] flex-col overflow-hidden rounded-[40px] border-8 border-navy bg-[#EFEAE2] shadow-card">
+      <section aria-label="Teléfono simulado" className="flex h-[720px] w-full max-w-[400px] flex-col overflow-hidden rounded-[40px] border-8 border-navy bg-[#EFEAE2] shadow-card">
         <header className="flex items-center gap-3 bg-[#128C7E] px-4 pb-3 pt-5 text-white">
           <span className="material-symbols-outlined" aria-hidden>arrow_back</span>
           <span className="grid h-10 w-10 place-items-center rounded-full bg-navy font-display text-gold-soft">{initials}</span>
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate font-semibold">{salon}</p>
-            <p className="text-label font-normal text-white/80">● En línea · Salón Studio Bot</p>
+            <p className="text-label font-normal text-white/80">● En línea · Asistente virtual</p>
           </div>
           <span className="material-symbols-outlined" aria-hidden>call</span>
         </header>
-        <div className="flex items-center justify-between bg-navy px-4 py-2 text-label text-white">
+        <div className="flex items-center justify-between gap-2 bg-navy px-4 py-2 text-label text-white">
           <span>Simulador · nada sale a WhatsApp</span>
-          <span className="rounded-full bg-gold-soft px-2 py-0.5 text-gold-ink">Respuesta inmediata</span>
+          <span className="whitespace-nowrap rounded-full bg-gold-soft px-2 py-0.5 text-gold-ink">Respuesta inmediata</span>
         </div>
         <ol className="flex-1 space-y-3 overflow-y-auto px-3 py-4" aria-label="Conversación" aria-live="polite">
           <li className="mx-auto w-fit rounded-control bg-surface px-3 py-1 text-label text-on-surface-variant">HOY · {longDate().toUpperCase()}</li>

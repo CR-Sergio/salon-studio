@@ -48,9 +48,9 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
   if (m.sender === "BOT")
     return (
       <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="BOT">
-        <div className="rounded-2xl rounded-tr-none border border-outline/60 bg-[#FDF7EE] p-4 shadow-card">
+        <div className="max-w-full break-words rounded-2xl rounded-tr-none border border-outline/60 bg-[#FDF7EE] p-4 shadow-card">
           <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gold">
-            <span className="material-symbols-outlined text-[16px]" aria-hidden>auto_awesome</span>Asistente IA Salón Studio
+            <span className="material-symbols-outlined text-[16px]" aria-hidden>auto_awesome</span>Asistente IA
           </p>
           {content}
           <p className="mt-1 text-right text-[11px] text-on-surface-variant">{time(m.created_at)}</p>
@@ -60,8 +60,8 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
     );
   return (
     <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="AGENT">
-      <div className="rounded-2xl rounded-tr-none bg-navy p-4 text-white shadow-card">
-        <p className="mb-1 text-[11px] font-bold text-[#FDCD7C]">{m.agent_name ?? "Vendedor"}</p>
+      <div className="max-w-full break-words rounded-2xl rounded-tr-none bg-navy p-4 text-white shadow-card">
+        <p className="mb-1 text-[11px] font-bold text-gold-soft">{m.agent_name ?? "Vendedor"}</p>
         {content}
         <p className="mt-1 text-right text-[11px] text-white/70">{time(m.created_at)}{m.status === "FAILED" ? " · no se entregó" : ""}</p>
       </div>
@@ -70,15 +70,21 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
   );
 }
 
-export default function LeadConversation({ leadId, leadName, phone, readOnly }: { leadId: string; leadName: string; phone: string; readOnly: boolean }) {
+export default function LeadConversation({ leadId, leadName, phone, readOnly }: { leadId: string; leadName: string; phone: string | null; readOnly: boolean }) {
   const base = `/whatsapp/leads/${leadId}/conversation`;
   const [conv, setConv] = useState<Conversation | null>(null);
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(""); // la última consulta falló; se quita en cuanto una sale bien
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    api<Conversation>(base).then(setConv).catch((e) => setError(e.message));
+    api<Conversation>(base)
+      .then((c) => {
+        setConv(c);
+        setOffline("");
+      })
+      .catch((e) => setOffline(e.message));
   }, [base]);
   useEffect(() => {
     load();
@@ -111,28 +117,28 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
   return (
     <section className="col-span-12 flex min-h-[520px] flex-col rounded-card border border-outline bg-surface shadow-card xl:col-span-7" aria-label="Conversación de WhatsApp">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/60 px-5 py-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
           <div>
-            <p className="flex items-center gap-2 text-card">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-card">
               {leadName}
-              {conv?.mode && <span className="rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
+              {conv?.mode && <span className="whitespace-nowrap rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
             </p>
             <p className="flex items-center gap-1 text-label text-on-surface-variant">
-              <span className="material-symbols-outlined text-sm text-[#25D366]" aria-hidden>chat</span>{phone} · WhatsApp
+              <span className="material-symbols-outlined text-sm text-[#25D366]" aria-hidden>chat</span>{phone ?? "Sin teléfono"} · WhatsApp
             </p>
           </div>
         </div>
         {conv?.mode && !readOnly && (
           <button type="button" disabled={busy} onClick={() => setMode(human ? "BOT" : "HUMAN")}
-            className="flex items-center gap-1 rounded-control border border-outline bg-surface-low px-3 py-1.5 text-label font-semibold hover:bg-surface-high disabled:opacity-50">
+            className="flex items-center gap-1 whitespace-nowrap rounded-control border border-outline bg-surface-low px-3 py-1.5 text-label font-semibold hover:bg-surface-high disabled:opacity-50">
             <span className="material-symbols-outlined text-[16px] text-gold" aria-hidden>{human ? "smart_toy" : "support_agent"}</span>
             {human ? "Devolver al bot" : "Tomar conversación"}
           </button>
         )}
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto bg-surface-low/50 p-6" aria-live="polite">
+      <div className="flex-1 space-y-4 overflow-y-auto bg-surface-low/50 p-4 md:p-6" aria-live="polite">
         {conv && conv.messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
             <span className="material-symbols-outlined text-5xl" aria-hidden>forum</span>
@@ -142,7 +148,7 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
         {conv?.messages.map((m) => <Bubble key={m.id} m={m} contactName={conv.contact_name || leadName} />)}
       </div>
 
-      {error && <p role="alert" className="mx-4 mt-2 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {(error || offline) && <p role="alert" className="mx-4 mt-2 rounded-control bg-error-bg px-3 py-2 text-error">{error || offline}</p>}
       {conv?.mode && !readOnly && (
         <form onSubmit={send} className="space-y-2 border-t border-outline p-4">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4096} disabled={!human || busy}

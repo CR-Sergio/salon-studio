@@ -79,17 +79,22 @@ export async function leadByPhone(page: Page, headers: Record<string, string>, p
 const SALON = "Salón Studio · Banquetería & Galas";
 type TenantRow = { id: string; name: string; max_whatsapp_month: number | null; usage_month: Record<string, number> };
 
+/** Activa por API el TOTP del dueño, como lo hace plataforma.spec.ts por la pantalla. Devuelve el token nuevo. */
+export async function enableTotp(page: Page, auth: { Authorization: string }): Promise<string> {
+  const headers = { ...auth, ...NATIVE };
+  const setup = await (await page.request.post(`${API}/api/v1/auth/totp/setup`, { headers })).json();
+  const enabled = await (await page.request.post(`${API}/api/v1/auth/totp/enable`, { headers, data: { code: totpCode(setup.secret) } })).json();
+  Object.assign(platformAuth, { secret: setup.secret, backup: enabled.backup_codes });
+  return enabled.access_token as string;
+}
+
 /** El dueño de la plataforma en su propia página: consumo y límite de WhatsApp del salón demo. */
 export async function owner(browser: Browser) {
   const page = await browser.newPage();
   let headers = { Authorization: `Bearer ${await loginAs(page, PLATFORM)}` };
   if ((await page.request.get(`${API}/api/v1/platform/tenants`, { headers })).status() === 403) {
     // El panel pide TOTP y esta corrida no pasó por plataforma.spec.ts: se activa por API, como lo haría esa prueba
-    const h = { ...headers, ...NATIVE };
-    const setup = await (await page.request.post(`${API}/api/v1/auth/totp/setup`, { headers: h })).json();
-    const enabled = await (await page.request.post(`${API}/api/v1/auth/totp/enable`, { headers: h, data: { code: totpCode(setup.secret) } })).json();
-    Object.assign(platformAuth, { secret: setup.secret, backup: enabled.backup_codes });
-    headers = { Authorization: `Bearer ${enabled.access_token}` };
+    headers = { Authorization: `Bearer ${await enableTotp(page, headers)}` };
   }
   const salon = async (): Promise<TenantRow> =>
     ((await (await page.request.get(`${API}/api/v1/platform/tenants`, { headers })).json()) as TenantRow[]).find((t) => t.name === SALON)!;
