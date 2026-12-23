@@ -98,8 +98,8 @@ function NewCompany({ others, onClose }: { others: TenantAdmin[]; onClose: () =>
   const option = (on: boolean) => `flex cursor-pointer gap-3 rounded-card border p-3 ${on ? "border-gold bg-gold/5 ring-1 ring-gold" : "border-outline"}`;
 
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="new-company" className="w-full max-w-2xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
-      <form onSubmit={create} className="space-y-5 p-6">
+    <dialog ref={ref} onClose={onClose} aria-labelledby="new-company" className="w-[calc(100%-2rem)] max-w-2xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+      <form onSubmit={create} className="space-y-5 p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="new-company" className="font-display text-2xl">Nueva empresa</h2>

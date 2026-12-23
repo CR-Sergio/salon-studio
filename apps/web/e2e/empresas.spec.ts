@@ -2,10 +2,12 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { PLATFORM, enableTotp, loginAs, platformAuth, uniq } from "./helpers";
+import { API, PLATFORM, enableTotp, loginAs, platformAuth, uniq } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
+const CORE_API = path.resolve(__dirname, "../../../services/core-api");
+const PYTHON = path.join(CORE_API, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const NAME = `Quinta E2E ${uniq()}`;
 const ADMIN_EMAIL = `gerencia${uniq()}@quinta-e2e.example`;
 let companyPath = "";
@@ -23,8 +25,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(() => {
   if (!activatedHere) return;
-  const python = path.resolve(__dirname, "../../../services/core-api/.venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
-  execFileSync(python, ["-c", `
+  execFileSync(PYTHON, ["-c", `
 import sys, sqlalchemy as sa
 with sa.create_engine("postgresql+psycopg://salon:salon@127.0.0.1:5433/salon_e2e").begin() as c:
     c.execute(sa.text("UPDATE users SET totp_enabled = false, totp_secret_enc = NULL, totp_backup_hashes = '[]', totp_last_step = NULL WHERE email = :e"), {"e": sys.argv[1]})
@@ -154,4 +155,84 @@ test("un error del servidor conserva lo escrito y lleva a su sección", async ({
   await expect(page.getByRole("heading", { level: 2, name: "Usuarios" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Repetido" }).getByLabel("Correo")).toHaveValue(ADMIN_EMAIL);
   expect(saves).toBe(1);
+});
+
+test("el panel del dueño no parte textos ni se desborda, de celular a escritorio", async ({ page }) => {
+  await openCompany(page);
+  for (const path of ["/plataforma", companyPath, "/plataforma/ia", "/plataforma/whatsapp"]) {
+    await page.goto(path);
+    await expect(page.locator("h1").first()).toBeVisible();
+    await expect(page.getByText(/^Cargando/)).toHaveCount(0);
+    for (const width of [390, 768, 1024, 1230, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const problems = await page.evaluate(() => {
+        const out: string[] = [];
+        const scrolls = (e: Element) => {
+          for (let a = e.parentElement; a; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowX)) return true;
+          return false;
+        };
+        for (const e of document.querySelectorAll("body *"))
+          if (!e.children.length && e.checkVisibility() && !e.closest(".sr-only, nextjs-portal") && e.getBoundingClientRect().right > innerWidth + 1 && !scrolls(e))
+            out.push(`se sale: ${(e.textContent || e.tagName).slice(0, 40)}`);
+        for (const e of document.querySelectorAll("header a, header button"))
+          if (e.checkVisibility() && e.getBoundingClientRect().height > 44) out.push(`en varias líneas: ${e.textContent}`);
+        return out;
+      });
+      expect.soft(problems, `${path} a ${width} px`).toEqual([]);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/plataforma");
+  await page.getByRole("button", { name: "Nueva empresa" }).click();
+  const box = (await page.getByRole("dialog").boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(12);
+  expect(box.x + box.width).toBeLessThanOrEqual(378);
+});
+
+test("la marca y los nombres propios llegan al portal y a la propuesta de esa empresa, y a ninguna otra", async ({ page, browser }) => {
+  await openCompany(page);
+  await section(page, "Marca");
+  await page.getByLabel("Nombre comercial").fill("Los Olivos");
+  await page.getByRole("textbox", { name: "Color principal", exact: true }).fill("#0A7D5A");
+  await section(page, "CRM");
+  await page.getByLabel("Nombre del tipo XV_ANOS").fill("Quinceañera");
+  await save(page).click();
+  await expect(page.getByText("Cambios guardados")).toBeVisible();
+
+  const portal = await (await browser.newContext()).newPage();
+  const signIn = await portal.request.post("/api/v1/auth/login", { data: { email: ADMIN_EMAIL, password: "olivos2026" }, headers: { "X-Client-Type": "native" } });
+  const headers = { Authorization: `Bearer ${(await signIn.json()).access_token}` };
+  await portal.goto("/crm");
+  await expect(portal.getByRole("complementary").getByText("Los Olivos")).toBeVisible();
+  const gold = (p: Page) => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-gold").trim());
+  expect(await gold(portal)).toBe("10 125 90");
+  await portal.getByRole("button", { name: "Nuevo lead" }).first().click();
+  await expect(portal.getByRole("dialog").getByRole("option", { name: "Quinceañera" })).toHaveCount(1);
+
+  const post = async (url: string, data?: object) => {
+    const r = await portal.request.post(`${API}/api/v1${url}`, { headers, data });
+    expect(r.ok(), await r.text()).toBeTruthy();
+    return r.json();
+  };
+  const get = async (url: string) => (await portal.request.get(`${API}/api/v1${url}`, { headers })).json();
+  const date = new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10);
+  const [place] = await get("/locations");
+  const lead = await post("/crm/leads", { first_name: "Regina Soto", phone: "5512345670", event_type: "XV_ANOS", guest_count: 100, tentative_date: date, preferred_location_id: place.id });
+  const item = (await get("/catalog")).find((i: { item_name: string }) => i.item_name === "Fuente de chocolate");
+  const quote = await post("/quotations", { lead_id: lead.id });
+  await post(`/quotations/${quote.id}/items`, { catalog_item_id: item.id, quantity: "1" });
+  await post(`/quotations/${quote.id}/send`);
+  // el enlace firmado sale por WhatsApp y esta empresa no lo tiene conectado: lo firma el mismo código del servidor
+  const link = execFileSync(PYTHON, ["-c", "import sys, uuid\nfrom app.proposals import public_url\nprint(public_url(uuid.UUID(sys.argv[1])))", quote.id], 
+    { cwd: CORE_API, encoding: "utf8", env: { ...process.env, JWT_SECRET: "clave-solo-para-pruebas-e2e-0123456789" } });
+  const client = await (await browser.newContext()).newPage();
+  await client.goto(new URL(link.trim()).pathname);
+  await expect(client.getByRole("banner")).toContainText("Los Olivos");
+  await expect(client.getByText(/^Quinceañera: celebración/)).toBeVisible();
+  expect(await gold(client)).toBe("10 125 90");
+
+  await loginAs(portal, "mariana@salon-studio.example");
+  await portal.goto("/dashboard");
+  await expect(portal.getByRole("complementary").first()).not.toContainText("Los Olivos");
+  expect(await gold(portal)).toBe("123 88 17");
 });

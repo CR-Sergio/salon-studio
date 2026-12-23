@@ -491,14 +491,30 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 
 No está en el SRS ni en la Definición Operativa: lo pidió MrM para que su equipo (PLATFORM_OWNER) personalice el programa de cada empresa en menos de 30 minutos, con cada ajuste a máximo 3 clics. Extiende el panel `/plataforma` (DEC 06/11/2026). Vive en `/plataforma/empresas/{id}`.
 
+**De dónde sale.** NetSuite SuiteSuccess, SAP (Business Configuration y el "scoping" de Service Cloud), Oracle (Functional Setup Manager), Salesforce y Business Central hacen lo mismo: una plantilla por giro ya configurada, una lista de lo que falta y los ajustes guardados como datos de cada cliente, nunca como código aparte.
+
+**Cómo se eligió.** Tres agentes construyeron tres diseños sobre la misma API y se midieron con el mismo guion (dar de alta y configurar completa una empresa ficticia). Los minutos son una estimación con tiempos estándar por tecla y clic (KLM); no incluyen leer ni conseguir los datos del cliente, y ninguna persona los cronometró.
+
+| Diseño | Clics al ajuste más lejano | Clics del guion | Desplazamientos | Minutos estimados |
+|---|---|---|---|---|
+| A · Asistente por pasos | 2 | 41 | 0 | 4.7 |
+| B · Una sola página larga | 1 | 28 | 22 | 4.7 |
+| **C · Secciones con buscador y vista previa (elegido)** | 2 | 41 | 7 | 4.9 |
+
+Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se tomó la franja de pendientes; se agregaron copiar otra empresa y pegar precios de Excel.
+
 | Tema | Cómo queda | Dónde |
 |---|---|---|
 | Lo que falta | Franja «Falta para entregar» con un botón por pendiente de la API; la barra de guardar cuenta y lista los cambios, con «Descartar» | `app/plataforma/empresas/[id]/page.tsx` |
-| Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla», no «revisado». Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
+| Datos | `tenant_settings` (marca, contacto, nombres de tipos de evento y etapas) y `tenant_config_changes` (quién cambió qué sección). Sin fila, la empresa se ve como antes. El logo se normaliza y se guarda en la base. Un guardado es una sola transacción: entra todo o nada | migración `0030`, `app/routers/company_config.py` |
+| Códigos del SRS | `NEW`, `QUALIFIED`, `WON` y los `event_type` no cambian: solo cambia el nombre que se ve | `app/tenant_settings.py` |
+| Dónde se ve la marca | Portal, propuesta en línea y su PDF, acceso del anfitrión, pase del invitado y las respuestas del bot. Los colores se ajustan solos para cumplir WCAG AA | `app/branding.py`, `lib/brand.ts` |
+| Quién entra | Solo PLATFORM_OWNER con verificación en dos pasos. No ve leads, eventos ni conversaciones | `app/routers/company_config.py` |
+| Conceptos de la plantilla | Entran al catálogo en $0 y fuera del cotizador hasta tener precio | `app/company_templates.py` |
+| Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla» hasta que alguien los cambia; los colores de la plantilla no cuentan como marca lista. Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
 | Punto de partida | Una empresa nueva nace de una plantilla de giro o copia cómo trabaja otra (sin marca, contacto ni precios) | `app/plataforma/page.tsx` |
 | Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe (SKU o nombre) solo cambia de precio; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
 - Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
-- Plan y CRM: el sistema no guarda para la pantalla si alguien los cambió, así que siempre dicen «Con los valores de la plantilla», aun después de ajustarlos.
 - Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?

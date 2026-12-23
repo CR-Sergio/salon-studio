@@ -1,11 +1,13 @@
 """Personalización por empresa · DEC 23/12/2026."""
 import io
 import uuid
+from datetime import timedelta
 
 import pytest
 from PIL import Image
 from sqlalchemy import select
 
+from app import clock
 from app.branding import DEFAULT_PALETTE, contrast, palette
 from app.models import Coupon, DecorationCatalog, Tenant, TenantSettings, User, UserRole
 from app.security import create_token, hash_password
@@ -90,6 +92,17 @@ def test_la_empresa_nueva_arranca_con_la_plantilla_de_su_giro(client, owner, com
     # ningún precio inventado puede llegar a una cotización
     assert c["catalog"] and all(i["unit_price"] == "0.00" and not i["available_in_quoter"] for i in c["catalog"])
     assert not _check(c, "catalog")["done"] and _check(c, "users")["done"]
+
+
+def test_la_lista_distingue_lo_de_la_plantilla_de_lo_revisado(client, owner, company):
+    tid = company(template="CORPORATIVO")
+    check = {c["section"]: c for c in _config(client, owner, tid)["checklist"]}
+    assert not check["brand"]["done"], "los colores de la plantilla no son la marca de la empresa"
+    assert check["crm"]["done"] and not check["crm"]["reviewed"]
+    saved = client.patch(f"{P}/tenants/{tid}/config", headers=owner,
+                         json={"brand": {"primary_color": "#0A7D5A"}, "crm": {"stage_labels": {"NEW": "Prospecto"}}}).json()
+    check = {c["section"]: c for c in saved["checklist"]}
+    assert check["brand"]["done"] and check["crm"]["reviewed"] and not check["plan"]["reviewed"]
 
 
 def test_plantilla_desconocida_no_deja_una_empresa_a_medias(client, owner, db):
@@ -263,3 +276,30 @@ def test_la_vista_previa_usa_la_misma_paleta_que_se_guarda(client, owner, compan
     saved = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"brand": {"primary_color": "#FFEE00", "dark_color": "#88CC44"}}).json()
     assert preview == saved["brand"]["palette"]
     assert client.get(f"{P}/palette", params={"primary": "rojo", "dark": "#000000"}, headers=owner).status_code == 422
+
+
+def test_la_propuesta_en_linea_lleva_la_marca_de_su_empresa(client, owner, company):
+    from app import proposals
+
+    tid = company(template="BODAS_GALAS")
+    item = _config(client, owner, tid)["catalog"][0]
+    r = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={
+        "brand": {"brand_name": "Los Olivos", "primary_color": "#0A7D5A", "proposal_note": "Gracias"}, "company": {"contact_phone": "5512345678"},
+        "crm": {"event_types": [{"code": "XV_ANOS", "label": "Quinceañera", "active": True}]}, "locations": [{"name": "Patio", "banquet_capacity": 200}],
+        "catalog": [{**item, "unit_price": "850", "available_in_quoter": True}],
+        "users": [{"full_name": "Vendedora", "email": "v@olivos.example", "role": "SALES", "password": "ventas12345"}]})
+    assert r.status_code == 200, r.text
+    token = client.post("/api/v1/auth/login", json={"email": "v@olivos.example", "password": "ventas12345"}, headers={"X-Client-Type": "native"}).json()["access_token"]
+    h = {"Authorization": f"Bearer {token}"}
+    date = (clock.now_utc().date() + timedelta(days=200)).isoformat()
+    lead = client.post("/api/v1/crm/leads", headers=h, json={"first_name": "Regina", "phone": "5512345670", "event_type": "XV_ANOS", "guest_count": 100,
+                                                             "tentative_date": date, "preferred_location_id": r.json()["locations"][0]["id"]}).json()
+    q = client.post("/api/v1/quotations", headers=h, json={"lead_id": lead["id"]}).json()
+    assert client.post(f"/api/v1/quotations/{q['id']}/items", headers=h, json={"catalog_item_id": item["id"], "quantity": "1"}).status_code < 300
+    sent = client.post(f"/api/v1/quotations/{q['id']}/send", headers=h)
+    assert sent.status_code == 200, sent.text
+    client.cookies.clear()
+    p = client.get(f"/api/v1/public/proposals/{proposals.public_url(uuid.UUID(q['id'])).rsplit('/', 1)[1]}").json()
+    assert p["event_type_label"] == "Quinceañera" and p["event_type"] == "XV_ANOS"
+    assert (p["brand"]["name"], p["brand"]["proposal_note"], p["brand"]["contact_phone"]) == ("Los Olivos", "Gracias", "5512345678")
+    assert p["brand"]["palette"] == palette("#0A7D5A", r.json()["brand"]["dark_color"])
