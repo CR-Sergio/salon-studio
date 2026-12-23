@@ -10,7 +10,7 @@ import { api, session, type User } from "@/lib/api";
 // Panel del dueño de la plataforma (DEC 06/11/2026): separado del portal del salón, sin datos de ningún tenant.
 // No hay mockup de Stitch para este panel: se arma con los tokens de IDENTIDAD_VISUAL.md (registrado en DECISIONES).
 const NAV = [
-  { href: "/plataforma", label: "Salones y planes", icon: "storefront" },
+  { href: "/plataforma", label: "Empresas", icon: "storefront" },
   { href: "/plataforma/ia", label: "Procesamiento IA", icon: "memory" },
   { href: "/plataforma/whatsapp", label: "WhatsApp", icon: "chat" }, // P-39
 ];
@@ -38,7 +38,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
         <Brand />
         <nav aria-label="Plataforma" className="flex flex-wrap gap-1">
           {NAV.map((n) => {
-            const active = n.href === "/plataforma" ? pathname === n.href : pathname.startsWith(n.href);
+            const active = n.href === "/plataforma" ? pathname === n.href || pathname.startsWith("/plataforma/empresas") : pathname.startsWith(n.href);
             return (
               <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
                 className={`flex h-10 items-center gap-2 rounded-control px-3 font-medium ${active ? "bg-gold/25 text-gold-soft" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>
@@ -55,7 +55,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-8 pb-10 pt-6">
+      <main className={`mx-auto px-4 pb-10 pt-6 sm:px-8 ${pathname.startsWith("/plataforma/empresas") ? "max-w-[1440px]" : "max-w-7xl"}`}>
         {/* DEC 12/11/2026: el panel exige la verificación en dos pasos */}
         {user.totp_enabled ? children : <TotpSetup onDone={() => setUser({ ...user, totp_enabled: true })} />}
       </main>

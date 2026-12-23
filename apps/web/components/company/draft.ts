@@ -1,0 +1,243 @@
+// Borrador de la pantalla de configuración: lo que se edita, cómo se compara con lo guardado y qué se manda al PATCH.
+import type { BusinessRules, Limits, Module, TenantAdmin } from "@/lib/api";
+import type { BrandInfo, CatalogRow, CompanyConfig, CompanyInfo, ConfigPatch, CrmInfo, LocationRow, SectionKey, UserRow } from "@/lib/company-config";
+
+export type Row<T> = T & { key: string };
+type Filled<T> = { [K in keyof T]-?: string };
+export type LimitKey = keyof Limits;
+export interface Draft {
+  company: Filled<CompanyInfo>;
+  brand: Filled<BrandInfo>;
+  crm: CrmInfo;
+  rules: BusinessRules;
+  plan: { modules: Module[] } & Record<LimitKey, string>;
+  locations: Row<Filled<Pick<LocationRow, "name" | "address" | "banquet_capacity" | "cocktail_capacity">> & { id?: string }>[];
+  catalog: Row<CatalogRow>[];
+  users: Row<UserRow & { password: string }>[];
+}
+export type Part = keyof Draft;
+
+export const LIMITS: { key: LimitKey; label: string; usage?: string }[] = [
+  { key: "max_users", label: "Usuarios" },
+  { key: "max_locations", label: "Recintos" },
+  { key: "max_renders_month", label: "Imágenes con IA al mes", usage: "RENDER" },
+  { key: "max_whatsapp_month", label: "Mensajes de WhatsApp al mes", usage: "WHATSAPP_MESSAGE" },
+];
+
+const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const num = (v: string | number) => String(Number(v));
+let seq = 0;
+export const newKey = () => `nuevo-${++seq}`;
+
+export function toDraft(c: CompanyConfig): Draft {
+  const { updated_at: _, ...r } = c.rules;
+  const t: TenantAdmin = c.tenant;
+  return {
+    company: {
+      name: c.company.name, timezone: c.company.timezone, contact_phone: text(c.company.contact_phone),
+      contact_email: text(c.company.contact_email), website: text(c.company.website),
+    },
+    brand: {
+      brand_name: c.brand.brand_name, tagline: text(c.brand.tagline), primary_color: c.brand.primary_color.toUpperCase(),
+      dark_color: c.brand.dark_color.toUpperCase(), proposal_note: text(c.brand.proposal_note),
+    },
+    crm: c.crm,
+    rules: {
+      ...r,
+      deposit_percentage: num(r.deposit_percentage), second_payment_percentage: num(r.second_payment_percentage),
+      final_payment_percentage: num(r.final_payment_percentage), guest_tolerance_percentage: num(r.guest_tolerance_percentage),
+      extra_guest_price: num(r.extra_guest_price), holiday_surcharge_percentage: num(r.holiday_surcharge_percentage),
+      tax_percentage: num(r.tax_percentage),
+    },
+    plan: {
+      modules: t.modules, max_users: text(t.max_users), max_locations: text(t.max_locations),
+      max_renders_month: text(t.max_renders_month), max_whatsapp_month: text(t.max_whatsapp_month),
+    },
+    locations: c.locations.map((l) => ({
+      key: l.id, id: l.id, name: l.name, address: text(l.address),
+      banquet_capacity: text(l.banquet_capacity), cocktail_capacity: text(l.cocktail_capacity),
+    })),
+    catalog: c.catalog.map((i) => ({ ...i, key: i.id, unit_price: Number(i.unit_price) ? num(i.unit_price) : "" })),
+    users: c.users.map((u) => ({ ...u, key: u.id, password: "" })),
+  };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const changed = <T extends object>(now: T, before: T) =>
+  Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, before[k as keyof T]))) as Partial<T>;
+const touched = <T extends { key: string }>(now: T[], before: T[]) => now.filter((row) => !same(row, before.find((b) => b.key === row.key)));
+const orNull = (v: string) => (v.trim() === "" ? null : Number(v));
+
+export function toPatch(d: Draft, base: Draft): ConfigPatch {
+  const patch: ConfigPatch = {};
+  const company = changed(d.company, base.company);
+  if (Object.keys(company).length) patch.company = { ...company, ...("contact_email" in company && { contact_email: company.contact_email?.trim() || null }) };
+  const brand = changed(d.brand, base.brand);
+  if (Object.keys(brand).length) patch.brand = brand;
+  const crm = changed(d.crm, base.crm);
+  if (Object.keys(crm).length) patch.crm = crm;
+  if (!same(d.rules, base.rules)) patch.rules = d.rules;
+  const { modules, ...limits } = changed(d.plan, base.plan);
+  if (modules || Object.keys(limits).length)
+    patch.plan = { ...(modules && { modules }), ...Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, orNull(v as string)])) };
+  const locations = touched(d.locations, base.locations);
+  if (locations.length)
+    patch.locations = locations.map(({ key: _, address, banquet_capacity, cocktail_capacity, ...l }) => ({
+      ...l, address: address.trim() || null, banquet_capacity: orNull(banquet_capacity), cocktail_capacity: orNull(cocktail_capacity),
+    }));
+  const catalog = touched(d.catalog, base.catalog);
+  if (catalog.length) patch.catalog = catalog.map(({ key: _, ...i }) => ({ ...i, unit_price: i.unit_price.trim() || "0" }));
+  const users = touched(d.users, base.users);
+  if (users.length) patch.users = users.map(({ key: _, password, ...u }) => ({ ...u, ...(password && { password }) }));
+  return patch;
+}
+
+export type SectionId = "empresa" | "marca" | "plan" | "crm" | "pagos" | "cancelacion" | "invitados" | "impuestos" | "recintos" | "catalogo" | "usuarios" | "whatsapp";
+export type PreviewKind = "portal" | "propuesta" | "crm";
+type RuleKey = keyof BusinessRules;
+export const SECTIONS: { id: SectionId; group: string; label: string; icon: string; check: SectionKey; part: Part | null; rules?: RuleKey[]; preview: PreviewKind; intro: string }[] = [
+  { id: "empresa", group: "La empresa", label: "Datos de la empresa", icon: "business", check: "company", part: "company", preview: "propuesta", intro: "Cómo se llama y cómo la contactan sus clientes." },
+  { id: "marca", group: "La empresa", label: "Marca y logo", icon: "palette", check: "brand", part: "brand", preview: "portal", intro: "Lo que ven su equipo y sus clientes. La vista previa cambia mientras escribes." },
+  { id: "plan", group: "La empresa", label: "Módulos y plan", icon: "extension", check: "plan", part: "plan", preview: "portal", intro: "Qué contrató y hasta cuánto puede usar. Vacío significa sin límite." },
+  { id: "crm", group: "Cómo vende", label: "CRM", icon: "view_kanban", check: "crm", part: "crm", preview: "crm", intro: "Los nombres que usa su equipo para eventos y etapas de venta." },
+  { id: "pagos", group: "Reglas de cotización", label: "Pagos y plazos", icon: "payments", check: "rules", part: "rules", preview: "propuesta", intro: "Anticipo, pagos, apartado y vigencia.",
+    rules: ["deposit_percentage", "second_payment_percentage", "second_payment_days_before", "final_payment_percentage", "final_payment_days_before", "tentative_hold_hours", "quote_validity_days"] },
+  { id: "cancelacion", group: "Reglas de cotización", label: "Cancelación", icon: "event_busy", check: "rules", part: "rules", preview: "propuesta", intro: "Cuánto se devuelve según con cuánta anticipación cancelan.", rules: ["cancellation_policy_json"] },
+  { id: "invitados", group: "Reglas de cotización", label: "Invitados y descuentos", icon: "groups", check: "rules", part: "rules", preview: "propuesta", intro: "Invitados extra y descuentos por tamaño del evento.",
+    rules: ["guest_tolerance_percentage", "extra_guest_price", "volume_discount_tiers", "volume_discount_categories"] },
+  { id: "impuestos", group: "Reglas de cotización", label: "IVA y festivos", icon: "receipt_long", check: "rules", part: "rules", preview: "propuesta", intro: "Impuesto y recargo en días festivos.",
+    rules: ["tax_percentage", "holiday_surcharge_percentage", "custom_holidays", "excluded_legal_holidays"] },
+  { id: "recintos", group: "Lo que ofrece", label: "Recintos", icon: "apartment", check: "locations", part: "locations", preview: "propuesta", intro: "Salones, jardines o terrazas donde hace eventos." },
+  { id: "catalogo", group: "Lo que ofrece", label: "Catálogo y precios", icon: "sell", check: "catalog", part: "catalog", preview: "propuesta", intro: "Ponle precio a lo que vende. Sin precio no aparece en el cotizador." },
+  { id: "usuarios", group: "Su equipo", label: "Usuarios", icon: "group", check: "users", part: "users", preview: "portal", intro: "Quién puede entrar al portal de la empresa." },
+  { id: "whatsapp", group: "Su equipo", label: "WhatsApp", icon: "chat", check: "whatsapp", part: null, preview: "portal", intro: "El número desde el que escribe el asistente." },
+];
+
+export function isDirty(s: (typeof SECTIONS)[number], d: Draft, base: Draft): boolean {
+  if (!s.part) return false;
+  if (s.rules) return s.rules.some((k) => !same(d.rules[k], base.rules[k]));
+  return !same(d[s.part], base[s.part]);
+}
+
+export interface Problem { section: SectionId; setting: string; message: string }
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const repeated = (values: unknown[]) => new Set(values).size !== values.length;
+
+/** Lo que el servidor rechazaría, dicho antes de guardar y con el campo al que hay que ir. */
+export function problems(d: Draft): Problem[] {
+  const out: Problem[] = [];
+  const add = (section: SectionId, setting: string, message: string) => out.push({ section, setting, message });
+  const r = d.rules;
+  const sum = Number(r.deposit_percentage) + Number(r.second_payment_percentage) + Number(r.final_payment_percentage);
+  if (!d.company.name.trim()) add("empresa", "company.name", "Falta el nombre de la empresa.");
+  if (d.company.contact_email && !EMAIL.test(d.company.contact_email)) add("empresa", "company.contact_email", "El correo de contacto está incompleto.");
+  if (sum !== 100) add("pagos", "rules.final_payment_percentage", `Anticipo, 2.º pago y liquidación deben sumar 100 % (suman ${sum} %).`);
+  if (Number(r.final_payment_percentage) < 0) add("pagos", "rules.deposit_percentage", "Anticipo y 2.º pago juntos pasan de 100 %.");
+  if (r.second_payment_days_before <= r.final_payment_days_before) add("pagos", "rules.second_payment_days_before", "El 2.º pago debe vencer antes que la liquidación (más días antes del evento).");
+  if (!r.cancellation_policy_json.some((t) => Number(t.min_days_before) === 0)) add("cancelacion", "rules.cancellation_policy_json", "La cancelación necesita un renglón desde 0 días.");
+  if (repeated(r.cancellation_policy_json.map((t) => Number(t.min_days_before)))) add("cancelacion", "rules.cancellation_policy_json", "Hay dos renglones de cancelación con los mismos días.");
+  if (repeated(r.volume_discount_tiers.map((t) => Number(t.min_guests)))) add("invitados", "rules.volume_discount_tiers", "Hay dos descuentos con el mismo número de invitados.");
+  if (Object.values(d.crm.stage_labels).some((v) => !v.trim()) || repeated(Object.values(d.crm.stage_labels).map((v) => v.trim().toLowerCase())))
+    add("crm", "crm.stage_labels", "Cada etapa necesita un nombre distinto.");
+  if (d.crm.event_types.some((e) => !e.label.trim())) add("crm", "crm.event_types", "Hay un tipo de evento sin nombre.");
+  if (d.locations.some((l) => !l.name.trim())) add("recintos", "locations", "Hay un recinto sin nombre.");
+  if (d.catalog.some((i) => !i.item_name.trim() || !i.sku.trim())) add("catalogo", "catalog", "Hay un concepto sin nombre o sin clave.");
+  if (repeated(d.catalog.filter((i) => !i.archived).map((i) => i.sku.trim()))) add("catalogo", "catalog", "Hay dos conceptos con la misma clave.");
+  for (const u of d.users) {
+    const who = u.full_name.trim() || "El usuario nuevo";
+    if (!u.full_name.trim() || !EMAIL.test(u.email)) add("usuarios", "users", `${who}: falta el nombre o el correo.`);
+    else if ((!u.id || u.password) && u.password.length < 8) add("usuarios", "users", `${who}: la contraseña necesita 8 caracteres o más.`);
+  }
+  return out;
+}
+
+// Buscador: cada ajuste con sus palabras. [clave data-setting, sección, nombre, sinónimos]
+export const SEARCH: [string, SectionId, string, string][] = [
+  ["company.name", "empresa", "Nombre de la empresa", "razón social"],
+  ["company.timezone", "empresa", "Zona horaria", "hora ciudad"],
+  ["company.contact_phone", "empresa", "Teléfono de contacto", "celular"],
+  ["company.contact_email", "empresa", "Correo de contacto", "email"],
+  ["company.website", "empresa", "Sitio web", "página internet"],
+  ["brand.logo", "marca", "Logo", "imagen logotipo"],
+  ["brand.brand_name", "marca", "Nombre comercial", "marca"],
+  ["brand.tagline", "marca", "Frase bajo el nombre", "eslogan lema"],
+  ["brand.primary_color", "marca", "Color principal", "botones"],
+  ["brand.dark_color", "marca", "Color del menú", "oscuro fondo"],
+  ["brand.proposal_note", "marca", "Mensaje en la propuesta", "nota pdf texto"],
+  ["plan.modules", "plan", "Módulos contratados", "inteligencia artificial ia croquis qr paquete"],
+  ["plan.max_users", "plan", "Límite de usuarios", "máximo"],
+  ["plan.max_locations", "plan", "Límite de recintos", "máximo"],
+  ["plan.max_renders_month", "plan", "Imágenes con IA al mes", "renders límite"],
+  ["plan.max_whatsapp_month", "plan", "Mensajes de WhatsApp al mes", "límite"],
+  ["crm.event_types", "crm", "Tipos de evento", "boda xv quinceañera corporativo aniversario"],
+  ["crm.stage_labels", "crm", "Etapas del CRM", "tablero kanban embudo ventas"],
+  ["rules.deposit_percentage", "pagos", "Anticipo", "enganche apartado porcentaje"],
+  ["rules.second_payment_percentage", "pagos", "Segundo pago", "2.º abono porcentaje"],
+  ["rules.second_payment_days_before", "pagos", "Días del segundo pago", "plazo vence"],
+  ["rules.final_payment_percentage", "pagos", "Liquidación", "pago final saldo"],
+  ["rules.final_payment_days_before", "pagos", "Días de la liquidación", "plazo vence pago final"],
+  ["rules.tentative_hold_hours", "pagos", "Horas de apartado sin anticipo", "apartado tentativo reserva"],
+  ["rules.quote_validity_days", "pagos", "Vigencia de la cotización", "validez propuesta vence"],
+  ["rules.cancellation_policy_json", "cancelacion", "Política de cancelación", "reembolso devolución"],
+  ["rules.guest_tolerance_percentage", "invitados", "Tolerancia de invitados", "aforo cortesía"],
+  ["rules.extra_guest_price", "invitados", "Precio por invitado extra", "excedente persona"],
+  ["rules.volume_discount_tiers", "invitados", "Descuentos por volumen", "mayoreo invitados"],
+  ["rules.volume_discount_categories", "invitados", "Conceptos con descuento", "volumen categorías"],
+  ["rules.tax_percentage", "impuestos", "IVA", "impuesto tasa"],
+  ["rules.holiday_surcharge_percentage", "impuestos", "Recargo en día festivo", "feriado"],
+  ["rules.custom_holidays", "impuestos", "Fechas especiales propias", "festivo feriado"],
+  ["rules.excluded_legal_holidays", "impuestos", "Festivos de ley que no aplican", "feriado oficial navidad"],
+  ["locations", "recintos", "Recintos y capacidad", "salón jardín terraza aforo"],
+  ["catalog", "catalogo", "Catálogo y precios", "banquete barra silla mantel renta carpa producto servicio"],
+  ["users", "usuarios", "Usuarios", "equipo vendedor contraseña acceso"],
+  ["whatsapp", "whatsapp", "WhatsApp", "número bot canal meta"],
+];
+
+const plain = (v: string) => v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+export function search(q: string) {
+  const words = plain(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const starts = (name: string) => (plain(name).startsWith(words[0]) ? 0 : 1);
+  return SEARCH.filter(([, , name, more]) => words.every((w) => plain(`${name} ${more}`).split(/\s+/).some((x) => x.startsWith(w))))
+    .sort((a, b) => starts(a[2]) - starts(b[2]))
+    .slice(0, 7);
+}
+
+// Misma cuenta que core-api/app/branding.py, para que la vista previa enseñe los colores que se van a usar (contraste legible).
+const channels = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+const luminance = (c: string) => {
+  const [r, g, b] = channels(c).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+const lightnessOf = (c: string) => (Math.max(...channels(c)) + Math.min(...channels(c))) / 2;
+function withLightness(c: string, l: number) {
+  const [r, g, b] = channels(c);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(max + min - 1));
+  const h = d === 0 ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => {
+    const k = (n + h * 2) % 12;
+    return Math.round((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255).toString(16).padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
+}
+function shift(c: string, against: string, ratio: number, step: number) {
+  let result = c, l = lightnessOf(c);
+  while (contrast(result, against) < ratio && (step < 0 ? l > 0 : l < 1)) {
+    l = Math.min(1, Math.max(0, l + step));
+    result = withLightness(c, l);
+  }
+  return result;
+}
+export const isColor = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
+export function palette(primary: string, dark: string) {
+  const menu = shift(isColor(dark) ? dark : "#121C2A", "#FFFFFF", 7, -0.02);
+  const button = shift(isColor(primary) ? primary : "#7B5811", "#FFFFFF", 4.5, -0.02);
+  const soft = shift(withLightness(isColor(primary) ? primary : "#7B5811", 0.78), menu, 7, 0.02);
+  return { primary: button, soft, ink: shift(button, soft, 4.5, -0.02), dark: menu };
+}
