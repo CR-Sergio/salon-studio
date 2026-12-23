@@ -16,6 +16,7 @@ import {
   ELEMENT_PRESET, type ElementKind, findSpot, fitsRoom, keepInside, type Plan, type PlanElement, type PlanTable, type Room, TABLE_PRESET, type TableShape, warnings, type Warning,
 } from "@/lib/layout-geometry";
 import { useLayout } from "@/lib/use-layout";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 
 // Mockup B02 · Croquis de mesas (Operativo §2.4; SRS §6 Fase 4; docs/FASE4_DISENO.md §4). Se guarda solo.
 // Sin asiento por asiento ("Puesto 01") ni preferencias de menú en el reparto: los documentos no los piden (DECISIONES 23/12/2026).
@@ -27,6 +28,7 @@ const TABLES: { shape: TableShape; label: string; icon: string }[] = [
 const ELEMENTS: { kind: ElementKind; icon: string }[] = [
   { kind: "STAGE", icon: "speaker" }, { kind: "DANCE_FLOOR", icon: "nightlife" }, { kind: "BAR", icon: "local_bar" }, { kind: "ENTRANCE", icon: "door_front" },
 ];
+const [MAX_TABLES, MAX_ELEMENTS] = [300, 30]; // los topes de LayoutIn
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const TOOL = "inline-flex min-h-touch items-center gap-2 rounded-control border border-outline bg-surface px-3 font-semibold text-on-surface hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -64,7 +66,8 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
   useEffect(() => {
     api<EventDetails>(`/events/${eventId}/details`).then((d) => setMenu(d.menu_options)).catch(() => undefined);
   }, [eventId]);
-  useEffect(loadGuests, [loadGuests, editor.reloads]); // si el croquis cambió por otra persona, quién se sienta dónde también
+  useEffect(loadGuests, [loadGuests, editor.reloads, editor.seating]); // si otra persona cambió el croquis o sentó a alguien, la lista también
+  useLeaveGuard(editor.dirty && editor.error !== "", confirm, { message: "Tu último cambio no llegó al servidor. Si sales, se guarda cuando vuelvas a abrir este croquis en esta pestaña.", confirmLabel: "Salir" });
 
   const size = layout?.room;
   const room = useMemo<Room | null>(() => (size?.length_m && size.width_m ? { length_m: size.length_m, width_m: size.width_m } : null), [size?.length_m, size?.width_m]);
@@ -144,17 +147,22 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
     if (here.length) {
       const people = here.reduce((a, g) => a + g.party_size, 0);
       if (!(await confirm({ title: `Quitar la mesa ${t.number}`, message: `${plural(people, "persona queda", "personas quedan")} sin mesa.`, confirmLabel: "Quitar mesa" }))) return;
-      if (!(await editor.seat(here.map((g) => g.id), null))) return loadGuests();
-      loadGuests();
+      if (!(await seatThem(here, null))) return;
     }
     edit((p) => ({ ...p, tables: p.tables.filter((x) => x.number !== t.number) }));
     setSelection(null);
   }
 
-  async function seat(g: GuestRow, number: number | null) {
-    setNotice("");
-    await editor.seat([g.id], number);
+  async function seatThem(rows: GuestRow[], number: number | null) {
+    const done = await editor.seat(rows, number);
+    if (done) setGuests((all) => all.map((g) => (rows.some((r) => r.id === g.id) ? { ...g, table_number: number } : g)));
     loadGuests();
+    return !!done;
+  }
+
+  function seat(g: GuestRow, number: number | null) {
+    setNotice("");
+    void seatThem([g], number);
   }
 
   async function autoSeat() {
@@ -204,12 +212,12 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
           <div role="toolbar" aria-label="Herramientas del croquis" className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0 [&>*]:shrink-0">
             {editable && <>
               {TABLES.map((t) => (
-                <button key={t.shape} type="button" onClick={() => addTable(t.shape)} aria-label={`Agregar mesa: ${t.label}`} className={TOOL}>
+                <button key={t.shape} type="button" onClick={() => addTable(t.shape)} disabled={plan.tables.length >= MAX_TABLES} aria-label={`Agregar mesa: ${t.label}`} className={TOOL}>
                   <span className="material-symbols-outlined text-gold" aria-hidden>{t.icon}</span>{t.label} <span className="font-normal text-on-surface-variant">{TABLE_PRESET[t.shape].seats} pax</span>
                 </button>
               ))}
               {ELEMENTS.map((e) => (
-                <button key={e.kind} type="button" onClick={() => addElement(e.kind)} aria-label={`Agregar: ${ELEMENT_PRESET[e.kind].name}`} className={TOOL}>
+                <button key={e.kind} type="button" onClick={() => addElement(e.kind)} disabled={plan.elements.length >= MAX_ELEMENTS} aria-label={`Agregar: ${ELEMENT_PRESET[e.kind].name}`} className={TOOL}>
                   <span className="material-symbols-outlined text-gold" aria-hidden>{e.icon}</span>{ELEMENT_PRESET[e.kind].name}
                 </button>
               ))}

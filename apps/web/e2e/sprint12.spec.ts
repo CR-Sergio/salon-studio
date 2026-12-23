@@ -227,8 +227,9 @@ test("Puerta con red: lo que ya entró por otra puerta no vuelve a entrar, lo pe
   await door.getByRole("button", { name: "Registrar entrada manual de Mateo Aréchiga" }).click();
   await door.getByRole("button", { name: "Registrar 1 persona" }).click();
   await door.getByRole("button", { name: "Siguiente invitado" }).click();
-  await door.getByRole("button", { name: "Salir de la puerta" }).click();
+  await door.getByRole("button", { name: "Salir de la puerta" }).dblclick(); // el segundo toque cae donde se cierra la sesión
   await expect(door.getByTestId("conexion")).toContainText("1 entrada por sincronizar");
+  await expect(door.getByRole("heading", { name: "¿Qué evento recibes?" })).toBeVisible();
   await page.goto(`/eventos/${ev.id}/cierre`);
   await expect(page.getByLabel("Asistentes reales")).toHaveValue("4");
   await phone.setOffline(false);
@@ -282,4 +283,55 @@ test("B03: corregir la mesa no borra la alergia que el invitado avisó mientras 
   await expect(dialog).toHaveCount(0);
   const rows = (await (await page.request.get(`${API}/api/v1/events/${ev.id}/guests`, { headers })).json()) as { id: string; allergies: string; table_number: number }[];
   expect(rows.find((r) => r.id === ev.rows["Mateo Aréchiga"])).toMatchObject({ allergies: "Nuez", table_number: 12 });
+
+  await edit.click();
+  await dialog.getByLabel(/Alergias/).fill("Vegetariano");
+  expect((await page.request.patch(guest, { headers, data: { allergies: "Nuez y mariscos" } })).ok()).toBeTruthy();
+  await dialog.getByRole("button", { name: /Guardar/ }).click();
+  await expect(dialog.getByRole("alert")).toContainText("cambió mientras la editabas");
+  await expect(dialog.getByLabel(/Alergias/)).toHaveValue("Nuez y mariscos");
+});
+
+test("B02: nada se pierde si la red traga la respuesta, si se recarga enseguida o si se sale sin guardar", async ({ page }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const ev = await withGuests(page, headers, salonDay(153), "Salón Gran Imperial");
+  const status = page.getByTestId("b02-guardado");
+  const count = page.getByTestId("b02-contadores");
+  const round = page.getByRole("button", { name: "Agregar mesa: Redonda" });
+  await page.goto(`/eventos/${ev.id}/croquis`);
+  await expect(status).toHaveText("Todo guardado");
+
+  let lost = false;
+  await page.route("**/layout", async (r) => {
+    if (r.request().method() !== "PUT" || lost) return r.continue();
+    lost = true;
+    await r.fetch(); // el servidor lo guarda, pero la respuesta no llega
+    await r.abort();
+  });
+  await round.click();
+  await expect(status).toHaveText("Sin guardar");
+  await page.getByRole("button", { name: "Agregar: Escenario" }).click();
+  await expect(status).toHaveText("Todo guardado", { timeout: 10_000 });
+  await expect(page.getByText(/Alguien más/)).toHaveCount(0);
+  await expect(page.getByLabel("Ver la ficha de").locator("option")).toHaveText(["Elige una mesa o elemento", /^Mesa/, "Escenario"]);
+  await page.unroute("**/layout");
+
+  await round.click();
+  await page.reload();
+  await expect(count).toContainText("2 mesas montadas");
+
+  await page.route("**/layout", (r) => (r.request().method() === "PUT" ? r.abort() : r.continue()));
+  await round.click();
+  await expect(status).toHaveText("Sin guardar");
+  const out = page.getByRole("navigation", { name: "Ruta" }).getByRole("link", { name: "Eventos" });
+  await out.click();
+  const ask = page.getByRole("alertdialog", { name: "Hay cambios sin guardar" });
+  await ask.getByRole("button", { name: "Cancelar" }).click();
+  await out.click();
+  await ask.getByRole("button", { name: "Salir" }).click();
+  await expect(page).toHaveURL(/\/eventos$/);
+  await page.unroute("**/layout");
+  await page.goto(`/eventos/${ev.id}/croquis`);
+  await expect(count).toContainText("3 mesas montadas");
+  await expect(status).toHaveText("Todo guardado");
 });

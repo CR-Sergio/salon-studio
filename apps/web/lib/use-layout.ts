@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type EventLayout } from "@/lib/api";
+import { api, ApiError, type EventLayout, type GuestRow } from "@/lib/api";
 import { type Plan, samePlan } from "@/lib/layout-geometry";
 
 const SAVE_MS = 500;
@@ -7,6 +7,7 @@ const RETRY_MS = 4000;
 const CHANGED = "Alguien más cambió el croquis. Se cargó la versión más reciente";
 const MAX_UNDO = 50;
 const KEEPALIVE_BYTES = 60_000; // el navegador rechaza más de 64 KB al salir de la página
+const OFFLINE = "No se pudo guardar el croquis. Se vuelve a intentar solo";
 const EMPTY: Plan = { tables: [], elements: [] };
 
 const planOf = (l: EventLayout): Plan => ({
@@ -15,6 +16,9 @@ const planOf = (l: EventLayout): Plan => ({
     : [])),
   elements: l.elements.map((e) => ({ kind: e.kind, name: e.name, x_m: e.x_m, y_m: e.y_m, length_m: e.length_m, width_m: e.width_m, rotation_deg: e.rotation_deg })),
 });
+const temporary = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
+/** `crypto.randomUUID` no existe al abrir el portal por la IP de la red local (http). */
+const uuid = () => "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
 const tidy = (p: Plan): Plan => ({ ...p, tables: [...p.tables].sort((a, b) => a.number - b.number) });
 
 /** La que sigue de la más alta; si la lista ya usa la 9999, la primera libre. */
@@ -38,6 +42,11 @@ export function useLayout(eventId: string) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const again = useRef<() => Promise<boolean>>(async () => false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const [screen] = useState(uuid);
+  const seq = useRef(0);
+  const sentTables = useRef(new Set<number>()); // las que quizá ya guardó el servidor sin que llegara la respuesta
+  const draftKey = `croquis:${eventId}`;
 
   const mounted = useRef(true);
   const retrying = useRef(false);
@@ -69,20 +78,53 @@ export function useLayout(eventId: string) {
     if (!editing) show(planOf(next));
   }, [show, replace]);
 
+  /** `save` identifica a esta pantalla: si la red pierde una respuesta, el servidor reconoce que quien repite es la misma. */
+  const bodyOf = useCallback((sent: Plan) => {
+    const { layout: base, plan: before } = saved.current!;
+    const kept = new Set(sent.tables.map((t) => t.number));
+    const removed = [...new Set([...before.tables.map((t) => t.number), ...sentTables.current])].filter((n) => !kept.has(n));
+    kept.forEach((n) => sentTables.current.add(n));
+    return JSON.stringify({ version: base.version, save: { screen, seq: ++seq.current }, ...sent, removed });
+  }, [screen]);
+  const put = useCallback((body: string) => api<EventLayout>(`/events/${eventId}/layout`, { method: "PUT", body, keepalive: body.length < KEEPALIVE_BYTES }), [eventId]);
+
   const save = useCallback(async () => {
     while (isDirty()) {
-      const { layout: base, plan: before } = saved.current!;
       const sent = planRef.current;
-      const kept = new Set(sent.tables.map((t) => t.number));
-      const body = JSON.stringify({ version: base.version, ...sent, removed: before.tables.map((t) => t.number).filter((n) => !kept.has(n)) });
-      const next = await api<EventLayout>(`/events/${eventId}/layout`, { method: "PUT", body, keepalive: body.length < KEEPALIVE_BYTES });
+      const next = await put(bodyOf(sent));
+      sentTables.current.clear();
       if (planRef.current === sent) planRef.current = planOf(next);
       const editing = planRef.current;
       saved.current = { layout: next, plan: planOf(next) };
       setLayout(next);
       show(editing);
     }
-  }, [eventId, show]);
+  }, [put, bodyOf, show]);
+
+  /** Al salir no se puede esperar la fila: se manda el plano final y se deja una copia, que se repite al volver a abrir el croquis. */
+  const leave = useCallback(() => {
+    if (!isDirty()) return;
+    const body = bodyOf(planRef.current);
+    try { sessionStorage.setItem(draftKey, body); } catch { /* sin espacio: queda el envío de abajo */ }
+    put(body).then(() => { if (sessionStorage.getItem(draftKey) === body) sessionStorage.removeItem(draftKey); }).catch(() => undefined);
+  }, [bodyOf, put, draftKey]);
+
+  const load = useCallback(async () => {
+    const draft = sessionStorage.getItem(draftKey);
+    if (draft) {
+      try {
+        const next = await put(draft);
+        sessionStorage.removeItem(draftKey);
+        return replace(next);
+      } catch (e) {
+        if (!temporary(e)) {
+          sessionStorage.removeItem(draftKey);
+          setError(`Tu último cambio no se guardó. ${(e as ApiError).message}`);
+        }
+      }
+    }
+    await reload();
+  }, [draftKey, put, replace, reload]);
 
   /** Guarda lo pendiente y luego hace `step`. Si el servidor lo rechaza, vuelve a lo que él tiene; si es la red, conserva lo que se ve y reintenta. */
   const inOrder = useCallback((step?: () => Promise<void>): Promise<boolean> => {
@@ -95,9 +137,10 @@ export function useLayout(eventId: string) {
         await step?.();
         return true;
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : "No se pudo guardar el croquis");
-        if (e instanceof ApiError && e.status > 0 && e.status < 500) await reload().catch(() => undefined);
-        else if (isDirty() && mounted.current) {
+        let failed = temporary(e);
+        if (!failed) await reload().then(() => sentTables.current.clear()).catch(() => { failed = true; });
+        setError(failed ? OFFLINE : (e as ApiError).message);
+        if (failed && isDirty() && mounted.current) {
           retrying.current = true;
           clearTimeout(timer.current);
           timer.current = setTimeout(() => void again.current(), RETRY_MS);
@@ -118,16 +161,24 @@ export function useLayout(eventId: string) {
   }, [inOrder]);
 
   useEffect(() => {
-    reload().catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el croquis"));
-  }, [reload]);
+    load().catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el croquis"));
+  }, [load]);
 
   useEffect(() => {
     mounted.current = true;
     const flush = () => { if (isDirty()) void inOrder(); };
-    window.addEventListener("pagehide", flush);
+    window.addEventListener("pagehide", leave);
     window.addEventListener("online", flush);
-    return () => { mounted.current = false; window.removeEventListener("pagehide", flush); window.removeEventListener("online", flush); flush(); };
-  }, [inOrder]);
+    window.addEventListener("pageshow", flush);
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+      window.removeEventListener("pagehide", leave);
+      window.removeEventListener("online", flush);
+      window.removeEventListener("pageshow", flush);
+      leave();
+    };
+  }, [inOrder, leave]);
 
   const change = useCallback((edit: (current: Plan) => Plan) => {
     const previous = planRef.current;
@@ -169,12 +220,14 @@ export function useLayout(eventId: string) {
   const placed = new Set(plan.tables.map((t) => t.number));
   return {
     layout, plan, saving, error, setError, change, seatedAt,
-    dirty: isDirty(), reloads,
+    dirty: isDirty(), reloads, seating: layout?.tables.map((t) => `${t.number}:${t.seated}`).join() ?? "",
     pending: layout?.tables.filter((t) => !t.placed && !placed.has(t.number)) ?? [],
     nextNumber: freeNumber(new Set([...placed, ...(layout?.tables.map((t) => t.number) ?? [])])),
     undo: history.past.length ? () => step("undo") : null,
     redo: history.future.length ? () => step("redo") : null,
-    seat: (guestIds: string[], table: number | null) => act("seating", { guest_ids: guestIds, table_number: table }),
+    /** `seen`: si alguien más ya movió a uno de ellos, el servidor lo dice en vez de quitárselo. */
+    seat: (guests: GuestRow[], table: number | null) =>
+      act("seating", { guest_ids: guests.map((g) => g.id), table_number: table, seen: Object.fromEntries(guests.map((g) => [g.id, g.table_number])) }),
     autoSeat: () => act<EventLayout & { assigned_people: number; unassigned_people: number }>("auto-seat"),
   };
 }

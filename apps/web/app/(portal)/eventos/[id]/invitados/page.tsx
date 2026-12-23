@@ -264,7 +264,7 @@ export default function GuestsPage() {
         <p className="p-4 text-on-surface-variant">Mostrando {shown.length} de {plural(guests.length, "fila", "filas")} ({people()} personas)</p>
       </section>
 
-      <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)}
+      <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)} onStale={edit}
         onSaved={(g) => {
           setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
           // Q25: confirmar a mano manda el pase por WhatsApp; si no sale, B01 lo marca "sin pase enviado"

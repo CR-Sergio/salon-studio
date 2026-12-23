@@ -8,7 +8,7 @@ import { inputCls } from "./LeadForm";
 // B03 · corregir una fila (SPRINT11_DISENO §6.1): grupo, mesa, alergias, silla, pases y reparto. Con CONFIRMED, cambiar los
 // pases prellena el reparto (quita de los otros platillos y ajusta el del grupo) para que sume (R6). La respuesta del invitado
 // no se edita aquí: la acción "Confirmar / Declinar" del salón (Q25) pasa por la misma regla del RSVP, sin fecha límite.
-type Props = { eventId: string; guest: GuestRow | null; menu: MenuOption[]; onClose: () => void; onSaved: (g: GuestRow) => void };
+type Props = { eventId: string; guest: GuestRow | null; menu: MenuOption[]; onClose: () => void; onSaved: (g: GuestRow) => void; onStale: (g: GuestRow) => Promise<void> };
 
 function refill(counts: Record<string, number>, group: string | null, size: number): Record<string, number> {
   const next = { ...counts };
@@ -24,17 +24,19 @@ function refill(counts: Record<string, number>, group: string | null, size: numb
   return Object.fromEntries(Object.entries(next).filter(([, n]) => n > 0));
 }
 
-export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Props) {
+export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStale }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState<GuestRow | null>(guest);
   const [dish, setDish] = useState(menu[0]?.code ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
+  const shown = useRef<string | null>(null);
 
   useEffect(() => {
     setForm(guest);
-    setError("");
+    if (guest?.id !== shown.current) setError(""); // la misma fila recargada conserva su aviso
+    shown.current = guest?.id ?? null;
     setDish(guest?.selected_menu ?? menu[0]?.code ?? "");
     const d = ref.current;
     if (guest && d && !d.open) d.showModal();
@@ -52,6 +54,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Prop
       onSaved(await fn());
       onClose();
     } catch (e) {
+      if (e instanceof ApiError && e.code === "GUEST_CHANGED" && guest) await onStale(guest);
       setError(e instanceof ApiError ? e.message : "No se pudo guardar");
     } finally {
       setBusy(false);
@@ -60,10 +63,12 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved }: Prop
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    // Solo lo que se cambió: mientras tanto el bot pudo anotar una alergia o alguien pudo moverlo de mesa en el croquis
+    // Solo lo que se cambió, con lo que se veía: si el bot anotó una alergia o alguien lo movió de mesa mientras tanto, el servidor avisa
     const body: Record<string, unknown> = {};
     for (const k of ["group_name", "table_number", "allergies", "needs_high_chair", "party_size"] as const) if (form[k] !== guest?.[k]) body[k] = form[k];
     if (confirmed && ("party_size" in body || JSON.stringify(form.menu_counts) !== JSON.stringify(guest?.menu_counts))) body.menu_counts = form.menu_counts;
+    const looked = new Set([...Object.keys(body), ...("party_size" in body || "menu_counts" in body ? ["party_size", "menu_counts", "rsvp_status"] : [])]) as Set<keyof GuestRow>;
+    body.seen = Object.fromEntries([...looked].map((k) => [k, guest?.[k]]));
     run(() => api<GuestRow>(`/events/${eventId}/guests/${form.id}`, { method: "PATCH", body: JSON.stringify(body) }));
   };
   const rsvp = (action: "CONFIRM" | "DECLINE") =>
