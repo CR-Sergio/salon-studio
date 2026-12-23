@@ -516,11 +516,16 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 | Tipo de evento que la empresa no ofrece | El bot no aparta la fecha: pasa la conversación a un asesor. *Pendiente de MrM: si prefiere que el bot diga que no hacen ese evento* | broker `tests/test_bot_empresa_personalizada.py` |
 | Logo casi blanco | Se rechaza con un aviso, porque no se vería en la propuesta ni en el PDF, que son blancos | `app/branding.py` |
 | Módulo de invitados apagado | Quien escribe pasa al bot comercial, y un toque viejo ya no cambia la confirmación | `app/routers/guest_tools.py`, `tests/test_marca_en_invitados.py` |
+| Cliente que ya venía de un tipo que se deja de ofrecer | Conserva su cotización y su apartado, y el bot lo sigue atendiendo | `tests/test_company_config.py` |
 | Empresa sin recintos | El bot pasa la conversación a un asesor, sin decir que la fecha está ocupada | broker `tests/test_bot_empresa_personalizada.py` |
 | Conceptos de la plantilla | Entran al catálogo en $0 y fuera del cotizador hasta tener precio | `app/company_templates.py` |
 | Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla» hasta que alguien los cambia; los colores de la plantilla no cuentan como marca lista. Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
 | Punto de partida | Una empresa nueva nace de una plantilla de giro o copia cómo trabaja otra (sin marca, contacto ni precios) | `app/plataforma/page.tsx` |
 | Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe solo cambia de precio: manda el SKU y, si la fila no trae, el nombre. El mismo nombre con otro SKU es un concepto nuevo, salvo que sea uno de la plantilla todavía sin precio, que además toma la unidad y la categoría de la lista. Si la clave es de un concepto de la plantilla sin precio y el nombre es otro, entra como concepto nuevo con otra clave; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
+
+**Medición final (23/12/2026), mismo guion.** Los 38 ajustes quedan a 2 clics o menos (1.87 en promedio). Configurar la empresa ficticia pide 41 clics, 3 desplazamientos y unos 4.8 minutos estimados (KLM).
+
+**Revisión.** Se hicieron las 3 rondas del tope, cada una con seis cazadores y el revisor de zona roja. Todo lo alto y medio que causó este cambio se corrigió; el revisor final dio PASA. Los errores que ya existían quedan en issues `[R6·…]`.
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
 - Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
