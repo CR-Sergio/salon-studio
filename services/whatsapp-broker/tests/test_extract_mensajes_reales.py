@@ -129,3 +129,14 @@ def test_somos_250_mas_o_menos():
     ("entre 80 y 100", 100), ("de 10 a 12", None), ("10-12", None), ("1500$", None), ("100%", None), ("llegamos en unos 20 min", None), ("entre 200 y 250 mil", None), ("unos 200 a 250 mil", None)])
 def test_respuestas_cortas_al_numero_de_invitados(text, guests):
     assert commercial.extract(text, TODAY).get("guest_count") == guests
+
+
+@pytest.mark.parametrize("text", ["- Boda\n- unos 250\n- 18:00 a 23:00\n- presupuesto 400 mil", "boda - unos 250 - 18:00 hrs - presupuesto 400 mil", "unos 250 - 20/03",
+                                  "- unos 250\n- 12 pm", "- unos 250\n- 55 1234 5678", "- unos 250\n- 2027", "unos 250 a 18:00", "somos 250 - 1800 hrs", "unos 250\n500 pesos"])
+def test_lo_que_sigue_a_los_invitados_no_es_un_rango(text):
+    assert commercial.extract(text, TODAY)["guest_count"] == 250
+
+
+@pytest.mark.parametrize("text", ["2026-2027", "2027 o 2028", "1800 a 2300", "10 a 12"])
+def test_anios_y_horas_no_son_un_rango_de_invitados(text):
+    assert "guest_count" not in commercial.extract(text, TODAY)

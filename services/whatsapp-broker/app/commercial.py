@@ -160,9 +160,9 @@ def _guests(t: str, wanted: bool) -> tuple[int | None, str]:
     else:
         rest = HEADCOUNT.sub("#", t)
         few = r"unos?" + (r"|unas|somos|seremos|seriamos|serian|aprox\w*" if wanted else "")
-        m = re.search(rf"\b(?:{few})\s+(?:\d{{2,4}}\s*(?:a|o|-)\s*)?(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|{NOT_PEOPLE})|{EXTRA})",
+        m = re.search(rf"\b(?:{few})\s+(?:\d{{3}} (?:a|o) (?=\d{{3}}\b))?(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn|{NOT_PEOPLE})|{EXTRA})",
                       RANGE.sub("", t)) or \
-            (re.fullmatch(r"\s*(?:como\s+)?(?:entre\s+\d{2,4}\s+y\s+|(?:de\s+)?\d{3,4}\s*(?:a|o|-)\s*)?(\d{2,4})\s*(?:mas\s*(?:o|/)\s*menos)?[^\w$%]*", t) if wanted else None)
+            (re.fullmatch(r"\s*(?:como\s+)?(?:entre\s+\d{2,4}\s+y\s+|(?:de\s+)?\d{3}[ \t]*(?:a|o|-)[ \t]*(?=\d{3}\b))?(\d{2,4})\s*(?:mas\s*(?:o|/)\s*menos)?[^\w$%]*", t) if wanted else None)
         found = valid(m.start(), m[1]) if m else []
     if not wanted and "?" in t and not re.search(r"\b(?:somos|seremos|seriamos|fueramos|serian)\b", t):
         found = []
