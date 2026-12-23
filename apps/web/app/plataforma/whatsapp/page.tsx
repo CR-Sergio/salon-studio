@@ -60,9 +60,9 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
   const meta = channels.find((c) => c.provider === "META_CLOUD");
   return (
     <article ref={card} tabIndex={-1} className={`scroll-mt-4 space-y-3 rounded-card border bg-surface p-5 shadow-card ${focused ? "border-gold ring-2 ring-gold/60" : "border-outline"}`} aria-label={`WhatsApp de ${tenant.name}`}>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-card text-on-surface">{tenant.name}</h2>
-        <button type="button" onClick={() => setEditing(!editing)} className="rounded-control border border-outline px-3 py-1.5 font-semibold hover:bg-surface-low">
+        <button type="button" onClick={() => setEditing(!editing)} className="whitespace-nowrap rounded-control border border-outline px-3 py-1.5 font-semibold hover:bg-surface-low">
           {meta ? "Cambiar credenciales" : "Conectar número de Meta"}
         </button>
       </div>
@@ -126,7 +126,8 @@ export default function WhatsAppPanelPage() {
         {deadError ? <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{deadError}</p>
           : dead === null ? <p className="text-on-surface-variant">Cargando…</p>
           : dead.length === 0 ? <p className="text-on-surface-variant">Sin mensajes fallidos.</p> : (
-          <table className="w-full rounded-card border border-outline bg-surface text-left shadow-card">
+          <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
+          <table className="w-full text-left">
             <thead className="bg-surface-low text-label uppercase">
               <tr><th className="p-3">Fecha</th><th className="p-3">Salón</th><th className="p-3">Teléfono</th><th className="p-3">Intentos</th><th className="p-3">Último error</th></tr>
             </thead>
@@ -139,6 +140,7 @@ export default function WhatsAppPanelPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
     </div>

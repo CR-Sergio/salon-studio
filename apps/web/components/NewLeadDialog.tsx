@@ -49,7 +49,7 @@ export function NewLeadDialog({ open, onClose }: { open: boolean; onClose: () =>
       ref={ref}
       onClose={onClose}
       aria-labelledby="new-lead-title"
-      className="w-full max-w-2xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50"
+      className="w-[calc(100%-2rem)] max-w-2xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50"
     >
       <form ref={formRef} onSubmit={onSubmit} className="space-y-5 p-6">
         <div className="flex items-start justify-between">

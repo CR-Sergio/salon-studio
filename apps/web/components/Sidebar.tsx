@@ -65,11 +65,11 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
             <ul className="flex flex-col gap-0.5">
               {section.items.map((item) => {
                 const active = item.href && pathname.startsWith(item.href);
-                const base = "flex h-10 items-center gap-3 rounded-control px-3 font-medium";
+                const base = "flex h-10 items-center gap-3 rounded-control border-l-2 px-3 font-medium";
                 if (item.module && !hasModule(item.module))
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed text-white/35`} title="Disponible en tu plan">
+                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/35`} title="Disponible en tu plan">
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                         <span className="material-symbols-outlined ml-auto text-base" aria-label="Disponible en tu plan">lock</span>
@@ -79,7 +79,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                 if (!item.href)
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed text-white/35`} title={`Disponible en ${item.when}`}>
+                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/35`} title={`Disponible en ${item.when}`}>
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                       </span>
@@ -92,8 +92,8 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                       aria-current={active ? "page" : undefined}
                       className={
                         active
-                          ? `${base} border-l-2 border-gold-soft bg-gold/25 font-bold text-gold-soft`
-                          : `${base} text-white/70 transition hover:bg-white/10 hover:text-white`
+                          ? `${base} border-gold-soft bg-gold/25 font-bold text-gold-soft`
+                          : `${base} border-transparent text-white/70 transition hover:bg-white/10 hover:text-white`
                       }
                     >
                       <span className={`material-symbols-outlined text-xl ${active ? "icon-fill" : ""}`} aria-hidden>

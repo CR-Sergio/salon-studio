@@ -25,7 +25,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
   const v = (k: keyof Lead) => (lead?.[k] ?? "") as string | number;
   const phoneless = lead?.phone === null; // llegó por WhatsApp con nombre de usuario
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Nombre o empresa *"><input name="first_name" required maxLength={200} defaultValue={v("first_name")} className={inputCls} /></Field>
       <Field label="Apellido / pareja"><input name="last_name" maxLength={200} defaultValue={v("last_name")} className={inputCls} /></Field>
       <Field label={phoneless ? "Teléfono (WhatsApp no lo muestra)" : "Teléfono (WhatsApp) *"}>
@@ -60,7 +60,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
         </select>
       </Field>
       <Field label="Puntuación (0-100)"><input name="score" type="number" min={0} max={100} defaultValue={v("score")} className={inputCls} /></Field>
-      <div className="col-span-2">
+      <div className="sm:col-span-2">
         <Field label="Próxima acción"><input name="next_action" defaultValue={v("next_action")} className={inputCls} /></Field>
       </div>
     </div>

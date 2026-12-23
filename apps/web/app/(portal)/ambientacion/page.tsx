@@ -191,11 +191,11 @@ function Ambiance() {
   const done = render?.status === "DONE" && render.image_url ? render : null;
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       {confirmDialog}
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div className="space-y-2">
-          <h1 className="font-display text-[40px] leading-[48px] text-on-surface">Ambientación IA</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Ambientación IA</h1>
           {quotation && location && (
             <span className="inline-flex items-center gap-2 rounded-full bg-gold-soft/60 px-3 py-1 text-label text-gold-ink">
               <span className="h-2 w-2 rounded-full bg-gold" aria-hidden />Cita de venta en vivo · {location.name}
@@ -237,7 +237,7 @@ function Ambiance() {
       {notice && <p role="status" className="mt-4 rounded-control bg-surface-high px-4 py-2 text-on-surface">{notice}</p>}
 
       <section aria-label="Zona y cámara" className="mt-5 flex flex-wrap items-center gap-3 rounded-card border border-outline/60 bg-surface p-4 shadow-card">
-        <label className="flex items-center gap-2 border-r border-outline/60 pr-4">
+        <label className="flex items-center gap-2 border-outline/60 xl:border-r xl:pr-4">
           <span className="material-symbols-outlined text-gold" aria-hidden>location_on</span>
           <select aria-label="Recinto" value={locationId} onChange={(e) => { setLocationId(e.target.value); setPhotoId(""); }} className={`${inputCls} h-9 w-auto font-semibold`}>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -256,7 +256,7 @@ function Ambiance() {
             );
           })}
         </div>
-        <label className="ml-auto flex items-center gap-2">
+        <label className="flex min-w-0 items-center gap-2 xl:ml-auto">
           <span className="text-on-surface-variant">Cámara:</span>
           <select aria-label="Cámara" value={photo?.id ?? ""} onChange={(e) => { setPhotoId(e.target.value); setRender(null); }} className={`${inputCls} h-10 w-64`}>
             {areaPhotos.map((p, i) => <option key={p.id} value={p.id}>{p.label || `Toma ${i + 1}`}</option>)}
@@ -346,9 +346,9 @@ function Ambiance() {
         </div>
 
         <aside aria-label={`Capas de la zona ${AREA_LABEL[area]}`} className="h-fit rounded-card border border-outline/60 bg-surface shadow-card">
-          <div className="flex items-center justify-between border-b border-outline/60 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-outline/60 px-5 py-4">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined" aria-hidden>layers</span>Capas de la zona</h2>
-            <button type="button" onClick={() => setSelected({})} className="flex items-center gap-1 text-label text-on-surface-variant hover:text-gold">
+            <button type="button" onClick={() => setSelected({})} className="flex items-center gap-1 whitespace-nowrap text-label text-on-surface-variant hover:text-gold">
               <span className="material-symbols-outlined text-base" aria-hidden>restart_alt</span>Restablecer base
             </button>
           </div>
@@ -387,7 +387,7 @@ function Ambiance() {
               <div className="grid grid-cols-2 gap-2">
                 {LIGHTING.map((l) => (
                   <button key={l.id} type="button" aria-pressed={lighting === l.id} onClick={() => setLighting(l.id)}
-                    className={`flex items-center gap-2 rounded-control border px-3 py-2 font-semibold ${lighting === l.id ? "border-gold bg-gold-soft/20 text-gold-ink" : "border-outline/60 hover:bg-surface-low"}`}>
+                    className={`flex items-center gap-2 rounded-control border px-3 py-2 text-left font-semibold ${lighting === l.id ? "border-gold bg-gold-soft/20 text-gold-ink" : "border-outline/60 hover:bg-surface-low"}`}>
                     <span className="material-symbols-outlined text-lg" aria-hidden>{l.icon}</span>{l.label}
                   </button>
                 ))}

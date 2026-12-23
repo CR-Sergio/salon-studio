@@ -95,14 +95,14 @@ export default function GuestsPage() {
   }
 
   const chip = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-label ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
+    `whitespace-nowrap rounded-full border px-3 py-1 text-label ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
 
   return (
     <main className="flex-1 space-y-6 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl text-on-surface">Lista de Invitados &amp; RSVP</h1>
-          <p className="max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
+          <p className="mt-2 max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
         </div>
         {open && <div className="flex flex-wrap gap-3">
           <label className={`flex cursor-pointer items-center gap-2 rounded-control border border-outline bg-surface px-4 py-2 font-semibold text-on-surface shadow-card hover:bg-surface-low ${busy ? "pointer-events-none opacity-60" : ""}`}>
@@ -146,10 +146,10 @@ export default function GuestsPage() {
         </details>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <section aria-labelledby="estatus-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <h2 id="estatus-title" className="text-card text-on-surface">Estatus general de confirmación</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {([["Total invitados", people(), "bg-surface-low text-on-surface"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
               ["Pendientes", people("PENDING"), "bg-[#FFF8E6] text-gold-ink"], ["No asistirán", people("DECLINED"), "bg-surface-low text-on-surface-variant"]] as const)
               .map(([label, n, cls]) => (
@@ -199,7 +199,7 @@ export default function GuestsPage() {
                 {g} ({guests.filter((x) => x.group_name === g).length})
               </button>
             ))}
-            <span className="mx-2 h-5 w-px bg-outline" />
+            <span className="mx-2 hidden h-5 w-px bg-outline 2xl:block" />
             {([["allergies", "Con alergias", (g: GuestRow) => !!g.allergies], ["chair", "Silla para bebé", (g: GuestRow) => g.needs_high_chair],
               ["no_table", "Sin mesa asignada", (g: GuestRow) => g.table_number === null]] as const).map(([f, label, test]) => (
               <button key={f} type="button" aria-pressed={flag === f} onClick={() => setFlag(flag === f ? "" : f)} className={chip(flag === f)}>
@@ -211,37 +211,37 @@ export default function GuestsPage() {
         <div className="relative overflow-x-auto"><table className="w-full text-left">
           <thead className="bg-surface-low text-label uppercase text-on-surface-variant">
             <tr>
-              <th className="px-4 py-3">Invitado / teléfono</th><th className="px-4 py-3">Grupo</th><th className="px-4 py-3">Pases</th>
-              <th className="px-4 py-3">Estado RSVP</th><th className="px-4 py-3">Platillo</th><th className="px-4 py-3">Mesa</th>
-              <th className="px-4 py-3">Alergias</th><th className="px-4 py-3">Silla bebé</th><th className="px-4 py-3">WhatsApp</th>
-              <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+              <th className="py-3 pl-4 pr-3">Invitado / teléfono</th><th className="px-3 py-3">Grupo</th><th className="px-3 py-3">Pases</th>
+              <th className="px-3 py-3">Estado RSVP</th><th className="px-3 py-3">Platillo</th><th className="px-3 py-3">Mesa</th>
+              <th className="px-3 py-3">Alergias</th><th className="px-3 py-3">Silla bebé</th><th className="px-3 py-3">WhatsApp</th>
+              <th className="sticky right-0 bg-surface-low px-2 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-outline/60">
             {shown.map((g) => (
               <tr key={g.id} data-testid="guest-row">
-                <td className="px-4 py-3">
+                <td className="min-w-40 py-3 pl-4 pr-3">
                   <p className={`font-semibold ${g.rsvp_status === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
                   <p className="text-label font-normal text-on-surface-variant">{g.phone}</p>
                 </td>
-                <td className="px-4 py-3">{g.group_name && <span className="rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
-                <td className="px-4 py-3">{g.party_size}</td>
-                <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-label ${STATUS_CLS[g.rsvp_status]}`}>{RSVP_LABEL[g.rsvp_status]}</span></td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
+                <td className="px-3 py-3">{g.party_size}</td>
+                <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[g.rsvp_status]}`}>{RSVP_LABEL[g.rsvp_status]}</span></td>
+                <td className="px-3 py-3">
                   {Object.keys(g.menu_counts).length ? (
                     menu.filter((m) => g.menu_counts[m.code]).map((m) => <p key={m.code}>{m.name} ×{g.menu_counts[m.code]}</p>)
                   ) : (
-                    <span className="italic text-on-surface-variant">Sin elección</span>
+                    <span className="whitespace-nowrap italic text-on-surface-variant">Sin elección</span>
                   )}
                 </td>
-                <td className="px-4 py-3">{g.table_number ? `Mesa ${g.table_number}` : <span className="rounded-control bg-surface-low px-2 py-1 text-label">Sin asignar</span>}</td>
-                <td className="px-4 py-3">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
-                <td className="px-4 py-3">{g.needs_high_chair ? "Sí" : "—"}</td>
-                <td className="px-4 py-3 text-label">
+                <td className="whitespace-nowrap px-3 py-3">{g.table_number ? `Mesa ${g.table_number}` : <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">Sin asignar</span>}</td>
+                <td className="px-3 py-3">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
+                <td className="px-3 py-3">{g.needs_high_chair ? "Sí" : "—"}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-label">
                   {g.invitation?.confirmed_at ? "Respondida" : g.invitation?.sent_at ? (g.invitation.delivered ? "Enviada" : "Enviando") : "Sin enviar"}
                   {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
                 </td>
-                <td className="px-4 py-3">
+                <td className="sticky right-0 bg-surface px-2 py-3">
                   {open && (
                     <button type="button" onClick={() => setEditing(g)} aria-label={`Editar a ${g.first_name}`} className="rounded-control p-2 hover:bg-surface-low">
                       <span className="material-symbols-outlined" aria-hidden>edit</span>

@@ -61,7 +61,7 @@ export default function ClosurePage() {
     return () => { current = false; clearTimeout(t); };
   }, [id, canClose, valid, body]);
 
-  if (!data) return <main className="flex-1 px-8 pt-6 text-on-surface-variant">{error || "Cargando…"}</main>;
+  if (!data) return <main className="flex-1 px-4 pt-6 md:px-8 text-on-surface-variant">{error || "Cargando…"}</main>;
   const { event } = data;
   const result = data.closure ?? preview;
   const owes = Number(data.balance) > 0;
