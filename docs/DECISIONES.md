@@ -551,7 +551,7 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 | Entradas mientras se cierra | A10 no cierra con un número de llegadas viejo: muestra el nuevo y pide confirmar otra vez | `tests/test_door.py` |
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
-- Quién usa la app de la puerta: hoy entra cualquier ADMIN o SALES del salón, y esa misma cuenta abre el CRM. ¿Quieres un usuario solo de recepción?
+- Quién usa la app de la puerta: hoy entra cualquier ADMIN o SALES del salón, y esa misma cuenta abre el CRM. ¿Quieres un usuario solo de recepción? Además, cerrar sesión en la web cierra también la del teléfono de la puerta con esa cuenta: las entradas quedan guardadas, pero ese teléfono deja de ver las otras puertas hasta volver a entrar.
 - Corregir una entrada registrada por error: hoy no se puede deshacer; se corrige la asistencia al cerrar el evento. ¿Quieres un botón para anularla?
 - Q19, dos puertas sin internet: cada teléfono solo conoce sus propias entradas, así que una fila puede entrar de más. Se registra y se avisa en el panel. ¿Basta con eso, o prefieres un solo teléfono cuando no hay red?
 - Si a un invitado se le cambia la mesa después de recibir su pase, el pase que ya tiene conserva la mesa anterior; la app de la puerta sí muestra la nueva. ¿Quieres que se le reenvíe solo?

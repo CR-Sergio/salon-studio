@@ -122,7 +122,7 @@ Van en el `.env` del servidor, **nunca en git ni en un chat**. Las claves de pro
 |---|---|
 | `APP_ENV` | `production` |
 | `WHATSAPP_SIMULATOR` | `0`. Con `1`, la app no arranca en producción |
-| `FEATURES_DISABLED` | Vacía para ofrecer todos los módulos. `.env.example` apaga `WHATSAPP_INVITADOS`: quítalo para usar el bot de invitados, también en el simulador |
+| `FEATURES_DISABLED` | Vacía para ofrecer todos los módulos. `.env.example` apaga `WHATSAPP_INVITADOS`: quítalo para usar el bot de invitados, también en el simulador. **Si tu `.env` es anterior a la Fase 4, quita de ahí `CROQUIS_2D,CHECKIN_QR`**: con ellos el croquis y la recepción siguen apagados |
 | `WEB_PUBLIC_URL` | `https://TU-DOMINIO`. De ahí salen los enlaces de propuestas y anfitriones; sin ella la app no arranca en producción |
 | `CORS_ORIGINS` | `https://TU-DOMINIO` |
 | `COOKIE_SECURE` | `1` |

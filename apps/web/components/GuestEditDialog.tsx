@@ -24,6 +24,8 @@ function refill(counts: Record<string, number>, group: string | null, size: numb
   return Object.fromEntries(Object.entries(next).filter(([, n]) => n > 0));
 }
 
+const served = (counts: Record<string, number> = {}) => JSON.stringify(Object.entries(counts).filter(([, n]) => n > 0).sort());
+
 export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStale }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState<GuestRow | null>(guest);
@@ -64,8 +66,8 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
   const seen = (fields: Iterable<keyof GuestRow>) => Object.fromEntries([...fields].map((k) => [k, guest?.[k]]));
   // Solo lo que se cambió, con lo que se veía: si el bot anotó una alergia o alguien lo movió de mesa mientras tanto, el servidor avisa
   const body: Record<string, unknown> = {};
-  for (const k of ["group_name", "table_number", "allergies", "needs_high_chair", "party_size"] as const) if (form[k] !== guest?.[k]) body[k] = form[k];
-  if (confirmed && ("party_size" in body || JSON.stringify(form.menu_counts) !== JSON.stringify(guest?.menu_counts))) body.menu_counts = form.menu_counts;
+  for (const k of ["group_name", "table_number", "allergies", "needs_high_chair", "party_size"] as const) if ((form[k] || null) !== (guest?.[k] || null)) body[k] = form[k];
+  if (confirmed && ("party_size" in body || served(form.menu_counts) !== served(guest?.menu_counts))) body.menu_counts = form.menu_counts;
   const unsaved = Object.keys(body).length > 0;
 
   const save = (e: React.FormEvent) => {

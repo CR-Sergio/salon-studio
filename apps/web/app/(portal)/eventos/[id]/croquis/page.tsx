@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { EventFinished } from "@/components/EventFinished";
 import type { Selection } from "@/components/floor/FloorPlan";
@@ -52,7 +52,9 @@ export default function LayoutPage() {
 function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
   const editor = useLayout(eventId);
   const { layout, plan, change, seatedAt, pending } = editor;
-  const [guests, setGuests] = useState<GuestRow[]>([]);
+  const [listed, setListed] = useState<GuestRow[] | null>(null);
+  const guests = listed ?? [];
+  const asked = useRef(0);
   const [menu, setMenu] = useState<MenuOption[]>([]);
   const [selection, choose] = useState<Selection>(null);
   const setSelection = useCallback((s: Selection) => { finishTyping(); choose(s); }, []);
@@ -61,7 +63,8 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
   const [confirm, confirmDialog] = useConfirm();
 
   const loadGuests = useCallback(() => {
-    api<GuestRow[]>(`/events/${eventId}/guests`, { cache: "no-store" }).then((all) => setGuests(all.filter((g) => g.rsvp_status !== "DECLINED"))).catch(() => undefined);
+    const mine = ++asked.current; // una respuesta vieja que llega tarde no pisa a la nueva
+    api<GuestRow[]>(`/events/${eventId}/guests`, { cache: "no-store" }).then((all) => { if (mine === asked.current) setListed(all.filter((g) => g.rsvp_status !== "DECLINED")); }).catch(() => undefined);
   }, [eventId]);
   useEffect(() => {
     api<EventDetails>(`/events/${eventId}/details`).then((d) => setMenu(d.menu_options)).catch(() => undefined);
@@ -155,7 +158,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
 
   async function seatThem(rows: GuestRow[], number: number | null) {
     const done = await editor.seat(rows, number);
-    if (done) setGuests((all) => all.map((g) => (rows.some((r) => r.id === g.id) ? { ...g, table_number: number } : g)));
+    if (done) setListed((all) => all && all.map((g) => (rows.some((r) => r.id === g.id) ? { ...g, table_number: number } : g)));
     loadGuests();
     return !!done;
   }
@@ -267,7 +270,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
               {element && <ElementEditor key={`${elementIndex} ${plan.elements.length}`} piece={element} room={room} editable={editable} onChange={(e) => setElement(e)}
                 onRemove={() => { edit((p) => ({ ...p, elements: p.elements.filter((_, i) => i !== elementIndex) })); setSelection(null); }} />}
             </div>
-            <UnseatedPanel empty={guests.length === 0} guests={waiting} menu={menu} table={table?.number ?? null} free={table ? table.seats - seatedAt(table.number) : 0} editable={editable} busy={editor.saving}
+            <UnseatedPanel loaded={listed !== null} empty={guests.length === 0} guests={waiting} menu={menu} table={table?.number ?? null} free={table ? table.seats - seatedAt(table.number) : 0} editable={editable} busy={editor.saving}
               canAuto={plan.tables.some((t) => t.shape !== "VIP")} onSeat={(g) => table && seat(g, table.number)} onAuto={autoSeat} />
           </div>
         </>

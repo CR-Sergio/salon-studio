@@ -7,6 +7,7 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0E1420",
     "ios": { "supportsTablet": true },
+    "android": { "allowBackup": false },
     "web": { "bundler": "metro", "output": "single" },
     "plugins": [
       ["expo-camera", { "cameraPermission": "La cámara lee el código QR del pase de cada invitado.", "recordAudioAndroid": false }],

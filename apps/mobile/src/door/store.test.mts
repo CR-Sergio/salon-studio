@@ -249,6 +249,9 @@ test("si el servidor no contesta a tiempo, la puerta sigue con la lista del tel�
   const start = Date.now();
   await store.refresh();
   assert.ok(Date.now() - start < 2_500);
+  const again = Date.now();
+  await store.refresh(); // al tocar «Registrar» no se vuelve a esperar
+  assert.ok(Date.now() - again < 500);
   assert.equal(await store.enter("a", 1, "QR"), "SAVED");
 });
 

@@ -78,18 +78,19 @@ test("B02: coloca a escala, arrastra, avisa del pasillo, sienta por grupo y se g
   await expect(page.getByTestId("b02-contadores")).toContainText("2 mesas montadas");
 });
 
-const shown: string[] = [];
+/** Los pases que ya recibió un teléfono en el simulador: guarda también los de otras pruebas. */
+async function passes(page: Page, headers: Headers, phone: string): Promise<string[]> {
+  const { messages } = (await (await page.request.get(`${API}/api/v1/whatsapp/simulator/messages?phone=${encodeURIComponent(phone)}`, { headers })).json()) as { messages: { direction: string; body: unknown }[] };
+  return JSON.stringify(messages.filter((m) => m.direction === "OUT")).match(/https?:[^"]+passes[^"]+/g) ?? [];
+}
 
-/** La imagen del pase que acaba de recibir el invitado por WhatsApp (simulador); el mismo teléfono guarda los de otras pruebas. */
-async function passImage(page: Page, headers: Headers, phone: string): Promise<string> {
-  type Msg = { direction: string; body: unknown };
+/** La imagen del pase que llega por WhatsApp después de `before`. */
+async function passImage(page: Page, headers: Headers, phone: string, before: string[]): Promise<string> {
   let url = "";
   await expect(async () => {
-    const { messages } = (await (await page.request.get(`${API}/api/v1/whatsapp/simulator/messages?phone=${encodeURIComponent(phone)}`, { headers })).json()) as { messages: Msg[] };
-    url = JSON.stringify(messages.filter((m) => m.direction === "OUT")).match(/https?:[^"]+passes[^"]+/g)?.find((u) => !shown.includes(u)) ?? "";
+    url = (await passes(page, headers, phone)).find((u) => !before.includes(u)) ?? "";
     expect(url).not.toBe("");
   }).toPass({ timeout: 20_000 });
-  shown.push(url);
   const image = await page.request.get(url);
   expect(image.ok()).toBeTruthy();
   return `data:image/png;base64,${(await image.body()).toString("base64")}`;
@@ -128,8 +129,9 @@ async function atTheDoor(page: Page, browser: Browser, headers: Headers) {
   const ev = await withGuests(page, headers, salonDay(), place);
   const confirm = async (name: string, dish: string) =>
     expect((await page.request.post(`${API}/api/v1/events/${ev.id}/guests/${ev.rows[name]}/rsvp`, { headers, data: { action: "CONFIRM", dish } })).ok()).toBeTruthy();
+  const before = await passes(page, headers, "81 5550 1001");
   await confirm("Familia López", "RES");
-  const lopez = await passImage(page, headers, "81 5550 1001");
+  const lopez = await passImage(page, headers, "81 5550 1001", before);
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "es-MX", permissions: ["camera"] });
   const door = await phone.newPage();
@@ -290,6 +292,11 @@ test("B03: corregir la mesa no borra la alergia que el invitado avisó mientras 
   await dialog.getByRole("button", { name: /Guardar/ }).click();
   await expect(dialog.getByRole("alert")).toContainText("cambió mientras la editabas");
   await expect(dialog.getByLabel(/Alergias/)).toHaveValue("Nuez y mariscos");
+
+  const decline = dialog.getByRole("button", { name: "No asistirá" });
+  await expect(decline).toBeEnabled();
+  await dialog.getByLabel(/^Grupo/).fill("Otro grupo");
+  await expect(decline).toBeDisabled(); // confirmar o declinar no se lleva por delante lo escrito
 });
 
 test("B02: nada se pierde si la red traga la respuesta, si se recarga enseguida o si se sale sin guardar", async ({ page }) => {

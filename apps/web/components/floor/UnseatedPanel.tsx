@@ -8,8 +8,8 @@ import { plural } from "@/lib/format";
 const people = (rows: GuestRow[]) => rows.reduce((a, g) => a + g.party_size, 0);
 
 // B02 · "Invitados sin asignar": por grupo, con "+" para sentar la fila completa en la mesa elegida
-export function UnseatedPanel({ empty, guests, menu, table, free, editable, busy, canAuto, onSeat, onAuto }: {
-  empty: boolean; guests: GuestRow[]; menu: MenuOption[]; table: number | null; free: number; editable: boolean; busy: boolean; canAuto: boolean;
+export function UnseatedPanel({ loaded, empty, guests, menu, table, free, editable, busy, canAuto, onSeat, onAuto }: {
+  loaded: boolean; empty: boolean; guests: GuestRow[]; menu: MenuOption[]; table: number | null; free: number; editable: boolean; busy: boolean; canAuto: boolean;
   onSeat: (g: GuestRow) => void; onAuto: () => void;
 }) {
   const [q, setQ] = useState("");
@@ -43,7 +43,7 @@ export function UnseatedPanel({ empty, guests, menu, table, free, editable, busy
         )}
       </div>
       <div className="max-h-[28rem] space-y-3 overflow-y-auto p-4">
-        {guests.length === 0 && <p className="text-on-surface-variant">{empty ? "Todavía no hay invitados: impórtalos en la lista del evento." : "Todos los invitados tienen mesa."}</p>}
+        {guests.length === 0 && <p className="text-on-surface-variant">{!loaded ? "Cargando invitados…" : empty ? "Todavía no hay invitados: impórtalos en la lista del evento." : "Todos los invitados tienen mesa."}</p>}
         {guests.length > 0 && groups.length === 0 && <p className="text-on-surface-variant">Nadie sin mesa coincide con la búsqueda.</p>}
         {groups.map(([name, rows]) => (
           <details key={name} open className="rounded-control border border-outline">

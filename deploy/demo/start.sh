@@ -28,7 +28,7 @@ psql() { as_pg $PG/psql -h 127.0.0.1 -v ON_ERROR_STOP=1 -qtA "$@"; }
 export APP_ENV=development WHATSAPP_SIMULATOR=1 COOKIE_SECURE=1 TRUSTED_PROXIES=127.0.0.1
 export WEB_PUBLIC_URL="$PUBLIC_URL" CORS_ORIGINS="$PUBLIC_URL"
 export DATABASE_URL=postgresql+psycopg://salon@127.0.0.1:5432/salon
-export FEATURES_DISABLED=CROQUIS_2D,CHECKIN_QR   # Fase 4: todavía no existen
+export FEATURES_DISABLED=   # vacía: todos los módulos
 
 (cd /app/services/core-api && REDIS_URL=redis://127.0.0.1:6379/0 WHATSAPP_BROKER_URL=http://127.0.0.1:8003 \
   exec /opt/core/bin/python /app/deploy/demo/demo_api.py) &

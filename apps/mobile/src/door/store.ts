@@ -41,6 +41,7 @@ const ROWS_PER_CHUNK = 500; // Android lee de su base en renglones de 2 MB como 
 const BATCH = 200; // el máximo de CheckInsIn
 const KEEP_DAYS = 3;
 const FRESH_MS = 1_500; // lo que se espera al servidor antes de dejar pasar a alguien
+const MUTE_MS = 5_000; // y si no contestó, lo que se tarda en volver a esperarlo: la fila no paga la espera en cada toque
 const STALE: Reply = { status: -1, body: null }; // contestó a una sesión que ya no es la de este teléfono
 const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], rejected: [], connection: "ONLINE", refusal: "", stuck: "", lastSync: null };
 
@@ -57,6 +58,7 @@ export function createStore(ports: Ports) {
   let skew = 0; // reloj del servidor − reloj del teléfono
   let syncs: Record<string, string> = {};
   let running: Promise<void> | null = null;
+  let muteSince = -Infinity;
   let writes: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const known = new Map<string, Door>(); // la lista más nueva que contestó el servidor, por evento
@@ -291,9 +293,10 @@ export function createStore(ports: Ports) {
     /** Trae lo que registraron las otras puertas antes de dejar pasar. Si no contesta a tiempo, decide la lista del teléfono. */
     async refresh(): Promise<void> {
       if (state.connection === "SIGNED_OUT" || state.connection === "REFUSED") return; // «Sin conexión» puede ser de hace 15 s: se intenta
+      if (ports.now() - muteSince < MUTE_MS) return;
       const latest = (running ?? Promise.resolve()).then(() => store.sync()); // la que ya corría pudo preguntar antes
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([latest, new Promise<void>((done) => { timer = setTimeout(done, FRESH_MS); })]);
+      await Promise.race([latest, new Promise<void>((done) => { timer = setTimeout(() => { muteSince = ports.now(); done(); }, FRESH_MS); })]);
       clearTimeout(timer);
     },
 
