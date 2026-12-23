@@ -152,7 +152,7 @@ export default function CatalogPage() {
               ))}
             </div>
           ) : (
-            <div className="overflow-hidden rounded-card border border-outline bg-surface shadow-card">
+            <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
               <table className="w-full text-left">
                 <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
                   <tr>
@@ -185,7 +185,7 @@ export default function CatalogPage() {
           )}
 
           {selected && (
-            <aside className="sticky top-0 self-start overflow-hidden rounded-card border border-outline bg-surface shadow-card" aria-label="Detalle del insumo">
+            <aside className="self-start overflow-hidden rounded-card max-lg:fixed max-lg:inset-x-4 max-lg:bottom-4 max-lg:z-30 max-lg:max-h-[80vh] max-lg:overflow-y-auto lg:sticky lg:top-0 border border-outline bg-surface shadow-card" aria-label="Detalle del insumo">
               <div className="flex items-center justify-between border-b border-outline/60 bg-surface-low px-5 py-3">
                 <span className="flex items-center gap-2 text-label uppercase tracking-wider">
                   <span className={`h-2 w-2 rounded-full ${selected.available_in_quoter ? "bg-success" : "bg-outline"}`} />

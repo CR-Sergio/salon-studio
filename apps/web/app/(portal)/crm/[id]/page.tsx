@@ -85,7 +85,7 @@ export default function LeadPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<Lead | null>(null); // el lead como estaba al abrir «Editar datos»
   const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
   const [notice, setNotice] = useState("");
   const [ask, confirmDialog] = useConfirm();
@@ -130,10 +130,10 @@ export default function LeadPage() {
   async function saveEdit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
-      const saved = await api<LeadWrite>(`/crm/leads/${id}`, { method: "PATCH", body: JSON.stringify(leadChanges(e.currentTarget, lead!)) });
+      const saved = await api<LeadWrite>(`/crm/leads/${id}`, { method: "PATCH", body: JSON.stringify(leadChanges(e.currentTarget, editing!)) });
       setNotice("");
       setDuplicates(saved.possible_duplicates);
-      setEditing(false);
+      setEditing(null);
       refresh();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "No se pudo guardar");
@@ -239,9 +239,9 @@ export default function LeadPage() {
 
             {editing ? (
               <form onSubmit={saveEdit} className="space-y-4 p-5">
-                <LeadFormFields lead={lead} users={users} />
+                <LeadFormFields lead={editing} users={users} />
                 <div className="flex justify-end gap-3">
-                  <button type="button" onClick={() => setEditing(false)} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
+                  <button type="button" onClick={() => setEditing(null)} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
                   <button className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">Guardar cambios</button>
                 </div>
               </form>
@@ -289,7 +289,7 @@ export default function LeadPage() {
                   ))}
                 </dl>
                 {!archived && (
-                  <button type="button" onClick={() => setEditing(true)} className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-outline font-semibold hover:bg-surface-low">
+                  <button type="button" onClick={() => setEditing(lead)} className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-outline font-semibold hover:bg-surface-low">
                     <span className="material-symbols-outlined text-lg" aria-hidden>edit</span>
                     Editar datos
                   </button>

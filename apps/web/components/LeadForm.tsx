@@ -14,6 +14,10 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
   </label>
 );
 
+// El valor actual siempre es una opción: si la lista llega después de abrir el formulario, el select no se queda en «Sin definir»
+const withCurrent = <T extends { id: string }>(list: T[], id: string | null | undefined): (T | { id: string })[] =>
+  id && !list.some((x) => x.id === id) ? [{ id }, ...list] : list;
+
 // Campos del lead: SRS §4 LEADS + DEC P-1 · listas cerradas de DEC
 export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: User[] }) {
   const { locations } = usePortal();
@@ -39,7 +43,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
       <Field label="Recinto preferido">
         <select name="preferred_location_id" defaultValue={v("preferred_location_id")} className={inputCls}>
           <option value="">Sin definir</option>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          {withCurrent(locations, lead?.preferred_location_id).map((l) => <option key={l.id} value={l.id}>{"name" in l ? l.name : "El que ya tiene"}</option>)}
         </select>
       </Field>
       <Field label="Canal de origen">
@@ -51,7 +55,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
       <Field label="Responsable">
         <select name="assigned_user_id" defaultValue={v("assigned_user_id")} className={inputCls}>
           <option value="">Sin asignar</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+          {withCurrent(users, lead?.assigned_user_id).map((u) => <option key={u.id} value={u.id}>{"full_name" in u ? u.full_name : "Quien ya lo atiende"}</option>)}
         </select>
       </Field>
       <Field label="Puntuación (0-100)"><input name="score" type="number" min={0} max={100} defaultValue={v("score")} className={inputCls} /></Field>
@@ -74,7 +78,7 @@ export function leadPayload(form: HTMLFormElement) {
   ]);
 }
 
-// Solo lo que se cambió en el formulario: mientras estaba abierto, el bot pudo capturar otros datos del mismo lead
+// Solo lo que se cambió desde que se abrió el formulario (`lead`): mientras estaba abierto, el bot pudo capturar otros datos del mismo lead
 export function leadChanges(form: HTMLFormElement, lead: Lead) {
   const before = lead as unknown as Record<string, unknown>;
   return Object.fromEntries(Object.entries(leadPayload(form)).filter(([k, v]) => String(v ?? "") !== String(before[k] ?? "")));
