@@ -73,7 +73,7 @@ export function PhotoBank({ locationId }: { locationId: string }) {
       ) : (
         <>
           {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-4">
             {photos?.map((p) => <PhotoCard key={p.id} photo={p} locationId={locationId} onChange={load} />)}
             <UploadCard locationId={locationId} onUploaded={load} />
           </div>

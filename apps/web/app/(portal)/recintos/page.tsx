@@ -15,7 +15,7 @@ export default function LocationsPage() {
   const photoLocation = locations.find((l) => l.id === photosOf) ?? locations.find((l) => l.id === activeLocationId) ?? locations[0];
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div>
           <h1 className="font-display text-[32px] leading-10 text-on-surface">Recintos y zonas</h1>
@@ -63,7 +63,7 @@ export default function LocationsPage() {
                 <div>
                   <dt className="text-label">Aforo</dt>
                   <dd className="font-semibold text-on-surface">
-                    {loc.banquet_capacity ?? "—"} banq · {loc.cocktail_capacity ?? "—"} cóctel
+                    <span className="whitespace-nowrap">{loc.banquet_capacity ?? "—"} banq</span> · <span className="whitespace-nowrap">{loc.cocktail_capacity ?? "—"} cóctel</span>
                   </dd>
                 </div>
               </dl>
@@ -96,8 +96,8 @@ export default function LocationsPage() {
         <>
           {locations.length > 1 && (
             <label className="mt-8 flex items-center gap-2">
-              <span className="text-label text-on-surface-variant">Fotos del recinto</span>
-              <select value={photoLocation.id} onChange={(e) => setPhotosOf(e.target.value)} className={`${inputCls} w-auto`}>
+              <span className="whitespace-nowrap text-label text-on-surface-variant">Fotos del recinto</span>
+              <select value={photoLocation.id} onChange={(e) => setPhotosOf(e.target.value)} className={`${inputCls} max-w-xs`}>
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </label>
@@ -172,7 +172,7 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
   );
 
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="loc-title" className="w-full max-w-lg rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+    <dialog ref={ref} onClose={onClose} aria-labelledby="loc-title" className="w-[calc(100%-2rem)] max-w-lg rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
       {location && (
         <form key={existing?.id ?? "new"} onSubmit={onSubmit} className="space-y-5 p-6">
           <div className="flex items-start justify-between">
@@ -181,15 +181,15 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
               <span className="material-symbols-outlined" aria-hidden>close</span>
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            {label("Nombre *", <input name="name" required maxLength={200} defaultValue={existing?.name} className={inputCls} />, "col-span-2")}
-            {label("Dirección", <input name="address" defaultValue={existing?.address ?? ""} className={inputCls} />, "col-span-2")}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {label("Nombre *", <input name="name" required maxLength={200} defaultValue={existing?.name} className={inputCls} />, "sm:col-span-2")}
+            {label("Dirección", <input name="address" defaultValue={existing?.address ?? ""} className={inputCls} />, "sm:col-span-2")}
             {label("Latitud", <input name="lat" type="number" step="any" min={-90} max={90} defaultValue={existing?.lat ?? ""} className={inputCls} />)}
             {label("Longitud", <input name="lng" type="number" step="any" min={-180} max={180} defaultValue={existing?.lng ?? ""} className={inputCls} />)}
-            <p className="col-span-2 text-label text-on-surface-variant">Latitud y longitud van juntas (por ejemplo 25.6714, -100.3093). Se guardan en PostGIS.</p>
+            <p className="sm:col-span-2 text-label text-on-surface-variant">Latitud y longitud van juntas (por ejemplo 25.6714, -100.3093). Se guardan en PostGIS.</p>
             {label("Aforo de banquete (personas)", <input name="banquet_capacity" type="number" min={0} step={1} defaultValue={existing?.banquet_capacity ?? ""} className={inputCls} />)}
             {label("Aforo de cóctel (personas)", <input name="cocktail_capacity" type="number" min={0} step={1} defaultValue={existing?.cocktail_capacity ?? ""} className={inputCls} />)}
-            {label("Superficie (m²)", <input name="area_m2" type="number" min={0} step="0.01" defaultValue={existing?.area_m2 ?? ""} className={inputCls} />, "col-span-2")}
+            {label("Superficie (m²)", <input name="area_m2" type="number" min={0} step="0.01" defaultValue={existing?.area_m2 ?? ""} className={inputCls} />, "sm:col-span-2")}
             {label("Largo (m)", <input name="length_m" type="number" min={0} step="0.01" defaultValue={existing?.length_m ?? ""} className={inputCls} />)}
             {label("Ancho (m)", <input name="width_m" type="number" min={0} step="0.01" defaultValue={existing?.width_m ?? ""} className={inputCls} />)}
           </div>

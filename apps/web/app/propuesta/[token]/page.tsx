@@ -126,15 +126,15 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         )}
 
         <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de la Propuesta</h2>
-            <span className="text-label font-normal text-on-surface-variant">{groups.length} {groups.length === 1 ? "sección" : "secciones"}</span>
+            <span className="whitespace-nowrap text-label font-normal text-on-surface-variant">{groups.length} {groups.length === 1 ? "sección" : "secciones"}</span>
           </div>
           <div className="mt-3 space-y-2">
             {groups.map(([cat, items], n) => (
               <details key={cat} open={n < 2} className="group rounded-control border border-outline">
                 <summary className="flex cursor-pointer list-none items-center gap-2 p-3">
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-gold-soft/50 text-label text-gold-ink">{n + 1}</span>
+                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gold-soft/50 text-label text-gold-ink">{n + 1}</span>
                   <span className="flex-1 font-semibold">{CATEGORY_LABEL[cat]}</span>
                   <span className="font-semibold">{bare(items.reduce((s, i) => s + Number(i.total), 0))}</span>
                   <span className="material-symbols-outlined text-lg transition group-open:rotate-180" aria-hidden>expand_more</span>
@@ -164,7 +164,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
             {p.cancellation_policy.map((t) => (
               <li key={t.min_days_before} className="flex justify-between gap-3 text-on-surface-variant">
                 <span>Desde {t.min_days_before} días antes del evento</span>
-                <span className="text-on-surface">{pct(String(t.refund_percentage))} de reembolso</span>
+                <span className="whitespace-nowrap text-on-surface">{pct(String(t.refund_percentage))} de reembolso</span>
               </li>
             ))}
           </ul>
@@ -181,7 +181,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
               className="flex min-h-touch w-full items-center justify-center gap-2 rounded-card bg-gold px-4 py-3 font-semibold text-white shadow-card hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
               <span className="material-symbols-outlined" aria-hidden>lock</span>{sending ? "Aceptando…" : "Aceptar propuesta y apartar la fecha"}
             </button>
-            <p className="flex items-center justify-center gap-1 rounded-control bg-gold-soft/30 px-3 py-2 text-center text-label font-normal text-gold-ink">
+            <p className="flex items-center justify-center gap-2 rounded-control bg-gold-soft/30 px-3 py-2 text-center text-label font-normal text-gold-ink">
               <span className="material-symbols-outlined text-sm" aria-hidden>lock_clock</span>Tu fecha queda apartada {p.hold_hours} h y se confirma al registrar tu anticipo.
             </p>
           </>
@@ -234,8 +234,8 @@ function Totals({ p, sum }: { p: Proposal; sum: number }) {
   rows.push([`IVA trasladado (${pct(b.tax.percentage)})`, cents(b.tax.amount)]);
   return (
     <div className="mt-4 space-y-1 border-t border-outline/60 pt-3">
-      {rows.map(([k, v]) => <p key={k} className="flex justify-between text-on-surface-variant"><span>{k}:</span><span className="text-on-surface">{v}</span></p>)}
-      <div className="mt-3 flex items-center justify-between rounded-control bg-navy p-4 text-white">
+      {rows.map(([k, v]) => <p key={k} className="flex justify-between gap-3 text-on-surface-variant"><span>{k}:</span><span className="whitespace-nowrap text-on-surface">{v}</span></p>)}
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-control bg-navy p-4 text-white">
         <div><p className="text-label uppercase text-gold-soft">Total inversión</p><p className="text-label font-normal text-white/70">Impuestos incluidos</p></div>
         <p className="text-right font-display text-2xl">{bare(b.total)}<span className="block text-label text-gold-soft">MXN</span></p>
       </div>
@@ -256,7 +256,7 @@ function Payments({ p }: { p: Proposal }) {
           <li key={x.kind} className={`rounded-control border p-3 ${i === 0 ? "border-gold ring-1 ring-gold" : "border-outline"}`}>
             <div className="flex justify-between gap-2 text-label">
               <span className={i === 0 ? "uppercase text-gold-ink" : ""}>Hito {i + 1} · {PAYMENT_KIND_LABEL[x.kind]} ({pct(x.percentage)})</span>
-              <span className="font-normal text-on-surface-variant">{x.due_date ? `${shortDate(x.due_date)}${x.due_label ? ` · ${x.due_label.toLowerCase()}` : ""}` : "Al confirmar"}</span>
+              <span className="text-right font-normal text-on-surface-variant">{x.due_date ? `${shortDate(x.due_date)}${x.due_label ? ` · ${x.due_label.toLowerCase()}` : ""}` : "Al confirmar"}</span>
             </div>
             <p className="mt-1 text-lg font-semibold">{cents(x.amount)}</p>
             {i === 0 && <p className="mt-1 text-label font-normal text-on-surface-variant">Confirma la fecha en exclusiva al registrarse.</p>}

@@ -85,19 +85,19 @@ export default function CrmPage() {
   }
 
   const chip = (active: boolean) =>
-    `rounded-md px-3 py-1 font-semibold transition ${active ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant hover:bg-surface/60 hover:text-on-surface"}`;
+    `whitespace-nowrap rounded-md px-3 py-1 font-semibold transition ${active ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant hover:bg-surface/60 hover:text-on-surface"}`;
   const select =
     "h-9 appearance-none rounded-control border border-outline bg-surface pl-3 pr-8 font-semibold focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold";
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
       {/* Encabezado y filtros */}
-      <div className="shrink-0 border-b border-outline/60 bg-background px-8 pb-4 pt-6">
-        <div className="flex items-start justify-between">
+      <div className="shrink-0 border-b border-outline/60 bg-background px-4 pb-4 pt-6 md:px-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <h1 className="font-display text-[32px] leading-10 text-on-surface">CRM de Leads</h1>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
                 <span className="h-1.5 w-1.5 rounded-full bg-gold-ink" />
                 {visible.length} leads en embudo
               </span>
@@ -118,49 +118,47 @@ export default function CrmPage() {
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-outline/60 pt-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 rounded-control border border-outline bg-surface-low p-1" role="group" aria-label="Tipo de evento">
-              <button type="button" aria-pressed={!eventType} className={chip(!eventType)} onClick={() => setEventType("")}>
-                Todos ({all.length})
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-outline/60 pt-3">
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-control border border-outline bg-surface-low p-1" role="group" aria-label="Tipo de evento">
+            <button type="button" aria-pressed={!eventType} className={chip(!eventType)} onClick={() => setEventType("")}>
+              Todos ({all.length})
+            </button>
+            {eventTypes.map(([t, n]) => (
+              <button key={t} type="button" aria-pressed={eventType === t} className={chip(eventType === t)} onClick={() => setEventType(t)}>
+                {EVENT_TYPE_LABEL[t]} ({n})
               </button>
-              {eventTypes.map(([t, n]) => (
-                <button key={t} type="button" aria-pressed={eventType === t} className={chip(eventType === t)} onClick={() => setEventType(t)}>
-                  {EVENT_TYPE_LABEL[t]} ({n})
-                </button>
-              ))}
-            </div>
-            <div className="h-6 w-px bg-outline" />
-            <div className="relative">
-              <select aria-label="Vendedor" className={select} value={seller} onChange={(e) => setSeller(e.target.value)}>
-                <option value="">Vendedor: Todos</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>{u.full_name}</option>
-                ))}
-              </select>
-              <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-sm text-on-surface-variant" aria-hidden>expand_more</span>
-            </div>
-            <div className="relative">
-              <select aria-label="Origen" className={select} value={source} onChange={(e) => setSource(e.target.value as LeadSource | "")}>
-                <option value="">Origen: Todos</option>
-                {sources.map(([s, n]) => (
-                  <option key={s} value={s}>{SOURCE_LABEL[s]} ({n})</option>
-                ))}
-              </select>
-              <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-sm text-on-surface-variant" aria-hidden>expand_more</span>
-            </div>
-            <div className="relative w-60">
-              <span className="material-symbols-outlined absolute left-2.5 top-2 text-base text-on-surface-variant" aria-hidden>filter_list</span>
-              <input
-                aria-label="Buscar prospecto"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar prospecto o empresa…"
-                className="h-9 w-full rounded-control border border-outline bg-surface pl-8 pr-3 focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold"
-              />
-            </div>
+            ))}
           </div>
-          <div className="flex items-center gap-1 rounded-control border border-outline bg-surface-low p-1">
+          <div className="hidden h-6 w-px bg-outline xl:block" />
+          <div className="relative">
+            <select aria-label="Vendedor" className={select} value={seller} onChange={(e) => setSeller(e.target.value)}>
+              <option value="">Vendedor: Todos</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>{u.full_name}</option>
+              ))}
+            </select>
+            <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-sm text-on-surface-variant" aria-hidden>expand_more</span>
+          </div>
+          <div className="relative">
+            <select aria-label="Origen" className={select} value={source} onChange={(e) => setSource(e.target.value as LeadSource | "")}>
+              <option value="">Origen: Todos</option>
+              {sources.map(([s, n]) => (
+                <option key={s} value={s}>{SOURCE_LABEL[s]} ({n})</option>
+              ))}
+            </select>
+            <span className="material-symbols-outlined pointer-events-none absolute right-2.5 top-2.5 text-sm text-on-surface-variant" aria-hidden>expand_more</span>
+          </div>
+          <div className="relative min-w-52 flex-1 sm:max-w-72">
+            <span className="material-symbols-outlined absolute left-2.5 top-2 text-base text-on-surface-variant" aria-hidden>filter_list</span>
+            <input
+              aria-label="Buscar prospecto"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar prospecto o empresa…"
+              className="h-9 w-full rounded-control border border-outline bg-surface pl-8 pr-3 focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold"
+            />
+          </div>
+          <div className="flex items-center gap-1 whitespace-nowrap rounded-control border border-outline bg-surface-low p-1 xl:ml-auto">
             <span className="flex items-center gap-1.5 rounded-md bg-surface px-3 py-1 font-bold text-gold shadow-card">
               <span className="material-symbols-outlined text-base" aria-hidden>view_kanban</span>
               Vista Kanban
@@ -174,7 +172,7 @@ export default function CrmPage() {
       </div>
 
       {/* Tablero */}
-      <main className="flex flex-1 items-start gap-5 overflow-x-auto bg-background p-8">
+      <main className="flex shrink-0 items-start gap-5 overflow-x-auto bg-background p-4 md:p-8 lg:min-h-0 lg:flex-1 lg:shrink">
         {loadError && (
           <div role="alert" className="rounded-card border border-error/30 bg-error-bg p-4 text-error">
             No se pudieron cargar los leads: {loadError}.{" "}
@@ -203,11 +201,11 @@ export default function CrmPage() {
                   const lead = all.find((l) => l.id === dragId);
                   if (lead) move(lead, stage.id);
                 }}
-                className={`flex max-h-full w-[280px] shrink-0 flex-col rounded-card border bg-surface-low transition ${
+                className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-card border bg-surface-low transition ${
                   overStage === stage.id ? "border-gold ring-2 ring-gold/30" : "border-outline/70"
                 }`}
               >
-                <div className="flex items-center justify-between rounded-t-card border-b border-outline/60 bg-surface-high/60 p-3.5">
+                <div className="flex items-center justify-between gap-2 whitespace-nowrap rounded-t-card border-b border-outline/60 bg-surface-high/60 p-3.5">
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${stage.dot}`} />
                     <h2 className="font-bold text-on-surface">{stage.label}</h2>
@@ -246,7 +244,7 @@ export default function CrmPage() {
           {notice}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -343,7 +341,7 @@ function LeadCard(props: {
             aria-label={`Mover ${name} a otra etapa`}
             value={lead.stage}
             onChange={(e) => props.onMove(e.target.value as Stage)}
-            className="mt-1 h-8 rounded-control border border-outline bg-surface px-2 text-label opacity-0 transition focus:opacity-100 group-hover:opacity-100"
+            className="mt-1 h-8 rounded-control border border-outline bg-surface px-2 text-label text-on-surface-variant"
           >
             {STAGES.map((s) => (
               <option key={s.id} value={s.id} disabled={s.id === "WON"}>

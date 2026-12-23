@@ -44,7 +44,7 @@ export default function DashboardPage() {
         <h2 className="text-on-surface-variant">{label}</h2>
         <span className="flex h-10 w-10 items-center justify-center rounded-control bg-surface-low text-gold"><span className="material-symbols-outlined" aria-hidden>{icon}</span></span>
       </div>
-      <p className="mt-4 font-display text-4xl text-on-surface">{value}</p>
+      <p className="mt-4 whitespace-nowrap font-display text-3xl text-on-surface md:text-2xl lg:text-3xl 2xl:text-4xl">{value}</p>
       <div className="mt-2 flex-1 text-label">{sub}</div>
       {href && <Link href={href} className="mt-4 border-t border-outline/60 pt-3 font-semibold text-gold hover:underline">Ver desglose →</Link>}
     </section>
@@ -55,10 +55,10 @@ export default function DashboardPage() {
     : null;
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
-          <h1 className="font-display text-[40px] leading-[48px] text-on-surface">{greeting}, {user.full_name.split(" ")[0]}.</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{greeting}, {user.full_name.split(" ")[0]}.</h1>
           <p className="mt-1 text-on-surface-variant">{venue ? `Resumen comercial y de eventos de ${venue}.` : "Resumen comercial y de eventos de tu salón."}</p>
         </div>
         <div className="flex items-center gap-2 rounded-card border border-outline bg-surface px-3 py-2 shadow-card" role="group" aria-label="Mes">
@@ -118,20 +118,20 @@ export default function DashboardPage() {
           <div className="mt-6 grid grid-cols-12 gap-6">
             <section className="col-span-12 overflow-hidden rounded-card border border-outline bg-surface shadow-card xl:col-span-8" aria-label="Próximos eventos">
               <div className="border-b border-outline/60 px-6 py-4">
-                <h2 className="text-xl font-bold">Próximos eventos <span className="ml-2 rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_events.length} confirmados</span></h2>
+                <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-bold">Próximos eventos <span className="whitespace-nowrap rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_events.length} confirmados</span></h2>
                 <p className="text-on-surface-variant">Eventos con anticipo cubierto.</p>
               </div>
               <ul className="divide-y divide-outline/60">
                 {data.upcoming_events.map((e) => {
                   const [ey, em, ed] = e.event_date.split("-");
                   return (
-                    <li key={e.id} className="flex items-center gap-5 px-6 py-4">
+                    <li key={e.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 px-6 py-4">
                       <div className="w-16 shrink-0 rounded-control border border-outline bg-surface-low py-1 text-center">
                         <p className="text-label uppercase text-on-surface-variant">{MONTHS[Number(em) - 1].slice(0, 3)}</p>
                         <p className="text-2xl font-bold leading-tight">{Number(ed)}</p>
                         <p className="text-label text-on-surface-variant">{ey}</p>
                       </div>
-                      <div className="flex-1">
+                      <div className="min-w-0 flex-1 basis-44">
                         <Link href={`/cotizador/${e.quotation_id}`} className="text-card hover:text-gold hover:underline">{e.title}</Link>
                         <p className="flex flex-wrap gap-x-4 text-on-surface-variant">
                           <span className="flex items-center gap-1"><span className="material-symbols-outlined text-base" aria-hidden>apartment</span>{e.location}</span>
@@ -139,7 +139,7 @@ export default function DashboardPage() {
                           {e.event_type && <span>{EVENT_TYPE_LABEL[e.event_type]}</span>}
                         </p>
                       </div>
-                      <span className={`rounded-full px-3 py-1 font-semibold ${STATUS_STYLE[e.payment_status] ?? "bg-surface-high"}`}>{e.payment_status}</span>
+                      <span className={`whitespace-nowrap rounded-full px-3 py-1 font-semibold ${STATUS_STYLE[e.payment_status] ?? "bg-surface-high"}`}>{e.payment_status}</span>
                     </li>
                   );
                 })}
@@ -148,9 +148,9 @@ export default function DashboardPage() {
             </section>
 
             <section className="col-span-12 rounded-card border border-outline bg-surface p-6 shadow-card xl:col-span-4" aria-label="Pagos vencidos o próximos">
-              <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-xl font-bold"><span className="h-2.5 w-2.5 rounded-full bg-error" aria-hidden />Pagos vencidos o próximos</h2>
-                <span className="rounded-full bg-error-bg px-3 py-0.5 font-semibold text-error">{data.payment_alerts.length} alertas</span>
+              <div className="flex items-start justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-xl font-bold"><span className="h-2.5 w-2.5 shrink-0 rounded-full bg-error" aria-hidden />Pagos vencidos o próximos</h2>
+                <span className="whitespace-nowrap rounded-full bg-error-bg px-3 py-0.5 font-semibold text-error">{data.payment_alerts.length} alertas</span>
               </div>
               <ul className="mt-4 space-y-3">
                 {data.payment_alerts.map((a) => (
@@ -162,11 +162,11 @@ export default function DashboardPage() {
                     <p className="text-label text-on-surface-variant">
                       <Link href={`/cotizador/${a.quotation_id}`} className="hover:underline">{a.quote_number}</Link> · {a.installment}
                     </p>
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className={`rounded-control px-2 py-1 text-label ${a.overdue ? "bg-surface text-error" : "bg-gold-soft text-gold-ink"}`}>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className={`whitespace-nowrap rounded-control px-2 py-1 text-label ${a.overdue ? "bg-surface text-error" : "bg-gold-soft text-gold-ink"}`}>
                         {a.overdue ? `Venció hace ${a.days} ${a.days === 1 ? "día" : "días"}` : a.days === 0 ? "Vence hoy" : `Vence en ${a.days} ${a.days === 1 ? "día" : "días"}`} ({shortDate(a.due_date)})
                       </span>
-                      <button type="button" disabled title="Los recordatorios se envían por WhatsApp en la Fase 3" className="cursor-not-allowed rounded-control border border-outline px-2 py-1 text-label opacity-60">
+                      <button type="button" disabled title="Los recordatorios se envían por WhatsApp en la Fase 3" className="cursor-not-allowed whitespace-nowrap rounded-control border border-outline px-2 py-1 text-label opacity-60">
                         Enviar recordatorio
                       </button>
                     </div>
