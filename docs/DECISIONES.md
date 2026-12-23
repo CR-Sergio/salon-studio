@@ -543,11 +543,11 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 | Tema | Cómo queda | Dónde |
 |---|---|---|
 | Correo de un anfitrión que ya es de otra persona (#52) | Liberar una cuenta nunca la borra si es la de otro cliente. Dos altas a la vez con el mismo correo se atienden una después de la otra | `app/hosts.py` |
-| Carácter NUL en un texto (#58) | Se quita al recibirlo, en el portal, en la carga de archivos y en WhatsApp. Antes daba error 500 o detenía el mensaje | `PlainText` en `app/schemas.py`; `_storable` en el broker |
+| Carácter NUL en un texto (#58) | En WhatsApp se quita y el mensaje sigue. En el alta y la edición de leads se contesta 422 y se dice qué campo es. Antes eran errores 500 | `PlainText` en `app/schemas.py`; `_storable` en el broker |
 | Mensaje que no salió (#74) | El cupo se devuelve al mes en que se cobró, aunque el fallo llegue el mes siguiente | `modules.record_usage`, `charged_at` |
 | Anticipo en A04 (#75) | Muestra el anticipo congelado con la propuesta, no el de las reglas de hoy | `app/routers/calendar.py` |
 | Número que pasa a otra persona (#80) | Un número vale para un contacto desde que se capturó: lo escrito antes desde ahí es de otra persona. Si la invitación ya está registrada con otro número, el toque se rechaza y se dice por qué | `activity.phone_captured_at`, `guest_tools.OTHER_NUMBER` |
-| Bot: qué entiende al calificar (#73, #83, #84) | Mesas, «adultos y niños», precio por persona, fechas sin año. Con dos fechas ofrece revisar la primera y menciona la otra. Se puede apartar escribiendo. Lo que habla de otro evento no cambia los datos | broker `app/commercial.py`, `tests/test_frases_al_calificar.py` |
+| Bot: qué entiende al calificar (#73, #83, #84) | Mesas, «adultos y niños», precio por persona, fechas sin año. Con dos fechas revisa la primera; si está ocupada, revisa la otra, y si está libre recuerda que puede revisar la segunda. Se puede apartar escribiendo. Lo que habla de otro evento no cambia los datos | broker `app/commercial.py`, `tests/test_frases_al_calificar.py` |
 | Bot: fecha ocupada que se libera (#81) | La vuelve a revisar cuando el cliente pregunta otra vez. Si está apartada por alguien más, dice que es un apartado y cuántas horas dura | `check-availability` (`held`) |
 | Bot: turno que no salió (#86) | Si la respuesta no se pudo mandar, el bot olvida lo que cambió en ese turno y no da por dicho algo que el cliente nunca leyó | `worker._forget_turn` |
 | Bot: estimado con nombres parecidos | Si «mesa» puede ser dos conceptos del catálogo, pregunta cuál en vez de elegir | `estimate-quote` (`choose`) |
