@@ -110,6 +110,15 @@ def _verify(channel, raw: bytes, signature: str | None) -> None:
         raise Rejected(401, "Firma inválida")
 
 
+def _storable(node):
+    """Sin lo que PostgreSQL no guarda (NUL y medios caracteres sueltos): un solo mensaje así perdería el lote entero en cada reintento."""
+    if isinstance(node, str):
+        return node.replace("\x00", "").encode("utf-8", "ignore").decode()
+    if isinstance(node, list):
+        return [_storable(n) for n in node]
+    return {_storable(k): _storable(v) for k, v in node.items()} if isinstance(node, dict) else node
+
+
 def _parse(msg: dict) -> tuple[str, dict]:
     kind = msg.get("type", "")
     if kind == "text":
@@ -138,6 +147,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
     if channel is None:  # mismo 401 que una firma mala: no revela qué números están registrados
         raise Rejected(401, "Firma inválida")
     _verify(channel, raw, signature)
+    payload = _storable(payload)
     new_ids: list[str] = []
     now = datetime.now(timezone.utc)
     with engine.begin() as conn:

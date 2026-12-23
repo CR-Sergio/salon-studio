@@ -2,6 +2,7 @@
 import uuid
 from dataclasses import dataclass
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Lead, LeadActivity, User
@@ -14,6 +15,15 @@ class SystemActor:
     tenant_id: uuid.UUID
     label: str
     id: None = None
+
+
+PHONE_EDITED = "PHONE"  # el vendedor cambió el teléfono: desde entonces ese número es de este cliente
+
+
+def phone_captured_at():
+    """Expresión SQL: desde cuándo se conoce el teléfono vigente de `Lead`."""
+    edited = select(func.max(LeadActivity.created_at)).where(LeadActivity.lead_id == Lead.id, LeadActivity.kind == PHONE_EDITED)
+    return func.coalesce(edited.correlate(Lead).scalar_subquery(), Lead.created_at)
 
 
 def log(db: Session, lead: Lead, user: User | SystemActor | None, kind: str, description: str) -> None:

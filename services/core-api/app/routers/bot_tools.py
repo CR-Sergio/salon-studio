@@ -17,7 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock, proposals
-from app.activity import SystemActor, log
+from app.activity import SystemActor, log, phone_captured_at
 from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
 from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Lead, LeadSource, LeadStage, Location,
@@ -164,7 +164,7 @@ def _lose_number(db: Session, contact: WaContact, phone: str, since: datetime) -
     Lo que se capturó después de que Meta avisó del cambio ya es de la otra persona."""
     of_others = select(WaContact.lead_id).where(WaContact.tenant_id == contact.tenant_id, WaContact.id != contact.id, WaContact.lead_id.is_not(None))
     for lead in db.scalars(select(Lead).where(Lead.tenant_id == contact.tenant_id, Lead.phone == phone,
-                                              (Lead.id == contact.lead_id) | (Lead.id.not_in(of_others) & (Lead.created_at < since)))).all():
+                                              (Lead.id == contact.lead_id) | (Lead.id.not_in(of_others) & (phone_captured_at() < since)))).all():
         lead.phone = None
         log(db, lead, None, "UPDATED", f"{BOT}: cambió de número de WhatsApp y el {phone} ya es de otra persona; falta su teléfono nuevo")
     db.execute(_guests_of_tenant(contact).where(Guest.phone == phone, Guest.created_at < since).values(phone=None, wa_contact_id=contact.id))

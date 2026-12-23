@@ -12,7 +12,7 @@ import json
 import secrets
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -80,9 +80,10 @@ async def authorize_send(request: Request, db: Session = Depends(get_db)):
         if e.status_code == status.HTTP_429_TOO_MANY_REQUESTS and (body.get("guest") or {}).get("purpose") in ("SURVEY", "CANCEL_NOTICE"):
             outgoing.skip(db, body["guest"])  # Q37: sin cupo no se reintenta
         raise
-    modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity)
+    charged_at = clock.now_utc()
+    modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=quantity, at=charged_at)
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "charged_at": charged_at.isoformat()}
 
 
 @internal.post("/send-failed")
@@ -95,7 +96,8 @@ async def send_failed(request: Request, db: Session = Depends(get_db)):
     else:
         from app.routers.guest_tools import unmark_sent  # diferido, como arriba
         unmark_sent(db, tenant.id, guest)
-        modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=-1)
+        charged_at = datetime.fromisoformat(body["charged_at"]) if body.get("charged_at") else None
+        modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=-1, at=charged_at)
     db.commit()
     return {"ok": True}
 

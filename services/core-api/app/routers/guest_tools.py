@@ -33,7 +33,7 @@ def event_phrase(db: Session, event: Event, host_names: str | None) -> str:
     return f"{EVENT_PHRASE.get(event.event_type, 'el evento')} de {host_names}" if host_names else f"el evento «{event.title}»"
 
 
-def not_found(what: str = "Invitado no encontrado") -> HTTPException:
+def not_found(what: str | dict = "Invitado no encontrado") -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, what)
 
 
@@ -122,6 +122,15 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     return guest_flow.RsvpOutcome(out.kind, out.reason, out.late_tap, new, tuple(messages))
 
 
+OTHER_NUMBER_TEXT = "Esta invitación ahora está registrada con otro número. Contesta desde ese número o escríbeles a los anfitriones."
+
+
+def _of_other_number(db: Session, tenant_id: uuid.UUID, invitation_id: uuid.UUID) -> bool:
+    """La invitación es de este salón, pero quien toca no escribe desde su número: al invitado se le volvió a importar con otro."""
+    return _serves_guests(db, tenant_id) and db.scalar(select(Invitation.id).join(Guest, Guest.id == Invitation.guest_id).join(
+        Event, Event.id == Guest.event_id).where(Invitation.id == invitation_id, Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED)) is not None
+
+
 @internal.post("/rsvp")
 async def rsvp(request: Request, db: Session = Depends(get_db)):
     """`{tenant_id, phone | contact_id, tap}`: la invitación debe ser de ese tenant y de quien escribe."""
@@ -134,6 +143,8 @@ async def rsvp(request: Request, db: Session = Depends(get_db)):
     found = db.execute(select(Guest.id, Event.tenant_id).join(Invitation, Invitation.guest_id == Guest.id)
                        .join(Event, Event.id == Guest.event_id).where(Invitation.id == tap.invitation_id, Guest.writes(body))).first()
     if found is None or found.tenant_id != tenant_id or not _serves_guests(db, tenant_id):  # sin el módulo no se le contestaría
+        if _of_other_number(db, tenant_id, tap.invitation_id):
+            raise not_found({"code": "OTHER_NUMBER", "invitation_id": str(tap.invitation_id), "message": OTHER_NUMBER_TEXT})
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)

@@ -102,6 +102,12 @@ def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
     return _survey_out(r.json())
 
 
+def _other_number(r: httpx.Response) -> dict | None:
+    """La invitación existe, pero se volvió a importar con otro número: se le explica a quien toca la anterior."""
+    detail = r.json().get("detail") if r.status_code == 404 else None
+    return detail if isinstance(detail, dict) and detail.get("code") == "OTHER_NUMBER" else None
+
+
 def on_tap(tenant_id: str, contact, reply_id: str) -> list[GuestOut]:
     if reply_id.startswith(SURVEY_TAP):
         r = core_client.surveys("tap", tenant_id, **address(contact), tap=reply_id)
@@ -111,6 +117,8 @@ def on_tap(tenant_id: str, contact, reply_id: str) -> list[GuestOut]:
         r.raise_for_status()
         return _survey_out(r.json())
     r = core_client.guests("rsvp", tenant_id, **address(contact), tap=reply_id)
+    if (other := _other_number(r)):
+        return [_text(other["message"], other["invitation_id"])]
     if r.status_code in (404, 422):  # botón ajeno o alterado: no hay nada que contestar ni que reintentar
         log.warning("toque de RSVP rechazado por el core-api (%s)", r.status_code)
         return []

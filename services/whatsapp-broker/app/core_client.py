@@ -29,14 +29,15 @@ def _post(path: str, payload: dict) -> httpx.Response:
                       headers={"X-Signature": sign(raw), "Content-Type": "application/json"})
 
 
-def authorize_send(tenant_id: str, kind: str = "COMMERCIAL", guest: dict | None = None) -> None:
-    """Sprint 11: con kind = GUESTS va `guest = {invitation_id, purpose, qr_code_hash?}` (SPRINT11_DISENO §6.2),
+def authorize_send(tenant_id: str, kind: str = "COMMERCIAL", guest: dict | None = None) -> str | None:
+    """Regresa cuándo se cobró el mensaje. Sprint 11: con kind = GUESTS va `guest = {invitation_id, purpose, qr_code_hash?}` (SPRINT11_DISENO §6.2),
     `{survey_id, purpose}` en la encuesta o `{notice_id, purpose}` en el aviso de cancelación (SPRINT11B_DISENO §5.4)."""
     r = _post("authorize-send", {"tenant_id": tenant_id, "kind": kind, **({"guest": guest} if guest else {})})
     if r.status_code in (403, 429):
         detail = r.json().get("detail", {})
         raise SendBlocked(detail.get("code", str(r.status_code)) if isinstance(detail, dict) else str(r.status_code))
     r.raise_for_status()
+    return r.json().get("charged_at")
 
 
 def knowledge(tenant_id: str) -> list[dict]:
@@ -74,9 +75,9 @@ def surveys(path: str, tenant_id: str, **body) -> httpx.Response:
     return _post(f"surveys/{path}", {"tenant_id": tenant_id, **body})
 
 
-def send_failed(tenant_id: str, guest: dict | None) -> None:
-    """El proveedor falló después de authorize-send: el core-api devuelve el mensaje al cupo y borra su marca de enviado."""
-    _post("send-failed", {"tenant_id": tenant_id, **({"guest": guest} if guest else {})}).raise_for_status()
+def send_failed(tenant_id: str, guest: dict | None, charged_at: str | None = None) -> None:
+    """El proveedor falló después de authorize-send: el core-api devuelve el mensaje al cupo del mes en que se cobró y borra su marca de enviado."""
+    _post("send-failed", {"tenant_id": tenant_id, "charged_at": charged_at, **({"guest": guest} if guest else {})}).raise_for_status()
 
 
 def guests(path: str, tenant_id: str, **body) -> httpx.Response:

@@ -34,6 +34,8 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     host = host_of(db, lead)
+    if host:
+        lock_host(db, host)
     own = bool(host) and owns_host_account(db, lead, host)
     # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
     # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
@@ -43,6 +45,8 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     email = (lead.email or placeholder_email(lead)).lower()
     db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
     existing = db.scalar(select(User).where(User.email == email))
+    if existing and existing is not host:
+        lock_host(db, existing)
     if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
         if host.email != email:
             _unlink_others(db, lead, host)
@@ -84,6 +88,11 @@ def _unlink_others(db: Session, lead: Lead, host: User) -> None:
     db.execute(delete(HostInvite).where(*linked))
 
 
+def lock_host(db: Session, host: User) -> None:
+    """Quien emite un enlace y quien activa la cuenta toman primero al usuario: un enlace nunca sale después de la activación."""
+    db.refresh(host, with_for_update={"key_share": True})
+
+
 def new_invite(db: Session, lead: Lead, user_id) -> str:
     """Enlace nuevo de un solo uso (sin commit); los anteriores sin usar dejan de servir. Devuelve la URL."""
     now = clock.now_utc()
@@ -106,6 +115,8 @@ def host_of(db: Session, lead: Lead) -> User | None:
 
 
 def owns_host_account(db: Session, lead: Lead, host: User) -> bool:
-    """La cuenta es del lead cuya invitación la creó; un lead ligado después (cliente que repite, #22) no lo es."""
-    first = db.scalar(select(HostInvite.lead_id).where(HostInvite.user_id == host.id).order_by(HostInvite.created_at).limit(1))
+    """La cuenta es del lead cuya invitación la creó; un lead ligado después (cliente que repite, #22) no lo es. La liga nace ya
+    usada (`used_at` = `expires_at`) y va al final: `created_at` es el inicio de su transacción, que pudo abrirse antes que la del dueño."""
+    link = HostInvite.used_at.is_not_distinct_from(HostInvite.expires_at)
+    first = db.scalar(select(HostInvite.lead_id).where(HostInvite.user_id == host.id).order_by(link, HostInvite.created_at).limit(1))
     return first == lead.id or host.email == placeholder_email(lead)

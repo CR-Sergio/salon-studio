@@ -84,8 +84,10 @@ def check_quota(db: Session, tenant_id: uuid.UUID, kind: UsageKind, quantity: in
         })
 
 
-def record_usage(db: Session, tenant_id: uuid.UUID, kind: UsageKind, ref_id: uuid.UUID | None = None, quantity: int = 1) -> None:
-    db.add(UsageEvent(tenant_id=tenant_id, kind=kind, ref_id=ref_id, quantity=quantity))
+def record_usage(db: Session, tenant_id: uuid.UUID, kind: UsageKind, ref_id: uuid.UUID | None = None, quantity: int = 1,
+                 at: datetime | None = None) -> None:
+    """`at`: cuándo cuenta. Una devolución lleva la fecha del cobro, para que descuente del mismo mes."""
+    db.add(UsageEvent(tenant_id=tenant_id, kind=kind, ref_id=ref_id, quantity=quantity, created_at=at or clock.now_utc()))
 
 
 def check_count_limit(current: int, limit: int | None, what: str) -> None:

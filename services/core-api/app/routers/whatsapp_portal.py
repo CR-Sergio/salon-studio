@@ -14,9 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import modules, proposals, storage
-from app.activity import log
+from app.activity import log, phone_captured_at
 from app.db import get_db
-from app.hosts import create_host_access, host_of, new_invite, owns_host_account
+from app.hosts import create_host_access, host_of, lock_host, new_invite, owns_host_account
 from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
@@ -67,7 +67,7 @@ def send_render(render_id: uuid.UUID, body: SendRenderIn, user: User = Depends(c
     lead = _lead(db, user, body.lead_id)
     url = storage.presign(storage.key_of(render.rendered_image_url), "public", "get", 3600)
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_IMAGE",
-                   {**address_of(db, lead), "url": url, "caption": AI_CAPTION, "lead_id": str(lead.id),
+                   {**dial(db, lead), "url": url, "caption": AI_CAPTION, "lead_id": str(lead.id),
                     "agent_user_id": str(user.id)})
     log(db, lead, user, "WHATSAPP", "Mandó un render de ambientación por WhatsApp")
     db.commit()
@@ -90,7 +90,7 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
         _reject_past_date(db, q.tenant_id, q.event_date)
     caption = f"Tu propuesta {q.quote_number}. Puedes verla y aceptarla en línea aquí: {proposals.public_url(q.id)}"
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_DOCUMENT",
-                   {**address_of(db, lead), "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
+                   {**dial(db, lead), "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
                     "lead_id": str(lead.id), "agent_user_id": str(user.id)})
     log(db, lead, user, "WHATSAPP", f"Mandó la cotización {q.quote_number} por WhatsApp")
     db.commit()
@@ -121,6 +121,15 @@ def address_of(db: Session, lead: Lead) -> dict:
             return {"phone": lead.phone}
         return {"contact_id": str(contacts[0].id)}
     return {"phone": contacts[0].phone if contacts else lead.phone}
+
+
+def dial(db: Session, lead: Lead) -> dict:
+    """`address_of` para un envío: con el teléfono va desde cuándo se le conoce a este cliente. Si WhatsApp avisó antes que su dueño
+    anterior lo dejó, el broker no escribe en la conversación de ese dueño."""
+    to = address_of(db, lead)
+    if to.get("phone"):
+        to["phone_since"] = db.scalar(select(phone_captured_at()).where(Lead.id == lead.id)).isoformat()
+    return to
 
 
 @router.get("/leads/{lead_id}/conversation", summary="A03 · Conversación: mensajes del lead por WhatsApp y quién la atiende")
@@ -168,7 +177,7 @@ def agent_message(lead_id: uuid.UUID, body: AgentMessageIn, user: User = Depends
     taken = next(iter(contacts_of(db, lead)), None)
     if taken is None or taken.mode != "HUMAN":
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero toma la conversación")
-    return send_job(db, db.get(Tenant, user.tenant_id), "SEND_TEXT", {**address_of(db, lead), "text": body.text, "lead_id": str(lead.id),
+    return send_job(db, db.get(Tenant, user.tenant_id), "SEND_TEXT", {**dial(db, lead), "text": body.text, "lead_id": str(lead.id),
                                                                           "agent_user_id": str(user.id)})
 
 
@@ -192,7 +201,7 @@ def notify_host(db: Session, lead: Lead, url: str) -> bool:
     try:
         if Module.WHATSAPP_COMERCIAL not in modules.effective(tenant):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "sin WhatsApp")
-        send_job(db, tenant, "SEND_TEXT", {**address_of(db, lead), "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
+        send_job(db, tenant, "SEND_TEXT", {**dial(db, lead), "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
         return True
     except HTTPException as e:
         log(db, lead, None, "HOST", f"No se pudo mandar el acceso del anfitrión por WhatsApp ({e.status_code}): "
@@ -227,6 +236,7 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
                                                           "corrígelo en «Editar datos» y vuelve a reenviar el acceso")
         sent = notify_host(db, lead, url)
         return {"sent": sent, "url": None if sent else url}
+    lock_host(db, host)
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
     if not own:  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)

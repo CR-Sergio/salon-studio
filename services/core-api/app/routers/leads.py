@@ -10,7 +10,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.activity import log
+from app.activity import PHONE_EDITED, log
 from app.db import get_db
 from app.models import (
     WaContact,
@@ -27,6 +27,7 @@ from app.schemas import (
     LeadFields,
     LeadOut,
     LeadUpdate,
+    PlainText,
     LeadWriteOut,
     StageUpdate,
 )
@@ -156,7 +157,7 @@ def list_leads(
     event_type: EventType | None = None,
     source: LeadSource | None = None,
     assigned_user_id: uuid.UUID | None = None,
-    q: str | None = None,
+    q: PlainText | None = None,
     user: User = Depends(crm_user),
     db: Session = Depends(get_db),
 ):
@@ -195,7 +196,7 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_u
         db.execute(update(WaContact).where(WaContact.tenant_id == lead.tenant_id, WaContact.lead_id == lead.id, WaContact.last_inbound_at.is_(None),
                                            WaContact.phone.is_not(None), WaContact.phone != lead.phone).values(lead_id=None))
     if changed:
-        log(db, lead, user, "UPDATED", "Editó " + ", ".join(FIELD_LABEL.get(k, k) for k in changed))
+        log(db, lead, user, PHONE_EDITED if "phone" in changed else "UPDATED", "Editó " + ", ".join(FIELD_LABEL.get(k, k) for k in changed))
     db.commit()
     db.refresh(lead)
     return _with_duplicates(db, lead)

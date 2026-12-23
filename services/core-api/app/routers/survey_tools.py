@@ -18,7 +18,7 @@ from app.event_lifecycle import RETENTION_DAYS, survey_too_late
 from app.models import (CancelNotice, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
 from app.routers.guest_tools import event_phrase, not_found, share_event
 from app.routers.whatsapp import signed_body
-from app.routers.whatsapp_portal import address_of, contacts_of, phone_of
+from app.routers.whatsapp_portal import dial, contacts_of, phone_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp", include_in_schema=False)
 SEND_DAYS = timedelta(days=2)  # §5.4: una encuesta más vieja ya no sale
@@ -85,7 +85,7 @@ async def surveys_due(request: Request, db: Session = Depends(get_db)):
     items = []
     for survey, event, guest, hosts, location in _due(db, SurveyResponse, query, (SurveyResponse.guest_id.is_not(None), Event.survey_due_at, SurveyResponse.id), now):
         lead = _lead_of(db, event) if guest is None else None
-        items.append({"survey_id": str(survey.id), "tenant_id": str(event.tenant_id), **(guest.address if guest else address_of(db, lead)),
+        items.append({"survey_id": str(survey.id), "tenant_id": str(event.tenant_id), **(guest.address if guest else dial(db, lead)),
                       "vars": {"name": guest.first_name if guest else lead.first_name, "event": event_phrase(db, event, hosts), "location": location}})
     return {"items": items}
 

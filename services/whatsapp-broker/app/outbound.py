@@ -13,7 +13,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import config, core_client, guests_bot
+from app import config, core_client, guests_bot, identity
 from app.db import channels, contacts, engine, messages
 from app.providers import PROVIDERS, TemplateNotApproved, WindowClosed, send, window_open
 
@@ -31,7 +31,7 @@ def _channel(tenant_id: str):
 
 
 def _contact(channel, who: dict, lead_id: str | None = None):
-    """El contacto de `{phone}` (se crea si no existe) o de `{contact_id}`, el cliente que Meta entrega sin teléfono."""
+    """El contacto de `{phone, phone_since}` (se crea si no existe) o de `{contact_id}`, el cliente que Meta entrega sin teléfono."""
     phone = who.get("phone")
     if not phone:
         with engine.connect() as conn:
@@ -41,6 +41,8 @@ def _contact(channel, who: dict, lead_id: str | None = None):
             raise HTTPException(409, {"code": "NO_PHONE", "message": "Este cliente no tiene teléfono ni una conversación en el número de WhatsApp activo"})
         return found
     with engine.begin() as conn:
+        identity.lock(conn, channel)
+        identity.release_number(conn, channel, phone, who.get("phone_since"))
         stmt = pg_insert(contacts).values(id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, phone=phone,
                                           lead_id=uuid.UUID(lead_id) if lead_id else None)
         cid = conn.execute(stmt.on_conflict_do_update(constraint="uq_wa_contacts_channel_phone",

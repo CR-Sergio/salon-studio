@@ -14,7 +14,7 @@ from app import clock, proposals, ratelimit, storage
 from app.activity import log
 from app.agenda import hours_left, taken_by_other
 from app.db import get_db
-from app.hosts import token_hash
+from app.hosts import lock_host, token_hash
 from app.models import AIRenderCache, EventStatus, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
 from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
@@ -135,6 +135,9 @@ class InviteIn(BaseModel):
 
 @router.post("/host-invites/{token}", summary="P-43: el anfitrión define su contraseña (y su correo) con el enlace de un solo uso")
 def use_invite(token: str, body: InviteIn, request: Request, db: Session = Depends(get_db)):
+    owner = db.scalar(select(User).join(HostInvite, HostInvite.user_id == User.id).where(HostInvite.token_hash == token_hash(token)))
+    if owner:
+        lock_host(db, owner)
     inv, user = _invite(db, token, request)
     if user.email.endswith("@pendiente.salon-studio.example"):
         if not body.email:

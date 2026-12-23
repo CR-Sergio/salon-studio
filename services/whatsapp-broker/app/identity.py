@@ -105,6 +105,14 @@ def _lose_number(conn, contact) -> None:
     _set(conn, contact, phone=None, state=_state(contact, MOVED, **{PENDING: _pending(contact, lost=_left(contact))}))
 
 
+def release_number(conn, channel, phone: str, since: str | None) -> None:
+    """El salón le va a escribir a `phone`, que conoce desde `since`. Si WhatsApp avisó antes que quien lo tenía cambió de número, ya es de
+    otra persona: se le quita, como cuando su dueño nuevo escribe."""
+    held = _one(conn, channel, contacts.c.phone == phone)
+    if held and since and held.state.get(MOVED) and datetime.fromisoformat(held.state[MOVED]) < datetime.fromisoformat(since):
+        _lose_number(conn, held)
+
+
 def _chat_of(conn, channel, message_id: str | None):
     """El contacto al que se le mandó ese mensaje: el botón o la cita solo existen en ese chat."""
     if not message_id:

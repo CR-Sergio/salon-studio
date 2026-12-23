@@ -553,8 +553,8 @@ class Guest(Base):  # SRS §4 GUESTS
 
     @property
     def address(self) -> dict:
-        """A dónde le escribe el broker."""
-        return {"phone": self.phone} if self.phone else {"contact_id": str(self.wa_contact_id)}
+        """A dónde le escribe el broker y, si es a un teléfono, desde cuándo se conoce (whatsapp_portal.dial)."""
+        return {"phone": self.phone, "phone_since": self.created_at.isoformat()} if self.phone else {"contact_id": str(self.wa_contact_id)}
 
     @classmethod
     def writes(cls, sender: dict):
