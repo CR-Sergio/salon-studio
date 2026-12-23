@@ -156,6 +156,7 @@ def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "IMPORT_ERRORS", "message": "El archivo tiene errores; no se guardó nada",
             "errors": [{"row": x.row, "field": x.field, "code": x.code} for x in e.errors]})
+    lock_layout(db, event.id)  # las mesas de la lista se crean aquí
     db.refresh(event, with_for_update=True)  # pudo cancelarse mientras se leía el archivo
     _reject_finished(event)
     for r in rows:
@@ -193,10 +194,11 @@ def _menu(db: Session, event: Event) -> list[dict]:
 @router.patch("/{event_id}/guests/{guest_id}", summary="B03: corrige grupo, mesa, alergias, silla, pases y reparto (no el RSVP)")
 def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event, sent = _event(db, user, event_id), body.model_fields_set
-    if "table_number" in sent:
+    if sent & {"table_number", "party_size"}:
         lock_layout(db, event.id)
     guest, event = _guest_in_event(db, event, guest_id)
     _reject_finished(event)
+    before = (guest.table_id, guest.party_size)
     if "party_size" in sent or "menu_counts" in sent:
         invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
         try:
@@ -208,10 +210,9 @@ def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user
                 "ALREADY_CHECKED_IN": "Alguien de la fila ya entró: los pases y el reparto ya no cambian"}[str(e)]})
         guest.party_size, guest.menu_counts, guest.selected_menu = new.party_size, dict(new.menu_counts), new.selected_menu
     if "table_number" in sent:
-        table = db.get(EventTable, table_id(db, event.id, body.table_number)) if body.table_number else None
-        if table is not None and table.id != guest.table_id:
-            check_seats(db, table, [guest])
-        guest.table_id = table.id if table else None
+        guest.table_id = table_id(db, event.id, body.table_number) if body.table_number else None
+    if guest.table_id and (guest.table_id != before[0] or guest.party_size > before[1]):
+        check_seats(db, db.get(EventTable, guest.table_id), [guest])
     for field in ("group_name", "allergies"):
         if field in sent:
             setattr(guest, field, (getattr(body, field) or "").strip() or None)
@@ -271,7 +272,8 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict]) ->
 
 PASS_NOT_SENT = {"NO_PHONE": (409, "La fila no tiene teléfono de WhatsApp"),
                  "QUOTA_EXCEEDED": (429, "Llegaste al límite de mensajes de WhatsApp de tu plan"),
-                 "NO_CHANNEL": (409, "El salón no tiene un número de WhatsApp activo")}
+                 "NO_CHANNEL": (409, "El salón no tiene un número de WhatsApp activo"),
+                 "MODULE_NOT_ENABLED": (409, "El WhatsApp de invitados no está activo en tu plan")}
 
 
 @router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): reenvía el pase de una fila confirmada que quedó sin pase enviado")
@@ -352,7 +354,7 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
     return {
         "event": {**_event_out(db, event), "days_left": (event.event_date - clock.tenant_today(db, event.tenant_id)).days},
         "people": {"confirmed": people[RsvpStatus.CONFIRMED], "declined": people[RsvpStatus.DECLINED], "pending": people[RsvpStatus.PENDING],
-                   "total": sum(people.values()), "without_table": sum(g.party_size for g, _ in rows if g.table_id is None)},
+                   "total": sum(people.values()), "without_table": sum(g.party_size for g, _ in rows if g.table_id is None and g.rsvp_status != RsvpStatus.DECLINED)},
         "dishes": [{"code": m["code"], "name": m["name"], "count": dish_count.get(m["code"], 0)} for m in _menu(db, event)],
         "invitations": {"rows": len(rows), "sent": sent, "not_sent": len(rows) - sent},
         "rows_with_allergies": sum(1 for g, _ in rows if g.allergies), "rows_with_high_chair": sum(1 for g, _ in rows if g.needs_high_chair),

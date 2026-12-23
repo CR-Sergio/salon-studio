@@ -6,7 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import EventLayout, EventTable, Guest, RsvpStatus
+from app import modules
+from app.models import Event, EventLayout, EventTable, Guest, Module, RsvpStatus, Tenant
 
 
 def lock_layout(db: Session, event_id: uuid.UUID) -> EventLayout:
@@ -29,13 +30,27 @@ def seated_people(db: Session, event_id: uuid.UUID, besides: list[uuid.UUID] | N
     return {table: int(people) for table, people in rows}
 
 
-def check_seats(db: Session, table: EventTable, guests: list[Guest]) -> None:
-    """Las personas de `guests` caben con quienes ya están en la mesa. Una mesa sin lugar en el croquis no tiene cupo."""
+def _missing_seats(db: Session, table: EventTable, guests: list[Guest]) -> tuple[int, int] | None:
+    """(personas, lugares libres) si `guests` no caben con quienes ya están en la mesa. Solo tiene cupo la mesa que está en el croquis
+    de un salón con el módulo: sin él nadie podría darle más lugares."""
     coming = sum(g.party_size for g in guests if g.rsvp_status != RsvpStatus.DECLINED)
     if table.seats is None or not coming:
-        return
+        return None
+    if Module.CROQUIS_2D.value not in modules.effective(db.scalar(select(Tenant).join(Event, Event.tenant_id == Tenant.id).where(Event.id == table.event_id))):
+        return None
     free = max(0, table.seats - seated_people(db, table.event_id, [g.id for g in guests]).get(table.id, 0))
-    if coming > free:
+    return (coming, free) if coming > free else None
+
+
+def leave_full_table(db: Session, guest: Guest) -> None:
+    """Quien había declinado y vuelve a confirmar pierde la mesa si ya le dieron su lugar a alguien más."""
+    if guest.table_id and _missing_seats(db, db.get(EventTable, guest.table_id), [guest]):
+        guest.table_id = None
+
+
+def check_seats(db: Session, table: EventTable, guests: list[Guest]) -> None:
+    if missing := _missing_seats(db, table, guests):
+        coming, free = missing
         lugares = "1 lugar libre" if free == 1 else f"{free} lugares libres"
         personas = "1 persona" if coming == 1 else f"{coming} personas"
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "TABLE_FULL", "message": f"La mesa {table.number} tiene {lugares} y quieres sentar a {personas}"})

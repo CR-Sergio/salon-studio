@@ -39,6 +39,10 @@ class ClosureIn(BaseModel):
     extras: list[ExtraLineIn] = Field(default=[], max_length=50)
 
 
+class CloseIn(ClosureIn):
+    entered_persons: int | None = Field(default=None, ge=0)  # las entradas que mostraba A10 al confirmar
+
+
 class CancelIn(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     notify_guests: bool = False
@@ -211,7 +215,7 @@ def preview_closure(event_id: uuid.UUID, body: ClosureIn, user: User = Depends(c
 
 
 @router.post("/{event_id}/close", summary="Cierra el evento con la asistencia a mano y los consumos extra; programa la encuesta (Operativo §2.6)")
-def close_event(event_id: uuid.UUID, body: ClosureIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+def close_event(event_id: uuid.UUID, body: CloseIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q, event = _locked(db, user, event_id)
     if event.status == EventStatus.CLOSED:
         return {**_closed_out(db, event), "replayed": True}
@@ -219,6 +223,9 @@ def close_event(event_id: uuid.UUID, body: ClosureIn, user: User = Depends(crm_u
         raise _conflict("EVENT_CANCELLED", "El evento está cancelado: no se puede cerrar")
     if clock.tenant_today(db, event.tenant_id) < event.event_date:  # Q30
         raise _conflict("EVENT_NOT_HELD_YET", "El evento se cierra desde el día en que se celebra")
+    entered = arrivals.people_entered(db, event.id)
+    if body.entered_persons is not None and body.entered_persons != entered:  # el cierre no se deshace y el excedente sale de aquí
+        raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas entró más gente: la puerta registró {entered}. Revisa los asistentes y vuelve a cerrar")
     result = _calculate(db, user, event, body)
     now = clock.now_utc()
     survey_due_at = lifecycle.survey_due_at(now, event.event_date, clock.tenant_zone(db, event.tenant_id))

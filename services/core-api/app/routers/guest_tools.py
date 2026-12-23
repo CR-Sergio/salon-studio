@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import arrivals, clock, guest_flow, modules, outgoing, passes, storage
 from app.db import get_db
+from app.event_tables import leave_full_table, lock_layout
 from app.models import (Event, EventDetails, EventStatus, EventTable, EventType, Guest, Invitation, Lead, Location, Module, RsvpStatus, Tenant,
                         WaContact)
 from app.routers.whatsapp import signed_body
@@ -43,12 +44,18 @@ def share_event(db: Session, event_id: uuid.UUID) -> Event:
 
 
 def lock_guest(db: Session, guest_id: uuid.UUID) -> tuple[Guest, Event]:
-    """FOR UPDATE sobre el invitado y FOR SHARE sobre el evento (§6.2): un toque a la vez por fila, y una cancelación
-    (11b, FOR UPDATE del evento) queda antes o después, nunca en medio."""
+    """FOR SHARE sobre el evento y FOR UPDATE sobre el invitado (§6.2): un toque a la vez por fila, y una cancelación
+    (11b, FOR UPDATE del evento) queda antes o después, nunca en medio. Mismo orden que el croquis, la puerta y el envío de invitaciones."""
+    row = db.execute(select(Guest.event_id, Guest.rsvp_status, Guest.table_id).where(Guest.id == guest_id)).first()
+    if row is None:
+        raise not_found()
+    if row.rsvp_status == RsvpStatus.DECLINED and row.table_id:  # si vuelve a confirmar, ocupa lugar en su mesa
+        lock_layout(db, row.event_id)
+    event = share_event(db, row.event_id)
     guest = db.scalar(select(Guest).where(Guest.id == guest_id).with_for_update().execution_options(populate_existing=True))
     if guest is None:
         raise not_found()
-    return guest, share_event(db, guest.event_id)
+    return guest, event
 
 
 def row_of(guest: Guest, invitation: Invitation | None) -> guest_flow.Row:
@@ -103,7 +110,10 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     if out.late_tap is not None:  # R8b: el router anota el intento en la misma transacción
         guest.late_rsvp_at, guest.late_rsvp_tap = now, out.late_tap
     new = out.row
+    back = guest.rsvp_status == RsvpStatus.DECLINED and new.rsvp_status != RsvpStatus.DECLINED
     guest.rsvp_status, guest.menu_counts, guest.selected_menu = new.rsvp_status, dict(new.menu_counts), new.selected_menu
+    if back:
+        leave_full_table(db, guest)
     invitation.qr_code_hash = new.qr_code_hash
     if out.kind == "PASS":
         invitation.confirmed_at = now  # SRS §4: con cada CONFIRMED (Q2)

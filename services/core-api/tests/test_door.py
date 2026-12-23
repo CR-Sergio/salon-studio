@@ -116,9 +116,37 @@ def test_el_cierre_propone_la_asistencia_de_la_puerta(client, gate):
     assert client.get(gate["base"] + "/closure", headers=gate["h"]).json()["entered_persons"] == 4
 
 
-@pytest.mark.parametrize("bad", [{"people": 0}, {"people": 21}, {"gate": " "}, {"entered_at": "2026-12-24T20:00:00"}, {"method": "FACE"}])
+@pytest.mark.parametrize("bad", [{"people": 0}, {"people": 21}, {"gate": " "}, {"entered_at": "2026-12-24T20:00:00"}, {"method": "FACE"}, {"gate": "a\u0000"}])
 def test_datos_imposibles(gate, bad):
     assert gate["sync"](gate["entry"](gate["lopez"], **bad)).status_code == 422
+
+
+def test_un_telefono_sin_fecha_no_detiene_la_cola(gate):
+    assert statuses(gate["sync"](gate["entry"](gate["lopez"], entered_at="0001-01-01T00:00:00Z"))) == [("REJECTED", "EVENT_NOT_TODAY")]
+
+
+def test_quien_declina_deja_de_tener_pase_en_la_lista(client, gate):
+    client.post(f"{gate['base']}/guests/{gate['lopez']}/rsvp", json={"action": "DECLINE"}, headers=gate["h"])
+    assert guest_of(gate["door"]().json(), gate["lopez"])["qr_code_hash"] is None
+
+
+def test_un_lote_enorme_se_rechaza(gate):
+    assert gate["sync"](*[gate["entry"](gate["lopez"]) for _ in range(201)]).status_code == 422
+
+
+def test_quien_entro_a_mano_sin_confirmar_no_oye_hablar_de_un_pase(client, gate):
+    gate["sync"](gate["entry"](gate["mateo"], method="MANUAL"))
+    r = client.post(f"{gate['base']}/guests/{gate['mateo']}/rsvp", json={"action": "CONFIRM", "dish": "RES"}, headers=gate["h"])
+    assert r.json()["detail"] == {"code": "ALREADY_CHECKED_IN", "message": "Alguien de tu grupo ya entró al evento. Los demás pueden dar su nombre en la entrada."}
+
+
+def test_no_se_cierra_con_una_asistencia_que_ya_cambio(client, gate):
+    gate["sync"](gate["entry"](gate["lopez"], 2))
+    close = lambda seen: client.post(gate["base"] + "/close", json={"attendance": 2, "entered_persons": seen}, headers=gate["h"])  # noqa: E731
+    gate["sync"](gate["entry"](gate["lopez"], 2))
+    r = close(2)
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "ARRIVALS_CHANGED")
+    assert close(4).status_code == 200
 
 
 def test_solo_el_personal_del_mismo_salon(gate, make_user, monkeypatch):

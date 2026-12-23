@@ -1,0 +1,119 @@
+"""Fase 4 · candados del croquis y de la puerta (FASE4_DISENO §4 y §5; Q20): lo que pasa cuando dos personas trabajan a la vez."""
+import threading
+import time
+import uuid
+
+from sqlalchemy import select, update
+
+from app.clock import now_utc
+from app.db import SessionLocal
+from app.models import Event, EventStatus, Guest
+from app.routers import events as events_router, layout as layout_router
+from tests.test_door import gate  # noqa: F401
+from tests.test_layout import b02, table  # noqa: F401
+from tests.test_sprint11 import env, setup_guests, xlsx  # noqa: F401
+
+
+def together(*calls):
+    out: dict[int, int] = {}
+
+    def run(i, call):
+        try:
+            out[i] = call()
+        except Exception as e:  # el cliente de pruebas relanza lo que en producción sería un 500
+            out[i] = repr(e)
+
+    threads = [threading.Thread(target=run, args=(i, call)) for i, call in enumerate(calls)]
+    [t.start() for t in threads]
+    [t.join(20) for t in threads]
+    return [out.get(i, "sin respuesta") for i in range(len(calls))]
+
+
+def _paused_import(client, env, monkeypatch):  # noqa: F811
+    """Una importación que se detiene justo después de crear la mesa 5."""
+    real, reached = events_router.table_id, threading.Event()
+
+    def slow(*args):
+        created = real(*args)
+        reached.set()
+        time.sleep(0.5)
+        return created
+
+    monkeypatch.setattr(events_router, "table_id", slow)
+    file = {"file": ("lista.xlsx", xlsx([["Zoe", "8112349999", None, 5, 2]]))}
+    return reached, lambda: client.post(f"/api/v1/events/{env['eid']}/guests/import", files=file, headers=env["h"]).status_code
+
+
+def test_importar_la_lista_mientras_alguien_crea_la_misma_mesa(client, b02, monkeypatch):  # noqa: F811
+    b02["save"](0, [table(1)])
+    reached, importing = _paused_import(client, b02, monkeypatch)
+    assert together(importing, lambda: reached.wait(10) and b02["save"](1, [table(5)]).status_code) == [201, 200]
+    assert {t["number"]: t["seated"] for t in b02["get"]()["tables"]} == {1: 0, 5: 2}
+
+
+def test_importar_la_lista_mientras_alguien_quita_esa_mesa(client, b02, monkeypatch):  # noqa: F811
+    b02["save"](0, [table(5)])
+    reached, importing = _paused_import(client, b02, monkeypatch)
+    assert together(importing, lambda: reached.wait(10) and b02["save"](1, [], removed=[5]).status_code) == [201, 409]
+
+
+def test_asignar_por_grupo_y_enviar_invitaciones_no_se_traban(client, b02, db):  # noqa: F811
+    setup_guests(client, b02, [[n, f"81 1111 111{i}", None, None, 1] for i, n in enumerate("ABC")])
+    ids = sorted(db.scalars(select(Guest.id)))
+    for guest_id, name in zip(ids, "CBA"):  # el envío los toma por nombre y el croquis por id: en orden contrario
+        db.execute(update(Guest).where(Guest.id == guest_id).values(first_name=name))
+    db.commit()
+    b02["save"](0, [table(1)])
+    with SessionLocal() as other:
+        other.execute(select(Guest.id).where(Guest.id == ids[1]).with_for_update())
+
+        def release():
+            time.sleep(0.5)
+            other.rollback()
+
+        seat, send, _ = together(lambda: client.post(b02["url"] + "/auto-seat", headers=b02["h"]).status_code,
+                                 lambda: client.post(f"/api/v1/events/{b02['eid']}/invitations/send", headers=b02["h"]).status_code, release)
+    assert seat == 200 and "Deadlock" not in str(send)
+
+
+def test_si_el_evento_se_cierra_mientras_se_guarda_el_croquis_no_cambia(b02, monkeypatch):  # noqa: F811
+    b02["save"](0, [table(1)])
+    real = layout_router.lock_layout
+
+    def closed_meanwhile(db, event_id):
+        with SessionLocal() as other:
+            other.execute(update(Event).where(Event.id == event_id).values(status=EventStatus.CLOSED, closed_at=now_utc(), closure_json={}, survey_due_at=now_utc()))
+            other.commit()
+        return real(db, event_id)
+
+    monkeypatch.setattr(layout_router, "lock_layout", closed_meanwhile)
+    assert b02["save"](1, [table(2, 9)]).status_code == 409
+    assert [t["number"] for t in b02["get"]()["tables"]] == [1]
+
+
+def test_dos_filas_por_los_mismos_lugares_solo_entra_una(client, b02, db):  # noqa: F811
+    setup_guests(client, b02, [["A", "81 1111 1111", None, None, 3], ["B", "81 1111 1112", None, None, 3]])
+    b02["save"](0, [table(1, seats=4)])
+    a, b = (str(i) for i in db.scalars(select(Guest.id)))
+    for _ in range(5):
+        b02["seat"]([a, b], None)
+        assert sorted(together(lambda: b02["seat"]([a], 1).status_code, lambda: b02["seat"]([b], 1).status_code)) == [200, 409]
+
+
+def test_la_entrada_espera_a_que_termine_una_respuesta_en_curso(gate):  # noqa: F811
+    with SessionLocal() as other:  # Q20: "No podré asistir" queda antes o después de la primera entrada, nunca en medio
+        other.execute(select(Guest.id).where(Guest.id == uuid.UUID(gate["lopez"])).with_for_update())
+        started, order = time.monotonic(), []
+
+        def release():
+            time.sleep(0.4)
+            order.append("respuesta")
+            other.rollback()
+
+        def enter():
+            code = gate["sync"](gate["entry"](gate["lopez"])).status_code
+            order.append("entrada")
+            return code
+
+        assert together(enter, release)[0] == 200
+    assert order == ["respuesta", "entrada"] and time.monotonic() - started > 0.35

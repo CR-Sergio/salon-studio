@@ -16,6 +16,7 @@ CLOSED_TEXT = "La fecha para confirmar ya pasó. Escríbele a los anfitriones." 
 NOT_OPEN_TEXT = {EventStatus.CANCELLED: "Este evento fue cancelado; si tienes dudas, escribe al salón",  # Q12 (MrM 21/11/2026)
                  EventStatus.CLOSED: "Este evento ya terminó. ¡Gracias por acompañarnos!"}  # Q33 (MrM 22/11/2026)
 CHECKED_IN_TEXT = "Alguien de tu grupo ya entró al evento, así que tu respuesta ya no cambia. Tu pase sigue sirviendo para los demás."
+CHECKED_IN_WITHOUT_PASS_TEXT = "Alguien de tu grupo ya entró al evento. Los demás pueden dar su nombre en la entrada."  # entró a mano sin confirmar
 NOTES_TEXT = "Si tienes alguna alergia o necesitas silla para bebé, escríbelo aquí."  # PLAN_FASE3 §4 (MrM 14/11/2026)
 BUTTONS_PER_MESSAGE = 3  # Q4: botones de respuesta, hasta 3 por mensaje (límite de Meta)
 PASS = {"pass": True}  # el router lo cambia por la imagen del pase y la ubicación
@@ -155,7 +156,7 @@ def apply_tap(r: Row, event, details, tap: RsvpTap, today: date, checked_in: boo
     if deadline_applies and deadline is not None and today > deadline:
         return _refused(r, "RSVP_CLOSED", CLOSED_TEXT, LATE[type(tap)])
     if checked_in:
-        return _refused(r, "ALREADY_CHECKED_IN", CHECKED_IN_TEXT)
+        return _refused(r, "ALREADY_CHECKED_IN", CHECKED_IN_TEXT if confirmed else CHECKED_IN_WITHOUT_PASS_TEXT)
     match tap:
         case Confirm():
             return RsvpOutcome("SHOW_DISHES", None, None, r, dish_messages(tap.invitation_id, details))

@@ -507,6 +507,7 @@ class ManualRsvpIn(BaseModel):  # Q25: el salón confirma o declina desde B03 co
 
 
 # ---------- Fase 4 · croquis (Operativo §2.4, B02) ----------
+NO_NUL = r"^[^\x00]*$"  # PostgreSQL no guarda \u0000
 Metres = Annotated[Decimal, Field(ge=0, max_digits=6, decimal_places=2)]
 Side = Annotated[Decimal, Field(ge=Decimal("0.3"), le=100, max_digits=6, decimal_places=2)]
 
@@ -520,9 +521,12 @@ class Placement(BaseModel):
     rotation_deg: int = Field(default=0, ge=0, le=359)
 
 
+TableNumber = Annotated[int, Field(ge=1, le=9999)]
+
+
 class LayoutTable(Placement):
-    number: int = Field(ge=1, le=9999)
-    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None = None
+    number: TableNumber
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60, pattern=NO_NUL)] | None = None
     shape: TableShape
     seats: int = Field(ge=1, le=40)
 
@@ -535,13 +539,13 @@ class LayoutTable(Placement):
 
 class LayoutElement(Placement):
     kind: Literal["STAGE", "DANCE_FLOOR", "BAR", "ENTRANCE"]
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL)]
 
 
 class LayoutIn(BaseModel):
     version: int = Field(ge=0)
     tables: list[LayoutTable] = Field(max_length=300)
-    removed: list[int] = Field(default=[], max_length=300)
+    removed: list[TableNumber] = Field(default=[], max_length=300)
     elements: list[LayoutElement] = Field(default=[], max_length=30)
 
     @model_validator(mode="after")
@@ -563,7 +567,7 @@ class CheckInEntry(BaseModel):
     guest_id: uuid.UUID
     people: int = Field(ge=1, le=20)
     method: CheckInMethod
-    gate: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    gate: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=NO_NUL)]
     entered_at: AwareDatetime
 
 

@@ -19,7 +19,7 @@ from app.db import get_db
 from app.models import Module, Tenant, UsageEvent, UsageKind, User
 from app.security import current_user
 
-# Lo que no está terminado se esconde por entorno (Fases 3 y 4 todavía no existen)
+# Lo que no está terminado se esconde por entorno
 FEATURES_DISABLED = {
     m.strip() for m in os.environ.get("FEATURES_DISABLED", "WHATSAPP_COMERCIAL,WHATSAPP_INVITADOS").split(",") if m.strip()
 }

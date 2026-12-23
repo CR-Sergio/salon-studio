@@ -122,12 +122,12 @@ def test_el_cupo_de_la_mesa_vale_igual_en_b02_y_en_b03(client, b02):
     assert client.patch(patch, json={"table_number": 2}, headers=b02["h"]).json()["table_number"] == 2
 
 
-def test_si_una_fila_crece_en_su_mesa_se_muestra_el_exceso_y_puede_seguir_editandose(client, b02):
-    lopez = guests_by_name(client, b02)["Familia López"]
-    b02["save"](0, [table(8, seats=4)])
+def test_una_fila_en_una_mesa_pasada_se_puede_seguir_editando(client, b02):
+    lopez = guests_by_name(client, b02)["Familia López"]  # llegó de la lista con 4 pases
+    b02["save"](0, [table(8, seats=2)])
     patch = f"/api/v1/events/{b02['eid']}/guests/{lopez['id']}"
-    assert client.patch(patch, json={"party_size": 6, "table_number": 8}, headers=b02["h"]).status_code == 200
-    assert b02["get"]()["tables"][0]["seated"] == 6
+    assert client.patch(patch, json={"group_name": "Novia", "table_number": 8}, headers=b02["h"]).status_code == 200
+    assert b02["get"]()["tables"][0]["seated"] == 4
 
 
 def test_sentar_en_una_mesa_que_ya_no_existe_o_a_alguien_de_otro_evento(client, b02, db):
@@ -166,3 +166,58 @@ def test_otro_salon_otro_anfitrion_y_el_modulo_apagado(client, b02, make_user, m
         assert b02["save"](0, [table(1)], h=h).status_code == 404
     monkeypatch.setattr(modules, "FEATURES_DISABLED", {"CROQUIS_2D"})
     assert client.get(b02["url"], headers=b02["h"]).status_code == 403
+
+
+def _row(b02, client, name):
+    return next(g for g in client.get(f"/api/v1/events/{b02['eid']}/guests", headers=b02["h"]).json() if g["first_name"] == name)
+
+
+def test_subir_pases_en_b03_no_pasa_el_cupo_de_la_mesa(client, b02):
+    lopez = guests_by_name(client, b02)["Familia López"]  # 4 pases en la mesa 8
+    b02["save"](0, [table(8, seats=6)])
+    url = f"/api/v1/events/{b02['eid']}/guests/{lopez['id']}"
+    assert client.patch(url, json={"party_size": 6}, headers=b02["h"]).status_code == 200
+    r = client.patch(url, json={"party_size": 7}, headers=b02["h"])
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "TABLE_FULL")
+    assert _row(b02, client, "Familia López")["party_size"] == 6
+    b02["save"](1, [table(8, seats=2)])
+    assert client.patch(url, json={"party_size": 5}, headers=b02["h"]).status_code == 200  # bajar siempre se puede, aunque siga pasada
+
+
+def test_quien_vuelve_a_confirmar_pierde_la_mesa_si_ya_se_lleno(client, b02):
+    guests = guests_by_name(client, b02)
+    lopez, mateo = guests["Familia López"]["id"], guests["Mateo Aréchiga"]["id"]
+    b02["save"](0, [table(8, seats=4)])
+
+    def rsvp(**body):
+        r = client.post(f"/api/v1/events/{b02['eid']}/guests/{lopez}/rsvp", json=body, headers=b02["h"])
+        assert r.status_code == 200, r.text
+        return r.json()["table_number"]
+
+    rsvp(action="DECLINE")
+    assert rsvp(action="CONFIRM", dish="RES") == 8  # nadie tomó su lugar
+    rsvp(action="DECLINE")
+    assert b02["seat"]([mateo], 8).status_code == 200
+    assert rsvp(action="CONFIRM", dish="RES") is None
+    assert b02["get"]()["tables"][0]["seated"] == 1
+
+
+def test_sin_el_modulo_la_lista_asigna_mesa_sin_cupo(client, b02, monkeypatch):
+    mateo = guests_by_name(client, b02)["Mateo Aréchiga"]["id"]
+    b02["save"](0, [table(8, seats=4)])
+    monkeypatch.setattr(modules, "FEATURES_DISABLED", {"CROQUIS_2D"})
+    r = client.patch(f"/api/v1/events/{b02['eid']}/guests/{mateo}", json={"table_number": 8}, headers=b02["h"])
+    assert r.status_code == 200, r.text
+
+
+def test_quien_no_asiste_no_cuenta_como_sin_mesa(client, b02):
+    mateo = guests_by_name(client, b02)["Mateo Aréchiga"]["id"]
+    summary = lambda: client.get(f"/api/v1/events/{b02['eid']}/rsvp-summary", headers=b02["h"]).json()["people"]["without_table"]  # noqa: E731
+    assert summary() == 1
+    client.post(f"/api/v1/events/{b02['eid']}/guests/{mateo}/rsvp", json={"action": "DECLINE"}, headers=b02["h"])
+    assert summary() == 0
+
+
+@pytest.mark.parametrize("tables,removed", [([table(1, name="a\u0000b")], []), ([], [1099511627776])])
+def test_datos_que_la_base_no_guarda(b02, tables, removed):
+    assert b02["save"](0, tables, removed).status_code == 422

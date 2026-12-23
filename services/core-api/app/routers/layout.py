@@ -13,7 +13,8 @@ from app import modules, seating
 from app.db import get_db
 from app.event_tables import check_seats, lock_layout, seated_people
 from app.models import Event, EventLayout, EventTable, Guest, Location, Module, RsvpStatus, TableShape, User
-from app.routers.events import _event, _event_out, _open_event, portal_user
+from app.routers.events import _event, _event_out, _reject_finished, portal_user
+from app.routers.guest_tools import share_event
 from app.schemas import LayoutElement, LayoutIn, LayoutTable, SeatingIn
 
 router = APIRouter(prefix="/api/v1/events", tags=["Croquis de mesas"], dependencies=[Depends(modules.require_module(Module.CROQUIS_2D))])
@@ -27,6 +28,14 @@ def _conflict(code: str, message: str) -> HTTPException:
 def _room(db: Session, event: Event) -> tuple[Location, seating.Room | None]:
     loc = db.get(Location, event.location_id)
     return loc, seating.Room(float(loc.length_m), float(loc.width_m)) if loc.length_m and loc.width_m else None
+
+
+def _editing(db: Session, user: User, event_id: uuid.UUID) -> tuple[Event, EventLayout]:
+    """Orden de candados: croquis, evento, invitados. Con el evento tomado, un cierre o un envío de invitaciones queda antes o después."""
+    layout = lock_layout(db, _event(db, user, event_id).id)
+    event = share_event(db, layout.event_id)
+    _reject_finished(event)
+    return event, layout
 
 
 def _table_out(t: EventTable, seated: int) -> dict:
@@ -63,11 +72,10 @@ def _json(element: LayoutElement) -> dict:
 
 @router.put("/{event_id}/layout", summary="B02: guarda el croquis; 409 LAYOUT_CHANGED si otra persona lo cambió antes")
 def put_layout(event_id: uuid.UUID, body: LayoutIn, user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    event = _open_event(db, user, event_id)
+    event, layout = _editing(db, user, event_id)
     _, room = _room(db, event)
     if room is None:
         raise _conflict("ROOM_WITHOUT_MEASURES", "El recinto no tiene largo y ancho: el salón los captura en Recintos")
-    layout = lock_layout(db, event.id)
     if body.version != layout.version:
         raise _conflict("LAYOUT_CHANGED", "Alguien más cambió el croquis. Se cargó la versión más reciente")
     known = {t.number: t for t in db.scalars(select(EventTable).where(EventTable.event_id == event.id))}
@@ -99,8 +107,7 @@ def put_layout(event_id: uuid.UUID, body: LayoutIn, user: User = Depends(portal_
 
 @router.post("/{event_id}/layout/seating", summary="B02: sienta filas de invitados en una mesa, o las deja sin mesa")
 def seat_guests(event_id: uuid.UUID, body: SeatingIn, user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    event = _open_event(db, user, event_id)
-    lock_layout(db, event.id)
+    event, _ = _editing(db, user, event_id)
     ids = set(body.guest_ids)
     guests = list(db.scalars(select(Guest).where(Guest.event_id == event.id, Guest.id.in_(ids)).order_by(Guest.id).with_for_update()))
     if len(guests) != len(ids):
@@ -119,8 +126,7 @@ def seat_guests(event_id: uuid.UUID, body: SeatingIn, user: User = Depends(porta
 
 @router.post("/{event_id}/layout/auto-seat", summary="B02 \"Asignar automáticamente por grupo\": sienta a quienes no tienen mesa, sin mover a nadie")
 def auto_seat(event_id: uuid.UUID, user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    event = _open_event(db, user, event_id)
-    lock_layout(db, event.id)
+    event, _ = _editing(db, user, event_id)
     tables = {t.id: t for t in db.scalars(select(EventTable).where(EventTable.event_id == event.id))}
     guests = list(db.scalars(select(Guest).where(Guest.event_id == event.id, Guest.rsvp_status != RsvpStatus.DECLINED).order_by(Guest.id).with_for_update()))
     seated = seated_people(db, event.id)

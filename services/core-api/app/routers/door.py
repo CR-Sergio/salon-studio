@@ -5,6 +5,7 @@ las entradas en su cola. Aquí llegan después: lo que entró por la puerta ya p
 exceso se muestra (Q19). El `id` de cada entrada lo pone el teléfono: reenviar la cola no duplica.
 """
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -20,10 +21,12 @@ from app.schemas import CheckInsIn
 from app.security import crm_user
 from app.tenant_settings import settings_of
 
+LONG_AGO = datetime(2000, 1, 1, tzinfo=timezone.utc)  # un reloj sin pila puede decir el año 1, que no se convierte de zona
 router = APIRouter(prefix="/api/v1/events", tags=["Recepción y check-in"], dependencies=[Depends(modules.require_module(Module.CHECKIN_QR))])
 
 
 def _door(db: Session, event: Event) -> dict:
+    generated_at = clock.now_utc()  # antes de leer: el teléfono ordena las respuestas por esta hora y tira la más vieja
     tenant, details = db.get(Tenant, event.tenant_id), db.get(EventDetails, event.id)
     menu = details.menu_options if details else []
     entries: dict[uuid.UUID, list[CheckIn]] = {}
@@ -35,7 +38,7 @@ def _door(db: Session, event: Event) -> dict:
         .outerjoin(EventTable, EventTable.id == Guest.table_id).where(Guest.event_id == event.id).order_by(Guest.first_name, Guest.id)).all()
     return {
         "event": _event_out(db, event), "timezone": tenant.timezone, "public_key": tenant.pass_public_key,
-        "contact_phone": settings_of(db, tenant.id).contact_phone, "generated_at": clock.now_utc().isoformat(),
+        "contact_phone": settings_of(db, tenant.id).contact_phone, "generated_at": generated_at.isoformat(),
         "guests": [{"id": str(g.id), "qr_code_hash": qr_hash if g.rsvp_status == RsvpStatus.CONFIRMED else None, "name": g.first_name,
                     "group": g.group_name, "rsvp_status": g.rsvp_status.value, "party_size": g.party_size, "table": number, "table_name": name,
                     "menu": counts_text(g.menu_counts or {}, menu), "allergies": g.allergies, "needs_high_chair": g.needs_high_chair,
@@ -61,7 +64,7 @@ def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(c
     now, zone = clock.now_utc(), clock.tenant_zone(db, event.tenant_id)
     results = []
     for e in body.entries:
-        entered_at = min(e.entered_at, now)  # un reloj adelantado no puede registrar entradas del futuro
+        entered_at = max(min(e.entered_at, now), LONG_AGO)  # un reloj adelantado no puede registrar entradas del futuro
         reason = ("EVENT_CANCELLED" if event.status == EventStatus.CANCELLED else "UNKNOWN_GUEST" if e.guest_id not in guests
                   else "EVENT_NOT_TODAY" if entered_at.astimezone(zone).date() < event.event_date else None)
         if reason is None:
