@@ -54,11 +54,11 @@ THOUSANDS = rf"\$?\s*(?:\d[\d,.]*\s*{SCALE_WORD}|\d{{1,3}}(?:[,.]\d{{3}})+)"
 RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*(?={THOUSANDS})")
 NOT_PEOPLE = r"min(?:uto)?s?\b|hora|hrs?\b|[ap]m\b|dia|ano|mesa|silla|nino|meser"
 # "200 a 380": cuenta el tope. Solo en el mismo renglón, de tres cifras y sin que le siga una hora, un teléfono o un precio
-TOP = (rf"(?:[ \t]*(?:a|o|-)[ \t]*(\d{{3}})\b(?![,.:-]\d|[ \t]*(?:\d|{SCALE_WORD}|pesos|mxn|usd|dolares|{NOT_PEOPLE}|por\b|x\b|c/|cada\b|el\b|la\b)))?")
+TOP = (rf"(?:[ \t]*(?:a|o|-)[ \t]*(\d{{3}}|\d,\d{{3}})\b(?![,.:-]\d|[ \t]*(?:\d|{SCALE_WORD}|pesos|mxn|usd|dolares|{NOT_PEOPLE}|por\b|x\b|c/|cada\b|el\b|la\b)))?")
 EXTRA = r"\s+mas\s*(?:[^\w\s/]|$)"  # "20 personas más" se suman a la lista; "250 más o menos" es la lista
 HEADCOUNT = re.compile(rf"(?<![\d,.])(\d(?:[\d,.]*\d)?)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!{EXTRA})")
-LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
-PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\d{{1,2}}[ \t]*{PEOPLE}(?!\s*:)")  # "¿las mesas son de 10 personas?" no es la lista
+LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(?:unos\s+|entre\s+\d{{2,4}}\s+y\s+)?(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
+PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\b(?:\d|1\d|2[0-4])[ \t]*{PEOPLE}(?!\s*:)")  # "¿las mesas son de 10 personas?" no es la lista
 # dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
 NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
 NOT_TOTAL = re.compile(r"\s*(?:pesos\s*)?(?:(?:por|x|c/|cada)\s*(?:persona|invitado|cabeza|platillo|cubierto|uno?\b|pax)|dolares|usd|dls)")
@@ -299,6 +299,9 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         known = f"¡Qué gusto que nos consideres para tu {tipo}!" if lead.get("event_type") else "Con gusto te ayudo."
         ask = ", ".join(FIELD_Q[f] for f in lead["missing"])
         return done([Out(f"{known} Para revisar disponibilidad y calibrar tu propuesta, ¿me compartes {ask}?")])
+
+    if "invitados" in lead["missing"] and not reply_id and not args and re.search(r"\d", text) and "?" not in text:
+        return done([Out("No entendí cuántos invitados serían. ¿Me escribes solo el número? (por ejemplo: 250)")])
 
     day, size = lead.get("tentative_date"), lead.get("guest_count")
     again = args.get("tentative_date") and "offer" not in state and state.get("held") != day  # vuelve después de "Ver otra fecha"

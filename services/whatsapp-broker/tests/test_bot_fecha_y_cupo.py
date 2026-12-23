@@ -78,3 +78,13 @@ def test_despues_del_aviso_de_cupo_entiende_la_cifra_sola(lead):
     _, state, _ = turn("20 de marzo de 2027 somos 700 personas", {})
     out, _, _ = turn("300", state)
     assert "300" in out.text and out.buttons
+
+
+def test_si_no_entiende_la_cifra_la_vuelve_a_pedir_sin_ofrecer_la_fecha(lead):
+    lead.update(guest_count=None, missing=["invitados"])
+    state = {"greeted": True, "asked": True, "wants": ["invitados"]}
+    out, state, _ = turn("pues 9 familias", state)
+    assert "cuántos invitados" in out.text and not out.buttons
+    lead["missing"] = []
+    out, _, _ = turn("250", state)
+    assert "250 invitados" in out.text and out.buttons

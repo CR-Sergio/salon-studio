@@ -127,7 +127,7 @@ def test_somos_250_mas_o_menos():
     ("entre 200 y 250", 250), ("Entre 200 y 250.", 250), ("entre 2000 y 2500", 2500), ("200 a 250", 250), ("200-250", 250), ("de 200 a 250", 250),
     ("unos 200 a 250", 250), ("entre 200 y 250 más o menos", 250), ("250 personas más/menos", 250), ("unos 250 más/menos", 250), ("250 más/menos", 250),
     ("en lugar de 200 somos 250", 250), ("unos 250 mínimo", 250), ("unos 250 y 20 niños", 250),
-    ("entre 80 y 100", 100), ("somos entre 200 y 250", 250), ("unos 250 - $400,000", 250), ("somos entre 200 y 250 mil", None), ("de 10 a 12", None), ("10-12", None), ("1500$", None), ("100%", None), ("llegamos en unos 20 min", None), ("entre 200 y 250 mil", None), ("unos 200 a 250 mil", None)])
+    ("entre 80 y 100", 100), ("Necesito 8 mesas para 80 personas", 80), ("mesa de dulces para 90 invitados", 90), ("Invitados: 1,000 a 1,200", 1200), ("somos entre 200 y 250", 250), ("unos 250 - $400,000", 250), ("somos entre 200 y 250 mil", None), ("de 10 a 12", None), ("10-12", None), ("1500$", None), ("100%", None), ("llegamos en unos 20 min", None), ("entre 200 y 250 mil", None), ("unos 200 a 250 mil", None)])
 def test_respuestas_cortas_al_numero_de_invitados(text, guests):
     assert commercial.extract(text, TODAY).get("guest_count") == guests
 
@@ -156,7 +156,8 @@ def test_lo_que_rodea_a_los_invitados_no_los_cambia(text):
 @pytest.mark.parametrize("seed", range(4))
 def test_mensajes_completos_en_cualquier_orden(seed):
     rnd = random.Random(seed)
-    guests = ["Invitados: 180", "invitados: 180", "180 personas", "180 invitados", "unos 180", "unos 150 a 180", "Invitados: 150 a 180", "entre 150 y 180 personas", "180 personas más o menos"]
+    guests = ["Invitados: 180", "invitados: 180", "180 personas", "180 invitados", "unos 180", "unos 150 a 180", "Invitados: 150 a 180", "entre 150 y 180 personas", "180 personas más o menos",
+              "Invitados: entre 150 y 180", "Número de invitados: entre 150 y 180", "Personas: unos 180"]
     others = ["Boda", "20 de marzo de 2027", "20/03/2027", "de 5 a 11", "18:00 a 23:00", "a las 18", "18 hrs", "7 pm", "844 123 4567", "tel 55 1234 5678", "presupuesto 400 mil", "$400,000",
               "350 pesos por persona", "18 mesas", "10 meseros", "20 minutos de show", "gracias"]
     for _ in range(500):
