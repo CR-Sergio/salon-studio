@@ -6,6 +6,8 @@
 #   DEMO_ACCESS_KEY   la clave de la página de entrada (12 caracteres o más)
 #   DEMO_PASSWORD     la contraseña de los usuarios de demo (solo cuenta al crear los datos)
 # Uso: bash deploy/demo/up.sh          Apagar: docker compose -f deploy/demo/compose.yml down   (con -v borra los datos)
+# Si Docker Desktop en Windows se queda en "Starting" (docker/desktop-feedback#907), antepón:
+#   DOCKER_HOST=npipe:////./pipe/docker_engine_linux
 set -euo pipefail
 cd "$(dirname "$0")"
 if [ ! -f .env ]; then
