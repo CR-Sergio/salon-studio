@@ -287,7 +287,37 @@ def test_un_toque_viejo_de_un_evento_cancelado_o_cerrado_recibe_su_texto(client,
     codes = {p: internal(client, "authorize-send", tenant_id=str(life["tid"]), kind="GUESTS", guest={**guest, "purpose": p}).status_code
              for p in ("ANSWER", "CANCEL_NOTICE", "PASS", "INVITATION", "SURVEY")}
     assert codes == {"ANSWER": 200, "CANCEL_NOTICE": 404, "PASS": 403, "INVITATION": 403, "SURVEY": 404}
-    assert internal(client, "guests/context", tenant_id=str(life["tid"]), phone=LOPEZ).json() == {"guest": None}
+    assert internal(client, "guests/context", tenant_id=str(life["tid"]), phone=LOPEZ).json()["guest"] is None
+
+
+def test_el_invitado_de_un_evento_cancelado_se_reconoce_si_no_es_un_lead(client, life, db, make_user):
+    setup_guests(client, life)
+    inv = confirm(client, life, db, LOPEZ)
+    ask = lambda phone=LOPEZ, tid=life["tid"]: internal(client, "guests/context", tenant_id=str(tid), phone=phone).json().get("cancelled")  # noqa: E731
+    assert ask() is None  # sigue confirmado
+    cancel(client, life)
+    assert ask() == {"invitation_id": str(inv.id), "event": "la boda de Camila y Andrés"}
+    assert ask("+528100000000") is None and ask(tid=make_user()[0].tenant_id) is None
+    tenant = db.get(Tenant, life["tid"])
+    before = list(tenant.modules)
+    tenant.modules = [m for m in before if m != "WHATSAPP_INVITADOS"]
+    db.commit()
+    assert ask() is None  # sin el módulo no se le puede contestar
+    tenant.modules = before
+    other = make_user()[0].tenant_id
+    db.add(Lead(tenant_id=other, first_name="En otro salón", phone=LOPEZ))
+    db.commit()
+    row = fresh(db, Invitation, inv.id)
+    guest = fresh(db, Guest, row.guest_id)
+    guest.rsvp_status, sent, row.sent_at = RsvpStatus.PENDING, row.sent_at, None
+    db.commit()
+    assert ask() is None  # la invitación nunca le llegó
+    row.sent_at = sent
+    db.commit()
+    assert ask() is not None
+    db.add(Lead(tenant_id=life["tid"], first_name="Familia López", phone=LOPEZ))
+    db.commit()
+    assert ask() is None  # ya es prospecto: lo atiende el bot de ventas
 
 
 def test_b01_y_b03_de_un_evento_terminado_son_de_solo_lectura(client, life, db):
@@ -529,6 +559,20 @@ def test_un_salon_apagado_o_con_muchos_invitados_no_detiene_a_los_demas(client, 
     db.commit()
     tenants = [i["tenant_id"] for i in due(client)]
     assert sorted(tenants) == sorted([str(big.tenant_id), str(closed["tid"])] * 2) and tenants[0] != tenants[1]
+
+
+@pytest.mark.parametrize("days,sent", [(7, True), (8, False)])
+def test_la_encuesta_no_sale_si_el_evento_se_cierra_mas_de_7_dias_despues(client, life, db, freeze, days, sent):
+    setup_guests(client, life)
+    confirm(client, life, db, LOPEZ)
+    survey = lambda: client.get(url(life, "survey"), headers=life["h"]).json()["phase"]  # noqa: E731
+    freeze(at(life["day"] + timedelta(days=days), 23, 30))  # ya es otro día en UTC: cuenta la fecha del salón
+    assert survey() == ("UNSCHEDULED" if sent else "TOO_LATE")
+    assert client.get(url(life, "closure"), headers=life["h"]).json()["sends_survey"] is sent
+    assert close(client, life).status_code == 200
+    freeze(at(life["day"] + timedelta(days=days + 1), 10, 1))
+    assert len(due(client)) == (2 if sent else 0)
+    assert survey() == ("SENDING" if sent else "TOO_LATE")
 
 
 def test_cierre_y_encuesta_por_rol(client, closed, db, make_user):

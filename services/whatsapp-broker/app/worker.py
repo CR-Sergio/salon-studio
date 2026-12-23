@@ -71,9 +71,12 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
         return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
-    ctx = guests_bot.context(tenant_id, contact.phone) if text else None
+    ctx, cancelled = guests_bot.lookup(tenant_id, contact.phone) if text else (None, None)
     if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
         return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx), in_human=False)
+    notice = guests_bot.on_cancelled(text, cancelled) if cancelled and not reply_id else None
+    if notice:
+        return _guest_turn(notice, in_human=False)
     if not text:
         outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
     else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG

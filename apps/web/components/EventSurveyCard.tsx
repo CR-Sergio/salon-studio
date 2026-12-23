@@ -9,6 +9,7 @@ const QUESTIONS: Record<SurveyQuestion, string> = { salon: "Salón", banquet: "B
 
 function status(s: EventSurvey) {
   if (!s.enabled) return "Tu plan no incluye WhatsApp para invitados: no se envía.";
+  if (s.phase === "TOO_LATE" && !s.sent) return "No se envía: el evento se cerró o se va a cerrar más de 7 días después de celebrarse.";
   if (!s.due_at || s.phase === "UNSCHEDULED") return "Se programa al cerrar el evento.";
   if (s.sent) return `Enviada a ${s.sent} de ${s.recipients}.`;
   if (s.phase === "SCHEDULED") return `Programada para el ${dateTime(s.due_at)} por WhatsApp.`;
@@ -32,7 +33,7 @@ export function EventSurveyCard({ eventId, refreshKey }: { eventId: string; refr
       {s && (
         <div className="mt-4 space-y-3 text-on-surface">
           <p><strong>Estatus:</strong> {status(s)}</p>
-          {s.enabled && <p><strong>Destinatarios:</strong> {s.recipients}, entre el anfitrión y los invitados confirmados.</p>}
+          {s.enabled && (s.phase !== "TOO_LATE" || s.sent > 0) && <p><strong>Destinatarios:</strong> {s.recipients}, entre el anfitrión y los invitados confirmados.</p>}
           {s.without_quota > 0 && <p className="text-error"><strong>Sin cupo:</strong> {plural(s.without_quota, "no salió", "no salieron")} porque se llegó al límite de mensajes del plan.</p>}
           {s.failed > 0 && <p className="text-error"><strong>Con falla:</strong> {plural(s.failed, "no salió", "no salieron")} porque WhatsApp no {s.failed === 1 ? "la" : "las"} aceptó.</p>}
           {s.sent > 0 && <p><strong>Respuestas:</strong> <span data-testid="a10-respuestas">{s.answered}</span></p>}

@@ -1,7 +1,7 @@
 """C05 · qué texto es comentario de la encuesta (#72): frases reales en los dos sentidos."""
 import pytest
 
-from app.survey_text import for_current_event, is_comment
+from app.survey_text import for_current_event, is_comment, wants_sales
 
 COMMENTS = [
     "La boda estuvo hermosa, muchas gracias", "Mis XV quedaron increíbles, gracias", "Muy buen lugar para una boda", "Fue la boda más bonita que he visto",
@@ -71,3 +71,24 @@ def test_lo_que_va_al_evento_vigente_del_invitado(text, wins):
 @pytest.mark.parametrize("text", ["Oigan, olvidé mi bolsa en el salón", "Gracias, necesito mi factura", "Perfecto, tienen fechas en mayo", "Va, y para mi hermana unos XV en mayo"])
 def test_despues_de_las_gracias_un_tema_nuevo_recibe_respuesta(text):
     assert not is_comment(text, "DONE", human=False)
+
+
+OWN_EVENT = [
+    "cotizar", "¿Qué paquetes manejan?", "Buenas tardes, busco un lugar para los XV de mi hija", "¿Tienen salones para 100 personas?", "¿Rentan el salón?",
+    "Boda para 200 personas", "Necesito una persona que me atienda", "¿Hacen bodas?", "¿Cuánto cobran por una boda?", "Planeo mi boda para junio 2027",
+    "Me caso en junio y quiero ver el salón", "¿Puedo ir a conocer el salón?", "Información por favor", "¿Tienen promociones?", "¿Cuál es la capacidad del salón?",
+    "Hola, vi su anuncio en Facebook", "Hola, me interesa", "Quiero hablar con el salón", "¿Me pueden atender?", "¿Dónde están ubicados?",
+]
+
+
+@pytest.mark.parametrize("text", SALES + OWN_EVENT)
+def test_un_invitado_de_un_evento_cancelado_con_un_evento_propio_va_a_ventas(text):
+    assert wants_sales(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Hola", "Buenas tardes", "¿A qué hora es la boda?", "¿Dónde es la fiesta?", "¿Sigue en pie la boda?", "Qué pena, gracias por avisar", "Sí voy a ir", "Ok gracias",
+    "Soy alérgico a la nuez", "¿Cancelaron la boda del 20 de marzo de 2027?", "¿Por qué se canceló?", "¿Es verdad que cancelaron el evento para el que tengo mi invitación?",
+])
+def test_lo_que_pregunta_por_el_evento_cancelado_no_abre_un_prospecto(text):
+    assert not wants_sales(text)

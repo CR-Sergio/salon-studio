@@ -10,13 +10,23 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import clock, guest_flow, outgoing, passes, storage
+from app import clock, guest_flow, modules, outgoing, passes, storage
 from app.db import get_db
-from app.models import Event, EventDetails, EventStatus, EventTable, Guest, Invitation, Location, RsvpStatus
+from app.models import (Event, EventDetails, EventStatus, EventTable, EventType, Guest, Invitation, Lead, Location, Module, RsvpStatus, Tenant,
+                        WaContact)
 from app.routers.whatsapp import signed_body
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
 PASS_URL_SECONDS = 24 * 3600  # Meta baja la imagen al enviar; el enlace no tiene que vivir más
+
+
+EVENT_PHRASE = {EventType.BODA: "la boda", EventType.XV_ANOS: "la fiesta de XV años", EventType.CORPORATIVO: "el evento corporativo",
+                EventType.ANIVERSARIO: "el aniversario"}
+
+
+def event_phrase(event: Event, host_names: str | None) -> str:
+    """C05: "la boda de Camila y Andrés". Sin los datos del evento (P-44) queda su título."""
+    return f"{EVENT_PHRASE.get(event.event_type, 'el evento')} de {host_names}" if host_names else f"el evento «{event.title}»"
 
 
 def not_found(what: str = "Invitado no encontrado") -> HTTPException:
@@ -136,6 +146,21 @@ def guest_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Guest | Non
                      .order_by(Event.event_date, Guest.id).limit(1))
 
 
+def cancelled_invitation(db: Session, tenant_id: uuid.UUID, phone: str) -> dict | None:
+    """MrM 22/12/2026: el invitado de un evento cancelado que no es prospecto del salón recibe un aviso corto, sin crear un lead.
+    Termina con el borrado P-45, que quita su teléfono."""
+    if Module.WHATSAPP_INVITADOS.value not in modules.effective(db.get(Tenant, tenant_id)):
+        return None
+    is_lead = (select(Lead.id).where(Lead.tenant_id == tenant_id, Lead.phone == phone).exists()
+               | select(WaContact.id).where(WaContact.tenant_id == tenant_id, WaContact.phone == phone, WaContact.lead_id.is_not(None)).exists())
+    row = db.execute(select(Invitation.id, Event, EventDetails.host_names).join(Guest, Guest.id == Invitation.guest_id).join(Event, Event.id == Guest.event_id)
+                     .outerjoin(EventDetails, EventDetails.event_id == Event.id)
+                     .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CANCELLED, Guest.phone == phone, ~is_lead,
+                            Invitation.sent_at.is_not(None) | (Guest.rsvp_status != RsvpStatus.PENDING))  # Q13: sabía que estaba invitado
+                     .order_by(Event.cancelled_at.desc(), Guest.id).limit(1)).first()
+    return None if row is None else {"invitation_id": str(row.id), "event": event_phrase(row.Event, row.host_names)}
+
+
 NOTE_SAVED = {"HIGH_CHAIR": "silla para bebé"}
 
 
@@ -165,11 +190,14 @@ def _iso(value) -> str | None:
 
 @internal.post("/context")
 async def context(request: Request, db: Session = Depends(get_db)):
-    """Invitado, evento, EVENT_DETAILS, mesa y recinto para el bot de dudas (P-44). Sin invitado: `{guest: null}` (Q9)."""
+    """Invitado, evento, EVENT_DETAILS, mesa y recinto para el bot de dudas (P-44). Sin invitado: `{guest: null}` (Q9),
+    con `cancelled` si su evento se canceló."""
     body = await signed_body(request)
-    guest = guest_by_phone(db, uuid.UUID(str(body["tenant_id"])), str(body.get("phone", "")))
+    tenant_id, phone = uuid.UUID(str(body["tenant_id"])), str(body.get("phone", ""))
+    guest = guest_by_phone(db, tenant_id, phone)
     if guest is None:
-        return {"guest": None}
+        cancelled = cancelled_invitation(db, tenant_id, phone)
+        return {"guest": None, **({"cancelled": cancelled} if cancelled else {})}
     event = db.get(Event, guest.event_id)
     details = db.get(EventDetails, event.id)
     loc = db.get(Location, event.location_id)

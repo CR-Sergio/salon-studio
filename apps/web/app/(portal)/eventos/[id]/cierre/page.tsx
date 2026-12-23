@@ -72,7 +72,7 @@ export default function ClosurePage() {
     const balance = owes ? `\nQueda un saldo pendiente de ${cents(data!.balance)}: se sigue cobrando desde la cotización.` : "";
     if (!(await confirm({
       title: "Cerrar evento", confirmLabel: "Cerrar evento",
-      message: `${preview.attendance} asistentes y ${cents(preview.total)} de consumos extraordinarios. El cierre es definitivo y programa la encuesta de satisfacción.${balance}`,
+      message: `${preview.attendance} asistentes y ${cents(preview.total)} de consumos extraordinarios. El cierre es definitivo${data!.sends_survey ? " y programa la encuesta de satisfacción" : ""}.${balance}`,
     }))) return;
     setBusy(true);
     setError("");

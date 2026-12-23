@@ -5,6 +5,7 @@ El core-api decide a quién le toca y guarda; el broker manda la plantilla y bor
 """
 import uuid
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import Date, cast, func, literal, or_, select, update
@@ -13,9 +14,9 @@ from sqlalchemy.orm import Session, aliased
 
 from app import clock, modules, outgoing, survey_flow
 from app.db import get_db
-from app.event_lifecycle import RETENTION_DAYS
-from app.models import (CancelNotice, Event, EventDetails, EventStatus, EventType, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
-from app.routers.guest_tools import not_found, share_event
+from app.event_lifecycle import RETENTION_DAYS, survey_too_late
+from app.models import (CancelNotice, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
+from app.routers.guest_tools import event_phrase, not_found, share_event
 from app.routers.whatsapp import signed_body
 from app.routers.whatsapp_portal import contacts_of, phone_of
 
@@ -23,15 +24,6 @@ internal = APIRouter(prefix="/api/v1/internal/whatsapp", include_in_schema=False
 SEND_DAYS = timedelta(days=2)  # §5.4: una encuesta más vieja ya no sale
 COMMENT_HOURS = timedelta(hours=24)
 RETENTION_BATCH = 20
-
-
-EVENT_PHRASE = {EventType.BODA: "la boda", EventType.XV_ANOS: "la fiesta de XV años", EventType.CORPORATIVO: "el evento corporativo",
-                EventType.ANIVERSARIO: "el aniversario"}
-
-
-def event_phrase(event: Event, host_names: str | None) -> str:
-    """C05: "la boda de Camila y Andrés". Sin los datos del evento (P-44) queda su título."""
-    return f"{EVENT_PHRASE.get(event.event_type, 'el evento')} de {host_names}" if host_names else f"el evento «{event.title}»"
 
 
 def _lead_of(db: Session, event: Event) -> Lead:
@@ -48,8 +40,10 @@ def expected_recipients(db: Session, event: Event) -> int:
     return 1 + len(_surveyed_guests(db, event, phone_of(db, _lead_of(db, event))))
 
 
-def survey_phase(event: Event, now) -> str:
-    """Para A10: sin cerrar, programada, saliendo o ya fuera de sus 2 días."""
+def survey_phase(event: Event, now, zone: ZoneInfo) -> str:
+    """Para A10: evento demasiado viejo, sin cerrar, programada, saliendo o ya fuera de sus 2 días."""
+    if survey_too_late(event.closed_at or now, event.event_date, zone):
+        return "TOO_LATE"
     if event.survey_due_at is None:
         return "UNSCHEDULED"
     if now < event.survey_due_at:
@@ -62,7 +56,7 @@ def _create_due_rows(db: Session, now) -> None:
     for event, tenant in db.execute(select(Event, Tenant).join(Tenant, Tenant.id == Event.tenant_id).where(
             Event.status == EventStatus.CLOSED, Event.survey_due_at <= now, Event.survey_due_at > now - SEND_DAYS,
             Event.guest_data_purged_at.is_(None), ~has_rows)).all():
-        if Module.WHATSAPP_INVITADOS.value not in modules.effective(tenant):
+        if Module.WHATSAPP_INVITADOS.value not in modules.effective(tenant) or survey_too_late(event.closed_at, event.event_date, ZoneInfo(tenant.timezone)):
             continue
         guests = _surveyed_guests(db, event, phone_of(db, _lead_of(db, event)))
         db.execute(pg_insert(SurveyResponse).values([{"id": uuid.uuid4(), "tenant_id": event.tenant_id, "event_id": event.id, "guest_id": g}

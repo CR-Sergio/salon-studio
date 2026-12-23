@@ -11,6 +11,7 @@ from app.pricing import money, percent_of, refund_percentage
 
 SURVEY_HOUR = time(10, 0)  # A10: "programada para mañana a las 10:00"
 RETENTION_DAYS = 90  # P-45
+SURVEY_MAX_DAYS = 7  # MrM 22/12/2026
 
 
 @dataclass(frozen=True)
@@ -97,3 +98,8 @@ def survey_due_at(closed_at: datetime, event_date: date, zone: ZoneInfo) -> date
     local = closed_at.astimezone(zone)
     day = local.date() if local.time() < SURVEY_HOUR else local.date() + timedelta(days=1)
     return datetime.combine(max(day, event_date + timedelta(days=1)), SURVEY_HOUR, tzinfo=zone)
+
+
+def survey_too_late(closed_at: datetime, event_date: date, zone: ZoneInfo) -> bool:
+    """MrM 22/12/2026: si el evento se cierra más de 7 días después de celebrarse, la encuesta ya no se manda."""
+    return (closed_at.astimezone(zone).date() - event_date).days > SURVEY_MAX_DAYS

@@ -20,7 +20,8 @@ from app.pricing import money
 from app.routers import whatsapp
 from app.routers.business_rules import get_rules
 from app.routers.events import _event, _event_out
-from app.routers.survey_tools import event_phrase, expected_recipients, survey_phase
+from app.routers.guest_tools import event_phrase
+from app.routers.survey_tools import expected_recipients, survey_phase
 from app.routers.whatsapp import _signed_post
 from app.routers.whatsapp_portal import phone_of
 from app.security import admin_user, crm_user
@@ -198,6 +199,7 @@ def get_closure(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session
             "contracted": t.contracted, "tolerance_guests": t.tolerance_guests, "threshold": t.threshold,
             "extra_guest_price": str(t.extra_guest_price), "tax_percentage": str(t.tax_percentage), "confirmed_persons": _confirmed_persons(db, event),
             "total": str(q.total), "paid_total": str(paid), "balance": str(money(q.total - paid)), "refunded_total": str(payments.refunded_total(registered)),
+            "sends_survey": not lifecycle.survey_too_late(event.closed_at or clock.now_utc(), event.event_date, clock.tenant_zone(db, event.tenant_id)),
             "can_close": confirmed and today >= event.event_date, "can_cancel": confirmed and today < event.event_date,
             "cancellation": _cancellation_out(db, event) if event.status == EventStatus.CANCELLED else None, **_closed_out(db, event)}
 
@@ -239,7 +241,7 @@ def get_survey(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session 
     surveys = [s for s, _ in rows]
     answered = [s for s in surveys if s.salon or s.banquet or s.service or s.comment_at]  # P-45 borra el texto, no que contestó
     return {
-        "enabled": _guests_enabled(db, event), "phase": survey_phase(event, clock.now_utc()),
+        "enabled": _guests_enabled(db, event), "phase": survey_phase(event, clock.now_utc(), clock.tenant_zone(db, event.tenant_id)),
         "due_at": event.survey_due_at.isoformat() if event.survey_due_at else None,
         "recipients": len(rows) or expected_recipients(db, event), "answered": len(answered), **outgoing.counts(surveys),
         "averages": {q: _average([v for s in surveys if (v := getattr(s, q))]) for q in ("salon", "banquet", "service")},

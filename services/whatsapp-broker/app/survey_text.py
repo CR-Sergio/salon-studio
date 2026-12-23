@@ -49,6 +49,24 @@ def for_current_event(text: str) -> bool:
     return any(p.search(plain) for p in (_QUESTION, _HIGH_CHAIR, guest_notes.ALLERGY))
 
 
+# Del invitado de un evento cancelado: habla de un evento propio, pregunta por el salón o quiere que lo atiendan. Más amplio
+# que REQUEST: perder a un prospecto cuesta más que abrir uno de más
+_OWN_EVENT = re.compile(
+    rf"\b(?:paquetes?|promoci[oó]n\w*|cobran|rentan?|informaci[oó]n|info|anuncio|capacidad|me interesa|busc(?:o|amos|ando)|me caso|nos casamos|salones"
+    rf"|cu[aá]nt[ao]s personas|\d+\s+(?:personas|invitados)|ubicad[oa]s|visita\w*|conocer|atiend[ae]n?|atender\w*|hablar con|(?:hacen|organizan)\s+\w+"
+    rf"|(?:mis?|un[ao]?s?|otr[ao])\s+{_PARTY}|{_PARTY}\s+para)\b", re.IGNORECASE)
+_CANCELLED = re.compile(r"\bcancel\w+", re.IGNORECASE)
+
+
+def wants_sales(text: str) -> bool:
+    """Lo que escribe el invitado de un evento cancelado es para el bot de ventas: pide cotizar, apartar o hablar con una persona."""
+    if REQUEST.search(text) or commercial.ASESOR.search(text):
+        return True
+    if _CANCELLED.search(text):  # pregunta por el evento cancelado
+        return False
+    return bool(SALES.search(text) or _OWN_EVENT.search(text)) or _sales_data(text)
+
+
 def is_comment(text: str, phase: Phase, human: bool) -> bool:
     """Con el comentario pedido solo lo pierde una petición clara de ventas. En las otras fases nadie lo pidió: ante la duda,
     la ruta de siempre."""

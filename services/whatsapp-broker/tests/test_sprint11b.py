@@ -359,3 +359,32 @@ def test_si_el_core_api_no_responde_el_tick_no_tumba_el_hilo(monkeypatch):
     monkeypatch.setattr(core_client, "maintenance", down)
     maintenance.tick()
     assert calls == ["cancel-notices/due", "surveys/due", "retention/due"]
+
+
+# ---------- invitado de un evento cancelado (MrM 22/12/2026) ----------
+CANCELLED = {"invitation_id": INV, "event": "la boda de Camila y Andrés"}
+
+
+@pytest.mark.parametrize("text", ["Hola", "¿A qué hora es la boda?", "Soy alérgico a la nuez", "Qué pena, gracias por avisar"])
+def test_el_invitado_de_un_evento_cancelado_recibe_una_respuesta_corta_sin_lead(client, core, monkeypatch, queue, salon, text):
+    state = guest_core(core, monkeypatch, guest=False, cancelled=CANCELLED)
+    say(client, salon, queue, text)
+    [body] = outs(salon)
+    assert "se canceló la boda de Camila y Andrés" in body["text"]["body"]
+    assert core["leads"] == {} and state["notes"] == []
+    assert state["authorize"] == [("GUESTS", {"invitation_id": INV, "purpose": "ANSWER"})]
+    with engine.connect() as conn:
+        assert conn.execute(select(contacts.c.lead_id)).scalar_one() is None
+
+
+@pytest.mark.parametrize("text", ["cotizar", "Quiero cotizar una boda para 200 personas", "Quiero hablar con un asesor", "¿Tienen disponible el 20 de marzo 2027?"])
+def test_el_invitado_de_un_evento_cancelado_que_pide_ventas_si_es_un_lead(client, core, monkeypatch, queue, salon, text):
+    guest_core(core, monkeypatch, guest=False, cancelled=CANCELLED)
+    say(client, salon, queue, text)
+    assert PHONE in core["leads"] and "se canceló" not in outs(salon)[-1].get("text", {}).get("body", "")
+
+
+def test_quien_tambien_es_invitado_de_un_evento_vigente_sigue_con_ese(client, core, monkeypatch, queue, salon):
+    guest_core(core, monkeypatch, cancelled=CANCELLED)
+    say(client, salon, queue, "¿Cuál es mi mesa?")
+    assert outs(salon)[-1]["text"]["body"] == "Te toca la mesa 8."
