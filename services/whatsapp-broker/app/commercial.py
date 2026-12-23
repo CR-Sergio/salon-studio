@@ -57,7 +57,7 @@ NOT_PEOPLE = r"min(?:uto)?s?\b|hora|hrs?\b|[ap]m\b|dia|ano|mesa|silla|nino|meser
 TOP = (rf"(?:[ \t]*(?:a|o|-)[ \t]*(\d{{3}}|\d,\d{{3}})\b(?![,.:-]\d|[ \t]*(?:\d|{SCALE_WORD}|pesos|mxn|usd|dolares|{NOT_PEOPLE}|por\b|x\b|c/|cada\b|el\b|la\b)))?")
 EXTRA = r"\s+mas\s*(?:[^\w\s/]|$)"  # "20 personas más" se suman a la lista; "250 más o menos" es la lista
 HEADCOUNT = re.compile(rf"(?<![\d,.])(\d(?:[\d,.]*\d)?)[ \t]*({SCALE_WORD})?[ \t]*(?:de[ \t]+)?{PEOPLE}(?!{EXTRA})")
-LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(?:unos\s+|entre\s+\d{{2,4}}\s+y\s+)?(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
+LABELED = re.compile(rf"\b(?:invitados|personas)\s*:\s*(?:unos\s+|entre\s+\d[\d,.]*\s+y\s+)?(\d[\d,.]*)\b{TOP}(?!\s*{SCALE_WORD})")
 PER_TABLE = re.compile(rf"\bmesas?\b(?:(?!\by\b)[^\d,;.\n]){{0,20}}\b(?:\d|1\d|2[0-4])[ \t]*{PEOPLE}(?!\s*:)")  # "¿las mesas son de 10 personas?" no es la lista
 # dinero que no es el presupuesto del evento: lo que ya se pagó, lo que cobra otro salón, un precio por persona u otra moneda
 NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|cotiz(?:o|aron)|enganche|adelant|apart|otro (?:salon|lado|lugar)|cada un)")
@@ -300,7 +300,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         ask = ", ".join(FIELD_Q[f] for f in lead["missing"])
         return done([Out(f"{known} Para revisar disponibilidad y calibrar tu propuesta, ¿me compartes {ask}?")])
 
-    if "invitados" in lead["missing"] and not reply_id and not args and re.search(r"\d", text) and "?" not in text:
+    if "invitados" in lead["missing"] and not current_event and not reply_id and not args and re.search(r"\d", text) and "?" not in text:
         return done([Out("No entendí cuántos invitados serían. ¿Me escribes solo el número? (por ejemplo: 250)")])
 
     day, size = lead.get("tentative_date"), lead.get("guest_count")

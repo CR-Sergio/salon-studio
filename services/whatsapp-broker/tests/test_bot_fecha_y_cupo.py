@@ -88,3 +88,9 @@ def test_si_no_entiende_la_cifra_la_vuelve_a_pedir_sin_ofrecer_la_fecha(lead):
     lead["missing"] = []
     out, _, _ = turn("250", state)
     assert "250 invitados" in out.text and out.buttons
+
+
+def test_a_un_cliente_con_evento_no_le_pregunta_los_invitados(lead):
+    lead.update(guest_count=None, missing=["invitados"], has_current_event=True, stage="WON")
+    out, _, _ = turn("cambien la mesa 5 por favor", {"greeted": True, "asked": True, "checked": "2027-03-20"})
+    assert out.text == "RAG"
