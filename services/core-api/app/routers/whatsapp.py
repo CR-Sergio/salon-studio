@@ -373,7 +373,9 @@ def test_channel(tenant_id: uuid.UUID, channel_id: uuid.UUID, _: User = Depends(
     return _channel_out(channel)
 
 
-def mask_phone(phone: str) -> str:
+def mask_phone(phone: str | None) -> str:
+    if phone is None:
+        return "Sin teléfono"
     return f"{phone[:4]}…{phone[-2:]}" if len(phone) > 6 else "…"
 
 

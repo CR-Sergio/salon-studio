@@ -18,7 +18,7 @@ from app.event_lifecycle import RETENTION_DAYS, survey_too_late
 from app.models import (CancelNotice, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
 from app.routers.guest_tools import event_phrase, not_found, share_event
 from app.routers.whatsapp import signed_body
-from app.routers.whatsapp_portal import contacts_of, phone_of
+from app.routers.whatsapp_portal import address_of, contacts_of, phone_of
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp", include_in_schema=False)
 SEND_DAYS = timedelta(days=2)  # §5.4: una encuesta más vieja ya no sale
@@ -30,10 +30,10 @@ def _lead_of(db: Session, event: Event) -> Lead:
     return db.scalar(select(Lead).join(Quotation, Quotation.lead_id == Lead.id).where(Quotation.id == event.quotation_id))
 
 
-def _surveyed_guests(db: Session, event: Event, host_phone: str) -> list[uuid.UUID]:
+def _surveyed_guests(db: Session, event: Event, host_phone: str | None) -> list[uuid.UUID]:
     """Q13: las filas confirmadas con teléfono; si el anfitrión también es invitado, solo recibe la suya."""
     return list(db.scalars(select(Guest.id).where(Guest.event_id == event.id, Guest.rsvp_status == RsvpStatus.CONFIRMED,
-                                                  Guest.phone.is_not(None), Guest.phone != host_phone)))
+                                                  Guest.has_whatsapp, Guest.phone.is_(None) | (Guest.phone != host_phone))))
 
 
 def expected_recipients(db: Session, event: Event) -> int:
@@ -81,11 +81,11 @@ async def surveys_due(request: Request, db: Session = Depends(get_db)):
     _create_due_rows(db, now)
     query = (select(SurveyResponse).join(Event, Event.id == SurveyResponse.event_id).outerjoin(Guest, Guest.id == SurveyResponse.guest_id)
              .where(Event.status == EventStatus.CLOSED, Event.survey_due_at <= now, Event.survey_due_at > now - SEND_DAYS,
-                    or_(SurveyResponse.guest_id.is_(None), Guest.phone.is_not(None))))
+                    or_(SurveyResponse.guest_id.is_(None), Guest.has_whatsapp)))
     items = []
     for survey, event, guest, hosts, location in _due(db, SurveyResponse, query, (SurveyResponse.guest_id.is_not(None), Event.survey_due_at, SurveyResponse.id), now):
         lead = _lead_of(db, event) if guest is None else None
-        items.append({"survey_id": str(survey.id), "tenant_id": str(event.tenant_id), "phone": guest.phone if guest else phone_of(db, lead),
+        items.append({"survey_id": str(survey.id), "tenant_id": str(event.tenant_id), **(guest.address if guest else address_of(db, lead)),
                       "vars": {"name": guest.first_name if guest else lead.first_name, "event": event_phrase(event, hosts), "location": location}})
     return {"items": items}
 
@@ -97,27 +97,30 @@ async def cancel_notices_due(request: Request, db: Session = Depends(get_db)):
     now = clock.now_utc()
     query = (select(CancelNotice).join(Event, Event.id == CancelNotice.event_id).join(Tenant, Tenant.id == Event.tenant_id)
              .join(Guest, Guest.id == CancelNotice.guest_id)
-             .where(Event.status == EventStatus.CANCELLED, Event.event_date >= _today(now), Guest.phone.is_not(None)))
-    return {"items": [{"notice_id": str(notice.id), "tenant_id": str(event.tenant_id), "phone": guest.phone,
+             .where(Event.status == EventStatus.CANCELLED, Event.event_date >= _today(now), Guest.has_whatsapp))
+    return {"items": [{"notice_id": str(notice.id), "tenant_id": str(event.tenant_id), **guest.address,
                        "vars": {"name": guest.first_name, "event": event_phrase(event, hosts), "event_date": event.event_date.isoformat(),
                                 "location": location, "detail": "Si tienes dudas, escribe al salón."}}
                       for notice, event, guest, hosts, location in _due(db, CancelNotice, query, (Event.event_date, CancelNotice.id), now)]}
 
 
-def _belongs_to(db: Session, survey: SurveyResponse, event: Event, phone: str) -> bool:
+def _belongs_to(db: Session, survey: SurveyResponse, event: Event, sender: dict) -> bool:
+    """`sender`: {phone} o, si escribe sin mostrar su teléfono, {contact_id}."""
+    phone, contact_id = sender.get("phone"), sender.get("contact_id")
     if survey.guest_id is not None:
-        return db.scalar(select(Guest.phone).where(Guest.id == survey.guest_id)) == phone
+        return db.scalar(select(Guest.id).where(Guest.id == survey.guest_id, Guest.writes(sender))) is not None
     lead = _lead_of(db, event)
-    return phone == lead.phone or phone in {c.phone for c in contacts_of(db, lead)}
+    contacts = contacts_of(db, lead)
+    return phone in {lead.phone, *(c.phone for c in contacts)} if phone else contact_id in {str(c.id) for c in contacts}
 
 
-def _open_survey(db: Session, tenant_id: uuid.UUID, survey_id: uuid.UUID, phone: str) -> SurveyResponse:
-    """La fila bajo candado, solo si es de ese salón y de ese teléfono, con el evento cerrado y sin borrar (P-45)."""
+def _open_survey(db: Session, tenant_id: uuid.UUID, survey_id: uuid.UUID, sender: dict) -> SurveyResponse:
+    """La fila bajo candado, solo si es de ese salón y de quien escribe, con el evento cerrado y sin borrar (P-45)."""
     survey = db.scalar(select(SurveyResponse).where(SurveyResponse.id == survey_id).with_for_update())
     if survey is None or survey.tenant_id != tenant_id:
         raise not_found("Encuesta no encontrada")
     event = share_event(db, survey.event_id)
-    if event.status != EventStatus.CLOSED or event.guest_data_purged_at or not _belongs_to(db, survey, event, phone):
+    if event.status != EventStatus.CLOSED or event.guest_data_purged_at or not _belongs_to(db, survey, event, sender):
         raise not_found("Encuesta no encontrada")
     return survey
 
@@ -144,7 +147,7 @@ async def survey_tap(request: Request, db: Session = Depends(get_db)):
         tenant_id = uuid.UUID(str(body["tenant_id"]))
     except (ValueError, KeyError):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Toque inválido")
-    survey = _open_survey(db, tenant_id, tap.survey_id, str(body.get("phone", "")))
+    survey = _open_survey(db, tenant_id, tap.survey_id, body)
     row = _row(survey, clock.now_utc())
     new, message = survey_flow.apply_tap(row, tap)
     survey.salon, survey.banquet, survey.service = new.salon, new.banquet, new.service
@@ -163,7 +166,7 @@ async def survey_comment(request: Request, db: Session = Depends(get_db)):
     text = str(body.get("text") or "").strip()[:survey_flow.COMMENT_MAX]
     if not text:
         raise not_found("Sin comentario")
-    survey, now = _open_survey(db, uuid.UUID(str(body["tenant_id"])), uuid.UUID(str(body["survey_id"])), str(body.get("phone", ""))), clock.now_utc()
+    survey, now = _open_survey(db, uuid.UUID(str(body["tenant_id"])), uuid.UUID(str(body["survey_id"])), body), clock.now_utc()
     if not _in_time(survey, now):
         raise not_found("La encuesta ya no espera comentario")
     row = _row(survey, now)
@@ -188,15 +191,24 @@ def _purgeable(now):
                 (Event.status == EventStatus.CLOSED) & (Event.survey_due_at + COMMENT_HOURS <= now)))
 
 
-def _deletable_phones(db: Session, event: Event, batch: list[uuid.UUID]) -> list[str]:
-    """Los teléfonos cuya conversación se puede borrar: ni de un lead del salón (Q35) ni de un invitado de otro evento que
-    conserva sus datos (B9). `batch` son los eventos que salen en esta misma vuelta: ya no protegen a nadie."""
+def _deletable(db: Session, event: Event, batch: list[uuid.UUID]) -> dict[str, list[str]]:
+    """Las conversaciones que se pueden borrar, por teléfono o por contacto si perdió el suyo: ni de un lead del salón (Q35) ni de un
+    invitado de otro evento que conserva sus datos (B9). `batch` son los eventos que salen en esta misma vuelta: ya no protegen a nadie."""
     tid, other, other_guest = event.tenant_id, aliased(Event), aliased(Guest)
-    protected = (select(Lead.phone).where(Lead.tenant_id == tid)
-                 .union(select(WaContact.phone).where(WaContact.tenant_id == tid, WaContact.lead_id.is_not(None)),
-                        select(other_guest.phone).join(other, other.id == other_guest.event_id).where(
-                            other.tenant_id == tid, other.id.not_in(batch), other.guest_data_purged_at.is_(None), other_guest.phone.is_not(None))))
-    return list(db.scalars(select(Guest.phone).where(Guest.event_id == event.id, Guest.phone.is_not(None), Guest.phone.not_in(protected))))
+
+    def elsewhere(column):
+        return select(column).join(other, other.id == other_guest.event_id).where(
+            other.tenant_id == tid, other.id.not_in(batch), other.guest_data_purged_at.is_(None), column.is_not(None))
+
+    is_lead = WaContact.tenant_id == tid, WaContact.lead_id.is_not(None)
+    phones = (select(Lead.phone).where(Lead.tenant_id == tid, Lead.phone.is_not(None))
+              .union(select(WaContact.phone).where(*is_lead, WaContact.phone.is_not(None)), elsewhere(other_guest.phone)))
+    chats = select(WaContact.id).where(*is_lead).union(elsewhere(other_guest.wa_contact_id))
+
+    def mine(column, protected):
+        return db.scalars(select(column).where(Guest.event_id == event.id, column.is_not(None), column.not_in(protected)))
+
+    return {"phones": list(mine(Guest.phone, phones)), "contact_ids": [str(c) for c in mine(Guest.wa_contact_id, chats)]}
 
 
 @internal.post("/retention/due")
@@ -207,7 +219,7 @@ async def retention_due(request: Request, db: Session = Depends(get_db)):
     events = db.scalars(select(Event).join(Tenant, Tenant.id == Event.tenant_id).where(*_purgeable(now)).order_by(Event.event_date, Event.id)
                         .limit(RETENTION_BATCH).with_for_update(of=Event, skip_locked=True)).all()
     batch = [e.id for e in events]
-    out = [{"event_id": str(e.id), "tenant_id": str(e.tenant_id), "cutoff": now.isoformat(), "phones": _deletable_phones(db, e, batch)} for e in events]
+    out = [{"event_id": str(e.id), "tenant_id": str(e.tenant_id), "cutoff": now.isoformat(), **_deletable(db, e, batch)} for e in events]
     db.commit()
     return {"events": out}
 
@@ -222,7 +234,7 @@ async def retention_done(event_id: uuid.UUID, request: Request, db: Session = De
         return {"purged": False}
     guests = select(Guest.id).where(Guest.event_id == event.id)
     db.execute(update(Invitation).where(Invitation.guest_id.in_(guests)).values(whatsapp_msg_id=None))
-    db.execute(update(Guest).where(Guest.event_id == event.id).values(phone=None, allergies=None))
+    db.execute(update(Guest).where(Guest.event_id == event.id).values(phone=None, wa_contact_id=None, allergies=None))
     db.execute(update(SurveyResponse).where(SurveyResponse.event_id == event.id).values(comment=None))
     event.guest_data_purged_at = now
     db.commit()

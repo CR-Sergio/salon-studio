@@ -13,15 +13,15 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock, proposals
 from app.activity import SystemActor, log
 from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
-from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
-                        Quotation, QuotationStatus, User, UserRole)
+from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Lead, LeadSource, LeadStage, Location,
+                        Quotation, QuotationStatus, User, UserRole, WaContact)
 from app.phones import to_e164
 from app.pricing import Line, calculate
 from app.routers import quotations as qr
@@ -64,7 +64,7 @@ def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
     changes: list[str] = []
     if has_current_event(db, lead):
         return changes
-    if args.get("event_type") in EventType.__members__ and lead.event_type is None:
+    if args.get("event_type") in EventType.__members__ and (lead.event_type is None or args.get("corrects_type")):
         lead.event_type = EventType[args["event_type"]]
         changes.append("tipo de evento")
     if isinstance(args.get("guest_count"), int) and 1 <= args["guest_count"] <= 5000:
@@ -89,25 +89,145 @@ def _apply(db: Session, lead: Lead, args: dict) -> list[str]:
     return changes
 
 
+def _learn_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> None:
+    """Un cliente que llegó sin teléfono ya lo muestra: se completa en el lead de su conversación."""
+    for lead in db.scalars(select(Lead).join(WaContact, WaContact.lead_id == Lead.id).where(
+            WaContact.tenant_id == tenant_id, WaContact.phone == phone, Lead.phone.is_(None))).all():
+        lead.phone = phone
+        log(db, lead, None, "UPDATED", f"{BOT}: WhatsApp ya muestra su teléfono")
+    db.flush()
+
+
+def _choose(db: Session, leads: list[Lead], linked: set[uuid.UUID]) -> Lead | None:
+    """En qué lead sigue la conversación de una persona que tiene varios: el del evento vigente, el que tiene propuesta, el que ya
+    tenía la conversación y sigue abierto, o el más nuevo. Lo usan igual el teléfono y dos conversaciones que se juntan."""
+    ids = [lead.id for lead in leads]
+    events = set(db.scalars(select(Quotation.lead_id).join(Event, Event.quotation_id == Quotation.id)
+                            .where(Quotation.lead_id.in_(ids), Event.status == EventStatus.CONFIRMED)))
+    proposals_ = set(db.scalars(select(Quotation.lead_id).where(Quotation.lead_id.in_(ids),
+                                                                Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))))
+
+    def rank(lead: Lead):
+        is_open = lead.stage not in (LeadStage.WON, LeadStage.LOST)
+        return lead.id in events, is_open and lead.id in proposals_, is_open and lead.id in linked, lead.created_at
+
+    return max(leads, key=rank, default=None)
+
+
+def _lead_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Lead | None:
+    """El lead de quien escribe desde ese teléfono: el de su conversación, aunque el vendedor le haya capturado otro número, o uno
+    con ese teléfono."""
+    linked = set(db.scalars(select(WaContact.lead_id).where(WaContact.tenant_id == tenant_id, WaContact.phone == phone, WaContact.lead_id.is_not(None))))
+    return _choose(db, list(db.scalars(select(Lead).where(Lead.tenant_id == tenant_id, Lead.archived_at.is_(None),
+                                                          Lead.id.in_(linked) | (Lead.phone == phone)))), linked)
+
+
+def _join_leads(db: Session, contact: WaContact, extra_id: uuid.UUID) -> None:
+    """WhatsApp mostró que dos conversaciones eran de la misma persona y cada una tenía su lead. Sigue uno, con los datos que solo
+    traía el otro; el otro queda con una nota y el salón decide si lo archiva."""
+    both = list(db.scalars(select(Lead).where(Lead.id.in_({contact.lead_id, extra_id} - {None}),
+                                              Lead.tenant_id == contact.tenant_id, Lead.archived_at.is_(None))))
+    lead = _choose(db, both, {contact.lead_id})
+    if lead is None:
+        return
+    contact.lead_id = lead.id
+    for extra in both:
+        extra.phone = extra.phone or contact.phone
+        if extra is lead:
+            continue
+        if not has_current_event(db, lead):
+            for field in ("event_type", "guest_count", "tentative_date", "budget"):
+                if getattr(lead, field) is None:
+                    setattr(lead, field, getattr(extra, field))
+        names = [" ".join(filter(None, (x.first_name, x.last_name))) for x in (lead, extra)]
+        empty = db.scalar(select(Quotation.id).where(Quotation.lead_id == extra.id).limit(1)) is None
+        log(db, lead, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[1]}»; sus dos conversaciones quedaron aquí")
+        log(db, extra, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[0]}», donde sigue su conversación"
+                                        + ("; este se puede archivar" if empty else ""))
+
+
+def _lose_number(db: Session, contact: WaContact, phone: str, since: datetime) -> None:
+    """Ese número ya es de otra persona: deja de estar en los leads y en las invitaciones de `contact`, que siguen en su conversación.
+    Lo que se capturó después de que Meta avisó del cambio ya es de la otra persona."""
+    of_others = select(WaContact.lead_id).where(WaContact.tenant_id == contact.tenant_id, WaContact.id != contact.id, WaContact.lead_id.is_not(None))
+    for lead in db.scalars(select(Lead).where(Lead.tenant_id == contact.tenant_id, Lead.phone == phone,
+                                              (Lead.id == contact.lead_id) | (Lead.id.not_in(of_others) & (Lead.created_at < since)))).all():
+        lead.phone = None
+        log(db, lead, None, "UPDATED", f"{BOT}: cambió de número de WhatsApp y el {phone} ya es de otra persona; falta su teléfono nuevo")
+    db.execute(_guests_of_tenant(contact).where(Guest.phone == phone, Guest.created_at < since).values(phone=None, wa_contact_id=contact.id))
+
+
+def _guests_of_tenant(contact: WaContact):
+    return (update(Guest).where(Guest.event_id.in_(select(Event.id).where(Event.tenant_id == contact.tenant_id)))
+            .execution_options(synchronize_session=False))
+
+
+def _show_number(db: Session, contact: WaContact, previous: dict[str, datetime], lead_ids: list[uuid.UUID]) -> None:
+    """Esa persona escribe desde su número nuevo: se cambia en sus leads y en sus invitaciones."""
+    for lead in db.scalars(select(Lead).where(Lead.id.in_(lead_ids), Lead.tenant_id == contact.tenant_id,
+                                              Lead.phone.is_(None) | Lead.phone.in_(list(previous)))).all():
+        lead.phone = contact.phone
+        log(db, lead, None, "UPDATED", f"{BOT}: WhatsApp muestra su teléfono; se actualizó")
+    for mine in (Guest.wa_contact_id == contact.id, *((Guest.phone == p) & (Guest.created_at < since) for p, since in previous.items())):
+        already = select(Guest.event_id).where(Guest.phone == contact.phone)
+        one_per_event = select(Guest.id).where(mine, Guest.event_id.not_in(already)).distinct(Guest.event_id).order_by(Guest.event_id, Guest.created_at, Guest.id)
+        db.execute(_guests_of_tenant(contact).where(Guest.id.in_(one_per_event)).values(phone=contact.phone, wa_contact_id=None))
+
+
+@internal.post("/settle-contact")
+async def settle_contact(request: Request, db: Session = Depends(get_db)):
+    """P-38: lo que WhatsApp enseñó de un contacto desde el último aviso: `lost` (su número ya es de otra persona, y desde cuándo se sabe
+    que lo dejó), `merged_contacts` y `merged_leads` (eran varias conversaciones de la misma persona) y `shown` con `previous_phones` (ya muestra
+    otro número). Un reintento deja los mismos datos."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body["args"]
+    contact = db.scalar(select(WaContact).where(WaContact.id == uuid.UUID(args["contact_id"]), WaContact.tenant_id == tenant.id).with_for_update())
+    if contact is None:  # se juntó con otro mientras tanto: el aviso va con el que quedó
+        return {"ok": True}
+    merged_leads = [uuid.UUID(x) for x in args.get("merged_leads", [])]
+    for phone, since in args.get("lost", {}).items():
+        if phone != contact.phone:
+            _lose_number(db, contact, phone, datetime.fromisoformat(since))
+    if merged := [uuid.UUID(x) for x in args.get("merged_contacts", [])]:
+        db.execute(_guests_of_tenant(contact).where(Guest.wa_contact_id.in_(merged)).values(wa_contact_id=contact.id))
+    if contact.phone:
+        previous = {p: datetime.fromisoformat(since) for p, since in args.get("previous_phones", {}).items() if p != contact.phone}
+        _show_number(db, contact, previous, [*filter(None, [contact.lead_id]), *merged_leads])
+    for extra_id in merged_leads:
+        _join_leads(db, contact, extra_id)
+    db.commit()
+    return {"ok": True}
+
+
 @internal.post("/find-or-create-lead")
 async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
-    """Op §2.1: el lead se encuentra por teléfono E.164; si no existe, nace en NEW con origen WHATSAPP. Con los
+    """Op §2.1: el lead se encuentra por teléfono E.164 o, si el cliente no lo muestra, por su contacto; si no existe, nace en NEW con origen WHATSAPP. Con los
     datos clave completos (tipo, fecha, invitados y presupuesto) pasa a QUALIFIED (etapa del SRS §4)."""
     body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
-    try:
-        phone = to_e164(body["phone"])
-    except ValueError:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Teléfono inválido")
-    args = body.get("args", {})
-    lead = db.scalar(select(Lead).where(Lead.tenant_id == tenant.id, Lead.phone == phone, Lead.archived_at.is_(None))
-                     .order_by(Lead.created_at.desc()).limit(1))
+    args, contact, phone = body.get("args", {}), None, None
+    if body.get("phone"):
+        try:
+            phone = to_e164(body["phone"])
+        except ValueError:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Teléfono inválido")
+        _learn_phone(db, tenant.id, phone)
+        lead = _lead_by_phone(db, tenant.id, phone)
+    else:
+        contact = db.scalar(select(WaContact).where(WaContact.id == uuid.UUID(str(body.get("contact_id"))), WaContact.tenant_id == tenant.id)
+                            .with_for_update()) if body.get("contact_id") else None
+        if contact is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el teléfono o el contacto")
+        lead = db.scalar(select(Lead).where(Lead.id == contact.lead_id, Lead.archived_at.is_(None)))
     if lead is None:
         lead = Lead(tenant_id=tenant.id, phone=phone, first_name=(args.get("first_name") or "Contacto de WhatsApp")[:200],
                     stage=LeadStage.NEW, source=LeadSource.WHATSAPP)
         db.add(lead)
         db.flush()
-        log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación")
+        log(db, lead, None, "CREATED", f"{BOT}: registró el lead desde una conversación" + ("" if phone else "; WhatsApp no muestra su teléfono"))
+    if contact is not None:
+        contact.lead_id = lead.id  # aquí y no solo en el broker: si reintenta, encuentra este lead en vez de crear otro
     changes = _apply(db, lead, args)
     if changes:
         log(db, lead, None, "UPDATED", f"{BOT}: actualizó {', '.join(changes)}")
@@ -135,8 +255,8 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
     day = date.fromisoformat(args["date"])
     guests = args.get("guest_count")
     lead_id = uuid.UUID(args["lead_id"]) if args.get("lead_id") else None
-    locations = [loc for loc in db.scalars(select(Location).where(Location.tenant_id == tenant.id).order_by(Location.name))
-                 if not guests or not loc.banquet_capacity or loc.banquet_capacity >= guests]
+    every = db.scalars(select(Location).where(Location.tenant_id == tenant.id).order_by(Location.name)).all()
+    locations = [loc for loc in every if not guests or not loc.banquet_capacity or loc.banquet_capacity >= guests]
     free = [{"location_id": str(loc.id), "name": loc.name, "banquet_capacity": loc.banquet_capacity}
             for loc in locations if _free(db, loc, day, lead_id)]
     alternatives: list[str] = []
@@ -150,7 +270,8 @@ async def check_availability(request: Request, db: Session = Depends(get_db)):
     own = next((h for loc in locations if (h := active_hold(db, loc.id, day)) and h.lead_id == lead_id), None) if lead_id else None
     hold_hours = hours_left(own.expires_at) if own else get_rules(db, tenant.id).tentative_hold_hours
     db.commit()  # apartados vencidos marcados
-    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours}
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours,
+            "max_capacity": None if locations else max((loc.banquet_capacity for loc in every), default=None)}
 
 
 def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: uuid.UUID) -> Quotation:
@@ -291,7 +412,8 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
     db.commit()
     return {"ok": True, "quotation_id": str(q.id), "folio": q.quote_number, "total": str(q.total),
             "valid_until": q.valid_until.isoformat() if q.valid_until else None, "proposal_url": proposals.public_url(q.id),
-            "event_status": event_status.value if event_status else None}
+            "event_status": event_status.value if event_status else None,
+            "date_passed": q.status == QuotationStatus.SENT and qr.date_passed(db, tenant.id, q.event_date)}
 
 
 @internal.post("/handoff")

@@ -8,12 +8,13 @@ import logging
 import threading
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import NamedTuple
 
-from sqlalchemy import insert, select, update
+from sqlalchemy import func, insert, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 
-from app import bot, commercial, core_client, guests_bot
+from app import bot, commercial, core_client, guests_bot, identity, tools
 from app.config import MAX_ATTEMPTS
 from app.db import bot_turns, channels, contacts, engine, messages
 from app.providers import TemplateNotApproved, WindowClosed, send
@@ -65,15 +66,15 @@ def _guest_turn(outs: list[guests_bot.GuestOut], in_human: bool) -> Turn:
 def _decide(row, contact, body: dict, answer) -> Turn | None:
     tenant_id, text, reply_id = str(row.tenant_id), body.get("text"), (body.get("reply") or {}).get("id")
     if guests_bot.is_tap(reply_id):  # Q9: los toques rsvp:* y enc:* siempre van al flujo del invitado (§4)
-        return _guest_turn(guests_bot.on_tap(tenant_id, contact.phone, reply_id), in_human=True)
+        return _guest_turn(guests_bot.on_tap(tenant_id, contact, reply_id), in_human=True)
     comment = guests_bot.on_survey_comment(contact, text) if text and not reply_id else None
     if comment is not None:
         return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
-    ctx, cancelled = guests_bot.lookup(tenant_id, contact.phone) if text else (None, None)
+    ctx, cancelled = guests_bot.lookup(contact) if text else (None, None)
     if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
-        return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx), in_human=False)
+        return _guest_turn(guests_bot.on_text(tenant_id, identity.address(contact), text, ctx), in_human=False)
     notice = guests_bot.on_cancelled(text, cancelled) if cancelled and not reply_id else None
     if notice:
         return _guest_turn(notice, in_human=False)
@@ -81,34 +82,72 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
         outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
     else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
         outs, state, lead_id, handoff = commercial.respond(tenant_id, contact.phone, contact.name, text, reply_id, dict(contact.state or {}),
-                                                           date.today(), answer=answer)
+                                                           date.today(), answer=answer, contact_id=str(contact.id))
     payloads = [outbound_payload(o) for o in outs]
     return Turn([{"payload": p, "kind": p["type"]} for p in payloads], "politica-comercial", "\n---\n".join(o.text for o in outs), handoff, handoff,
-                {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, "mode": "HUMAN" if handoff else contact.mode})
+                {"state": state, "lead_id": uuid.UUID(str(lead_id)) if lead_id else None, **({"mode": "HUMAN"} if handoff else {})})
 
 
-def _save_turn(row, body: dict, turn: Turn, t0: float) -> dict:
+def _changes(loaded, now, turn: Turn) -> dict:
+    """Lo que el turno cambia del contacto, sobre lo que otros cambiaron mientras el bot pensaba (se juntó con otra conversación)."""
+    new = dict(turn.contact)
+    base, mine = loaded.state or {}, new["state"]
+    new["state"] = {k: v for k, v in now.state.items() if k not in base or k in mine} | {k: v for k, v in mine.items() if k not in base or base[k] != v}
+    if now.lead_id not in (None, loaded.lead_id):
+        del new["lead_id"]
+    return new
+
+
+def _save_turn(row, contact, body: dict, turn: Turn, t0: float) -> dict | None:
+    """Guarda lo decidido. None si un vendedor tomó la conversación mientras el bot pensaba: ya no se le contesta."""
     body = {**body, "outs": turn.outs, "sent": 0, "in_human": turn.in_human}
     with engine.begin() as conn:
         conn.execute(insert(bot_turns).values(id=uuid.uuid4(), tenant_id=row.tenant_id, message_id=row.id, model=turn.model, device="-", retrieved=[],
                                               answer=turn.answer[:20000], handoff=turn.handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
-        if turn.contact:
-            conn.execute(update(contacts).where(contacts.c.id == row.contact_id).values(**turn.contact))
+        now = identity.current(conn, contact)
+        if now and turn.contact:
+            conn.execute(update(contacts).where(contacts.c.id == now.id).values(**_changes(contact, now, turn)))
+        if now and now.mode == "HUMAN" and not turn.in_human:
+            return None
         conn.execute(update(messages).where(messages.c.id == row.id).values(body=body))
     return body
+
+
+def _unsettled(contact) -> list:
+    """Los avisos que deben llegar antes de contestarle: los suyos y el de quien tenía su número."""
+    pending = contacts.c.state[identity.PENDING]
+    with engine.connect() as conn:
+        return list(conn.execute(select(contacts).where(contacts.c.tenant_id == contact.tenant_id, contacts.c.state.has_key(identity.PENDING),
+                                                        (contacts.c.id == contact.id) | pending["lost"].has_key(contact.phone or ""))))
+
+
+def settle(contact) -> None:
+    """Avisa al core-api lo que cambió en la identidad del contacto. Repetirlo no cambia nada."""
+    pending = contact.state[identity.PENDING]
+    tools.settle_contact(str(contact.tenant_id), str(contact.id), pending)
+    with engine.begin() as conn:  # solo lo que ya se avisó
+        conn.execute(update(contacts).where(contacts.c.id == contact.id, contacts.c.state[identity.PENDING] == pending)
+                     .values(state=contacts.c.state.op("-", return_type=JSONB)(identity.PENDING)))
 
 
 def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     row, contact, channel = _load(message_id)
     if row is None or row.status != "QUEUED":
         return
+    if unsettled := _unsettled(contact):
+        for other in unsettled:
+            settle(other)
+        row, contact, channel = _load(message_id)
     body, t0 = row.body or {}, time.perf_counter()
     if "outs" not in body:
         turn = _decide(row, contact, body, answer)
         if turn is None:
             _finish(message_id, "DONE")
             return
-        body = _save_turn(row, body, turn, t0)
+        body = _save_turn(row, contact, body, turn, t0)
+        if body is None:
+            _finish(message_id, "DONE")
+            return
     elif row.mode == "HUMAN" and not body["in_human"]:  # un vendedor la tomó entre el intento y el reintento
         _finish(message_id, "DONE")
         return
@@ -140,15 +179,43 @@ def process(queue, message_id: str, answer=bot.answer) -> None:
             queue.push(message_id, delay=2 ** attempts)
 
 
+RECOVER_AFTER = timedelta(minutes=2)  # más que cualquier respuesta del bot
+RECOVER_EVERY_SECONDS = 60
+
+
+def recover(queue) -> None:
+    """Vuelve a encolar lo guardado que nadie atiende: Redis falló al recibirlo, o la base falló a media respuesta.
+    shortcut: supone un solo worker; con varios, uno que tarde más de RECOVER_AFTER se repetiría."""
+    with engine.connect() as conn:
+        lost = conn.execute(select(messages.c.id).where(messages.c.direction == "IN", messages.c.status == "QUEUED",
+                                                        messages.c.created_at < func.now() - RECOVER_AFTER)
+                            .order_by(messages.c.created_at).limit(500)).scalars().all()
+        unsettled = conn.execute(select(contacts).where(contacts.c.state.has_key(identity.PENDING)).limit(100)).all()
+    for message_id in lost:
+        queue.ensure(str(message_id))
+    for contact in unsettled:  # si no ha vuelto a escribir, el salón igual tiene que ver su conversación en el lead correcto
+        try:
+            settle(contact)
+        except Exception as e:  # noqa: BLE001 · el core-api no responde: el siguiente minuto se intenta otra vez
+            log.warning("contacto %s sin avisar al core-api: %s", contact.id, type(e).__name__)
+
+
 def run_forever(queue, stop: threading.Event) -> None:
+    next_recover = 0.0
     while not stop.is_set():
         try:
+            if time.monotonic() >= next_recover:
+                next_recover = time.monotonic() + RECOVER_EVERY_SECONDS
+                recover(queue)
             due = queue.pop_due()
         except Exception:  # noqa: BLE001 · Redis caído: se espera y se vuelve a intentar
             log.exception("no se pudo leer la cola")
             due = []
         for message_id in due:
-            process(queue, message_id)
+            try:
+                process(queue, message_id)
+            except Exception:  # noqa: BLE001 · la base o Redis fallaron al anotar el error: el hilo sigue y `recover` lo recoge
+                log.exception("mensaje %s sin terminar", message_id)
         stop.wait(0.5 if not due else 0)
 
 

@@ -14,16 +14,21 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
   </label>
 );
 
+// El valor actual siempre es una opción: si la lista llega después de abrir el formulario, el select no se queda en «Sin definir»
+const withCurrent = <T extends { id: string }>(list: T[], id: string | null | undefined): (T | { id: string })[] =>
+  id && !list.some((x) => x.id === id) ? [{ id }, ...list] : list;
+
 // Campos del lead: SRS §4 LEADS + DEC P-1 · listas cerradas de DEC
 export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: User[] }) {
   const { locations } = usePortal();
   const v = (k: keyof Lead) => (lead?.[k] ?? "") as string | number;
+  const phoneless = lead?.phone === null; // llegó por WhatsApp con nombre de usuario
   return (
     <div className="grid grid-cols-2 gap-4">
       <Field label="Nombre o empresa *"><input name="first_name" required maxLength={200} defaultValue={v("first_name")} className={inputCls} /></Field>
       <Field label="Apellido / pareja"><input name="last_name" maxLength={200} defaultValue={v("last_name")} className={inputCls} /></Field>
-      <Field label="Teléfono (WhatsApp) *">
-        <input name="phone" required minLength={7} maxLength={40} type="tel" placeholder="81 1234 5678" defaultValue={v("phone")} className={inputCls} />
+      <Field label={phoneless ? "Teléfono (WhatsApp no lo muestra)" : "Teléfono (WhatsApp) *"}>
+        <input name="phone" required={!phoneless} minLength={7} maxLength={40} type="tel" placeholder="81 1234 5678" defaultValue={v("phone")} className={inputCls} />
       </Field>
       <Field label="Correo"><input name="email" type="email" defaultValue={v("email")} className={inputCls} /></Field>
       <Field label="Tipo de evento">
@@ -38,7 +43,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
       <Field label="Recinto preferido">
         <select name="preferred_location_id" defaultValue={v("preferred_location_id")} className={inputCls}>
           <option value="">Sin definir</option>
-          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          {withCurrent(locations, lead?.preferred_location_id).map((l) => <option key={l.id} value={l.id}>{"name" in l ? l.name : "El que ya tiene"}</option>)}
         </select>
       </Field>
       <Field label="Canal de origen">
@@ -50,7 +55,7 @@ export function LeadFormFields({ lead, users }: { lead?: Partial<Lead>; users: U
       <Field label="Responsable">
         <select name="assigned_user_id" defaultValue={v("assigned_user_id")} className={inputCls}>
           <option value="">Sin asignar</option>
-          {users.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+          {withCurrent(users, lead?.assigned_user_id).map((u) => <option key={u.id} value={u.id}>{"full_name" in u ? u.full_name : "Quien ya lo atiende"}</option>)}
         </select>
       </Field>
       <Field label="Puntuación (0-100)"><input name="score" type="number" min={0} max={100} defaultValue={v("score")} className={inputCls} /></Field>
@@ -71,6 +76,12 @@ export function leadPayload(form: HTMLFormElement) {
     ...TEXT.map((k) => [k, text(k)]),
     ...NUM.map((k) => [k, text(k) === null ? null : Number(text(k))]),
   ]);
+}
+
+// Solo lo que se cambió desde que se abrió el formulario (`lead`): mientras estaba abierto, el bot pudo capturar otros datos del mismo lead
+export function leadChanges(form: HTMLFormElement, lead: Lead) {
+  const before = lead as unknown as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(leadPayload(form)).filter(([k, v]) => String(v ?? "") !== String(before[k] ?? "")));
 }
 
 // DEC: aviso (no bloqueo) de posibles duplicados por teléfono

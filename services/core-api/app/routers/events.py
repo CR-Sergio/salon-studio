@@ -6,7 +6,8 @@ ADMIN y SALES ven todo el salón; el HOST solo sus eventos (host_invites → quo
 import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import activity, clock, guest_flow, guest_import, modules, passes
@@ -128,13 +129,8 @@ def _tables(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
 
 def _table_id(db: Session, event_id: uuid.UUID, number: int) -> uuid.UUID:
     """La mesa por número; si no existe se crea (Op §2.4: la lista trae la mesa)."""
-    found = db.scalar(select(EventTable.id).where(EventTable.event_id == event_id, EventTable.number == number))
-    if found:
-        return found
-    table = EventTable(event_id=event_id, number=number)
-    db.add(table)
-    db.flush()
-    return table.id
+    db.execute(insert(EventTable).values(event_id=event_id, number=number).on_conflict_do_nothing(constraint="uq_event_tables_event_number"))
+    return db.scalar(select(EventTable.id).where(EventTable.event_id == event_id, EventTable.number == number))
 
 
 def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
@@ -151,9 +147,13 @@ def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
 
 @router.post("/{event_id}/guests/import", status_code=status.HTTP_201_CREATED,
              summary="B03: importa el .xlsx (nombre, teléfono, grupo, mesa, pases). Todo o nada (Q6)")
-async def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User = Depends(portal_user), db: Session = Depends(get_db)):
+def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _open_event(db, user, event_id)
-    data = await file.read(guest_import.MAX_UPLOAD_BYTES + 1)  # el tope se revisa sin leer de más
+    # una importación a la vez por evento: comparten mesas y teléfonos. No es el candado de la fila, que detendría los RSVP mientras se lee
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(str(event.id), 0))))
+    db.refresh(event)
+    _reject_finished(event)
+    data = file.file.read(guest_import.MAX_UPLOAD_BYTES + 1)  # el tope se revisa sin leer de más
     existing = set(db.scalars(select(Guest.phone).where(Guest.event_id == event.id, Guest.phone.is_not(None))))
     try:
         rows = guest_import.parse(data, existing)
@@ -161,6 +161,8 @@ async def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "IMPORT_ERRORS", "message": "El archivo tiene errores; no se guardó nada",
             "errors": [{"row": x.row, "field": x.field, "code": x.code} for x in e.errors]})
+    db.refresh(event, with_for_update=True)  # pudo cancelarse mientras se leía el archivo
+    _reject_finished(event)
     for r in rows:
         db.add(Guest(event_id=event.id, first_name=r.first_name, phone=r.phone, group_name=r.group_name, party_size=r.party_size,
                      table_id=_table_id(db, event.id, r.table_number) if r.table_number else None))
@@ -251,13 +253,13 @@ def _log(db: Session, event: Event, user: User, text: str) -> None:
 def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict]) -> str | None:
     """Manda el pase vigente por el broker (imagen y ubicación; fuera de la ventana de 24 h, la plantilla pase_listo).
     Regresa por qué no salió (NO_PHONE, QUOTA_EXCEEDED, …) o None. Si no sale, B01 la muestra "sin pase enviado"."""
-    if not guest.phone:
+    if not guest.has_whatsapp:
         return "NO_PHONE"
     inv = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
     tenant = db.get(Tenant, event.tenant_id)
     try:
         r = _signed_post("/internal/jobs", {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(event.tenant_id),
-                                            "event_id": str(event.id), "modules": modules.effective(tenant), "phone": guest.phone,
+                                            "event_id": str(event.id), "modules": modules.effective(tenant), **guest.address,
                                             "invitation_id": str(inv.id), "qr_code_hash": inv.qr_code_hash, "messages": messages})
     except HTTPException:  # el broker no responde
         return "BROKER_UNAVAILABLE"
@@ -303,7 +305,7 @@ def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db:
     event = db.scalar(select(Event).where(Event.id == event.id).with_for_update().execution_options(populate_existing=True))
     _reject_finished(event)
     pending = db.execute(select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id)
-                         .where(Guest.event_id == event.id, Guest.phone.is_not(None), Invitation.sent_at.is_(None))
+                         .where(Guest.event_id == event.id, Guest.has_whatsapp, Invitation.sent_at.is_(None))
                          .order_by(Guest.first_name).with_for_update(of=Guest)).all()
     if not pending:
         return {"queued": 0}
@@ -321,7 +323,7 @@ def send_invitations(event_id: uuid.UUID, user: User = Depends(portal_user), db:
             inv = Invitation(guest_id=guest.id)
             db.add(inv)
             db.flush()
-        items.append({"invitation_id": str(inv.id), "phone": guest.phone, "vars": {
+        items.append({"invitation_id": str(inv.id), **guest.address, "vars": {
             "hosts": details.host_names, "event_type": EVENT_TYPE.get(event.event_type.value, "") if event.event_type else "", "title": event.title,
             "event_date": event.event_date.isoformat(), "location": loc.name if loc else "",
             "rsvp_deadline": details.rsvp_deadline.isoformat() if details.rsvp_deadline else None, "party_size": guest.party_size}})
@@ -354,7 +356,7 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
         "dishes": [{"code": m["code"], "name": m["name"], "count": dish_count.get(m["code"], 0)} for m in _menu(db, event)],
         "invitations": {"rows": len(rows), "sent": sent, "not_sent": len(rows) - sent},
         "rows_with_allergies": sum(1 for g, _ in rows if g.allergies), "rows_with_high_chair": sum(1 for g, _ in rows if g.needs_high_chair),
-        "without_pass": [{"guest_id": str(g.id), "first_name": g.first_name, "party_size": g.party_size, "has_phone": g.phone is not None}
+        "without_pass": [{"guest_id": str(g.id), "first_name": g.first_name, "party_size": g.party_size, "has_phone": g.has_whatsapp}
                          for g, inv in sorted(rows, key=lambda x: x[0].first_name)
                          if g.rsvp_status == RsvpStatus.CONFIRMED and (inv is None or inv.pass_sent_at is None)],
         "late_attempts": [{"guest_id": str(g.id), "first_name": g.first_name, "tap": g.late_rsvp_tap.value, "at": g.late_rsvp_at.isoformat()}

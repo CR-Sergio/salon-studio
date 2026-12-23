@@ -34,9 +34,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex items-center gap-6 bg-navy px-8 py-3">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 bg-navy px-4 py-3 sm:px-8">
         <Brand />
-        <nav aria-label="Plataforma" className="flex gap-1">
+        <nav aria-label="Plataforma" className="flex flex-wrap gap-1">
           {NAV.map((n) => {
             const active = n.href === "/plataforma" ? pathname === n.href : pathname.startsWith(n.href);
             return (

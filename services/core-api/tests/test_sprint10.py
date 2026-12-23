@@ -264,7 +264,7 @@ def test_portal_relaya_el_rechazo_del_broker(client, env, db, monkeypatch, statu
 
 def _conversation(db, env, lead_id) -> WaContact:
     channel = whatsapp.simulator_channel(db, env["tid"])
-    contact = WaContact(tenant_id=env["tid"], channel_id=channel.id, phone=PHONE, lead_id=uuid.UUID(lead_id))
+    contact = WaContact(tenant_id=env["tid"], channel_id=channel.id, phone=PHONE, lead_id=uuid.UUID(lead_id), last_inbound_at=now_utc())
     db.add(contact)
     db.flush()
     db.add(WaMessage(tenant_id=env["tid"], channel_id=channel.id, contact_id=contact.id, direction="IN", sender="CONTACT", kind="text",

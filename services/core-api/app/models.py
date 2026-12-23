@@ -10,10 +10,11 @@ from decimal import Decimal
 
 from geoalchemy2 import Geography, Geometry
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Enum, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric,
-                        SmallInteger, String, Text, Time, UniqueConstraint, func, text)
+                        SmallInteger, String, Text, Time, UniqueConstraint, func, text, false)
 from sqlalchemy import cast
 from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column
 
 
@@ -308,7 +309,7 @@ class Lead(Base):  # SRS §4 LEADS
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     first_name: Mapped[str] = mapped_column(String(200))
-    phone: Mapped[str] = mapped_column(String(40))  # E.164 (DEC)
+    phone: Mapped[str | None] = mapped_column(String(40))  # E.164 (DEC); None si llegó por WhatsApp sin mostrar su teléfono
     stage: Mapped[LeadStage] = mapped_column(Enum(LeadStage, name="lead_stage"), default=LeadStage.NEW, server_default=LeadStage.NEW.value)
     budget: Mapped[Decimal | None] = mapped_column(Money)
     # DEC P-1: campos extra que piden el Kanban (A02), la ficha (A03) y Operativo §2.1
@@ -482,6 +483,7 @@ class Guest(Base):  # SRS §4 GUESTS
     __table_args__ = (
         CheckConstraint("party_size BETWEEN 1 AND 20", name="ck_guests_party_size"),  # Q5 · tope Q18
         CheckConstraint("jsonb_typeof(menu_counts) = 'object'", name="ck_guests_menu_counts_object"),
+        Index("ix_guests_wa_contact_id", "wa_contact_id", postgresql_where=text("wa_contact_id IS NOT NULL")),
         Index("uq_guests_event_phone", "event_id", "phone", unique=True, postgresql_where=text("phone IS NOT NULL")),
         # 0025: ON DELETE SET NULL (table_id); la base no deja una mesa de otro evento
         ForeignKeyConstraint(["event_id", "table_id"], ["event_tables.event_id", "event_tables.id"], name="fk_guests_event_table"),
@@ -504,6 +506,30 @@ class Guest(Base):  # SRS §4 GUESTS
     # Q3: el último toque después de la fecha límite
     late_rsvp_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     late_rsvp_tap: Mapped[LateTap | None] = mapped_column(Enum(LateTap, name="late_tap"))
+    # P-38: su número ya es de otra persona y todavía no muestra el nuevo; sigue en esta conversación (wa_contacts, sin FK)
+    wa_contact_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @hybrid_property
+    def has_whatsapp(self) -> bool:
+        return (self.phone is not None) | (self.wa_contact_id is not None)
+
+    @has_whatsapp.inplace.expression
+    @classmethod
+    def _has_whatsapp(cls):
+        return cls.phone.is_not(None) | cls.wa_contact_id.is_not(None)
+
+    @property
+    def address(self) -> dict:
+        """A dónde le escribe el broker."""
+        return {"phone": self.phone} if self.phone else {"contact_id": str(self.wa_contact_id)}
+
+    @classmethod
+    def writes(cls, sender: dict):
+        """Las filas de quien escribe: `sender` es {phone} o {contact_id}."""
+        if sender.get("phone"):
+            return cls.phone == sender["phone"]
+        return cls.wa_contact_id == uuid.UUID(str(sender["contact_id"])) if sender.get("contact_id") else false()
 
 
 class Invitation(Base):  # SRS §4 INVITATIONS
@@ -754,11 +780,14 @@ class WaChannel(Base):  # P-39: un número de WhatsApp de un tenant (SIMULADOR o
 
 class WaContact(Base):  # quien escribe por un canal; ventana de 24 h
     __tablename__ = "wa_contacts"
-    __table_args__ = (UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"), WA)
+    __table_args__ = (UniqueConstraint("channel_id", "phone", name="uq_wa_contacts_channel_phone"),
+                      UniqueConstraint("channel_id", "wa_user_id", name="uq_wa_contacts_channel_user"),
+                      CheckConstraint("phone IS NOT NULL OR wa_user_id IS NOT NULL", name="ck_wa_contacts_identity"), WA)
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     channel_id: Mapped[uuid.UUID] = fk("whatsapp.wa_channels.id")
-    phone: Mapped[str] = mapped_column(String(40))  # E.164
+    phone: Mapped[str | None] = mapped_column(String(40))  # E.164
+    wa_user_id: Mapped[str | None] = mapped_column(String(150))  # BSUID de Meta: quien tiene nombre de usuario puede llegar sin teléfono
     name: Mapped[str | None] = mapped_column(String(200))
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mode: Mapped[str] = mapped_column(String(10), server_default="BOT")  # BOT | HUMAN (guardarrail 5)

@@ -30,7 +30,16 @@ def _channel(tenant_id: str):
     return sorted(rows, key=lambda r: CHANNEL_ORDER.get(r.provider, 9))[0]
 
 
-def _contact(channel, phone: str, lead_id: str | None):
+def _contact(channel, who: dict, lead_id: str | None = None):
+    """El contacto de `{phone}` (se crea si no existe) o de `{contact_id}`, el cliente que Meta entrega sin teléfono."""
+    phone = who.get("phone")
+    if not phone:
+        with engine.connect() as conn:
+            found = conn.execute(select(contacts).where(contacts.c.id == uuid.UUID(who["contact_id"]), contacts.c.channel_id == channel.id)
+                                 ).first() if who.get("contact_id") else None
+        if found is None:
+            raise HTTPException(409, {"code": "NO_PHONE", "message": "Este cliente no tiene teléfono ni una conversación en el número de WhatsApp activo"})
+        return found
     with engine.begin() as conn:
         stmt = pg_insert(contacts).values(id=uuid.uuid4(), tenant_id=channel.tenant_id, channel_id=channel.id, phone=phone,
                                           lead_id=uuid.UUID(lead_id) if lead_id else None)
@@ -91,7 +100,7 @@ def _as_http():
 
 def run(job: dict) -> dict:
     channel = _channel(job["tenant_id"])
-    contact = _contact(channel, str(job["phone"]), job.get("lead_id"))
+    contact = _contact(channel, job, job.get("lead_id"))
     payload, kind = _payload(job, channel, contact)
     with _as_http():
         mid = send(channel, contact, payload, kind=kind, agent_user_id=_agent(job))
@@ -110,7 +119,7 @@ def send_guest_pass(job: dict) -> dict:
     igual que con el toque (imagen y ubicación); fuera de ella, la plantilla pase_listo con la imagen. Cada mensaje pasa
     por authorize-send con purpose PASS (pase vigente, cupo y la marca de pase enviado de B01)."""
     channel = _channel(job["tenant_id"])
-    contact = _contact(channel, str(job["phone"]), None)
+    contact = _contact(channel, job)
     guest = {"invitation_id": str(job["invitation_id"]), "purpose": "PASS", "qr_code_hash": job.get("qr_code_hash")}
     outs = [guests_bot._payload(m) for m in job.get("messages", [])]
     if not window_open(contact):
@@ -158,7 +167,7 @@ def send_guest_invitations(job: dict) -> None:
         log.warning("lote de invitaciones sin canal de WhatsApp activo")
         return
     for item in job.get("items", []):
-        contact = _contact(channel, str(item["phone"]), None)
+        contact = _contact(channel, item)
         guest = {"invitation_id": item["invitation_id"], "purpose": "INVITATION"}
         try:
             mid = send(channel, contact, invitation_template(item), kind="template", module="GUESTS", guest=guest)
@@ -198,7 +207,7 @@ def send_host_cancel_notice(job: dict) -> str | None:
     try:
         channel = _channel(job["tenant_id"])
         with _as_http():
-            send(channel, _contact(channel, str(host["phone"]), host.get("lead_id")), cancel_template(host["vars"]), kind="template")
+            send(channel, _contact(channel, host, host.get("lead_id")), cancel_template(host["vars"]), kind="template")
     except HTTPException as e:
         return e.detail.get("code", "NOT_SENT") if isinstance(e.detail, dict) else "NOT_SENT"
     except Exception as e:  # noqa: BLE001 · falla del proveedor: la cancelación ya quedó guardada
@@ -217,7 +226,7 @@ def _send_outgoing(item: dict, key: str, purpose: str, payload: dict) -> None:
         log.warning("%s %s sin canal de WhatsApp activo", purpose, row_id)
         return
     try:
-        send(channel, _contact(channel, str(item["phone"]), None), payload, kind="template", module="GUESTS", guest={key: row_id, "purpose": purpose})
+        send(channel, _contact(channel, item), payload, kind="template", module="GUESTS", guest={key: row_id, "purpose": purpose})
     except Exception as e:  # noqa: BLE001 · uno que no sale no detiene a los demás
         log.warning("%s %s sin enviar: %s", purpose, row_id, type(e).__name__)
 

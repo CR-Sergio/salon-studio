@@ -17,7 +17,7 @@ interface Proposal {
     holiday_surcharge: Amount & { applies: boolean; name: string | null }; tax: Amount; total: string;
     payments: { kind: PaymentKind; percentage: string; amount: string; due_date: string | null; due_label?: string | null }[];
   };
-  accepted_at: string | null; hold_expires_at: string | null; hold_hours: number; event_confirmed: boolean; event_cancelled: boolean; date_held_by_other: boolean;
+  accepted_at: string | null; hold_expires_at: string | null; hold_hours: number; event_confirmed: boolean; event_cancelled: boolean; date_held_by_other: boolean; date_passed: boolean;
   cancellation_policy: { min_days_before: number; refund_percentage: string | number }[];
   renders: string[]; payment: { provider: string; title: string; text: string };
 }
@@ -170,7 +170,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           </ul>
         </section>
 
-        {p.status === "SENT" && !p.date_held_by_other && (
+        {p.status === "SENT" && !p.date_held_by_other && !p.date_passed && (
           <>
             <label className="flex items-start gap-3 rounded-card border border-outline bg-surface p-4 shadow-card">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1 h-5 w-5 accent-gold" />
@@ -193,7 +193,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         </section>}
       </div>
 
-      {deposit && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && (
+      {deposit && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && !p.date_passed && (
         <footer className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-md items-center justify-between border-t border-outline bg-surface px-4 py-3">
           <div>
             <p className="text-label font-normal text-on-surface-variant">Anticipo para confirmar</p>
@@ -210,6 +210,7 @@ function StatusBanner({ p }: { p: Proposal }) {
   if (p.event_cancelled) return <Banner tone="bad" icon="event_busy" text="Este evento se canceló. Si tienes dudas, escríbele a tu asesor." />;
   if (p.event_confirmed) return <Banner tone="ok" icon="celebration" text="¡Fecha confirmada! Te enviamos por WhatsApp el acceso a tu panel de anfitrión." />;
   if (p.status === "EXPIRED") return <Banner tone="bad" icon="event_busy" text="Esta propuesta venció. Escríbele a tu asesor para renovarla." />;
+  if (p.date_passed) return <Banner tone="bad" icon="event_busy" text="La fecha de esta propuesta ya pasó. Escríbele a tu asesor para elegir otra." />;
   if (p.date_held_by_other) return <Banner tone="bad" icon="event_busy" text="La fecha ya no está disponible: otra persona la apartó antes. Tu asesor te contactará para ofrecerte opciones." />;
   if (p.status !== "ACCEPTED") return null;
   const until = p.hold_expires_at ? ` hasta el ${dateTime(p.hold_expires_at)}` : "";

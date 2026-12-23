@@ -303,9 +303,13 @@ def _lead(db: Session, q: Quotation) -> Lead:
     return db.get(Lead, q.lead_id)
 
 
+def date_passed(db: Session, tenant_id: uuid.UUID, event_date: date | None) -> bool:
+    return event_date is not None and event_date < clock.tenant_today(db, tenant_id)
+
+
 def _reject_past_date(db: Session, tenant_id: uuid.UUID, event_date: date | None) -> None:
     # Operativo §2.3: el anticipo bloquea la fecha de un evento futuro (hoy cuenta, como en el bot)
-    if event_date and event_date < clock.tenant_today(db, tenant_id):
+    if date_passed(db, tenant_id, event_date):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "La fecha del evento ya pasó")
 
 
@@ -341,6 +345,7 @@ def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Dep
         raise HTTPException(status.HTTP_409_CONFLICT, f"La propuesta venció el {q.valid_until:%d/%m/%Y}; crea una nueva")
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
+    _reject_past_date(db, q.tenant_id, q.event_date)
     q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
     q.accepted_by_user_id = user.id  # None si fue el cliente en B04 (SystemActor)
     if request is not None:  # el seed acepta sin petición

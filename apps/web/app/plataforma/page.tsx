@@ -44,7 +44,7 @@ export default function TenantsPage() {
       </div>
       {error && <p role="alert" className="mt-4 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
 
-      <div className="mt-6 overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
+      <div className="relative mt-6 overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
         <table className="w-full text-left">
           <thead className="border-b border-outline text-label text-on-surface-variant">
             <tr>

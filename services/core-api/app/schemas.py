@@ -130,7 +130,7 @@ class LeadOut(LeadFields):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     first_name: str
-    phone: str
+    phone: str | None
     stage: LeadStage
     created_at: datetime
     updated_at: datetime
