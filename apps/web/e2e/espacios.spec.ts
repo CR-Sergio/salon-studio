@@ -44,7 +44,7 @@ test("ninguna pantalla se desborda a lo ancho", async ({ page }) => {
   await loginAs(page, ADMIN);
   const firstId = async (path: string) => (await (await page.request.get(`/api/v1${path}`)).json())[0].id as string;
   const event = await firstId("/events");
-  const details = [`/crm/${await firstId("/crm/leads")}`, `/cotizador/${await firstId("/quotations")}`, `/eventos/${event}`, `/eventos/${event}/invitados`];
+  const details = [`/crm/${await firstId("/crm/leads")}`, `/cotizador/${await firstId("/quotations")}`, `/eventos/${event}`, `/eventos/${event}/invitados`, `/eventos/${event}/croquis`];
   for (const path of [...SCREENS, ...details]) {
     await open(page, path);
     for (const width of WIDTHS) {

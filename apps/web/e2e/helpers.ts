@@ -4,6 +4,7 @@ import { expect, type APIRequestContext, type Browser, type Page } from "@playwr
 
 // API de pruebas que levanta playwright.config.ts (base salon_e2e)
 export const API = "http://127.0.0.1:8001";
+export const DOOR = "http://localhost:3002"; // app de recepción (apps/mobile) en su versión web
 // Salida de los tres servidores de pruebas (api.log, broker.log, web.log); *.log no entra en git
 export const SERVER_LOGS = path.resolve(__dirname, "../.e2e-logs");
 // Usuarios del seed (la base E2E se siembra en cada corrida) (services/core-api/app/seed.py)
@@ -103,3 +104,26 @@ export async function owner(browser: Browser) {
   return { salon, setLimit, used: async () => (await salon()).usage_month.WHATSAPP_MESSAGE ?? 0 };
 }
 
+/** El día de hoy (más `plus`) en la zona de los salones del seed. */
+export const salonDay = (plus = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + plus * 86_400_000));
+
+/** Cotización de 100 personas con el anticipo pagado → evento confirmado, por la misma API que usa A06. */
+export async function confirmedEvent(page: Page, headers: Record<string, string>, day: string, place = "Jardín Principal") {
+  const post = async (path: string, data: object = {}) => {
+    const r = await page.request.post(`${API}/api/v1${path}`, { headers, data });
+    expect(r.ok(), `${path}: ${await r.text()}`).toBeTruthy();
+    return r.json();
+  };
+  const get = async (path: string) => (await page.request.get(`${API}/api/v1${path}`, { headers })).json();
+  const phone = `811${uniq()}`;
+  const lead = await post("/crm/leads", { first_name: `Cierre ${uniq()}`, phone });
+  const location = (await get("/locations")).find((l: { name: string }) => l.name === place);
+  const item = (await get("/catalog/items")).find((c: { item_name: string }) => c.item_name.startsWith("Menú Gala 4 tiempos"));
+  const q = await post("/quotations", { lead_id: lead.id });
+  expect((await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: day, location_id: location.id, guest_count: 100 } })).ok()).toBeTruthy();
+  await post(`/quotations/${q.id}/items`, { catalog_item_id: item.id, quantity: 100 });
+  await post(`/quotations/${q.id}/send`);
+  const accepted = await post(`/quotations/${q.id}/accept`);
+  const paid = await post(`/quotations/${q.id}/payments`, { kind: "DEPOSIT", amount: accepted.breakdown.payments[0].amount });
+  return { id: paid.event_id as string, quotation: q.id as string, phone, lead: lead.first_name as string };
+}

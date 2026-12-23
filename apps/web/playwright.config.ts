@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
-import { SERVER_LOGS } from "./e2e/helpers";
+import { DOOR, SERVER_LOGS } from "./e2e/helpers";
 
 // Pruebas de interfaz con base propia (DEC): Playwright levanta una API de pruebas (puerto 8001) que
 // recrea la base `salon_e2e` con migraciones + seed, y una web de pruebas (puerto 3001) apuntando a ella.
@@ -33,7 +33,7 @@ export default defineConfig({
       reuseExistingServer: false, // siempre base nueva
       timeout: 120_000,
       env: {
-        E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0", // A05: pipeline falso; cookie por http
+        E2E_API_PORT: String(API_PORT), CORS_ORIGINS: `http://localhost:${WEB_PORT},${DOOR}`, E2E_FAKE_RENDER: "1", COOKIE_SECURE: "0", // A05: pipeline falso; cookie por http
         // Fase 3 · Sprint 9: simulador de WhatsApp contra el broker de pruebas; el módulo comercial se prueba encendido
         WHATSAPP_SIMULATOR: "1", WHATSAPP_BROKER_URL: `http://127.0.0.1:${BROKER_PORT}`, FEATURES_DISABLED: "",
         PYTHONIOENCODING: "utf-8", // el log en archivo va en UTF-8 (en Windows saldría en cp1252)
@@ -54,6 +54,15 @@ export default defineConfig({
       timeout: 180_000,
       // carpeta de build aparte para no chocar con `npm run dev` (puerto 3000)
       env: { CORE_API_URL: `http://127.0.0.1:${API_PORT}`, NEXT_DIST_DIR: ".next-e2e" }, // proxy /api/v1 (DEC 12/11/2026)
+    },
+    {
+      // Fase 4: apps/mobile en su versión web; misma lógica y pantallas que en el teléfono (sprint12.spec.ts)
+      command: `npx expo export --platform web --output-dir .expo/e2e ${log("door-build")} && "${python}" -m http.server ${new URL(DOOR).port} --directory .expo/e2e ${log("door")}`,
+      cwd: path.resolve(__dirname, "../mobile"),
+      url: DOOR,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: { EXPO_PUBLIC_API_URL: `http://127.0.0.1:${API_PORT}`, EXPO_NO_TELEMETRY: "1", EXPO_OFFLINE: "1" },
     },
   ],
 });

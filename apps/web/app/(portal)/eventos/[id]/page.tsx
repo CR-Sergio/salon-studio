@@ -233,7 +233,7 @@ function Arrivals({ arrivals, expected }: { arrivals: RsvpSummary["arrivals"]; e
           <span className="material-symbols-outlined text-gold" aria-hidden>how_to_reg</span>Llegadas
         </h2>
         <p className="text-on-surface-variant" aria-live="polite">
-          <strong className="font-display text-2xl text-on-surface" data-testid="b01-llegadas">{arrivals.people}</strong> de {plural(expected, "confirmado", "confirmados")}
+          <strong className="font-display text-2xl text-on-surface" data-testid="b01-llegadas">{arrivals.people}</strong> {arrivals.people === 1 ? "persona" : "personas"} · {plural(expected, "confirmada", "confirmadas")}
         </p>
       </div>
       {arrivals.over_party.length > 0 && (

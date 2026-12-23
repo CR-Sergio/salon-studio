@@ -1,32 +1,7 @@
 // Fase 3 · Sprint 11b (PLAN_FASE3 §10; SPRINT11B_DISENO §1): cancelar con reembolso libera la fecha y avisa; cerrar calcula el
 // excedente y los extras. Cada prueba crea su propio evento para no depender del seed ni de las demás.
-import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, API, loginAs, SALES, uniq } from "./helpers";
-
-type Headers = Record<string, string>;
-
-const salonDay = (plus = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + plus * 86_400_000));
-
-/** Cotización de 100 personas con el anticipo pagado → evento confirmado, por la misma API que usa A06. */
-async function confirmedEvent(page: Page, headers: Headers, day: string, place = "Jardín Principal") {
-  const post = async (path: string, data: object = {}) => {
-    const r = await page.request.post(`${API}/api/v1${path}`, { headers, data });
-    expect(r.ok(), `${path}: ${await r.text()}`).toBeTruthy();
-    return r.json();
-  };
-  const get = async (path: string) => (await page.request.get(`${API}/api/v1${path}`, { headers })).json();
-  const phone = `811${uniq()}`;
-  const lead = await post("/crm/leads", { first_name: `Cierre ${uniq()}`, phone });
-  const location = (await get("/locations")).find((l: { name: string }) => l.name === place);
-  const item = (await get("/catalog/items")).find((c: { item_name: string }) => c.item_name.startsWith("Menú Gala 4 tiempos"));
-  const q = await post("/quotations", { lead_id: lead.id });
-  expect((await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: day, location_id: location.id, guest_count: 100 } })).ok()).toBeTruthy();
-  await post(`/quotations/${q.id}/items`, { catalog_item_id: item.id, quantity: 100 });
-  await post(`/quotations/${q.id}/send`);
-  const accepted = await post(`/quotations/${q.id}/accept`);
-  const paid = await post(`/quotations/${q.id}/payments`, { kind: "DEPOSIT", amount: accepted.breakdown.payments[0].amount });
-  return { id: paid.event_id as string, quotation: q.id as string, phone, lead: lead.first_name as string };
-}
+import { expect, test } from "@playwright/test";
+import { ADMIN, API, confirmedEvent, loginAs, SALES, salonDay } from "./helpers";
 
 test("P-42: cancelar muestra el cálculo, avisa al anfitrión, libera la fecha y deja registrar el reembolso", async ({ page }) => {
   const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
