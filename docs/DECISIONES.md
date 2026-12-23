@@ -486,3 +486,19 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 - Número de WhatsApp que pasa a otra persona sin que Meta lo avise: el sistema no lo puede distinguir y la trata como al dueño anterior. ¿Quieres que el bot confirme el nombre cuando pasó mucho tiempo?
 - Anfitrión que ya activó su cuenta con el correo de otro cliente: ese otro cliente queda ligado a la misma cuenta por la regla #22 y corregir el correo ya no los separa. Hoy se resuelve capturando otro correo al segundo. ¿Quieres un botón para separarlos?
 - Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).
+
+## Centro de configuración por empresa (MrM, 23/12/2026)
+
+No está en el SRS ni en la Definición Operativa: lo pidió MrM para que su equipo (PLATFORM_OWNER) personalice el programa de cada empresa en menos de 30 minutos, con cada ajuste a máximo 3 clics. Extiende el panel `/plataforma` (DEC 06/11/2026). Vive en `/plataforma/empresas/{id}`.
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Lo que falta | Franja «Falta para entregar» con un botón por pendiente de la API; la barra de guardar cuenta y lista los cambios, con «Descartar» | `app/plataforma/empresas/[id]/page.tsx` |
+| Valores de fábrica | Plan y CRM dicen «Con los valores de la plantilla», no «revisado». Las 4 pantallas de reglas (SRS §4 BUSINESS_RULES) comparten una sola marca; «Están bien así» las da por revisadas | la misma página |
+| Punto de partida | Una empresa nueva nace de una plantilla de giro o copia cómo trabaja otra (sin marca, contacto ni precios) | `app/plataforma/page.tsx` |
+| Lista de Excel | Se pegan nombre, precio y, opcionalmente, unidad, categoría y SKU. Lo que ya existe (SKU o nombre) solo cambia de precio; lo nuevo sin unidad ni categoría entra como «por evento» y «Banquete» | `lib/price-list.ts` (`price-list.check.mts`) |
+
+**Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
+- Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
+- Plan y CRM: el sistema no guarda para la pantalla si alguien los cambió, así que siempre dicen «Con los valores de la plantilla», aun después de ajustarlos.
+- Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?

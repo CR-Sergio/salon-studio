@@ -66,7 +66,7 @@ Lo que imprime control-salon sale sin tokens ni enlaces firmados (`/propuesta/鈥
 | [reglas.md](reglas.md) | A07 `/reglas` | Pagos, cancelaci贸n, cupones, festivos, solo lectura para SALES |
 | [catalogo.md](catalogo.md) | A08 `/catalogo` | Insumos: alta, SKU duplicado, disponible en cotizador, archivar |
 | [recintos.md](recintos.md) | `/recintos` | Recintos con coordenadas y aforos; fotos por zona |
-| [plataforma.md](plataforma.md) | `/plataforma`, `/plataforma/ia`, `/plataforma/whatsapp` | Salones y m贸dulos, Procesamiento IA, WhatsApp por sal贸n (due帽o con TOTP) |
+| [plataforma.md](plataforma.md) | `/plataforma`, `/plataforma/empresas/<id>`, `/plataforma/ia`, `/plataforma/whatsapp` | Empresas y su configuraci贸n, Procesamiento IA, WhatsApp por sal贸n (due帽o con TOTP) |
 | [invitados-b03.md](invitados-b03.md) | B03 `/eventos/<id>/invitados` | Importar el .xlsx todo o nada, errores por fila, enviar invitaciones |
 | [rsvp-whatsapp.md](rsvp-whatsapp.md) | C02, C03 en `/simulador-whatsapp` | Invitaci贸n, RSVP en 2 toques, pase QR con ubicaci贸n, reparto de platillos, baja |
 | [panel-b01.md](panel-b01.md) | B01 `/eventos/<id>` | Contadores de personas y platillos que cambian sin recargar |
