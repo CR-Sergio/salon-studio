@@ -37,7 +37,12 @@ export default function ClosurePage() {
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(() => {
-    api<EventClosure>(`/events/${id}/closure`, { cache: "no-store" }).then(setData).catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el cierre"));
+    api<EventClosure>(`/events/${id}/closure`, { cache: "no-store" })
+      .then((d) => {
+        setData(d);
+        if (d.can_close && d.entered_persons > 0) setAttendance((typed) => typed || String(d.entered_persons)); // Q14
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el cierre"));
   }, [id]);
   useEffect(load, [load]);
 
@@ -154,7 +159,9 @@ export default function ClosurePage() {
                     <span className="text-label uppercase text-on-surface-variant">Asistentes reales</span>
                     <input type="number" min={0} max={100000} step={1} required value={attendance} onChange={(e) => setAttendance(e.target.value)}
                       className={`${inputCls} mt-1 text-2xl font-bold`} />
-                    <span className="mt-1 block text-on-surface-variant">Capturados a mano</span>
+                    <span className="mt-1 block text-on-surface-variant">
+                      {data.entered_persons > 0 ? `La puerta registró ${data.entered_persons}: corrígelo si hace falta` : "Capturados a mano"}
+                    </span>
                   </label>
                 ) : (
                   <>

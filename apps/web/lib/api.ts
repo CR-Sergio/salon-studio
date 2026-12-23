@@ -3,6 +3,7 @@
 // /api/v1 es del mismo origen (proxy de next.config.mjs). Las peticiones que modifican repiten la cookie legible
 // salon_csrf en X-CSRF-Token (doble envío firmado; el core-api la valida).
 import type { Brand } from "@/lib/brand";
+import type { PlanElement, PlanTable } from "@/lib/layout-geometry";
 
 const API_BASE = "/api/v1";
 const CSRF_COOKIE = "salon_csrf";
@@ -603,6 +604,18 @@ export interface GuestRow {
   /** Solo en la respuesta de confirmar a mano (Q25): por qué el pase no salió por WhatsApp. */
   pass_not_sent?: string | null;
 }
+// Fase 4 · B02 croquis (FASE4_DISENO §4)
+type LayoutTableRow = { number: number; name: string | null; seated: number } & (
+  | ({ placed: true } & Omit<PlanTable, "number" | "name">)
+  | { placed: false }
+);
+export interface EventLayout {
+  event: EventSummary;
+  version: number;
+  room: { name: string; length_m: number | null; width_m: number | null };
+  tables: LayoutTableRow[];
+  elements: PlanElement[];
+}
 export interface ImportErrorRow { row: number; field: string; code: string }
 export interface RsvpSummary {
   event: EventSummary & { days_left: number };
@@ -614,7 +627,10 @@ export interface RsvpSummary {
   late_attempts: { guest_id: string; first_name: string; tap: LateTap; at: string }[];
   /** Q25: filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o sin cupo). */
   without_pass: { guest_id: string; first_name: string; party_size: number; has_phone: boolean }[];
+  /** Fase 4: lo que registró la puerta (Operativo §2.5). */
+  arrivals: { people: number; latest: Arrival[]; over_party: Arrival[] };
 }
+export interface Arrival { guest_id: string; first_name: string; party_size: number; table_number: number | null; people: number; at: string }
 /** Q25: por qué no salió el pase. */
 export const PASS_NOT_SENT_LABEL: Record<string, string> = {
   NO_PHONE: "la fila no tiene teléfono", QUOTA_EXCEEDED: "se llegó al límite de mensajes del plan", NO_CHANNEL: "el salón no tiene WhatsApp activo",
@@ -657,6 +673,7 @@ export interface EventClosure {
   extra_guest_price: string;
   tax_percentage: string;
   confirmed_persons: number;
+  entered_persons: number; // Fase 4: personas que registró la puerta
   total: string;
   paid_total: string;
   balance: string;
