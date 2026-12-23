@@ -103,3 +103,39 @@ def test_dos_clics_a_la_vez_crean_un_solo_acceso(client, db, env, jobs, make_use
     assert got == [200] * 4
     live = select(HostInvite).where(HostInvite.lead_id == uuid.UUID(lead["id"]), HostInvite.used_at.is_(None))
     assert len(db.scalars(live).all()) == 1 and db.query(User).filter(User.email == "clic@example.com").count() == 1
+
+
+def test_al_corregir_el_correo_del_dueno_no_ve_el_evento_de_quien_se_ligo(client, db, env, jobs):  # noqa: F811
+    ana, _ = _won(client, db, env, "beto@example.com", "Ana")  # el salón capturó el correo de Beto
+    beto, _ = _won(client, db, env, "beto@example.com", "Beto", DAY_2)
+    client.patch(f"/api/v1/crm/leads/{ana['id']}", json={"email": "ana@example.com"}, headers=env["h"])
+    assert _resend(client, env, ana).status_code == 200
+    account = _invited(ana["id"], db)
+    seen = client.get("/api/v1/events", headers={"Authorization": f"Bearer {create_token(account)}"}).json()
+    assert account.email == "ana@example.com" and len(seen) == 1
+    assert any("Reenviar acceso" in a["description"] for a in client.get(f"/api/v1/crm/leads/{beto['id']}/activity", headers=env["h"]).json())
+    assert _resend(client, env, beto).status_code == 200 and "/anfitrion/acceso/" in jobs[-1]["text"]
+    assert _invited(beto["id"], db).email == "beto@example.com"
+
+
+def test_corregir_y_regresar_el_correo_manda_un_enlace_que_sirve(client, db, env, jobs):  # noqa: F811
+    ana, _ = _won(client, db, env, "a@example.com", "Ana")
+    _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    for email in ("b@example.com", "a@example.com"):
+        client.patch(f"/api/v1/crm/leads/{ana['id']}", json={"email": email}, headers=env["h"])
+        assert _resend(client, env, ana).status_code == 200
+    token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
+    assert client.post(f"/api/v1/public/host-invites/{token}", json={"password": "contraseña-larga"}).json()["email"] == "a@example.com"
+
+
+def test_dos_leads_con_el_mismo_correo_nuevo_a_la_vez(client, db, env, jobs):  # noqa: F811
+    leads = [_won(client, db, env, f"{n}@example.com", n)[0] for n in ("uno",)] + [_won(client, db, env, "dos@example.com", "dos", DAY_2)[0]]
+    for lead in leads:
+        client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": "juntos@example.com"}, headers=env["h"])
+    got = []
+    clicks = [threading.Thread(target=lambda x=lead: got.append(_resend(client, env, x).status_code)) for lead in leads]
+    for t in clicks:
+        t.start()
+    for t in clicks:
+        t.join()
+    assert got == [200, 200] and db.query(User).filter(User.email == "juntos@example.com").count() == 1

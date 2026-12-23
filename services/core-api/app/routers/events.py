@@ -7,6 +7,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import activity, clock, guest_flow, guest_import, modules, passes
@@ -128,13 +129,8 @@ def _tables(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
 
 def _table_id(db: Session, event_id: uuid.UUID, number: int) -> uuid.UUID:
     """La mesa por número; si no existe se crea (Op §2.4: la lista trae la mesa)."""
-    found = db.scalar(select(EventTable.id).where(EventTable.event_id == event_id, EventTable.number == number))
-    if found:
-        return found
-    table = EventTable(event_id=event_id, number=number)
-    db.add(table)
-    db.flush()
-    return table.id
+    db.execute(insert(EventTable).values(event_id=event_id, number=number).on_conflict_do_nothing(constraint="uq_event_tables_event_number"))
+    return db.scalar(select(EventTable.id).where(EventTable.event_id == event_id, EventTable.number == number))
 
 
 def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
@@ -165,6 +161,8 @@ def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "IMPORT_ERRORS", "message": "El archivo tiene errores; no se guardó nada",
             "errors": [{"row": x.row, "field": x.field, "code": x.code} for x in e.errors]})
+    db.refresh(event, with_for_update=True)  # pudo cancelarse mientras se leía el archivo
+    _reject_finished(event)
     for r in rows:
         db.add(Guest(event_id=event.id, first_name=r.first_name, phone=r.phone, group_name=r.group_name, party_size=r.party_size,
                      table_id=_table_id(db, event.id, r.table_number) if r.table_number else None))

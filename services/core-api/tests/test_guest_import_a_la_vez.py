@@ -9,6 +9,8 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart
 
 from app import guest_import
+from app.clock import now_utc
+from app.models import Event, EventStatus, EventTable
 from tests.test_sprint11 import env, xlsx  # noqa: F401
 
 
@@ -59,8 +61,48 @@ def _without_sheet() -> bytes:
     return _rewrite(_list(1), lambda name, raw: None if name == "xl/worksheets/sheet1.xml" else raw)
 
 
-@pytest.mark.parametrize("data", [_only_chart, _without_sheet])
+def _chart_without_drawing() -> bytes:
+    return _rewrite(_only_chart(), lambda name, raw: None if "drawing" in name or name.startswith("xl/chartsheets/_rels") else raw)
+
+
+@pytest.mark.parametrize("data", [_only_chart, _without_sheet, _chart_without_drawing])
 def test_un_libro_sin_hoja_de_datos_es_un_archivo_malo(data):
     with pytest.raises(guest_import.ImportFailed) as e:
         guest_import.parse(data(), set())
     assert e.value.errors[0].code == "BAD_FILE"
+
+
+@pytest.mark.parametrize("meanwhile,expected", [("mover un invitado a la misma mesa", 201), ("cancelar el evento", 409)])
+def test_lo_que_pasa_mientras_se_lee_la_lista(client, db, env, monkeypatch, meanwhile, expected):  # noqa: F811
+    client.post(f"/api/v1/events/{env['eid']}/guests/import", files={"file": ("a.xlsx", xlsx([["Ana", "8112340000", None, None, 1]]))}, headers=env["h"])
+    guest = client.get(f"/api/v1/events/{env['eid']}/guests", headers=env["h"]).json()[0]["id"]
+    parse, seen = guest_import.parse, []
+
+    def during(*args):
+        rows = parse(*args)
+        if expected == 201:
+            seen.append(client.patch(f"/api/v1/events/{env['eid']}/guests/{guest}", json={"table_number": 1}, headers=env["h"]).status_code)
+        else:
+            event = db.get(Event, env["eid"])
+            event.status, event.cancelled_at = EventStatus.CANCELLED, now_utc()
+            db.commit()
+        return rows
+
+    monkeypatch.setattr(guest_import, "parse", during)
+    r = client.post(f"/api/v1/events/{env['eid']}/guests/import", files={"file": ("b.xlsx", _list(30_000_000))}, headers=env["h"])
+    assert (r.status_code, seen) == (expected, [200] if expected == 201 else [])
+
+
+def test_mover_a_una_mesa_que_otra_peticion_esta_creando(client, db, env):  # noqa: F811
+    client.post(f"/api/v1/events/{env['eid']}/guests/import", files={"file": ("a.xlsx", xlsx([["Ana", "8112340000", None, None, 1]]))}, headers=env["h"])
+    guest = client.get(f"/api/v1/events/{env['eid']}/guests", headers=env["h"]).json()[0]["id"]
+    db.add(EventTable(event_id=env["eid"], number=7))
+    db.flush()  # sin commit: la otra todavía no la ve
+    got = []
+    move = threading.Thread(target=lambda: got.append(
+        client.patch(f"/api/v1/events/{env['eid']}/guests/{guest}", json={"table_number": 7}, headers=env["h"]).status_code))
+    move.start()
+    time.sleep(0.5)
+    db.commit()
+    move.join()
+    assert got == [200]

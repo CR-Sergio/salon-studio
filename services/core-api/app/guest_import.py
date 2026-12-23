@@ -103,7 +103,10 @@ def _rows(data: bytes):
     """(número de fila, valores) de las filas que el archivo trae, una por una. `iter_rows` rellena los huecos: una celda en la
     última fila costaría recorrer un millón de filas vacías (#54)."""
     try:
-        book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        try:
+            book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        except AttributeError:  # openpyxl no abre una hoja de gráfico sin dibujo
+            raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
         sheet = book.active
         if not isinstance(sheet, ReadOnlyWorksheet):  # sin hojas, o la activa es un gráfico
             raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
