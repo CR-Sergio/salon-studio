@@ -23,17 +23,19 @@ test("el dueño de la plataforma activa la verificación en dos pasos, quita un 
   await expect(codes).toHaveCount(10);
   platformAuth.backup = await codes.allTextContents();
   await page.getByRole("button", { name: "Ya los guardé, continuar" }).click();
-  await expect(page.getByRole("heading", { name: "Salones y planes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Empresas" })).toBeVisible();
 
-  const row = page.locator("tr", { hasText: "Hacienda Demo" });
+  const row = page.getByRole("listitem").filter({ hasText: "Hacienda Demo" });
   await expect(row).toContainText("Ambientación IA");
-  await row.getByRole("button", { name: "Editar Hacienda Demo" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Ambientación IA").uncheck();
-  await dialog.getByLabel("Renders al mes").fill("30");
-  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await row.getByRole("link", { name: "Configurar Hacienda Demo" }).click();
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: /Módulos y plan/ }).click();
+  await page.getByLabel("Ambientación IA").uncheck();
+  await page.getByLabel("Imágenes con IA al mes").fill("30");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByText("Cambios guardados")).toBeVisible();
+  await page.getByRole("link", { name: "Todas las empresas" }).click();
   await expect(row).not.toContainText("Ambientación IA");
-  await expect(row).toContainText("0 / 30");
+  await expect(row).toContainText("0 de 30");
 
   // capa 2 (web): el salón ve el módulo con candado y el ADMIN no puede entrar al panel de la plataforma
   const salon = await browser.newPage();
@@ -55,7 +57,7 @@ test("con TOTP, el login pide el código y un código de respaldo no sirve dos v
   await expect(page.getByRole("heading", { name: "Verificación en dos pasos" })).toBeVisible();
   await page.getByLabel("Código de verificación").fill(code);
   await page.getByRole("button", { name: "Verificar" }).click();
-  await expect(page.getByRole("heading", { name: "Salones y planes" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Empresas" })).toBeVisible();
   platformAuth.backup.shift();
   const again = await page.request.post("/api/v1/auth/login", { data: { email: PLATFORM, password: PASSWORD } });
   const r = await page.request.post("/api/v1/auth/login/totp", { data: { mfa_token: (await again.json()).mfa_token, code } });

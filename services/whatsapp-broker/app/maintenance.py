@@ -27,11 +27,12 @@ def send_cancel_notices() -> None:
         outbound.send_guest_cancel_notice(item)
 
 
-def forget(tenant_id: str, phone: str, cutoff: datetime) -> None:
-    """P-45 · fase 2: borra la conversación de un teléfono hasta el corte, y el contacto si quedó vacío. Un contacto que se
+def forget(tenant_id: str, phone: str | None, cutoff: datetime, contact_id: str | None = None) -> None:
+    """P-45 · fase 2: borra la conversación de un teléfono (o del contacto que perdió el suyo) hasta el corte, y el contacto si quedó vacío. Un contacto que se
     volvió lead después de que el core-api eligió se respeta (Q35)."""
+    mine = contacts.c.id == uuid.UUID(contact_id) if contact_id else contacts.c.phone == phone
     with engine.begin() as conn:
-        rows = conn.execute(select(contacts.c.id).where(contacts.c.tenant_id == uuid.UUID(tenant_id), contacts.c.phone == phone,
+        rows = conn.execute(select(contacts.c.id).where(contacts.c.tenant_id == uuid.UUID(tenant_id), mine,
                                                         contacts.c.lead_id.is_(None)).with_for_update()).scalars().all()
         for contact_id in rows:
             old = select(messages.c.id).where(messages.c.contact_id == contact_id, messages.c.created_at <= cutoff)
@@ -43,8 +44,11 @@ def forget(tenant_id: str, phone: str, cutoff: datetime) -> None:
 
 def purge() -> None:
     def purge_event(event: dict) -> None:
+        cutoff = datetime.fromisoformat(event["cutoff"])
         for phone in event["phones"]:
-            forget(event["tenant_id"], phone, datetime.fromisoformat(event["cutoff"]))
+            forget(event["tenant_id"], phone, cutoff)
+        for contact_id in event.get("contact_ids", []):
+            forget(event["tenant_id"], None, cutoff, contact_id)
         core_client.maintenance(f"retention/{event['event_id']}/done")
 
     for event in core_client.maintenance("retention/due")["events"]:

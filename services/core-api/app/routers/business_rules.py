@@ -69,7 +69,7 @@ def list_holidays(year: int = Query(ge=2000, le=2100), user: User = Depends(crm_
 
 @router.put("/business-rules", response_model=BusinessRulesOut, summary="Guarda las reglas de negocio (solo ADMIN)")
 def save_rules(body: BusinessRulesIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
-    rules = get_rules(db, user.tenant_id)
+    rules = get_rules(db, user.tenant_id, lock=True)  # la plataforma edita las mismas (company_config): cada cambio se valida con el anterior
     for key, value in body.model_dump(mode="json").items():  # JSONB: fechas y enums como texto
         setattr(rules, key, value)
     db.commit()

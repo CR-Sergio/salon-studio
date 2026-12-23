@@ -23,7 +23,7 @@ from app.routers.events import _event, _event_out
 from app.routers.guest_tools import event_phrase
 from app.routers.survey_tools import expected_recipients, survey_phase
 from app.routers.whatsapp import _signed_post
-from app.routers.whatsapp_portal import phone_of
+from app.routers.whatsapp_portal import address_of
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/events", tags=["Cierre y cancelación"])
@@ -73,7 +73,7 @@ def _quote_cancellation(db: Session, event: Event) -> lifecycle.CancellationQuot
 def _invited(event_id: uuid.UUID):
     """Q13: los invitados a los que sí les salió la invitación."""
     return select(Guest.id).join(Invitation, Invitation.guest_id == Guest.id).where(
-        Guest.event_id == event_id, Guest.phone.is_not(None), Invitation.sent_at.is_not(None))
+        Guest.event_id == event_id, Guest.has_whatsapp, Invitation.sent_at.is_not(None))
 
 
 def _guests_enabled(db: Session, event: Event) -> bool:
@@ -147,8 +147,8 @@ def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
     try:
         r = _signed_post("/internal/jobs", {
             "kind": kind, "action": "SEND_CANCEL_NOTICE", "tenant_id": str(event.tenant_id), "event_id": str(event.id), "modules": active,
-            "host": {"phone": phone_of(db, lead), "lead_id": str(lead.id), "vars": {
-                "name": lead.first_name, "event": event_phrase(event, hosts), "event_date": event.event_date.isoformat(), "location": location.name,
+            "host": {**address_of(db, lead), "lead_id": str(lead.id), "vars": {
+                "name": lead.first_name, "event": event_phrase(db, event, hosts), "event_date": event.event_date.isoformat(), "location": location.name,
                 "detail": host_detail}}})
     except HTTPException:
         return "BROKER_UNAVAILABLE"
@@ -164,9 +164,9 @@ def _extras(db: Session, user: User, extras: list[ExtraLineIn]) -> list[lifecycl
     """Q32: insumos del catálogo del salón, con copia de nombre, unidad y precio del día del cierre."""
     items = {i.id: i for i in db.scalars(select(DecorationCatalog).where(
         DecorationCatalog.id.in_([e.catalog_item_id for e in extras]), DecorationCatalog.tenant_id == user.tenant_id,
-        DecorationCatalog.archived_at.is_(None)))}
+        DecorationCatalog.archived_at.is_(None), DecorationCatalog.offered()))}
     if any(e.catalog_item_id not in items for e in extras):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un concepto extra no está en el catálogo activo del salón")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un concepto extra no está en el catálogo activo del salón o no tiene precio")
     return [lifecycle.ClosureLine(str(e.catalog_item_id), items[e.catalog_item_id].item_name, items[e.catalog_item_id].charge_unit.value,
                                   e.quantity, items[e.catalog_item_id].unit_price) for e in extras]
 

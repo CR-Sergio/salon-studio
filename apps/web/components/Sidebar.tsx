@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Module } from "@/lib/api";
 import { Brand } from "./Brand";
+import { usePortal } from "./PortalContext";
 
 // IDENTIDAD_VISUAL.md · menú lateral azul noche de 260 px. Solo enlaza lo que ya existe;
 // el resto se habilita en su sprint (PLAN_FASE1.md) o en su fase (SRS §6).
@@ -39,6 +40,7 @@ const HOST_SECTIONS = [{ title: "Mi evento", items: [{ label: "Mis eventos", ico
 type SidebarProps = { onNewLead: () => void; hasModule: (m: Module) => boolean; isHost: boolean; open: boolean; onClose: () => void };
 
 export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: SidebarProps) {
+  const brand = usePortal().user.tenant?.brand;
   const pathname = usePathname();
   const sections = isHost ? HOST_SECTIONS : SECTIONS;
   return (
@@ -47,7 +49,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
     <aside id="menu" className={`fixed inset-y-0 left-0 z-30 w-sidebar flex-col overflow-y-auto bg-navy md:flex ${open ? "flex" : "hidden"}`}>
       <div className="flex flex-col gap-4 px-4 py-5">
         <div className="border-b border-white/10 px-2 pb-4">
-          <Brand />
+          <Brand brand={brand} />
         </div>
         {!isHost && <button
           type="button"
@@ -59,15 +61,15 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
         </button>}
         {sections.map((section) => (
           <nav key={section.title} aria-label={section.title}>
-            <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/50">{section.title}</p>
+            <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/70">{section.title}</p>
             <ul className="flex flex-col gap-0.5">
               {section.items.map((item) => {
                 const active = item.href && pathname.startsWith(item.href);
-                const base = "flex h-10 items-center gap-3 rounded-control px-3 font-medium";
+                const base = "flex h-10 items-center gap-3 rounded-control border-l-2 px-3 font-medium";
                 if (item.module && !hasModule(item.module))
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed text-white/35`} title="Disponible en tu plan">
+                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/35`} title="Disponible en tu plan">
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                         <span className="material-symbols-outlined ml-auto text-base" aria-label="Disponible en tu plan">lock</span>
@@ -77,7 +79,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                 if (!item.href)
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed text-white/35`} title={`Disponible en ${item.when}`}>
+                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/35`} title={`Disponible en ${item.when}`}>
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                       </span>
@@ -90,8 +92,8 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                       aria-current={active ? "page" : undefined}
                       className={
                         active
-                          ? `${base} border-l-2 border-gold-soft bg-gold/25 font-bold text-gold-soft`
-                          : `${base} text-white/70 transition hover:bg-white/10 hover:text-white`
+                          ? `${base} border-gold-soft bg-gold/25 font-bold text-gold-soft`
+                          : `${base} border-transparent text-white/70 transition hover:bg-white/10 hover:text-white`
                       }
                     >
                       <span className={`material-symbols-outlined text-xl ${active ? "icon-fill" : ""}`} aria-hidden>

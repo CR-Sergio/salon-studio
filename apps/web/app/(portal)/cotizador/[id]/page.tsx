@@ -167,8 +167,8 @@ export default function QuotationPage() {
     api<CatalogItem[]>("/catalog/items?available_in_quoter=true").then(setCatalog).catch(() => {});
   }, [load]);
 
-  if (error) return <main className="p-8"><p role="alert" className="rounded-card bg-error-bg p-4 text-error">{error}</p></main>;
-  if (!q) return <main className="p-8 text-on-surface-variant">Cargando cotización…</main>;
+  if (error) return <main className="p-4 md:p-8"><p role="alert" className="rounded-card bg-error-bg p-4 text-error">{error}</p></main>;
+  if (!q) return <main className="p-4 md:p-8 text-on-surface-variant">Cargando cotización…</main>;
 
   const editable = q.status === "DRAFT";
   const b = q.breakdown;
@@ -228,16 +228,16 @@ export default function QuotationPage() {
   );
 
   return (
-    <main className="flex-1 overflow-y-auto bg-background px-8 pb-10 pt-6">
+    <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       {/* Encabezado */}
-      <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Datos de la cotización">
+      <section className="rounded-card border border-outline bg-surface p-4 shadow-card md:p-6" aria-label="Datos de la cotización">
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="space-y-3">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="rounded-full bg-gold-soft px-3 py-1 text-label uppercase tracking-wider text-gold-ink">{QUOTATION_STATUS_LABEL[q.status]}</span>
               <span className="text-on-surface-variant">Última actualización: {dateTime(q.updated_at)}</span>
             </div>
-            <h1 className="font-display text-[40px] leading-[48px] text-on-surface">Cotización {q.quote_number}</h1>
+            <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Cotización {q.quote_number}</h1>
             <div className="flex flex-wrap gap-2">
               {chip("favorite", "Cliente", lead ? <Link href={`/crm/${lead.id}`} className="hover:text-gold hover:underline">{leadName(lead)}</Link> : "…")}
               {lead?.event_type && chip("celebration", "Tipo", EVENT_TYPE_LABEL[lead.event_type])}
@@ -301,13 +301,13 @@ export default function QuotationPage() {
         <div className="col-span-12 space-y-6 xl:col-span-8">
           {/* Desglose de conceptos */}
           <section className="overflow-hidden rounded-card border border-outline bg-surface shadow-card" aria-label="Desglose de conceptos">
-            <div className="flex items-center justify-between border-b border-outline/60 bg-surface-low px-6 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-outline/60 bg-surface-low px-6 py-4">
               <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de conceptos</h2>
               <span className="text-on-surface-variant">Precios en pesos mexicanos (MXN)</span>
             </div>
             <div className="overflow-x-auto"><table className="w-full text-left">
               <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
-                <tr><th className="px-6 py-3">Concepto</th><th className="px-3 py-3">Cantidad</th><th className="px-3 py-3 text-right">P. unitario</th><th className="px-6 py-3 text-right">Importe</th><th /></tr>
+                <tr><th className="px-6 py-3">Concepto</th><th className="px-3 py-3">Cantidad</th><th className="whitespace-nowrap px-3 py-3 text-right">P. unitario</th><th className="px-6 py-3 text-right">Importe</th><th /></tr>
               </thead>
               {SECTIONS.map((s, si) => {
                 const rows = q.items.filter((i) => s.categories.includes(i.category));
@@ -322,8 +322,8 @@ export default function QuotationPage() {
               {q.items.length === 0 && <tbody><tr><td colSpan={5} className="px-6 py-8 text-center text-on-surface-variant">Agrega conceptos del catálogo para armar la propuesta.</td></tr></tbody>}
             </table></div>
             {editable && <AddItem catalog={catalog} guests={q.guest_count} onAdd={(catalog_item_id, quantity) => send("/items", "POST", { catalog_item_id, quantity })} />}
-            <div className="flex justify-between border-t border-outline/60 px-6 py-4 font-semibold">
-              <span>Subtotal (suma de conceptos)</span><span>{cents(q.subtotal)}</span>
+            <div className="flex justify-between gap-3 border-t border-outline/60 px-6 py-4 font-semibold">
+              <span>Subtotal (suma de conceptos)</span><span className="whitespace-nowrap">{cents(q.subtotal)}</span>
             </div>
           </section>
 
@@ -356,9 +356,9 @@ export default function QuotationPage() {
               {Number(q.surcharge_amount) > 0 && <div className="flex justify-between"><dt className="text-on-surface-variant">Recargo festivo</dt><dd className="font-semibold">+{cents(q.surcharge_amount)}</dd></div>}
               <div className="flex justify-between border-t border-outline/60 pt-3"><dt className="font-bold">Subtotal neto</dt><dd className="font-bold">{cents(b.tax.base)}</dd></div>
               <div className="flex justify-between text-on-surface-variant"><dt>IVA ({Number(b.tax.percentage)}%)</dt><dd>{cents(q.tax_amount)}</dd></div>
-              <div className="flex items-end justify-between border-t border-outline/60 pt-4">
+              <div className="flex flex-wrap items-end justify-between gap-x-3 border-t border-outline/60 pt-4">
                 <dt className="text-label uppercase tracking-wider">Total</dt>
-                <dd className="font-display text-3xl text-gold" data-testid="quotation-total">{cents(q.total)}</dd>
+                <dd className="whitespace-nowrap font-display text-3xl text-gold xl:text-2xl 2xl:text-3xl" data-testid="quotation-total">{cents(q.total)}</dd>
               </div>
             </dl>
             {q.valid_until && (
@@ -404,7 +404,7 @@ export default function QuotationPage() {
 function ItemRow({ item, editable, onQty, onDelete }: { item: QuotationItem; editable: boolean; onQty: (v: string) => void; onDelete: () => void }) {
   return (
     <tr className="border-t border-outline/60">
-      <td className="px-6 py-3"><p className="font-semibold">{item.item_name}</p><p className="text-label text-on-surface-variant">{CATEGORY_LABEL[item.category]}</p></td>
+      <td className="min-w-52 px-6 py-3"><p className="font-semibold">{item.item_name}</p><p className="text-label text-on-surface-variant">{CATEGORY_LABEL[item.category]}</p></td>
       <td className="px-3 py-3">
         <span className="flex items-center gap-1">
           <input type="number" min={0.01} step="0.01" aria-label={`Cantidad de ${item.item_name}`} disabled={!editable}
@@ -414,8 +414,8 @@ function ItemRow({ item, editable, onQty, onDelete }: { item: QuotationItem; edi
           <span className="text-on-surface-variant">{UNIT_SHORT[item.charge_unit]}</span>
         </span>
       </td>
-      <td className="px-3 py-3 text-right">{cents(item.unit_price)}</td>
-      <td className="px-6 py-3 text-right font-bold">{cents(item.line_total)}</td>
+      <td className="whitespace-nowrap px-3 py-3 text-right">{cents(item.unit_price)}</td>
+      <td className="whitespace-nowrap px-6 py-3 text-right font-bold">{cents(item.line_total)}</td>
       <td className="pr-3">
         {editable && (
           <button type="button" aria-label={`Quitar ${item.item_name}`} onClick={onDelete} className="rounded-control p-1.5 text-on-surface-variant hover:bg-error-bg hover:text-error">
@@ -448,7 +448,7 @@ function AddItem({ catalog, guests, onAdd }: { catalog: CatalogItem[]; guests: n
         if (await onAdd(itemId, qty)) { setItemId(""); setQty(""); setOpen(false); }
       }}
     >
-      <label className="flex-1 space-y-1">
+      <label className="min-w-0 flex-1 basis-60 space-y-1">
         <span className="text-label text-on-surface-variant">Insumo del catálogo</span>
         <select required value={itemId} className={inputCls}
           onChange={(e) => { setItemId(e.target.value); const it = catalog.find((c) => c.id === e.target.value); if (it) setQty(String(suggestedQty(it.charge_unit, guests))); }}>

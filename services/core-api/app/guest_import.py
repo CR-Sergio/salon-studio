@@ -12,13 +12,14 @@ from typing import Literal
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
+from openpyxl.worksheet._read_only import ReadOnlyWorksheet
+from openpyxl.worksheet._reader import WorkSheetParser
 
 from app.phones import to_e164
 
 MAX_PARTY = 20  # Q18 (propuesta mientras tanto)
 MAX_TABLE = 9999  # el mismo tope que el PATCH de B03 (GuestPatch.table_number)
 MAX_ROWS = 5000  # shortcut: tope de filas por archivo; si un salón lo pide, se sube
-MAX_SCAN_ROWS = 1_048_576  # tope de filas de un .xlsx: se lee hasta el primer dato fuera de MAX_ROWS, no se corta antes
 MAX_COLS = 20  # solo se leen las primeras 20 columnas (las 5 de la lista caben de sobra)
 MAX_UPLOAD_BYTES = 2 * 1024 * 1024  # security-review: tope de la subida
 MAX_UNZIPPED_BYTES = 50 * 1024 * 1024  # security-review: tope de lo descomprimido (bomba zip)
@@ -99,10 +100,23 @@ def _check_zip(data: bytes) -> None:
 
 
 def _rows(data: bytes):
-    """Fila por fila, con columnas y filas acotadas (nunca toda la hoja en memoria)."""
+    """(número de fila, valores) de las filas que el archivo trae, una por una. `iter_rows` rellena los huecos: una celda en la
+    última fila costaría recorrer un millón de filas vacías (#54)."""
     try:
-        sheet = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
-        yield from sheet.iter_rows(values_only=True, max_row=MAX_SCAN_ROWS, max_col=MAX_COLS)
+        try:
+            book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+        except AttributeError:  # openpyxl no abre una hoja de gráfico sin dibujo
+            raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
+        sheet = book.active
+        if not isinstance(sheet, ReadOnlyWorksheet):  # sin hojas, o la activa es un gráfico
+            raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
+        with sheet._get_source() as src:
+            parser = WorkSheetParser(src, sheet._shared_strings, data_only=True, epoch=book.epoch, date_formats=book._date_formats,
+                                     timedelta_formats=book._timedelta_formats)
+            for n, cells in parser.parse():
+                yield n, sheet._get_row(cells, max_col=MAX_COLS, values_only=True)
+    except ImportFailed:
+        raise
     except (InvalidFileException, zipfile.BadZipFile, ParseError, KeyError, ValueError, OSError):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
 
@@ -110,9 +124,11 @@ def _rows(data: bytes):
 def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
     _check_zip(data)
     rows = _rows(data)
-    header = next(rows, None)
-    if header is None:
+    first, header = next(rows, (None, ()))
+    if first is None:
         raise ImportFailed([ImportError_(1, "archivo", "EMPTY")])
+    if first > 1:
+        header = ()
     index = {COLUMNS[_key(h)]: i for i, h in enumerate(header) if _key(h) in COLUMNS}
     missing = [ImportError_(1, LABELS[c], "REQUIRED") for c in REQUIRED_COLUMNS if COLUMNS[c] not in index]
     if missing:
@@ -125,7 +141,7 @@ def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
     errors: list[ImportError_] = []
     out: list[GuestImportRow] = []
     seen: set[str] = set()
-    for n, row in enumerate(rows, start=2):
+    for n, row in rows:
         if all(_text(v) == "" for v in row):
             continue
         if n > MAX_ROWS + 1:

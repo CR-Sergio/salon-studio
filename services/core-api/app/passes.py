@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import ai
+from app.branding import DEFAULT_PALETTE
 from app.models import Tenant
 
 VERSION = "v1"
@@ -126,10 +127,8 @@ def _font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default(size=size)
 
 
-NAVY, GOLD = "#121C2A", "#7B5811"  # IDENTIDAD_VISUAL.md
-
-
-def pass_image(token: str, name: str, party_size: int, counts_text: str, table: str, event_title: str) -> bytes:
+def pass_image(token: str, name: str, party_size: int, counts_text: str, table: str, event_title: str,
+               colors: dict[str, str] = DEFAULT_PALETTE) -> bytes:
     """C03: nombre, pases y reparto (Q5), mesa y QR. El QR lleva el token completo (corrección M)."""
     qr = segno.make(token, error="m")
     buf = io.BytesIO()
@@ -138,14 +137,14 @@ def pass_image(token: str, name: str, party_size: int, counts_text: str, table: 
     width = max(code.width + 80, 640)
     img = Image.new("RGB", (width, code.height + 300), "white")
     draw = ImageDraw.Draw(img)
-    draw.rectangle([0, 0, width, 90], fill=NAVY)
+    draw.rectangle([0, 0, width, 90], fill=colors["dark"])
     draw.text((32, 28), event_title[:40], fill="white", font=_font(30))
     img.paste(code, ((width - code.width) // 2, 110))
     y = 120 + code.height
     pases = "1 pase" if party_size == 1 else f"{party_size} pases"
-    draw.text((32, y), f"{name[:40]} · {pases}", fill=NAVY, font=_font(28))
-    draw.text((32, y + 48), counts_text[:60], fill=GOLD, font=_font(24))
-    draw.text((32, y + 90), table, fill=NAVY, font=_font(24))
+    draw.text((32, y), f"{name[:40]} · {pases}", fill=colors["dark"], font=_font(28))
+    draw.text((32, y + 48), counts_text[:60], fill=colors["primary"], font=_font(24))
+    draw.text((32, y + 90), table, fill=colors["dark"], font=_font(24))
     out = io.BytesIO()
     img.save(out, format="PNG")
     return out.getvalue()

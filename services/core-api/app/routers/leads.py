@@ -6,13 +6,14 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
 from app.activity import log
 from app.db import get_db
 from app.models import (
+    WaContact,
     Appointment, AppointmentStatus, Event, EventStatus, EventType, Lead, LeadActivity, LeadSource, LeadStage, Location, Quotation,
     QuotationStatus, User, UserRole,
 )
@@ -30,13 +31,10 @@ from app.schemas import (
     StageUpdate,
 )
 from app.security import admin_user, crm_user
+from app.tenant_settings import settings_of, stage_labels_of
 
 router = APIRouter(prefix="/api/v1/crm/leads", tags=["CRM"])
 
-STAGE_LABEL = {
-    LeadStage.NEW: "Nuevo", LeadStage.CONTACTED: "Contactado", LeadStage.APPOINTMENT: "Cita agendada",
-    LeadStage.PROPOSAL_SENT: "Propuesta enviada", LeadStage.QUALIFIED: "Calificado", LeadStage.WON: "Ganado", LeadStage.LOST: "Perdido",
-}
 FIELD_LABEL = {
     "first_name": "nombre", "last_name": "apellido", "phone": "teléfono", "email": "correo", "budget": "presupuesto",
     "event_type": "tipo de evento", "tentative_date": "fecha tentativa", "guest_count": "invitados",
@@ -115,7 +113,7 @@ def _out(db: Session, leads: list[Lead], model=LeadOut) -> list:
 
 
 def _with_duplicates(db: Session, lead: Lead) -> LeadWriteOut:
-    dups = db.scalars(select(Lead).where(Lead.tenant_id == lead.tenant_id, Lead.phone == lead.phone, Lead.id != lead.id)).all()
+    dups = [] if lead.phone is None else db.scalars(select(Lead).where(Lead.tenant_id == lead.tenant_id, Lead.phone == lead.phone, Lead.id != lead.id)).all()
     return _out(db, [lead], LeadWriteOut)[0].model_copy(update={"possible_duplicates": dups})
 
 
@@ -187,12 +185,15 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_u
     lead = _editable(_get_lead(db, user, lead_id))
     data = _lead_data(body, exclude_unset=True)
     for required in ("first_name", "phone"):
-        if required in data and data[required] is None:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{required} no puede quedar vacío")
+        if required in data and data[required] is None and getattr(lead, required) is not None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El {FIELD_LABEL.get(required, required)} no puede quedar vacío")
     _check_refs(db, user, data)
     changed = [k for k, v in data.items() if getattr(lead, k) != v]
     for key, value in data.items():
         setattr(lead, key, value)
+    if "phone" in changed:  # un envío al número mal capturado no es una conversación: quien lo tiene no es este cliente
+        db.execute(update(WaContact).where(WaContact.tenant_id == lead.tenant_id, WaContact.lead_id == lead.id, WaContact.last_inbound_at.is_(None),
+                                           WaContact.phone.is_not(None), WaContact.phone != lead.phone).values(lead_id=None))
     if changed:
         log(db, lead, user, "UPDATED", "Editó " + ", ".join(FIELD_LABEL.get(k, k) for k in changed))
     db.commit()
@@ -209,7 +210,8 @@ def update_stage(lead_id: uuid.UUID, body: StageUpdate, user: User = Depends(crm
     if lead.stage == LeadStage.WON and body.stage != LeadStage.WON:
         raise HTTPException(status.HTTP_409_CONFLICT, "Un lead ganado ya es un evento confirmado")
     if lead.stage != body.stage:
-        log(db, lead, user, "STAGE_CHANGED", f"Movió de {STAGE_LABEL[lead.stage]} a {STAGE_LABEL[body.stage]}")
+        stages = stage_labels_of(settings_of(db, lead.tenant_id))
+        log(db, lead, user, "STAGE_CHANGED", f"Movió de {stages[lead.stage.value]} a {stages[body.stage.value]}")
         lead.stage = body.stage
     db.commit()
     db.refresh(lead)

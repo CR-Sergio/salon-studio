@@ -3,6 +3,7 @@ import type { Config } from "tailwindcss";
 // Tokens oficiales de docs/IDENTIDAD_VISUAL.md (mandan sobre las paletas de cada HTML de Stitch)
 export default {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  // navy y gold salen de variables CSS: cada empresa trae su paleta (lib/brand.ts); los valores iniciales están en globals.css
   theme: {
     extend: {
       colors: {
@@ -10,8 +11,8 @@ export default {
         surface: { DEFAULT: "#FFFFFF", low: "#F4F4F1", high: "#E8E8E5" },
         "on-surface": { DEFAULT: "#1A1C1B", variant: "#44474C" },
         outline: "#C5C6CC",
-        navy: "#121C2A",
-        gold: { DEFAULT: "#7B5811", soft: "#FDCD7C", ink: "#78550E" },
+        navy: "rgb(var(--c-navy) / <alpha-value>)",
+        gold: { DEFAULT: "rgb(var(--c-gold) / <alpha-value>)", soft: "rgb(var(--c-gold-soft) / <alpha-value>)", ink: "rgb(var(--c-gold-ink) / <alpha-value>)" },
         success: { DEFAULT: "#1E7A4C", bg: "#E3F4EA" },
         error: { DEFAULT: "#BA1A1A", bg: "#FFDAD6" },
         whatsapp: "#25D366",

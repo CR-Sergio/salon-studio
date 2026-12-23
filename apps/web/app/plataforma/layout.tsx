@@ -6,11 +6,12 @@ import { useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
 import { TotpSetup } from "@/components/TotpSetup";
 import { api, session, type User } from "@/lib/api";
+import { useSameUser } from "@/lib/use-same-user";
 
 // Panel del dueño de la plataforma (DEC 06/11/2026): separado del portal del salón, sin datos de ningún tenant.
 // No hay mockup de Stitch para este panel: se arma con los tokens de IDENTIDAD_VISUAL.md (registrado en DECISIONES).
 const NAV = [
-  { href: "/plataforma", label: "Salones y planes", icon: "storefront" },
+  { href: "/plataforma", label: "Empresas", icon: "storefront" },
   { href: "/plataforma/ia", label: "Procesamiento IA", icon: "memory" },
   { href: "/plataforma/whatsapp", label: "WhatsApp", icon: "chat" }, // P-39
 ];
@@ -30,32 +31,34 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
       .catch(() => router.replace("/login"));
   }, [router]);
 
+  useSameUser(user?.id);
+
   if (!user) return <p className="p-8 text-on-surface-variant">Cargando…</p>;
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="flex items-center gap-6 bg-navy px-8 py-3">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-navy px-4 py-3 sm:px-8">
         <Brand />
-        <nav aria-label="Plataforma" className="flex gap-1">
+        <nav aria-label="Plataforma" className="order-last flex w-full gap-1 lg:order-none lg:w-auto">
           {NAV.map((n) => {
-            const active = n.href === "/plataforma" ? pathname === n.href : pathname.startsWith(n.href);
+            const active = n.href === "/plataforma" ? pathname === n.href || pathname.startsWith("/plataforma/empresas") : pathname.startsWith(n.href);
             return (
               <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
-                className={`flex h-10 items-center gap-2 rounded-control px-3 font-medium ${active ? "bg-gold/25 text-gold-soft" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>
-                <span className="material-symbols-outlined text-xl" aria-hidden>{n.icon}</span>
+                className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-control px-3 font-medium ${active ? "bg-gold/25 text-gold-soft" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>
+                <span className="material-symbols-outlined hidden text-xl sm:inline" aria-hidden>{n.icon}</span>
                 {n.label}
               </Link>
             );
           })}
         </nav>
         <div className="ml-auto flex items-center gap-3 text-white/80">
-          <span>{user.full_name}</span>
-          <button type="button" onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+          <span className="hidden sm:inline">{user.full_name}</span>
+          <button type="button" data-leave onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
             Salir
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-8 pb-10 pt-6">
+      <main className={`mx-auto px-4 pb-10 pt-6 sm:px-8 ${pathname.startsWith("/plataforma/empresas") ? "max-w-[1440px]" : "max-w-7xl"}`}>
         {/* DEC 12/11/2026: el panel exige la verificación en dos pasos */}
         {user.totp_enabled ? children : <TotpSetup onDone={() => setUser({ ...user, totp_enabled: true })} />}
       </main>

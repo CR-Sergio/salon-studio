@@ -30,7 +30,7 @@ function ConfirmDialog({ pending, onDone }: { pending: Pending | null; onDone: (
 
   return (
     <dialog ref={ref} role="alertdialog" aria-label={pending?.title} aria-describedby={msgId} onCancel={() => onDone(false)}
-      className="w-full max-w-md rounded-card border border-outline bg-surface p-6 shadow-card backdrop:bg-navy/50">
+      className="w-[calc(100%-2rem)] max-w-md rounded-card border border-outline bg-surface p-6 shadow-card backdrop:bg-navy/50">
       <h2 className="font-display text-xl text-on-surface">{pending?.title}</h2>
       <p id={msgId} className="mt-2 whitespace-pre-line text-on-surface-variant">{pending?.message}</p>
       <div className="mt-6 flex justify-end gap-2">

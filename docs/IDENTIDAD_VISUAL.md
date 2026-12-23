@@ -20,6 +20,8 @@ La base son los mockups de `mockups-stitch/mockups/`. Cada HTML de Stitch trae s
 | `whatsapp` | `#25D366` | Solo en botones "Enviar por WhatsApp" |
 | Recepción (modo oscuro) | fondo `#0E1420`, verde válido `#1F8A4C`, rojo inválido `#B3261E` | App de puerta (D01-D03) |
 
+**Por empresa (DEC 23/12/2026).** `navy`, `gold`, `gold-soft` y el texto sobre `gold-soft` son variables CSS: cada empresa puede tener los suyos y estos valores son los de Salón Studio, que se usan en `/login`, `/plataforma` y en toda empresa sin marca propia. El core-api corrige los colores que no cumplen contraste AA. Los demás tokens no cambian.
+
 ## Tipografía
 - **Playfair Display** (600): solo para el título de cada página y las cifras grandes de resumen.
 - **Plus Jakarta Sans**: todo lo demás. Cuerpo 14 px, tarjetas 16 px semibold, etiquetas 12 px (mínimo absoluto).

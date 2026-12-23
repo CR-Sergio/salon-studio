@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, type LeadRef, type LeadWrite, type User } from "@/lib/api";
+import { api, STAGES, type LeadRef, type LeadWrite, type User } from "@/lib/api";
 import { DuplicatesWarning, LeadFormFields, leadPayload } from "./LeadForm";
 
 export const LEADS_CHANGED = "leads:changed";
@@ -49,13 +49,13 @@ export function NewLeadDialog({ open, onClose }: { open: boolean; onClose: () =>
       ref={ref}
       onClose={onClose}
       aria-labelledby="new-lead-title"
-      className="w-full max-w-2xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50"
+      className="w-[calc(100%-2rem)] max-w-2xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50"
     >
       <form ref={formRef} onSubmit={onSubmit} className="space-y-5 p-6">
         <div className="flex items-start justify-between">
           <div>
             <h2 id="new-lead-title" className="font-display text-2xl text-on-surface">Nuevo lead</h2>
-            <p className="text-on-surface-variant">Entra en la etapa Nuevo del embudo.</p>
+            <p className="text-on-surface-variant">Entra en la etapa {STAGES[0].label} del embudo.</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-control p-2 hover:bg-surface-low">
             <span className="material-symbols-outlined" aria-hidden>close</span>

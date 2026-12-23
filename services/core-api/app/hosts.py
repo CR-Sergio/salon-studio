@@ -7,7 +7,7 @@ import logging
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -41,11 +41,16 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
         log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel (P-43)")
         return f"{WEB_PUBLIC_URL}/anfitrion"
     email = (lead.email or placeholder_email(lead)).lower()
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
     existing = db.scalar(select(User).where(User.email == email))
     if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
-        host.email = email
+        if host.email != email:
+            _unlink_others(db, lead, host)
+            host.email = email
         return new_invite(db, lead, host.id)
-    if host and not own and existing != host:  # se le corrigió el correo: el dueño del anterior deja de ver sus eventos
+    shared = own and existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id and db.scalar(
+        select(HostInvite.id).where(HostInvite.user_id == host.id, HostInvite.lead_id != lead.id).limit(1))
+    if host and existing != host and (not own or shared):  # se le corrigió el correo: la cuenta anterior y sus eventos son de otra persona
         db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
     if existing is None:
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
@@ -55,6 +60,9 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
         db.flush()
         log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
         return new_invite(db, lead, user.id)
+    if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id and not existing.session_version \
+            and set(db.scalars(select(HostInvite.lead_id).where(HostInvite.user_id == existing.id))) == {lead.id}:
+        return new_invite(db, lead, existing.id)  # la que se le creó antes de corregirle el correo dos veces: nadie más la usa
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
         log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
         # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la
@@ -66,6 +74,14 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     log(db, lead, None, "HOST", "El correo del lead ya pertenece a otro usuario: no se creó el acceso del anfitrión; "
                                 "pide otro correo al cliente (P-43)")
     return None
+
+
+def _unlink_others(db: Session, lead: Lead, host: User) -> None:
+    """La cuenta cambia al correo corregido de su dueño: quien se ligó a ella por llevar el correo anterior es otra persona."""
+    linked = HostInvite.user_id == host.id, HostInvite.lead_id != lead.id
+    for other in db.scalars(select(Lead).where(Lead.id.in_(select(HostInvite.lead_id).where(*linked)))).all():
+        log(db, other, None, "HOST", "La cuenta de anfitrión a la que estaba ligado cambió de correo: usa «Reenviar acceso» para darle la suya (P-43)")
+    db.execute(delete(HostInvite).where(*linked))
 
 
 def new_invite(db: Session, lead: Lead, user_id) -> str:
