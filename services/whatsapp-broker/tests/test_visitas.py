@@ -22,6 +22,12 @@ def booked(lead, monkeypatch):  # noqa: F811
     return calls
 
 
+def turn_and_yes(text, state):
+    """Si el bot propone el día y la hora, el cliente contesta que sí."""
+    out, state, handoff = turn(text, state)
+    return turn("sí", state) if "Contesta «sí»" in out.text else (out, state, handoff)
+
+
 @pytest.mark.parametrize("text,when", [
     ("quiero agendar una cita el 10 de enero a las 5 pm", "2027-01-10T17:00"), ("¿puedo visitar el salón mañana a las 11?", "2026-12-22T11:00"),
     ("me gustaría conocer el lugar el sábado a las 10:30 am", "2026-12-26T10:30"), ("quiero ir a ver el salón el 10/01/2027 a las 17:30", "2027-01-10T17:30"),
@@ -87,8 +93,9 @@ def new_lead(lead):  # noqa: F811
 
 def test_dia_y_hora_con_datos_del_evento_agenda_y_sigue_calificando(booked, new_lead):
     out, state, _ = turn("quiero visitar el salón mañana a las 11, somos 250 invitados", {"greeted": True})
-    assert booked == ["2026-12-22T11:00"] and new_lead["guest_count"] == 250 and "visit" not in state
-    assert "fecha tentativa" in out.text and "Anoté tu visita" in out.text
+    assert booked == [] and new_lead["guest_count"] == 250 and "fecha tentativa" in out.text and "¿te la anoto para el martes 22/12/2026 a las 11:00?" in out.text
+    out, state, _ = turn("Sí, por favor", state)
+    assert booked == ["2026-12-22T11:00"] and "Anoté tu visita" in out.text and "visit" not in state and "visit_offer" not in state
 
 
 @pytest.mark.parametrize("text", ["el 20 de marzo, 200 personas, 300 mil", "20 de marzo, 200 personas y 300 mil", "20 de marzo"])
@@ -98,7 +105,7 @@ def test_los_datos_del_evento_no_son_la_visita(booked, new_lead, text):
 
 
 def test_contesta_las_dos_preguntas_en_un_mensaje(booked, new_lead):
-    turn("Somos 200 personas, presupuesto 300 mil, y puedo ir el sábado a las 11", dict(BOTH))
+    turn_and_yes("Somos 200 personas, presupuesto 300 mil, y puedo ir el sábado a las 11", dict(BOTH))
     assert booked == ["2026-12-26T11:00"] and (new_lead["guest_count"], new_lead["budget"], new_lead["tentative_date"]) == (200, 300000, None)
 
 
@@ -161,7 +168,7 @@ def test_primero_contesta_el_precio(booked, monkeypatch):
     ("Para mi boda quiero visitar el salón el sábado a las 11", []),  # puede ser la boda: pregunta
     ("Quiero una cita, el sábado, a las 11. Es boda el 20 de marzo a las 6 pm", ["2026-12-26T11:00"])])
 def test_el_dia_y_la_hora_del_evento_no_son_los_de_la_visita(booked, new_lead, text, when):
-    turn(text, {})
+    turn_and_yes(text, {})
     assert booked == when and new_lead["tentative_date"] in ("2027-03-20", None)
 
 
@@ -201,7 +208,7 @@ def test_la_respuesta_que_habla_del_evento_no_es_la_visita(booked, lead, text, e
 
 @pytest.mark.parametrize("text", ["perfecto, el sábado a las 11", "sí, puedo el sábado, a las 11", "somos 200 y puedo el sábado a las 11", "el sábado y a las 11"])
 def test_formas_de_contestar_cuando_viene(booked, text):
-    turn(text, {**KNOWN, "visit": {"day": None, "hour": None}})
+    turn_and_yes(text, {**KNOWN, "visit": {"day": None, "hour": None}})
     assert booked == ["2026-12-26T11:00"]
 
 
@@ -215,3 +222,30 @@ def test_la_fecha_que_faltaba_del_evento_no_es_el_dia_de_la_visita(booked, new_l
 def test_solo_se_agenda_lo_que_es_claro(booked, text, when):
     turn(text, dict(KNOWN))
     assert booked == when
+
+
+@pytest.mark.parametrize("text,event", [
+    ("El sábado 27 de marzo a las 6 pm, es la boda de mi hermana", "2027-03-27"), ("El 27 de marzo a las 8 pm, es la fiesta de mi papá", "2027-03-27"),
+    ("El 27 de marzo a las 6 pm, ese día me caso", "2027-03-27"), ("El 27 de marzo a las 7 pm, es la nueva fecha de la boda", "2027-03-27"),
+    ("El 27 de marzo, es la nueva fecha de la boda", "2027-03-27"), ("a las 6 pm, es la boda", "2027-03-20"), ("Prefiero que me marquen, puedo mañana a las 10", "2027-03-20"),
+    ("Voy a pagar el anticipo, puedo el lunes a las 10", "2027-03-20"), ("Voy a pagar el anticipo, puedo el lunes a las 10. Quiero visitar el salón", "2027-03-20")])
+def test_si_dice_algo_mas_no_agenda_sin_confirmar(booked, lead, text, event):  # noqa: F811
+    for first in ("Quiero visitar el salón", "Quiero visitar el salón el sábado"):
+        lead["tentative_date"] = "2027-03-20"
+        _, state, _ = turn(first, dict(KNOWN))
+        turn(text, state)
+        assert booked == [] and lead["tentative_date"] == event
+
+
+@pytest.mark.parametrize("text", ["sí, pero ¿tienen estacionamiento?", "no, gracias", "¿sí?"])
+def test_lo_que_no_es_un_si_no_agenda(booked, text):
+    _, state, _ = turn("quiero visitar el salón mañana a las 11, somos 250 invitados", dict(KNOWN))
+    _, state, _ = turn(text, state)
+    turn("sí", state)  # la propuesta ya pasó
+    assert booked == []
+
+
+def test_a_la_propuesta_se_le_puede_cambiar_el_dia(booked):
+    _, state, _ = turn("quiero visitar el salón mañana a las 11, somos 250 invitados", dict(KNOWN))
+    turn("mejor el sábado a las 12", state)
+    assert booked == ["2026-12-26T12:00"]
