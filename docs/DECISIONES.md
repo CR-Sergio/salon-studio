@@ -537,3 +537,27 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 - **Sigue en simulación** (MrM, 22/12/2026): `APP_ENV=development` con el simulador de WhatsApp. La vista previa con IA usa la respuesta fija de las pruebas de interfaz y el bot contesta con el modelo falso, salvo que se defina `OLLAMA_URL`.
 - **Acceso:** una página pide la clave de acceso antes de mostrar cualquier pantalla (`deploy/demo/gate.mjs`). Las contraseñas de los usuarios de demo no son las de `seed.py`.
 - **Sin efecto en el entorno de desarrollo:** contenedores, volumen y puerto propios (127.0.0.1:3900).
+
+## Issues abiertos de las rondas de revisión (23/12/2026) · cómo quedaron, para revisión de MrM
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Correo de un anfitrión que ya es de otra persona (#52) | Liberar una cuenta nunca la borra si es la de otro cliente. Dos altas a la vez con el mismo correo se atienden una después de la otra | `app/hosts.py` |
+| Carácter NUL en un texto (#58) | Se quita al recibirlo, en el portal, en la carga de archivos y en WhatsApp. Antes daba error 500 o detenía el mensaje | `PlainText` en `app/schemas.py`; `_storable` en el broker |
+| Mensaje que no salió (#74) | El cupo se devuelve al mes en que se cobró, aunque el fallo llegue el mes siguiente | `modules.record_usage`, `charged_at` |
+| Anticipo en A04 (#75) | Muestra el anticipo congelado con la propuesta, no el de las reglas de hoy | `app/routers/calendar.py` |
+| Número que pasa a otra persona (#80) | Un número vale para un contacto desde que se capturó: lo escrito antes desde ahí es de otra persona. Si la invitación ya está registrada con otro número, el toque se rechaza y se dice por qué | `activity.phone_captured_at`, `guest_tools.OTHER_NUMBER` |
+| Bot: qué entiende al calificar (#73, #83, #84) | Mesas, «adultos y niños», precio por persona, fechas sin año. Con dos fechas ofrece revisar la primera y menciona la otra. Se puede apartar escribiendo. Lo que habla de otro evento no cambia los datos | broker `app/commercial.py`, `tests/test_frases_al_calificar.py` |
+| Bot: fecha ocupada que se libera (#81) | La vuelve a revisar cuando el cliente pregunta otra vez. Si está apartada por alguien más, dice que es un apartado y cuántas horas dura | `check-availability` (`held`) |
+| Bot: turno que no salió (#86) | Si la respuesta no se pudo mandar, el bot olvida lo que cambió en ese turno y no da por dicho algo que el cliente nunca leyó | `worker._forget_turn` |
+| Bot: estimado con nombres parecidos | Si «mesa» puede ser dos conceptos del catálogo, pregunta cuál en vez de elegir | `estimate-quote` (`choose`) |
+| Cita por WhatsApp (#85, Operativo §2.1) | El cliente propone día y hora, el bot la anota en la agenda y dice que un asesor la confirma. Si propone otra hora, mueve la misma cita. Una hora sola del 1 al 7 se toma como tarde | broker `app/visits.py`, `book-appointment` |
+| Módulo apagado (#88) | La pantalla abierta por dirección y los mensajes dicen si falta en el plan o si está en desarrollo. La propuesta pública ya no muestra renders sin Ambientación IA. La encuesta que ya estaba en curso se contesta hasta el final con el módulo comercial | `modules.why_off`, `components/ModuleOff.tsx` |
+| Conexiones a la base (#87) | Hasta 40 (`DB_POOL_SIZE`). Si se agotan, espera 5 s (`DB_POOL_TIMEOUT`) y contesta 503 con un aviso. Medido en la VM de 4 núcleos con 100 lecturas a la vez: antes 38 errores 500 y 31 s; ahora 100 respuestas correctas en 2.2 s. Con 200 a la vez, 59 reciben el 503 | `app/db.py`, `app/main.py` |
+| Lo que recibe el anfitrión en `/auth/me` (#89) | Sin límites del plan, módulos contratados ni nombres de etapas del CRM | `app/routers/auth.py` |
+
+**Pendientes de MrM (23/12/2026):**
+- **#76, sin arreglar.** Si el lead de Ana se captura con el correo de Beto y después Beto contrata, el enlace que recibió Ana abre la cuenta donde también está el evento de Beto. Nace de la regla #22 (mismo correo, misma cuenta). ¿Quién se queda con la cuenta? (a) Al ligar un segundo lead con otro teléfono, los enlaces anteriores dejan de servir y el vendedor confirma que es la misma persona. (b) Se queda como está.
+- **Citas (#85):** ¿qué días y horas recibe visitas el salón y cuánto dura cada una? ¿Cuándo sale el recordatorio de la cita? Hoy el bot acepta cualquier hora que proponga el cliente y el asesor la confirma.
+- **Invitado que escribe con el módulo de invitados apagado (#88):** hoy pasa al bot comercial y queda como lead, por la decisión del centro de configuración. ¿Lo dejamos así o prefieres que no se cree el lead?
+- **Plantilla de centro de convenciones:** llama «Cena de empresa» al tipo ANIVERSARIO. Es parte de las plantillas por aprobar.
