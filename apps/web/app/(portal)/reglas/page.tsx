@@ -38,7 +38,7 @@ export default function RulesPage() {
   if (!rules || !saved) return <main className="p-4 md:p-8 text-on-surface-variant">{error || "Cargando reglas…"}</main>;
 
   const dirty = JSON.stringify(rules) !== JSON.stringify(saved);
-  const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => setRules({ ...rules, [k]: v });
+  const set = <K extends keyof BusinessRules>(k: K, v: BusinessRules[K]) => { setError(""); setRules({ ...rules, [k]: v }); };
   const sum = paymentsSum(rules);
 
   async function save() {
@@ -235,6 +235,13 @@ export default function RulesPage() {
         )}
       </fieldset>
 
+      {/* sin cambios pendientes no hay barra: el aviso de que otra persona cambió lo mismo va solo */}
+      {error && !dirty && (
+        <div role="alert" className="fixed bottom-6 right-6 z-40 max-w-sm rounded-card border border-error/40 bg-error-bg px-4 py-3 text-error shadow-card">
+          {error}
+          <button type="button" className="ml-3 font-semibold underline" onClick={() => setError("")}>Entendido</button>
+        </div>
+      )}
       {isAdmin && dirty && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-outline bg-surface px-4 py-4 md:left-sidebar md:px-8 shadow-card">
           <div>

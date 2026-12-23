@@ -200,16 +200,20 @@ def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupu
     return args
 
 
-NEGATED = re.compile(r"\bno (?:es|son|sera|seria)\b.*?(?=[,.;\n]|\b(?:es|son|sino|sera|seria)\b|$)")
+THING = r"(?:(?:una?|unos|unas|el|la)\s+)?\w+(?:\s+(?:de|del|o|y)\s+\w+)*"
+NEGATED = re.compile(rf"\bno (?:(?:es|son|sera|seria)\s+{THING}|(?:quer|quier|busc)\w*\s+{THING}(?=\s*(?:[,.;\n]|$|\b(?:sino|pero|mejor)\b)))")
+ANNIVERSARY = re.compile(r"\baniversario de (?:(?:las|sus|mis|nuestras) )?(?:bodas?|casad[oa]s)\b")  # no es una boda
 
 
 def said_event(text: str) -> dict:
     """Lo que el core-api necesita para buscar los tipos de evento con el nombre que les da la empresa: el mensaje sin lo que el
-    cliente descarta («no es cena de empresa, es un congreso»), la palabra que ya reconoció `extract` y si se está corrigiendo."""
+    cliente descarta («no es cena de empresa, es un congreso») y si se está corrigiendo."""
     t = _plain(text)
-    kept = NEGATED.sub(" ", DISCARDED.sub(" ", t))
-    word = next((m[0] for pattern, _ in EVENTS if (m := re.search(pattern, kept))), None)
-    return {"text": kept, "event_word": word, "corrects_type": bool(CORRECTS.search(t))}
+    return {"text": ANNIVERSARY.sub("aniversario", NEGATED.sub(" ", DISCARDED.sub(" ", t))), "corrects_type": bool(CORRECTS.search(t))}
+
+
+# "¿son una empresa seria?" no pide un evento corporativo: con esa duda no se corta la conversación
+CLEARLY_CORPORATE = re.compile(r"corporativ|congreso|\b(?:de|para) (?:(?:la|mi|una|nuestra) )?empresa\b")
 
 
 def long_date(iso: str) -> str:
@@ -279,7 +283,8 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
         return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
 
-    if args.get("event_type") and lead.get("event_type_offered") is False:
+    clear = args.get("event_type") != "CORPORATIVO" or lead.get("said_event_type") or CLEARLY_CORPORATE.search(_plain(text))
+    if args.get("event_type") and lead.get("event_type_offered") is False and clear:
         tools.handoff(tenant_id, lead_id, "la empresa no ofrece ese tipo de evento")
         return done([Out(f"Ese tipo de evento lo revisa un asesor de {salon}: te escribe en breve por aquí.")], handoff=True)
 

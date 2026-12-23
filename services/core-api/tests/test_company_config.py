@@ -11,9 +11,9 @@ import pytest
 from PIL import Image
 from sqlalchemy import select
 
-from app import ai, clock
+from app import ai, clock, modules
 from app.branding import DEFAULT_PALETTE, contrast, palette
-from app.models import Coupon, DecorationCatalog, Tenant, TenantSettings, User, UserRole
+from app.models import Coupon, DecorationCatalog, Quotation, QuotationStatus, Tenant, TenantSettings, User, UserRole
 from app.routers.whatsapp import knowledge_docs
 from app.security import create_token, hash_password
 from app.tenant_settings import event_type_in
@@ -495,8 +495,10 @@ def test_guardar_reglas_mientras_ventas_cotiza_no_se_traba(client, owner, compan
                          lambda: client.post("/api/v1/quotations", headers=headers, json={"lead_id": lead})) == [200, 201]
 
 
-def test_dos_altas_a_la_vez_no_pasan_juntas_el_limite(client, owner, company):
+def test_dos_altas_a_la_vez_no_pasan_juntas_el_limite(client, owner, company, monkeypatch):
     tid = company()
+    check = modules.check_count_limit
+    monkeypatch.setattr(modules, "check_count_limit", lambda *a: (time.sleep(0.3), check(*a)))  # sin candado, las cuatro contarían 0
     _patch(client, owner, tid, {"plan": {"max_locations": 1}})
     codes = _together(*[lambda n=n: client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"locations": [{"name": f"Patio {n}"}]}) for n in range(4)])
     assert codes.count(200) == 1 and len(_config(client, owner, tid)["locations"]) == 1
@@ -520,17 +522,38 @@ def test_un_concepto_sin_precio_no_se_cotiza_ni_se_cobra_ni_lo_ofrece_el_bot(cli
     assert offered()
 
 
-@pytest.mark.parametrize("text,word,expected", [
-    ("el aniversario de bodas de mis papas", "aniversario", None),
-    ("una boda civil", "boda", "OTRO"),
-    ("buscamos una cena de empresa", "empresa", "ANIVERSARIO"),
-    ("un bautizo", None, None),
+@pytest.mark.parametrize("text,expected", [
+    ("nos casamos, sera una boda civil", "BODA"), ("es un evento corporativo, una cena de empresa", "ANIVERSARIO"),
+    ("somos una empresa y queremos un bautizo", "OTRO"), ("el aniversario de mis papas", None),
 ])
-def test_el_nombre_propio_no_le_quita_el_lugar_a_lo_que_el_bot_ya_entendio(text, word, expected):
-    s = TenantSettings(event_types={"BODA": {"label": "Bodas", "active": True}, "OTRO": {"label": "Boda civil", "active": True},
+def test_el_nombre_propio_gana_aunque_el_mensaje_traiga_otra_palabra_conocida(text, expected):
+    s = TenantSettings(event_types={"BODA": {"label": "Boda civil", "active": True}, "OTRO": {"label": "Bautizo", "active": True},
                                     "ANIVERSARIO": {"label": "Cena de empresa", "active": True}})
-    found = event_type_in(s, text, word)
+    found = event_type_in(s, text)
     assert (found.value if found else None) == expected
+
+
+def test_dejar_de_ofrecer_un_tipo_no_afecta_a_quien_ya_tiene_propuesta(client, owner, company, db):
+    tid = company()
+    _patch(client, owner, tid, {"crm": {"event_types": [{"code": "BODA", "active": False}]}})
+
+    def offered(phone, kind):
+        body = json.dumps({"exp": int(time.time()) + 60, "tenant_id": tid, "phone": phone, "args": {"event_type": kind}}).encode()
+        lead = client.post("/api/v1/internal/whatsapp/tools/find-or-create-lead", content=body, headers={"X-Signature": ai.sign(body)}).json()
+        return lead["event_type_offered"], lead["lead_id"]
+
+    assert offered("+528110000001", "XV_ANOS")[0] is True
+    before, lead_id = offered("+528110000002", "BODA")
+    assert before is False
+    q = client.post("/api/v1/quotations", headers=_admin(db, tid), json={"lead_id": lead_id}).json()["id"]
+    db.get(Quotation, uuid.UUID(q)).status = QuotationStatus.SENT
+    db.commit()
+    assert offered("+528110000002", "BODA")[0] is True
+
+
+def test_los_espacios_de_mas_en_el_nombre_se_juntan(client, owner, company):
+    c = _patch(client, owner, company(), {"brand": {"brand_name": "Los  Encinos\n del Río"}, "company": {"name": "Los\tEncinos"}})
+    assert (c["brand"]["brand_name"], c["company"]["name"]) == ("Los Encinos del Río", "Los Encinos")
 
 
 def test_volver_a_los_colores_de_fabrica_da_la_paleta_de_fabrica_y_la_opcion_actual_del_menu_se_lee():

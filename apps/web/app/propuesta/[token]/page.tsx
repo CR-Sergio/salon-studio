@@ -200,7 +200,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           <section aria-label={`Contacto de ${name}`} className="rounded-card border border-outline bg-surface p-4 text-on-surface-variant shadow-card">
             {proposal_note && <p className="whitespace-pre-line break-words">{proposal_note}</p>}
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-semibold text-gold-ink">
-              {contact_phone && <a href={`tel:${dialable(contact_phone)}`}>{contact_phone}</a>}
+              {contact_phone && (dialable(contact_phone) ? <a href={`tel:${dialable(contact_phone)}`}>{contact_phone}</a> : <span>{contact_phone}</span>)}
               {contact_email && <a href={`mailto:${contact_email}`} className="break-all">{contact_email}</a>}
               {website && <a href={website} target="_blank" rel="noreferrer" className="break-all">{website.replace(/^https?:\/\//, "")}</a>}
             </p>

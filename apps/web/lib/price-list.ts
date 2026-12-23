@@ -16,7 +16,7 @@ export type PriceResult<T extends PriceRow = PriceRow> = { line: number } & (
 type Column = "name" | "price" | "unit" | "category" | "sku";
 const ORDER: Column[] = ["name", "price", "unit", "category", "sku"];
 const HEADERS: Record<Column, RegExp> = {
-  name: /^(nombre|concepto|producto|servicio|descripcion)/, price: /^(precio|costo|importe|tarifa)/, unit: /^(unidad|se cobra|cobro)/,
+  name: /^(nombre|concepto|producto|servicio|descripcion)/, price: /^(precio|costo|compra|importe|tarifa|venta|publico|pvp|p venta|p publico|p unitario)/, unit: /^(unidad|se cobra|cobro)/,
   category: /^categoria/, sku: /^(sku|clave|codigo)/,
 };
 
@@ -97,16 +97,17 @@ export function planPrices<T extends PriceRow>(text: string, catalog: T[], words
   const lines = all.filter((l) => l.raw.trim());
 
   let columns = ORDER;
-  const first = lines.length ? lines[0].cells.map(plain) : [];
+  const first = lines.length ? lines[0].cells.map((c) => plain(c).replaceAll(".", "").replace("c/", "con ").replace("s/", "sin ")) : [];
   if (first.some((c) => HEADERS.name.test(c)) && first.some((c) => HEADERS.price.test(c))) {
     // Con varias columnas de dinero vale el precio de venta sin IVA: ni lo que le cuesta a la empresa, ni el que ya trae impuesto
-    const rank = (c: string) => (/costo|compra|proveedor/.test(c) ? 3 : /con iva|iva incluido/.test(c) ? 2 : /venta|publico|sin iva/.test(c) ? 0 : 1);
+    const rank = (c: string) => (/costo|compra|proveedor/.test(c) ? 3 : /con iva|iva incluido/.test(c) ? 2 : /venta|publico|pvp|sin iva/.test(c) ? 0 : 1);
     const prices = first.filter((c) => HEADERS.price.test(c)).sort((a, b) => rank(a) - rank(b));
     columns = first.map((c) => ORDER.find((k) => HEADERS[k].test(c) && (k !== "price" || c === prices[0]))!);
     lines.shift();
   }
 
   const next: (T | PriceRow)[] = [...catalog];
+  const unused = new Set(catalog.filter((i) => i.id && !Number(i.unit_price)).map((i) => i.key));
   const results: PriceResult<T>[] = lines.map(({ raw, line, cells }) => {
     const get = (k: Column) => cells[columns.indexOf(k)] ?? "";
     const fail = (why: string) => ({ line, ok: false as const, why, text: raw.trim() });
@@ -123,16 +124,18 @@ export function planPrices<T extends PriceRow>(text: string, catalog: T[], words
     const category = categoryText ? lookup(words.categories, categoryText) : undefined;
     if (categoryText && !category) return fail(`No se entiende la categoría «${categoryText}»`);
 
-    let at = sku ? next.findIndex((i) => plain(i.sku) === plain(sku)) : -1;
-    // La clave de la plantilla no es de la empresa: si nadie le ha puesto precio y el nombre es otro, es otro producto
-    const template = at >= 0 && !!next[at].id && !Number(next[at].unit_price) && plain(next[at].item_name) !== plain(name);
-    if (template) at = -1;
-    // con un SKU que no existe es otro producto, salvo el concepto de la plantilla que aún no tiene precio: ese toma el SKU
-    if (at < 0) at = next.findIndex((i) => plain(i.item_name) === plain(name) && (!sku || !Number(i.unit_price)));
+    const named = next.findIndex((i) => plain(i.item_name) === plain(name));
+    let at = sku ? next.findIndex((i) => plain(i.sku) === plain(sku)) : named;
+    // La clave es de otro concepto: si el nombre ya existe, o la clave es de uno de la plantilla que nadie ha usado, manda el nombre
+    const other = !!sku && at >= 0 && at !== named;
+    if (other && (named >= 0 || unused.has(next[at].key))) at = named;
+    // con una clave que no existe es otro producto, salvo el concepto de la plantilla que aún no tiene precio: ese la toma
+    else if (at < 0 && named >= 0 && !Number(next[named].unit_price)) at = named;
+    const keepSku = other && at === named;
     if (at >= 0) {
       const old = next[at];
       const row = {
-        ...old, sku: (!template && sku) || old.sku, unit_price: String(price),
+        ...old, sku: (!keepSku && sku) || old.sku, unit_price: String(price),
         ...(!Number(old.unit_price) && { available_in_quoter: true, ...(unit && { charge_unit: unit }), ...(category && { category }) }),
         ...(old.archived && { archived: false }),
       };
@@ -140,7 +143,7 @@ export function planPrices<T extends PriceRow>(text: string, catalog: T[], words
       return { line, ok: true as const, action: "update" as const, row };
     }
     const row: PriceRow = {
-      key: newKey(), item_name: name, sku: (!template && sku) || freeSku(next), unit_price: String(price), category: category ?? "BANQUETE",
+      key: newKey(), item_name: name, sku: (!keepSku && sku) || freeSku(next), unit_price: String(price), category: category ?? "BANQUETE",
       charge_unit: unit ?? "POR_EVENTO", available_in_quoter: true,
     };
     next.push(row);

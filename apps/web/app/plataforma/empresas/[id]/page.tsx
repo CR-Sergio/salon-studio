@@ -41,6 +41,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const guarded = useRef(false);
   const [showPreview, setShowPreview] = useState(false);
   const [jump, setJump] = useState<{ setting: string } | null>(null);
+  const jumped = useRef<object | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const main = useRef<HTMLDivElement>(null);
 
@@ -73,7 +74,8 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
 
   // El buscador y los avisos llevan al campo: se abre su sección y luego se enfoca y resalta
   useEffect(() => {
-    if (!jump) return;
+    if (!jump || busy || jumped.current === jump) return; // mientras guarda, el formulario no recibe el foco
+    jumped.current = jump;
     const el = main.current?.querySelector<HTMLElement>(`[data-setting="${jump.setting}"]`);
     if (!el) return;
     const field = el.matches("input,select,textarea") ? el : el.querySelector<HTMLElement>("input,select,textarea,a");
@@ -84,7 +86,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
     el.classList.add(...mark);
     const t = setTimeout(() => el.classList.remove(...mark), 2500);
     return () => { clearTimeout(t); el.classList.remove(...mark); };
-  }, [jump]);
+  }, [jump, busy]);
 
   // En el teléfono las secciones son una tira: la actual se mantiene a la vista
   useEffect(() => {
@@ -317,7 +319,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
           {section === "crm" && <CrmSection draft={draft} set={set} />}
           {current.rules && <RulesSection section={section} draft={draft} set={set} holidays={config.legal_holidays} />}
           {section === "recintos" && <LocationsSection draft={draft} set={set} />}
-          {section === "catalogo" && <CatalogSection draft={draft} set={set} />}
+          {section === "catalogo" && <CatalogSection draft={draft} base={base} set={set} />}
           {section === "usuarios" && <UsersSection draft={draft} set={set} />}
           {section === "whatsapp" && <WhatsappSection tenantId={id} contracted={whatsappContracted} />}
           {next && (

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FACTORY_TITLE } from "@/lib/brand";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -10,7 +11,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "
 const ICONS_CSS =
   "https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block";
 
-export const metadata: Metadata = { title: "Salón Studio · Banquetería & Galas" };
+export const metadata: Metadata = { title: FACTORY_TITLE };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

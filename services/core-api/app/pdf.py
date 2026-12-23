@@ -88,7 +88,7 @@ table {{ width: 100%; border-collapse: collapse; }}
 .summary {{ width: 55%; margin-left: 45%; margin-top: 10px; }} .summary td {{ padding: 3px 4px; }}
 .total td {{ border-top: 2px solid {colors["dark"]}; font-size: 12pt; font-weight: bold; color: {colors["primary"]}; padding-top: 6px; }}
 h2 {{ font-size: 11pt; margin: 18px 0 6px; }}
-.note {{ color: #44474C; font-size: 8.5pt; }} .own {{ white-space: pre-line; }}
+.note {{ color: #44474C; font-size: 8.5pt; }} .own {{ white-space: pre-line; overflow-wrap: anywhere; }}
 .render {{ width: 100%; border-radius: 6px; margin: 4px 0; }}
 </style></head><body>
 <header>{mark}<div class="sub">PROPUESTA DE EVENTO</div></header>

@@ -41,7 +41,7 @@ def public_name(tenant: Tenant, s: TenantSettings) -> str:
 def brand_of(tenant: Tenant, s: TenantSettings) -> Brand:
     name, _, tagline = (part.strip() for part in tenant.name.partition("·"))
     return Brand(
-        name=s.brand_name or name, tagline=(tagline if s.tagline is None else s.tagline) or None, palette=palette(s.primary_color, s.dark_color),
+        name=s.brand_name or name or tenant.name, tagline=(tagline if s.tagline is None else s.tagline) or None, palette=palette(s.primary_color, s.dark_color),
         logo_url=f"/api/v1/public/brand/{tenant.id}/{s.logo_version}" if s.logo_version else None,
         contact_phone=s.contact_phone, contact_email=s.contact_email, website=s.website, proposal_note=s.proposal_note)
 
@@ -70,14 +70,13 @@ def _words(text: str) -> str:
     return f" {' '.join(re.findall(r'[a-z0-9]+', bare))} "
 
 
-def event_type_in(s: TenantSettings, text: str, factory_word: str | None = None) -> EventType | None:
+def event_type_in(s: TenantSettings, text: str) -> EventType | None:
     """El tipo que el cliente nombró con las palabras de la empresa («una cena de empresa», «un bautizo»); la más larga gana.
-    `factory_word`: la palabra con la que el bot ya reconoció un tipo. Esa manda, salvo que sea parte del nombre propio: en
-    «aniversario de bodas» el tipo «Bodas» no le quita el lugar a aniversario; en «boda civil», el tipo «Boda civil» sí."""
+    `text` llega del bot sin lo que el cliente descartó."""
     said, found = _words(text), []
     for event_type in EventType:
         for name in re.split(r"\s+[oy]\s+|[/,]", own_event_label(s, event_type) or ""):
-            if (words := _words(name)).strip() and words.strip() not in GENERIC and words in said and (factory_word or "").strip() in words:
+            if (words := _words(name)).strip() and words.strip() not in GENERIC and words in said:
                 found.append((len(words), event_type))
     return max(found, key=lambda f: f[0])[1] if found else None
 

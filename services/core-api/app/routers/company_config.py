@@ -56,7 +56,11 @@ def _text(max_length: int, min_length: int = 0):
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=min_length, max_length=max_length, pattern=r"^[^\x00]*$")]
 
 
-Text60 = _text(60)
+def _one_line(value: str) -> str:
+    return " ".join(value.split())
+
+
+Text60 = Annotated[_text(60), AfterValidator(_one_line)]
 Color = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 Label = _text(40, 1)
 Password = Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]
@@ -70,7 +74,7 @@ class _Section(BaseModel):
 
 
 class CompanyIn(_Section):
-    name: _text(200, 1) | None = None
+    name: Annotated[_text(200, 1), AfterValidator(_one_line)] | None = None
     timezone: Annotated[str, AfterValidator(_tz)] | None = None
     contact_phone: _text(40) | None = None
     contact_email: EmailStr | None = None
@@ -340,7 +344,7 @@ def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
                 db.add(DecorationCatalog(tenant_id=t.id, **data))
             continue
         if item.archived_at is not None:
-            raise HTTPException(status.HTTP_409_CONFLICT, f"{item.item_name} está archivado")
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Alguien más quitó el concepto «{item.item_name}» del catálogo. Descarta ese cambio o recarga la página")
         for key, value in data.items():
             setattr(item, key, value)
         if row.archived:

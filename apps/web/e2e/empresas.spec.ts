@@ -192,6 +192,17 @@ test("lo que otra persona cambió mientras tanto no se pisa, y 33.3 + 33.4 + 33.
   await expect(page.getByRole("alert").filter({ hasText: "Otra persona cambió las reglas" })).toContainText("Segundo pago");
   await expect(page.getByRole("spinbutton", { name: "Anticipo", exact: true })).toHaveValue("50");
   expect(await rules()).toMatchObject({ second_payment_percentage: "20.00" });
+
+  // y al revés: el salón tiene /reglas abierta mientras la plataforma cambia lo mismo
+  await salon.goto("/reglas");
+  const days = salon.getByLabel(/Días de validez/);
+  await days.fill("9");
+  await page.getByRole("spinbutton", { name: "Vigencia de la cotización" }).fill("21");
+  await save(page).click();
+  await expect(page.getByText("Cambios guardados")).toBeVisible();
+  await salon.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(salon.getByRole("alert").filter({ hasText: "Otra persona cambió" })).toBeVisible();
+  await expect(days).toHaveValue("21");
 });
 
 test("corregir el precio de un concepto oculto no lo mete al cotizador", async ({ page }) => {
@@ -207,6 +218,13 @@ test("corregir el precio de un concepto oculto no lo mete al cotizador", async (
   await expect(same).toContainText("Sin precio");
   await same.getByRole("spinbutton").pressSequentially("90");
   await expect(same).toContainText("Oculto");
+  // y uno que sí se cotiza no se oculta al corregirlo
+  await page.getByRole("button", { name: "Editar conceptos" }).click();
+  await page.locator(`li[data-sku="${sku}"]`).getByRole("checkbox", { name: "Cotizar" }).check();
+  await page.getByRole("button", { name: "Capturar precios" }).click();
+  await same.getByRole("spinbutton").fill("");
+  await same.getByRole("spinbutton").pressSequentially("95");
+  await expect(same).toContainText("Se cotiza");
 });
 
 test("el panel del dueño no parte textos ni se desborda, de celular a escritorio", async ({ page }) => {
@@ -258,6 +276,19 @@ test("la marca y los nombres propios llegan al portal y a la propuesta de esa em
   await expect(portal.getByRole("complementary").getByText("Los Olivos")).toBeVisible();
   const gold = (p: Page) => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--c-gold").trim());
   expect(await gold(portal)).toBe("9 116 83"); // #0A7D5A un poco más oscuro, para leerse sobre el gris del portal
+  // el título de la pestaña es el de la empresa también después de navegar; un doble espacio en él no congela la página
+  await portal.route("**/api/v1/auth/me", async (route) => {
+    const r = await route.fetch();
+    const me = await r.json();
+    me.tenant.brand.name = "Los  Olivos";
+    await route.fulfill({ response: r, json: me });
+  });
+  await portal.goto("/dashboard");
+  await portal.getByRole("link", { name: /CRM de Leads/ }).click();
+  await expect(portal).toHaveURL(/crm/);
+  await expect(portal).toHaveTitle("Los Olivos");
+  await portal.unroute("**/api/v1/auth/me");
+  await portal.reload();
   await portal.getByRole("button", { name: "Nuevo lead" }).first().click();
   await expect(portal.getByRole("dialog").getByRole("option", { name: "Quinceañera" })).toHaveCount(1);
 

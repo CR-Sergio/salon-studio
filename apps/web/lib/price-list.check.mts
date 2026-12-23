@@ -62,4 +62,11 @@ assert.deepEqual(run("Barra libre nacional\t18000\tpor evento\tBebidas", seeded)
 // De varias columnas de dinero, el precio de venta sin IVA
 assert.deepEqual(lines("Concepto\tPrecio costo\tPrecio venta\nCarpa\t3000\t7500"), [["new", "Carpa", "7500"]]);
 assert.deepEqual(lines("Concepto\tPrecio con IVA\tPrecio sin IVA\nCarpa\t116\t100"), [["new", "Carpa", "100"]]);
+for (const [cost, sale] of [["Costo", "Venta"], ["P. compra", "P. venta"], ["Precio c/IVA", "Precio s/IVA"], ["Precio con I.V.A.", "Precio sin I.V.A."], ["Compra", "PVP"]])
+  assert.deepEqual(lines(`Concepto\t${cost}\t${sale}\nCarpa\t3000\t7500`), [["new", "Carpa", "7500"]], sale);
+// Pegar otra vez la misma lista actualiza, aunque su clave sea la de otro concepto; y dos claves cruzadas no se pisan
+const twice = run("Agua fresca\t85\tpza\t\tBEB-001", seeded).catalog;
+assert.deepEqual(run("Agua fresca\t95\tpza\t\tBEB-001", twice).catalog.map((i) => [i.item_name, i.unit_price]), [["Barra libre nacional", ""], ["Agua fresca", "95"]]);
+const crossed = [item("a", "Silla", "SIL-001", "", { id: "1" }), item("b", "Mantel", "MAN-001", "", { id: "2" })];
+assert.deepEqual(run("Mantel\t45\t\t\tSIL-001\nSilla\t900\t\t\tMAN-001", crossed).catalog.map((i) => [i.item_name, i.sku, i.unit_price]), [["Silla", "SIL-001", "900"], ["Mantel", "MAN-001", "45"]]);
 console.log("price-list: ok");

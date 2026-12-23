@@ -46,21 +46,37 @@ def test_sin_recintos_dados_de_alta_pasa_a_un_asesor_y_no_dice_que_esta_ocupado(
     assert handoff and "ocupada" not in text and "asesor de Los Olivos" in text and lead["handoffs"]
 
 
-@pytest.mark.parametrize("text,kept,word,corrects", [
-    ("perdón, no es cena de empresa, es un congreso", "congreso", "congreso", True),
-    ("Hola, no es un bautizo, es una boda", "boda", "boda", True),
-    ("no es boda es un bautizo", "bautizo", None, True),
-    ("queremos una boda en vez de un bautizo", "boda", "boda", False),
-    ("mejor un bautizo", "bautizo", None, True),
-    ("el aniversario de bodas de mis papás", "aniversario de bodas", "aniversario", False),
+@pytest.mark.parametrize("text,kept,gone,corrects", [
+    ("perdón, no es cena de empresa, es un congreso", "congreso", "cena", True),
+    ("Hola, no es un bautizo, es una boda", "boda", "bautizo", True),
+    ("no es boda es un bautizo", "bautizo", "boda", True),
+    ("no queremos boda, queremos bautizo", "bautizo", "boda", False),
+    ("queremos una boda en vez de un bautizo", "boda", "bautizo", False),
+    ("mejor un bautizo", "bautizo", "boda", True),
+    ("el aniversario de bodas de mis papás", "aniversario", "bodas", False),
+    ("si no es mucha molestia quiero informes para un bautizo", "bautizo", "mucha", True),
+    ("aún no es seguro pero queremos un bautizo", "bautizo", "seguro", True),
 ])
-def test_lo_que_el_cliente_descarta_no_llega_como_tipo_de_evento(text, kept, word, corrects):
+def test_lo_que_el_cliente_descarta_no_llega_como_tipo_de_evento(text, kept, gone, corrects):
     said = commercial.said_event(text)
-    assert kept in said["text"] and (said["event_word"], said["corrects_type"]) == (word, corrects)
-    assert not ({"cena", "bautizo", "boda"} - {kept}) & set(said["text"].split())
+    words = said["text"].replace(",", " ").split()
+    assert kept in words and gone not in words and said["corrects_type"] == corrects
 
 
-def test_un_tipo_que_la_empresa_no_ofrece_pasa_a_un_asesor_y_no_se_aparta(lead):
+def _free(monkeypatch):
+    monkeypatch.setattr(tools, "check_availability", lambda *a: {"date": "2027-03-20", "free": [{"location_id": "l", "name": "Jardín"}], "alternatives": []})
+
+
+def test_un_tipo_que_la_empresa_no_ofrece_pasa_a_un_asesor_y_no_se_aparta(lead, monkeypatch):
+    _free(monkeypatch)
     lead.update(missing=[], event_type="BODA", event_type_offered=False)
     text, state, handoff = turn("Quiero una boda el 20 de marzo de 2027", {"greeted": True})
-    assert handoff and lead["handoffs"] and "asesor de Los Olivos" in text and "offer" not in state
+    assert handoff and lead["handoffs"] == ["la empresa no ofrece ese tipo de evento"] and "offer" not in state
+
+
+@pytest.mark.parametrize("text,offered", [("Quiero una boda el 20 de marzo de 2027", True), ("¿Son una empresa seria? Busco lugar para el 20 de marzo de 2027", False)])
+def test_un_tipo_que_si_ofrece_o_una_duda_no_corta_la_conversacion(lead, monkeypatch, text, offered):
+    _free(monkeypatch)
+    lead.update(missing=[], event_type="CORPORATIVO", event_type_offered=offered)
+    _, state, handoff = turn(text, {"greeted": True})
+    assert not handoff and "offer" in state

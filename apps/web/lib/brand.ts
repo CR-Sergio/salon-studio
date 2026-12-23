@@ -11,6 +11,7 @@ export interface Brand {
   proposal_note: string | null;
 }
 
+export const FACTORY_TITLE = "Salón Studio · Banquetería & Galas";
 const VARIABLE: Record<keyof Palette, string> = { primary: "--c-gold", soft: "--c-gold-soft", ink: "--c-gold-ink", dark: "--c-navy" };
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
 
@@ -18,18 +19,19 @@ const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i +
 export function applyBrand(brand: Brand): () => void {
   const root = document.documentElement;
   for (const key of Object.keys(VARIABLE) as (keyof Palette)[]) root.style.setProperty(VARIABLE[key], channels(brand.palette[key]));
-  // Next vuelve a poner el título de fábrica en cada navegación
-  const title = document.title;
-  const name = () => { if (document.title !== brand.name) document.title = brand.name; };
-  name();
-  const watch = new MutationObserver(name);
+  // Next vuelve a poner el título de fábrica en cada navegación. Se compara con lo que el navegador dejó escrito, no con el
+  // nombre: junta los espacios dobles, y con el nombre nunca serían iguales
+  document.title = brand.name;
+  const shown = document.title;
+  const watch = new MutationObserver(() => { if (document.title !== shown) document.title = brand.name; });
   watch.observe(document.head, { childList: true, subtree: true, characterData: true });
   return () => {
     watch.disconnect();
-    document.title = title;
+    document.title = FACTORY_TITLE;
     Object.values(VARIABLE).forEach((name) => root.style.removeProperty(name));
   };
 }
 
-/** El primer número de lo que se escribió: «55 1234 5678 ext. 102» y «55 1111 1111 / 55 2222 2222» marcan solo el primero. */
-export const dialable = (phone: string) => (/^[^\d+]*(\+?[\d\s().-]*)/.exec(phone)?.[1] ?? "").replace(/[^+\d]/g, "");
+/** El primer número completo de lo que se escribió («55 1234 5678 ext. 102», «55 1111 1111 / 55 2222 2222»); vacío si no hay. */
+export const dialable = (phone: string) =>
+  phone.split(/\s[-–—]\s|[^\d\s+().–—-]/).map((part) => part.replace(/[^+\d]/g, "")).find((n) => n.length >= 7) ?? phone.replace(/[^+\d]/g, "");

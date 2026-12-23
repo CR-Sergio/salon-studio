@@ -1,7 +1,7 @@
 "use client";
 
 // Recintos, catálogo y usuarios: listas que se editan como filas.
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { CATEGORY_LABEL, CHARGE_UNIT_LABEL, ROLE_LABEL, type CatalogCategory, type ChargeUnit } from "@/lib/api";
 import { freeSku, planPrices } from "@/lib/price-list";
@@ -34,21 +34,19 @@ export function LocationsSection({ draft, set }: Props) {
   );
 }
 
-export function CatalogSection({ draft, set }: Props) {
+export function CatalogSection({ draft, base, set }: Props & { base: Draft }) {
   const [mode, setMode] = useState<"prices" | "items">("prices");
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const rows = draft.catalog;
   const live = rows.filter((i) => !i.archived);
   const up = (key: string, change: Partial<Draft["catalog"][number]>) => set("catalog", rows.map((i) => (i.key === key ? { ...i, ...change } : i)));
-  // Capturar el primer precio lo mete al cotizador y borrarlo lo saca. Mientras se corrige, uno oculto a propósito sigue oculto
-  const hidden = useRef(new Set<string>());
+  // Capturar el primer precio lo mete al cotizador. Uno que ya tenía precio guardado conserva lo que se decidió: «Cotizar» u oculto
   const price = (key: string, v: string) => {
-    const old = rows.find((i) => i.key === key)!;
-    const had = Number(old.unit_price) > 0;
+    const priced = Number(base.catalog.find((i) => i.key === key)?.unit_price) > 0;
+    const had = Number(rows.find((i) => i.key === key)!.unit_price) > 0;
     const has = Number(v) > 0;
-    if (had && !old.available_in_quoter) hidden.current.add(key);
-    up(key, { unit_price: v, ...(had !== has && { available_in_quoter: has && !hidden.current.has(key) }) });
+    up(key, { unit_price: v, ...(!priced && had !== has && { available_in_quoter: has }) });
   };
   const categories = (Object.keys(CATEGORY_LABEL) as CatalogCategory[]).filter((c) => live.some((i) => i.category === c));
   const ready = live.filter((i) => i.available_in_quoter && Number(i.unit_price) > 0).length;
@@ -118,7 +116,7 @@ export function CatalogSection({ draft, set }: Props) {
                       </label>
                       <div className="flex items-end justify-between gap-2">
                         <label className="flex h-10 items-center gap-2">
-                          <input type="checkbox" className="h-5 w-5 accent-gold" checked={i.available_in_quoter} disabled={!Number(i.unit_price)}
+                          <input type="checkbox" className="h-5 w-5 accent-gold" checked={i.available_in_quoter && Number(i.unit_price) > 0} disabled={!Number(i.unit_price)}
                             onChange={(e) => up(i.key, { available_in_quoter: e.target.checked })} />
                           Cotizar
                         </label>
