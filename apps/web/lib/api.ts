@@ -72,7 +72,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     // 422 de FastAPI: lista de errores por campo, o de reglas que cruzan campos (loc = ["body"])
     const fieldError = (d: { loc: (string | number)[]; msg: string }) => {
       const field = String(d.loc.at(-1));
-      return field === "body" ? d.msg.replace(/^Value error, /, "") : FIELD_LABEL[field] ? `Revisa el campo: ${FIELD_LABEL[field]}` : "Revisa los datos: un campo tiene un valor que no es válido";
+      if (field === "body") return d.msg.replace(/^Value error, /, "");
+      const label = FIELD_LABEL[field];
+      return label ? `Revisa el campo: ${label}` : "Revisa los datos: un campo tiene un valor que no es válido";
     };
     const detail =
       typeof body.detail === "string"

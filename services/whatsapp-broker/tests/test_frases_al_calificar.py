@@ -2,10 +2,11 @@
 import random
 from datetime import date
 
+import httpx
 import pytest
 from sqlalchemy import select
 
-from app import bot, commercial, core_client, tools
+from app import bot, commercial, core_client, providers, tools, worker
 from app.db import contacts, engine, messages
 from tests.test_bot_fecha_y_cupo import lead, turn  # noqa: F401
 from tests.test_sprint10 import _say
@@ -194,3 +195,55 @@ def test_si_hay_varios_conceptos_con_ese_nombre_pregunta_cual(lead, monkeypatch)
 def test_disponible_de_otra_cosa_no_revisa_la_fecha(lead, text):  # noqa: F811
     out, _, _ = turn(text, {"greeted": True, "checked": "2027-03-20"})
     assert out.text == "RAG"
+
+
+def test_decir_que_le_gusta_un_recinto_no_lo_aparta(lead, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(tools, "hold_date", lambda *a: pytest.fail("no pidió apartar"))
+    for names in (("Salón Gran Imperial",), ("Salón Gran Imperial", "Jardín Principal")):
+        turn("me gusta el Gran Imperial", _offer(*names))
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("no me caso, es xv años de mi hija", "XV_ANOS"), ("Somos una empresa de logística y buscamos salón para nuestra posada", "CORPORATIVO"),
+    ("Evento empresa 80 personas", "CORPORATIVO"), ("¿son una empresa seria?", None)])
+def test_tipo_de_evento_de_quien_escribe(text, kind):
+    assert commercial.extract(text, TODAY).get("event_type") == kind
+
+
+def test_el_numero_de_la_calle_no_son_invitados():
+    assert "guest_count" not in commercial.extract("mi dirección es Av. Juárez, 450, Puebla", TODAY)
+
+
+def test_estacionamiento_disponible_ese_dia_no_vuelve_a_ofrecer_la_fecha(lead):  # noqa: F811
+    out, _, _ = turn("¿hay estacionamiento disponible ese día?", {"greeted": True, "checked": "2027-03-20"})
+    assert out.text == "RAG"
+
+
+def test_cancelar_la_cotizacion_no_la_manda():
+    assert not commercial.bot.PRICE.search("quiero cancelar la cotización")
+
+
+def test_un_mensaje_viejo_que_muere_no_borra_la_oferta_que_si_leyo(client, channel, queue, core, monkeypatch):
+    def no_network(*a):
+        raise httpx.ConnectError("sin red")
+
+    def state():
+        with engine.connect() as conn:
+            return conn.execute(select(contacts.c.state)).scalar()
+
+    real = providers.SimulatorProvider.send
+    monkeypatch.setattr(providers.SimulatorProvider, "send", no_network)
+    with pytest.raises(AttributeError):
+        _say(client, channel, queue, "Boda de 250 personas el 20 de marzo 2027, presupuesto 400 mil")
+    with engine.connect() as conn:
+        first = str(conn.execute(select(messages.c.id).where(messages.c.direction == "IN")).scalar())
+    monkeypatch.setattr(providers.SimulatorProvider, "send", real)
+    _say(client, channel, queue, "mejor el 27 de marzo de 2027")
+    offer = state()["offer"]
+    assert offer["date"] == "2027-03-27"
+    monkeypatch.setattr(providers.SimulatorProvider, "send", no_network)
+    for _ in range(worker.MAX_ATTEMPTS):
+        worker.process(queue, first)
+    with engine.connect() as conn:
+        assert conn.execute(select(messages.c.status).where(messages.c.id == first)).scalar() == "DEAD"
+    assert state()["offer"] == offer

@@ -20,7 +20,7 @@ def lead(monkeypatch):
 
     monkeypatch.setattr(tools, "find_or_create_lead", find)
     monkeypatch.setattr(tools, "check_availability", lambda t, day, guests, lead_id: {
-        "date": day, "free": FREE if guests <= 500 else [], "alternatives": [], "hold_hours": 48, "max_capacity": 500})
+        "date": day, "free": FREE if guests <= 500 else [], "alternatives": [], "hold_hours": 48, "held": None, "max_capacity": 500})
     return row
 
 

@@ -25,15 +25,9 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const [newLead, setNewLead] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const menuButton = useRef<HTMLButtonElement>(null);
   const shown = useRef("");
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const button = menuButton.current;
-    return () => button?.focus(); // ya cerrado: mientras lo de atrás está inert no recibe el foco
-  }, [menuOpen]);
 
   // La primera vez, y al volver a la pestaña si la empresa cambió su marca, sus nombres o su plan
   const show = useCallback((me: User) => {
@@ -108,7 +102,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     <PortalContext.Provider value={portal}>
       <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} isHost={isHost} open={menuOpen} onClose={closeMenu} />
       <div inert={menuOpen} className="flex h-screen flex-col overflow-hidden md:ml-sidebar">
-        <Topbar menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} menuButton={menuButton} />
+        <Topbar menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
         {locked ? <ModuleOff title={screen.label} contracted={!!user.tenant?.contracted_modules.includes(screen.module)} /> : children}
       </div>
       <NewLeadDialog open={newLead} onClose={() => setNewLead(false)} />

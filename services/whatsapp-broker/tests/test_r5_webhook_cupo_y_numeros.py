@@ -84,3 +84,9 @@ def test_antes_de_contestar_solo_se_avisan_los_cambios_de_ese_salon(client, queu
         conn.execute(update(contacts).where(contacts.c.tenant_id == other["tenant_id"]).values(state=pending))
     hook(client, channel, queue, phone=WA)
     assert told == []
+
+
+def test_un_canal_con_nul_se_rechaza_sin_error_del_servidor(client, channel):
+    raw = b'{"entry":[{"changes":[{"value":{"metadata":{"phone_number_id":"x\\u0000"}}}]}]}'
+    r = client.post("/api/v1/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": "sha256=mala"})
+    assert r.status_code == 401

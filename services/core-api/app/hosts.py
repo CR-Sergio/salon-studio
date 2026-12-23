@@ -34,19 +34,17 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     host = host_of(db, lead)
-    if host:
-        lock_host(db, host)
+    email = (lead.email or placeholder_email(lead)).lower()
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
+    existing = db.scalar(select(User).where(User.email == email))
+    for user in sorted({u.id: u for u in (host, existing) if u}.values(), key=lambda u: u.id):  # siempre en el mismo orden
+        lock_host(db, user)
     own = bool(host) and owns_host_account(db, lead, host)
     # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
     # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
     if host and host.session_version and (own or (lead.email or host.email).lower() == host.email):
         log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel (P-43)")
         return f"{WEB_PUBLIC_URL}/anfitrion"
-    email = (lead.email or placeholder_email(lead)).lower()
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
-    existing = db.scalar(select(User).where(User.email == email))
-    if existing and existing is not host:
-        lock_host(db, existing)
     if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
         if host.email != email:
             _unlink_others(db, lead, host)

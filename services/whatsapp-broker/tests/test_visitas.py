@@ -74,3 +74,78 @@ def test_con_los_datos_del_evento_sigue_calificando_y_recuerda_la_visita(booked,
     lead.update(tentative_date=None, missing=["fecha"])
     out, state, _ = turn("quiero ver el salón para una boda de 200 personas", {"greeted": True})
     assert "fecha tentativa" in out.text and "visita" in out.text and booked == []
+
+
+BOTH = {"greeted": True, "asked": True, "wants": ["fecha", "invitados", "presupuesto"], "visit": {"day": None, "hour": None}}  # el bot pidió los datos y cuándo viene
+
+
+@pytest.fixture
+def new_lead(lead):  # noqa: F811
+    lead.update(tentative_date=None, guest_count=None, budget=None, missing=["fecha", "invitados", "presupuesto"])
+    return lead
+
+
+def test_dia_y_hora_con_datos_del_evento_agenda_y_sigue_calificando(booked, new_lead):
+    out, state, _ = turn("quiero visitar el salón mañana a las 11, somos 250 invitados", {"greeted": True})
+    assert booked == ["2026-12-22T11:00"] and new_lead["guest_count"] == 250 and "visit" not in state
+    assert "fecha tentativa" in out.text and "Anoté tu visita" in out.text
+
+
+@pytest.mark.parametrize("text", ["el 20 de marzo, 200 personas, 300 mil", "20 de marzo, 200 personas y 300 mil", "20 de marzo"])
+def test_los_datos_del_evento_no_son_la_visita(booked, new_lead, text):
+    turn(text, dict(BOTH))
+    assert booked == [] and new_lead["tentative_date"] == "2027-03-20" and ("200" not in text or (new_lead["guest_count"], new_lead["budget"]) == (200, 300000))
+
+
+def test_contesta_las_dos_preguntas_en_un_mensaje(booked, new_lead):
+    turn("Somos 200 personas, presupuesto 300 mil, y puedo ir el sábado a las 11", dict(BOTH))
+    assert booked == ["2026-12-26T11:00"] and (new_lead["guest_count"], new_lead["budget"], new_lead["tentative_date"]) == (200, 300000, None)
+
+
+def test_cambiar_la_fecha_del_evento_a_media_cita(booked, lead):  # noqa: F811
+    _, state, _ = turn("quiero visitar el salón", dict(KNOWN))
+    turn("y quiero cambiar la fecha al 27 de marzo", state)
+    assert booked == [] and lead["tentative_date"] == "2027-03-27"
+
+
+@pytest.mark.parametrize("text", ["¿La música puede tocar hasta las 2 am?", "quiero cotizar, sería de 6 pm a 1 am", "¿abren a las 9?", "¿cuánto cuesta en sábado?",
+                                  "¿puedo pagar el anticipo el viernes?", "¿El DJ termina a la 1 am?"])
+def test_otra_pregunta_con_hora_o_dia_no_agenda(booked, monkeypatch, text):
+    monkeypatch.setattr(tools, "estimate_quote", lambda *a: {"ok": False})
+    monkeypatch.setattr(tools, "send_quotation", lambda *a: {"ok": False})
+    for first in ("quiero visitar el salón el sábado", "quiero visitar el salón"):
+        _, state, _ = turn(first, dict(KNOWN))
+        out, _, _ = turn(text, state)
+        assert booked == [] and "gustaría venir" not in out.text
+
+
+@pytest.mark.parametrize("text,when", [
+    ("quiero visitar el salón el sábado a las 5 y media", "2026-12-26T17:30"), ("quiero una cita el sábado a las 11 y cuarto", "2026-12-26T11:15"),
+    ("quiero una cita mañana al cuarto para las 5", "2026-12-22T16:45"), ("quiero una cita el viernes 8 a las 11", "2027-01-08T11:00"),
+    ("quiero una cita el sabado 16 a las 11", "2027-01-16T11:00"), ("quiero visitarlos el 24 a las 11", "2026-12-24T11:00"),
+    ("Me das una cita para el lunes a las 11", "2026-12-28T11:00"), ("¿puedo pasar a verlos el sabado a las 12?", "2026-12-26T12:00")])
+def test_la_hora_y_el_dia_exactos(booked, text, when):
+    turn(text, dict(KNOWN))
+    assert booked == [when]
+
+
+def test_un_dia_que_no_cuadra_se_pregunta(booked):
+    out, _, _ = turn("quiero una cita el martes 8 a las 11", dict(KNOWN))  # no hay martes 8 en los próximos dos meses
+    assert booked == [] and "Qué día" in out.text
+
+
+@pytest.mark.parametrize("text", ["Agendar cita", "Me pueden dar una cita?"])
+def test_mas_formas_de_pedir_la_visita(text):
+    assert commercial.wants_visit(text)
+
+
+@pytest.mark.parametrize("text", ["quiero ver el salón en fotos", "¿se puede ver el jardín desde el salón?", "¿qué necesito llevar a la cita?", "¿cuándo es mi cita?",
+                                  "quiero la cotización antes de mi cita", "necesito la cotizacion, mi cita es el lunes a las 5"])
+def test_hablar_de_la_cita_no_es_pedirla(text):
+    assert not commercial.wants_visit(text)
+
+
+def test_primero_contesta_el_precio(booked, monkeypatch):
+    monkeypatch.setattr(tools, "estimate_quote", lambda *a: {"ok": False, "choose": ["Barra nacional", "Barra premium"]})
+    out, _, _ = turn("¿Cuánto cuesta la barra libre? También quiero ver el salón", dict(KNOWN))
+    assert "Barra nacional" in out.text and "Qué día y a qué hora" in out.text

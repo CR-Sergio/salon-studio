@@ -125,9 +125,10 @@ def address_of(db: Session, lead: Lead) -> dict:
 
 def dial(db: Session, lead: Lead) -> dict:
     """`address_of` para un envío: con el teléfono va desde cuándo se le conoce a este cliente. Si WhatsApp avisó antes que su dueño
-    anterior lo dejó, el broker no escribe en la conversación de ese dueño."""
+    anterior lo dejó, el broker no escribe en la conversación de ese dueño. La fecha es la del teléfono de la ficha: no va si la
+    conversación sigue en otro."""
     to = address_of(db, lead)
-    if to.get("phone"):
+    if to.get("phone") and to["phone"] == lead.phone:
         to["phone_since"] = db.scalar(select(phone_captured_at()).where(Lead.id == lead.id)).isoformat()
     return to
 

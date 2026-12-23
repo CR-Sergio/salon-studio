@@ -1,18 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { ROLE_LABEL, session } from "@/lib/api";
 import { usePortal } from "./PortalContext";
 
 // IDENTIDAD_VISUAL.md · barra superior: recinto, buscador, + Nuevo lead, notificaciones, ayuda y usuario
-export function Topbar({ menuOpen, onMenu, menuButton }: { menuOpen: boolean; onMenu: () => void; menuButton: React.RefObject<HTMLButtonElement | null> }) {
+export function Topbar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const router = useRouter();
   const { user, openNewLead: onNewLead, locations, activeLocationId, setActiveLocationId } = usePortal();
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const el = button.current;
+    return () => el?.focus(); // ya cerrado: mientras la barra está inert no recibe el foco
+  }, [menuOpen]);
   const initials = user.full_name.split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-outline/60 bg-surface px-4 shadow-card md:px-8">
-      <button ref={menuButton} type="button" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu} className="rounded-control p-2 text-on-surface md:hidden">
+      <button ref={button} type="button" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu} className="rounded-control p-2 text-on-surface md:hidden">
         <span className="material-symbols-outlined" aria-hidden>menu</span>
       </button>
       <div className={`hidden min-w-0 flex-1 items-center gap-4 md:flex ${user.role === "HOST" ? "invisible" : ""}`}>

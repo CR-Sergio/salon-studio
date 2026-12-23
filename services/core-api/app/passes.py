@@ -137,7 +137,7 @@ def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width
         while draw.textlength(line, font=font) > width:
             cut = next(n for n in range(len(line) - 1, 0, -1) if n == 1 or draw.textlength(line[:n], font=font) <= width)
             lines, line = [*lines, line[:cut]], line[cut:]
-    return [*lines, line] if line else lines or [""]
+    return [*lines, line]
 
 
 def pass_image(token: str, name: str, party_size: int, counts_text: str, table: str, event_title: str,

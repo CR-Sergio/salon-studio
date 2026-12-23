@@ -41,6 +41,13 @@ def test_si_hay_dos_iguales_pide_elegir(ask):
     assert r["ok"] is False and set(r["choose"]) == {"Barra libre nacional", "Barra libre internacional premium (8 horas)"}
 
 
+def test_el_numero_del_nombre_distingue_dos_conceptos(client, env, ask):  # noqa: F811
+    for n in (3, 4):
+        client.post("/api/v1/catalog/items", json={"sku": f"T{n}", "category": "BANQUETE", "item_name": f"Banquete {n} tiempos", "unit_price": "100", "charge_unit": "POR_EVENTO"},
+                    headers=env["h"])
+    assert [i["name"] for i in ask("¿cuánto cuesta el banquete de 3 tiempos?")["items"]] == ["Banquete 3 tiempos"]
+
+
 def _lead(client, env, phone="+528112340000", **args) -> str:
     return tool(client, "find-or-create-lead", env["tid"], phone, first_name="Ana", **args).json()["lead_id"]
 

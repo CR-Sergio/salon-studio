@@ -42,6 +42,15 @@ def test_los_envios_dicen_desde_cuando_se_conoce_el_numero(client, db, env):  # 
     assert guest.address == {"phone": PHONE, "phone_since": guest.created_at.isoformat()}
 
 
+def test_si_la_conversacion_sigue_en_el_numero_anterior_no_se_le_pone_la_fecha_del_nuevo(client, db, env):  # noqa: F811
+    """Con esa fecha el broker creería que el número que Ana dejó es de otra persona, y le mandaría ahí lo que es para Ana."""
+    lead = db.get(Lead, uuid.UUID(_portal(client, env, "Ana", PHONE)))
+    _contact(db, env, phone=PHONE, lead_id=lead.id, last_inbound_at=datetime.now(timezone.utc))
+    client.patch(f"/api/v1/crm/leads/{lead.id}", json={"phone": NEW_PHONE}, headers=env["h"])
+    db.expire_all()
+    assert whatsapp_portal.dial(db, lead) == {"phone": PHONE}
+
+
 def test_quien_toca_una_invitacion_registrada_con_otro_numero_recibe_respuesta(client, db, env, make_user):  # noqa: F811
     guest = _guest(db, env, client)
     mine = db.scalar(select(Invitation.id).where(Invitation.guest_id == guest.id))

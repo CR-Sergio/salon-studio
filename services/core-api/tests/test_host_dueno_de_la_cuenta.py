@@ -7,10 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import clock
+from app import clock, hosts
 from app.db import SessionLocal
 from app.main import app
-from app.models import HostInvite, User
+from app.models import HostInvite, Lead, User
 from tests.test_commercial_flow import env  # noqa: F401
 from tests.test_host_correo_repetido import DAY_2, _won, jobs  # noqa: F401
 from tests.test_host_reenviar_acceso_ligado import INVITE, _resend, _tokens
@@ -78,3 +78,31 @@ def test_activar_espera_al_reenvio_y_el_enlace_anterior_ya_no_sirve(client, db, 
         resending.commit()
     thread.join(timeout=10)
     assert got == {"code": 404}
+
+
+def test_dos_clientes_que_intercambian_correos_a_la_vez_no_se_bloquean(client, db, env, jobs, monkeypatch):  # noqa: F811
+    ana, _ = _won(client, db, env, "a@example.com", "Ana")
+    beto, _ = _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    for lead, email in ((ana, "b@example.com"), (beto, "a@example.com")):
+        db.get(Lead, uuid.UUID(lead["id"])).email = email
+    db.commit()
+    both, real, got = threading.Barrier(2), hosts.owns_host_account, []
+
+    def together(*args):  # las dos peticiones llegan a la mitad al mismo tiempo, si los candados lo dejan
+        try:
+            both.wait(timeout=2)
+        except threading.BrokenBarrierError:
+            pass
+        return real(*args)
+
+    def resend(lead):
+        with TestClient(app, raise_server_exceptions=False) as c:
+            got.append(_resend(c, env, lead).status_code)
+
+    monkeypatch.setattr(hosts, "owns_host_account", together)
+    threads = [threading.Thread(target=resend, args=(lead,)) for lead in (ana, beto)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert got == [200, 200]

@@ -17,6 +17,6 @@ def test_la_encuesta_que_ya_salio_se_contesta_sin_el_modulo_de_invitados(client,
     _turn_off(db, closed["tid"], "WHATSAPP_INVITADOS")
     assert survey_tap(client, closed, LOPEZ, f"enc:{sid}:salon:5").status_code == 200
     assert authorize_survey(client, closed, sid, "ANSWER").status_code == 200
-    assert authorize_survey(client, closed, sid).status_code == 403  # las que no han salido no salen
+    assert authorize_survey(client, closed, sid).json()["detail"]["code"] == "MODULE_NOT_ENABLED"  # las que no han salido no salen
     _turn_off(db, closed["tid"], "WHATSAPP_INVITADOS", "WHATSAPP_COMERCIAL")
     assert authorize_survey(client, closed, sid, "ANSWER").status_code == 403

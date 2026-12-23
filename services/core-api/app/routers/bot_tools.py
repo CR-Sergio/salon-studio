@@ -345,19 +345,17 @@ async def book_appointment(request: Request, db: Session = Depends(get_db)):
     appt = db.scalar(select(Appointment).where(
         Appointment.lead_id == lead.id, Appointment.title == VISIT_TITLE, Appointment.created_by.is_(None), Appointment.scheduled_at > clock.now_utc(),
         Appointment.status.in_([AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED])).order_by(Appointment.created_at.desc()).limit(1))
-    if appt is not None and appt.scheduled_at == when:  # un reintento
-        return {"appointment_id": str(appt.id), "when": when.isoformat(), "stage": lead.stage.value, "rescheduled": False}
-    rescheduled = appt is not None
+    rescheduled = appt is not None and appt.scheduled_at != when
     if appt is None:
-        location_id = uuid.UUID(args["location_id"]) if args.get("location_id") else lead.preferred_location_id
-        appt = Appointment(tenant_id=tenant.id, lead_id=lead.id, location_id=location_id, title=VISIT_TITLE)
+        appt = Appointment(tenant_id=tenant.id, lead_id=lead.id, location_id=lead.preferred_location_id, title=VISIT_TITLE)
         db.add(appt)
-    appt.scheduled_at, appt.status = when, AppointmentStatus.SCHEDULED
-    if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED):
-        lead.stage = LeadStage.APPOINTMENT
-    log(db, lead, None, "APPOINTMENT", f"{BOT}: {'cambió la' if rescheduled else 'agendó una'} visita {'al' if rescheduled else 'el'} "
-                                       f"{when.astimezone(clock.tenant_zone(db, tenant.id)):%d/%m/%Y %H:%M}")
-    db.commit()
+    if appt.scheduled_at != when:  # si no, es un reintento
+        appt.scheduled_at, appt.status = when, AppointmentStatus.SCHEDULED
+        if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED):
+            lead.stage = LeadStage.APPOINTMENT
+        did = "cambió la visita al" if rescheduled else "agendó una visita el"
+        log(db, lead, None, "APPOINTMENT", f"{BOT}: {did} {when.astimezone(clock.tenant_zone(db, tenant.id)):%d/%m/%Y %H:%M}")
+        db.commit()
     return {"appointment_id": str(appt.id), "when": when.isoformat(), "stage": lead.stage.value, "rescheduled": rescheduled}
 
 
@@ -383,12 +381,16 @@ def match_items(db: Session, tenant_id: uuid.UUID, names: list[str]) -> tuple[li
 
 def _norm(text: str) -> list[str]:
     plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
-    return re.findall(r"[a-z0-9]{4,}", plain)
+    return re.findall(r"[a-z0-9]{4,}|\b\d+\b", plain)
 
 
 # Se dicen en cualquier pregunta de precio: una sola de estas no nombra un concepto ("un evento así", "por 5 horas", "fecha libre")
 GENERIC_WORDS = {"evento", "eventos", "boda", "bodas", "fiesta", "fiestas", "salon", "jardin", "recinto", "lugar", "servicio", "personas", "invitados",
                  "persona", "invitado", "hora", "horas", "libre", "noche", "paquete", "precio", "costo", "total", "todo", "todos", "para", "como", "cada"}
+
+
+def _generic(word: str) -> bool:
+    return word in GENERIC_WORDS or word.isdigit()
 
 
 class Named(NamedTuple):
@@ -410,21 +412,25 @@ def items_in_text(db: Session, tenant_id: uuid.UUID, text: str) -> Named:
         at = [said.index(word) for word in names[c.id] if word in said]
         return at == sorted(at)
 
-    def named(c: DecorationCatalog) -> bool:
-        name, hits = names[c.id], set(names[c.id]) & set(said)
-        return bool(hits) and (hits == set(name) or any(counts[w] == 1 and w not in GENERIC_WORDS for w in hits)
-                               or (len(hits) >= 2 and not hits <= GENERIC_WORDS and name[0] in hits and in_order(c)))
+    hits = {c.id: frozenset(names[c.id]) & set(said) for c in catalog}
 
-    hits = {c.id: frozenset(names[c.id]) & set(said) for c in catalog if named(c)}
-    found = [c for c in catalog if c.id in hits and not any(hits[c.id] < hits[o.id] for o in catalog if o.id in hits and in_order(o))]
-    items, choose = [], []
+    def named(c: DecorationCatalog) -> bool:
+        name, hit = names[c.id], hits[c.id]
+        return bool(hit) and (hit == set(name) or any(counts[w] == 1 and not _generic(w) for w in hit)
+                              or (len(hit) >= 2 and not all(map(_generic, hit)) and name[0] in hit and in_order(c)))
+
+    found = [c for c in catalog if named(c)]
+    groups: dict[frozenset, list[DecorationCatalog]] = {}
     for c in found:
-        same = [o for o in found if hits[o.id] == hits[c.id]]
-        exact = [o for o in same if set(names[o.id]) == hits[o.id]]
-        if len(same) == 1 or c in exact:
-            items.append(c)
-        elif not exact:
-            choose.append(c)
+        if not any(hits[c.id] < hits[o.id] and in_order(o) for o in found):
+            groups.setdefault(hits[c.id], []).append(c)
+    items, choose = [], []
+    for hit, same in groups.items():
+        exact = [c for c in same if set(names[c.id]) == hit]
+        if exact or len(same) == 1:
+            items += exact or same
+        else:
+            choose += same
     return Named(items, choose)
 
 

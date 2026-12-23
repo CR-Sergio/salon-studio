@@ -107,7 +107,7 @@ def _save_turn(row, contact, body: dict, turn: Turn, t0: float) -> dict | None:
         now = identity.current(conn, contact)
         if now and turn.contact:
             base, mine = contact.state or {}, turn.contact["state"]
-            body["before"] = {k: base.get(k) for k in base.keys() | mine.keys() if base.get(k) != mine.get(k)}
+            body["before"] = {k: [base.get(k), mine.get(k)] for k in base.keys() | mine.keys() if base.get(k) != mine.get(k)}
             conn.execute(update(contacts).where(contacts.c.id == now.id).values(**_changes(contact, now, turn)))
         if now and now.mode == "HUMAN" and not turn.in_human:
             return None
@@ -123,8 +123,10 @@ def _forget_turn(message_id: uuid.UUID) -> None:
         if row is None or "before" not in (row.body or {}) or row.body.get("sent"):
             return
         now = identity.current(conn, conn.execute(select(contacts).where(contacts.c.id == row.contact_id)).first())
-        if now:  # solo lo que cambió ese turno: lo de su identidad sigue
-            state = {k: v for k, v in ((now.state or {}) | row.body["before"]).items() if v is not None}
+        if now:  # solo lo que cambió ese turno y sigue igual: lo de su identidad y lo de un turno más nuevo se quedan
+            state = now.state or {}
+            undo = {k: old for k, (old, new) in row.body["before"].items() if state.get(k) == new}
+            state = {k: v for k, v in (state | undo).items() if v is not None}
             conn.execute(update(contacts).where(contacts.c.id == now.id).values(state=state))
 
 

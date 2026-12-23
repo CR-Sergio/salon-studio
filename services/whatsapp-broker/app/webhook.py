@@ -97,7 +97,7 @@ def _channel_for(payload: dict):
     except (KeyError, IndexError, TypeError):
         raise Rejected(400, "Formato de webhook desconocido")
     with engine.connect() as conn:
-        channel = conn.execute(select(channels).where(channels.c.phone_number_id == str(pnid), channels.c.enabled.is_(True))).first()
+        channel = conn.execute(select(channels).where(channels.c.phone_number_id == _storable(str(pnid)), channels.c.enabled.is_(True))).first()
     if channel is not None and channel.provider == "SIMULATOR" and not WHATSAPP_SIMULATOR:
         return None  # un canal simulado nunca se atiende con el simulador apagado
     return channel
