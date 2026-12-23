@@ -254,3 +254,12 @@ def test_borrar_la_empresa_borra_su_personalizacion(db, client, owner, company):
     db.commit()
     db.expire_all()
     assert db.get(TenantSettings, tid) is None and not db.scalar(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tid))
+
+
+def test_la_vista_previa_usa_la_misma_paleta_que_se_guarda(client, owner, company):
+    tid = company()
+    colors = {"primary": "#FFEE00", "dark": "#88CC44"}
+    preview = client.get(f"{P}/palette", params=colors, headers=owner).json()
+    saved = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"brand": {"primary_color": "#FFEE00", "dark_color": "#88CC44"}}).json()
+    assert preview == saved["brand"]["palette"]
+    assert client.get(f"{P}/palette", params={"primary": "rojo", "dark": "#000000"}, headers=owner).status_code == 422

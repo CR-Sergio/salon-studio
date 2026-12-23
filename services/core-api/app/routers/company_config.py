@@ -16,12 +16,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import clock, modules
-from app.branding import DEFAULT_PALETTE, LOGO_MAX_BYTES, LogoError, normalize_logo
+from app.branding import DEFAULT_PALETTE, LOGO_MAX_BYTES, LogoError, normalize_logo, palette
 from app.company_templates import TEMPLATES
 from app.db import get_db
 from app.models import (BusinessRules, CatalogCategory, ChargeUnit, DecorationCatalog, EventType, LeadStage, Location, Module, Tenant,
                         TenantConfigChange, TenantSettings, User, UserRole, WaChannel)
-from app.pricing import default_rules
+from app.pricing import LEGAL_HOLIDAYS, default_rules
 from app.routers.business_rules import get_rules
 from app.routers.platform import Limits, TenantAdminOut, _out, _staff_count, _tenant, _tz
 from app.schemas import INT4_MAX, BusinessRulesIn, BusinessRulesOut, Money
@@ -191,6 +191,7 @@ class ConfigOut(BaseModel):
     brand: dict
     crm: dict
     rules: BusinessRulesOut
+    legal_holidays: dict[str, str]  # clave → nombre, para excluir los que no aplican
     locations: list[LocationRowOut]
     catalog: list[CatalogRowOut]
     users: list[UserRowOut]
@@ -268,7 +269,7 @@ def _config_out(db: Session, t: Tenant) -> ConfigOut:
         brand={"brand_name": brand.name, "tagline": brand.tagline, "primary_color": s.primary_color or DEFAULT_PALETTE["primary"],
                "dark_color": s.dark_color or DEFAULT_PALETTE["dark"], "proposal_note": s.proposal_note, "palette": brand.palette, "logo_url": brand.logo_url},
         crm={"event_types": event_types_of(s), "stage_labels": stage_labels_of(s)},
-        rules=BusinessRulesOut.model_validate(rules), locations=locations, catalog=catalog, users=users,
+        rules=BusinessRulesOut.model_validate(rules), legal_holidays=LEGAL_HOLIDAYS, locations=locations, catalog=catalog, users=users,
         checklist=_checklist(db, t, s, locations, catalog, users),
         last_change=ChangeOut(sections=last[0].sections, user=last[1], created_at=last[0].created_at) if last else None)
 
@@ -430,6 +431,11 @@ def start_from_template(db: Session, t: Tenant, key: str, user: User) -> None:
 def list_templates(_: User = Depends(platform_owner)):
     return [TemplateOut(key=k, name=v["name"], description=v["description"], icon=v["icon"], **v["brand"],
                         modules=[m.value for m in v["modules"]], catalog_items=len(v["catalog"])) for k, v in TEMPLATES.items()]
+
+
+@router.get("/palette", response_model=dict[str, str], summary="Paleta que sale de dos colores de marca (vista previa)")
+def preview_palette(primary: Color, dark: Color, _: User = Depends(platform_owner)):
+    return palette(primary, dark)
 
 
 @router.get("/tenants/{tenant_id}/config", response_model=ConfigOut, summary="Toda la personalización de una empresa")
