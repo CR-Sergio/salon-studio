@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app import bot, core_client, guest_notes, llm, rag, survey_text
 from app.db import engine, messages
-from app.identity import address
+from app.identity import address, known_as
 
 log = logging.getLogger("broker.guests_bot")
 SURVEY_TAP = "enc:"  # C05
@@ -93,7 +93,7 @@ def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
     survey = _open_survey(contact.id)
     if survey is None or not survey_text.is_comment(text, survey[1], contact.mode == "HUMAN"):
         return None
-    if survey_text.for_current_event(text) and contact.phone and lookup(str(contact.tenant_id), contact.phone)[0]:
+    if survey_text.for_current_event(text) and known_as(contact) and lookup(str(contact.tenant_id), known_as(contact))[0]:
         return None
     r = core_client.surveys("comment", str(contact.tenant_id), **address(contact), survey_id=survey[0], text=text)
     if r.status_code == 404:

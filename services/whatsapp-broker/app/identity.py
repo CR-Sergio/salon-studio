@@ -13,7 +13,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db import contacts, messages
 
-MOVED = "moved"  # en `state`: cambió de número y todavía no muestra el nuevo
+# En `state`, lo que se sabe de la identidad de un contacto:
+MOVED = "moved"  # cambió de número y todavía no muestra el nuevo: `phone` es el viejo
+WAS = "was"  # su número anterior, que ya usa otra persona; sigue diciendo de qué invitación es
+MERGED = "merged"  # los contactos que se juntaron en este
+PENDING = "pending"  # lo que falta avisar al core-api (worker.settle): {merged_lead_id, previous_phone}
 
 
 class Sender(NamedTuple):
@@ -35,12 +39,27 @@ def _set(conn, contact, **values) -> None:
     conn.execute(update(contacts).where(contacts.c.id == contact.id).values(**values))
 
 
-def _merge(conn, keep, extra, user_id: str) -> None:
-    """`extra` (sin teléfono) resultó ser la misma persona que `keep`: su conversación pasa a `keep`. Si los dos tenían lead sigue el
-    de `keep`, que puede traer propuesta o evento; el otro se le avisa al core-api en el siguiente turno (`merged_lead`)."""
-    state = {**keep.state, **extra.state}
-    if keep.lead_id and extra.lead_id and keep.lead_id != extra.lead_id:
-        state["merged_lead"] = str(extra.lead_id)
+def _state(contact, *drop: str, **values) -> dict:
+    return {k: v for k, v in contact.state.items() if k not in drop} | {k: v for k, v in values.items() if v}
+
+
+def _pending(contact, **news: str | None) -> dict:
+    return contact.state.get(PENDING, {}) | {k: v for k, v in news.items() if v}
+
+
+def known_as(contact) -> str | None:
+    """El teléfono con el que el salón conoce a esa persona, aunque ya no sea suyo."""
+    return contact.phone or contact.state.get(WAS)
+
+
+def _merge(conn, keep, extra, user_id: str | None) -> None:
+    """`extra` resultó ser la misma persona que `keep`: su conversación pasa a `keep`. Si los dos tenían lead, el core-api decide cuál
+    sigue (él sabe cuál tiene propuesta o evento)."""
+    other_lead = str(extra.lead_id) if keep.lead_id and extra.lead_id and keep.lead_id != extra.lead_id else None
+    previous = known_as(extra) if known_as(extra) != keep.phone else None
+    state = {**keep.state, **_state(extra, MOVED, WAS), MERGED: [*keep.state.get(MERGED, []), *extra.state.get(MERGED, []), str(extra.id)]}
+    if pending := _pending(extra) | _pending(keep, merged_lead_id=other_lead, previous_phone=previous):
+        state[PENDING] = pending
     conn.execute(update(messages).where(messages.c.contact_id == extra.id).values(contact_id=keep.id))
     conn.execute(delete(contacts).where(contacts.c.id == extra.id))
     _set(conn, keep, wa_user_id=user_id, lead_id=keep.lead_id or extra.lead_id, name=keep.name or extra.name,
@@ -51,10 +70,8 @@ def _merge(conn, keep, extra, user_id: str) -> None:
 def current(conn, contact):
     """El renglón vigente de un contacto leído antes, bloqueado: mientras el bot contestaba, `_merge` pudo pasarlo a otro."""
     row = conn.execute(select(contacts).where(contacts.c.id == contact.id).with_for_update()).first()
-    if row is None and contact.wa_user_id:
-        row = conn.execute(select(contacts).where(contacts.c.channel_id == contact.channel_id, contacts.c.wa_user_id == contact.wa_user_id)
-                           .with_for_update()).first()
-    return row
+    return row or conn.execute(select(contacts).where(contacts.c.channel_id == contact.channel_id, contacts.c.state[MERGED].contains([str(contact.id)]))
+                               .with_for_update()).first()
 
 
 def address_for(contact) -> str:
@@ -68,46 +85,57 @@ def _moved(conn, contact) -> None:
     conn.execute(update(contacts).where(contacts.c.id == contact.id).values(state=contacts.c.state.concat({MOVED: True})))
 
 
-def _still_there(contact) -> dict:
-    return {k: v for k, v in contact.state.items() if k != MOVED}
+def _show(conn, contact, sender: Sender) -> uuid.UUID:
+    """Esa persona escribe desde `sender.phone`: si antes tenía otro número, el core-api lo cambia en su lead y en sus invitaciones."""
+    previous = known_as(contact) if known_as(contact) != sender.phone else None
+    _set(conn, contact, phone=sender.phone, wa_user_id=sender.user_id or contact.wa_user_id,
+         state=_state(contact, MOVED, WAS, **{PENDING: _pending(contact, previous_phone=previous)}))
+    return contact.id
 
 
-def find(conn, channel, sender: Sender, replies_to: str | None = None) -> uuid.UUID | None:
-    """El contacto de esa persona, con lo que este webhook enseñó de ella ya guardado; None si todavía no existe."""
-    by_phone = _one(conn, channel, contacts.c.phone == sender.phone) if sender.phone else None
-    by_user = _one(conn, channel, contacts.c.wa_user_id == sender.user_id) if sender.user_id else None
-    if sender.phone is None and replies_to and (by_user is None or by_user.phone is None):
-        # contesta a un mensaje que se mandó a su teléfono: el botón o la cita solo existen en ese chat
-        sent_to = select(messages.c.contact_id).where(messages.c.channel_id == channel.id, messages.c.direction == "OUT",
-                                                      messages.c.provider_message_id == replies_to).scalar_subquery()
-        by_phone = _one(conn, channel, contacts.c.id == sent_to)
-        if by_phone and by_phone.wa_user_id not in (None, sender.user_id):  # otro identificador: cambió de número y no llegó el aviso
-            _moved(conn, by_phone)
-            by_phone = _one(conn, channel, contacts.c.id == by_phone.id)
-    if by_phone and sender.phone and by_phone.state.get(MOVED):
-        if sender.user_id == by_phone.wa_user_id:  # sigue en ese número
-            _set(conn, by_phone, state=_still_there(by_phone))
-        elif sender.user_id:  # el número ya es de otra persona: la conversación se queda con quien se fue
-            _set(conn, by_phone, phone=None, state=_still_there(by_phone))
-            by_phone = None
-    if by_phone and by_user and by_phone.id != by_user.id:
-        if by_user.phone is None:
-            _merge(conn, by_phone, by_user, by_user.wa_user_id)
-        else:  # cambió de número: el identificador se va con el nuevo
-            _set(conn, by_user, wa_user_id=None)
-            _set(conn, by_phone, wa_user_id=sender.user_id)
-        return by_phone.id
+def _chat_of(conn, channel, message_id: str | None):
+    """El contacto al que se le mandó ese mensaje: el botón o la cita solo existen en ese chat."""
+    if not message_id:
+        return None
+    return _one(conn, channel, contacts.c.id == select(messages.c.contact_id).where(
+        messages.c.channel_id == channel.id, messages.c.direction == "OUT", messages.c.provider_message_id == message_id).scalar_subquery())
+
+
+def find(conn, channel, sender: Sender, replies_to: str | None = None, wrote: bool = True) -> uuid.UUID | None:
+    """El contacto de esa persona, con lo que este webhook enseñó de ella ya guardado; None si todavía no existe.
+    `wrote`: lo escribió ella; el estado de un envío puede llegar tarde y no prueba de quién es hoy un número."""
+    phone, user_id = sender.phone, sender.user_id
+    by_phone = _one(conn, channel, contacts.c.phone == phone) if phone else None
+    by_user = _one(conn, channel, contacts.c.wa_user_id == user_id) if user_id else None
+    chat = _chat_of(conn, channel, replies_to) if by_phone is None and (by_user is None or by_user.phone is None) else None
+    if chat:
+        renumbered = chat.wa_user_id not in (None, user_id)  # otro identificador: cambió de número y no llegó el aviso
+        if by_user and by_user.id != chat.id:
+            _merge(conn, chat, by_user, user_id)
+        elif user_id:
+            _set(conn, chat, wa_user_id=user_id)
+        if phone:
+            return _show(conn, _one(conn, channel, contacts.c.id == chat.id), sender)
+        if renumbered:
+            _moved(conn, chat)
+        return chat.id
+    if by_user and phone in (None, by_user.phone):
+        if phone and by_user.state.get(MOVED):  # sigue en ese número
+            _show(conn, by_user, sender)
+        return by_user.id
+    if by_phone and user_id and by_phone.wa_user_id not in (None, user_id) and (by_user or by_phone.state.get(MOVED)):
+        if not wrote:
+            return (by_user or by_phone).id
+        # el número ya es de otra persona: la conversación se queda con quien se fue
+        _set(conn, by_phone, phone=None, state=_state(by_phone, MOVED, **{WAS: phone}))
+        by_phone = None
     if by_phone:
-        if sender.user_id and by_phone.wa_user_id != sender.user_id:
-            _set(conn, by_phone, wa_user_id=sender.user_id)
+        if by_user:
+            _merge(conn, by_phone, by_user, user_id)
+        elif user_id:
+            _set(conn, by_phone, wa_user_id=user_id)
         return by_phone.id
-    if by_user and sender.phone and by_user.phone != sender.phone:
-        if by_user.phone is None:
-            _set(conn, by_user, phone=sender.phone)
-        else:
-            _set(conn, by_user, wa_user_id=None)
-            return None
-    return by_user.id if by_user else None
+    return _show(conn, by_user, sender) if by_user else None
 
 
 def contact_for(conn, channel, sender: Sender, now: datetime, replies_to: str | None = None) -> uuid.UUID:
@@ -128,19 +156,17 @@ def rename(conn, channel, previous: str, latest: str) -> None:
     old, new = (_one(conn, channel, contacts.c.wa_user_id == uid) for uid in (previous, latest))
     if old is None:
         return
-    if new is None:
-        _set(conn, old, wa_user_id=latest)
-    elif new.phone is None:  # ya había escrito con el identificador nuevo
-        _merge(conn, old, new, latest)
-    elif old.phone is None:  # y ya mostró su teléfono
+    if new and new.phone:  # ya había escrito desde su número nuevo
         _merge(conn, new, old, latest)
         return
+    if new:
+        _merge(conn, old, new, latest)
     else:
-        return
+        _set(conn, old, wa_user_id=latest)
     if old.phone:  # Meta cambia el identificador cuando la persona cambia de número: el que se conoce ya no es suyo
         _moved(conn, old)
 
 
 def address(contact) -> dict:
     """Cómo se nombra a ese contacto ante el core-api."""
-    return {"phone": contact.phone} if contact.phone else {"contact_id": str(contact.id)}
+    return {"phone": known_as(contact)} if known_as(contact) else {"contact_id": str(contact.id)}

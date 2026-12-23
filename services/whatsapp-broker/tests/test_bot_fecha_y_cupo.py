@@ -58,3 +58,17 @@ def test_no_ofrece_aceptar_una_propuesta_cuya_fecha_ya_paso(lead, monkeypatch):
     monkeypatch.setattr(tools, "send_quotation", lambda *a: {"ok": True, "folio": "COT-1", "proposal_url": "http://x", "event_status": None, "date_passed": True})
     out, _, _ = turn("¿cuánto cuesta?", {"greeted": True})
     assert "ya pasó" in out.text and "aceptarla" not in out.text
+
+
+def test_si_crece_la_lista_despues_de_la_oferta_se_revisa_el_recinto(lead):
+    _, state, _ = turn("20 de marzo de 2027", {})
+    out, state, _ = turn("siempre somos 700 personas", state)
+    assert "500" in out.text and "offer" not in state
+
+
+def test_mencionar_la_fecha_ya_apartada_no_la_vuelve_a_ofrecer(lead, monkeypatch):
+    monkeypatch.setattr(tools, "hold_date", lambda t, lead_id, day, loc: {"location": "Salón Gran Imperial", "date": day})
+    _, state, _ = turn("20 de marzo de 2027", {})
+    _, state, _ = turn("Apartar", state, "hold:L1")
+    out, _, _ = turn("gracias, nos vemos el 20 de marzo de 2027", state)
+    assert out.text == "RAG"

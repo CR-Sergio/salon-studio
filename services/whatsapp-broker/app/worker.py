@@ -12,8 +12,9 @@ from datetime import date, timedelta
 from typing import NamedTuple
 
 from sqlalchemy import func, insert, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 
-from app import bot, commercial, core_client, guests_bot, identity
+from app import bot, commercial, core_client, guests_bot, identity, tools
 from app.config import MAX_ATTEMPTS
 from app.db import bot_turns, channels, contacts, engine, messages
 from app.providers import TemplateNotApproved, WindowClosed, send
@@ -71,9 +72,10 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
         return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
-    ctx, cancelled = guests_bot.lookup(tenant_id, contact.phone) if text and contact.phone else (None, None)
+    phone = identity.known_as(contact)
+    ctx, cancelled = guests_bot.lookup(tenant_id, phone) if text and phone else (None, None)
     if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
-        return _guest_turn(guests_bot.on_text(tenant_id, contact.phone, text, ctx), in_human=False)
+        return _guest_turn(guests_bot.on_text(tenant_id, phone, text, ctx), in_human=False)
     notice = guests_bot.on_cancelled(text, cancelled) if cancelled and not reply_id else None
     if notice:
         return _guest_turn(notice, in_human=False)
@@ -112,10 +114,22 @@ def _save_turn(row, contact, body: dict, turn: Turn, t0: float) -> dict | None:
     return body
 
 
+def settle(contact) -> None:
+    """Avisa al core-api lo que cambió en la identidad del contacto. Repetirlo no cambia nada."""
+    pending = contact.state[identity.PENDING]
+    tools.settle_contact(str(contact.tenant_id), str(contact.id), pending)
+    with engine.begin() as conn:  # solo lo que ya se avisó
+        conn.execute(update(contacts).where(contacts.c.id == contact.id, contacts.c.state[identity.PENDING] == pending)
+                     .values(state=contacts.c.state.op("-", return_type=JSONB)(identity.PENDING)))
+
+
 def handle(message_id: uuid.UUID, answer=bot.answer) -> None:
     row, contact, channel = _load(message_id)
     if row is None or row.status != "QUEUED":
         return
+    if contact.state.get(identity.PENDING):
+        settle(contact)
+        row, contact, channel = _load(message_id)
     body, t0 = row.body or {}, time.perf_counter()
     if "outs" not in body:
         turn = _decide(row, contact, body, answer)
@@ -168,8 +182,14 @@ def recover(queue) -> None:
         lost = conn.execute(select(messages.c.id).where(messages.c.direction == "IN", messages.c.status == "QUEUED",
                                                         messages.c.created_at < func.now() - RECOVER_AFTER)
                             .order_by(messages.c.created_at).limit(500)).scalars().all()
+        unsettled = conn.execute(select(contacts).where(contacts.c.state.has_key(identity.PENDING)).limit(100)).all()
     for message_id in lost:
         queue.ensure(str(message_id))
+    for contact in unsettled:  # si no ha vuelto a escribir, el salón igual tiene que ver su conversación en el lead correcto
+        try:
+            settle(contact)
+        except Exception as e:  # noqa: BLE001 · el core-api no responde: el siguiente minuto se intenta otra vez
+            log.warning("contacto %s sin avisar al core-api: %s", contact.id, type(e).__name__)
 
 
 def run_forever(queue, stop: threading.Event) -> None:

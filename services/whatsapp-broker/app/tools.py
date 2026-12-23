@@ -11,13 +11,17 @@ def _call(name: str, tenant_id: str, **args) -> dict:
     return r.json()
 
 
-def find_or_create_lead(tenant_id: str, phone: str | None, contact_id: str | None = None, merged_lead_id: str | None = None, **args) -> dict:
-    """Por teléfono; sin él (cliente con nombre de usuario), por su contacto de WhatsApp. `merged_lead_id`: el lead que sobró al juntar sus conversaciones."""
+def find_or_create_lead(tenant_id: str, phone: str | None, contact_id: str | None = None, **args) -> dict:
+    """Por teléfono; sin él (cliente con nombre de usuario), por su contacto de WhatsApp."""
     who = {"phone": phone} if phone else {"phone": None, "contact_id": contact_id}
-    r = core_client._post("tools/find-or-create-lead", {"tenant_id": tenant_id, **who, "args": args,
-                                                         **({"merged_lead_id": merged_lead_id} if merged_lead_id else {})})
+    r = core_client._post("tools/find-or-create-lead", {"tenant_id": tenant_id, **who, "args": args})
     r.raise_for_status()
     return r.json()
+
+
+def settle_contact(tenant_id: str, contact_id: str, pending: dict) -> None:
+    """Lo que WhatsApp enseñó de un contacto: su número cambió, o eran dos conversaciones de la misma persona con un lead cada una."""
+    _call("settle-contact", tenant_id, contact_id=contact_id, **pending)
 
 
 def check_availability(tenant_id: str, date: str, guest_count: int | None, lead_id: str) -> dict:

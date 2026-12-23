@@ -40,17 +40,20 @@ def _plain(text: str) -> str:
 SCALE_WORD = r"(?:millon(?:es)?|mil|k)\b"
 AMOUNT = rf"(\d{{1,3}}(?: \d{{3}})+(?!\d)|\d[\d,.]*)\s*({SCALE_WORD})?"
 SCALES = {"millon": 1_000_000, "millones": 1_000_000, "mil": 1000, "k": 1000}
-PEOPLE = r"(?:personas|invitados|pax|gente|asistentes|comensales|ejecutiv[oa]s)\b"
+PEOPLE = r"(?:personas|invitados|pax|gente|asistentes|comensales|ejecutiv[oa]s)\b(?!\s*:)"  # "400,000 Invitados: 250" son dos datos
+YEAR = r"(?:2[5-9]|[34]\d)"  # con dos cifras, menos de 25 es una hora: "20 de marzo de 10 a 3"
 DATES = (re.compile(rf"\b(primero|\d{{1,2}})(?:o|ro|ero)?\s*(?:de\s+)?({'|'.join(MONTHS)})\b"
-                    rf"(?:\s*(?:de\s+|del\s+)?(\d{{4}})\b|\s+(?:de|del)\s+(\d{{2}})\b(?!\s*{PEOPLE}))?"),
-         re.compile(r"\b(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})\b"))
+                    rf"(?:\s*(?:de\s+|del\s+)?(\d{{4}})\b|\s+(?:de|del)\s+({YEAR})\b)?"),
+         re.compile(rf"(?<![\d/-])(\d{{1,2}})([/-])(\d{{1,2}})\2(\d{{4}}|{YEAR})(?![\d/-])"))
 # lo que se dice con palabras, en cifras: "un millón", "1 millón 200 mil", "millón y medio"
 SPOKEN = ((re.compile(r"\bmedio millon\b"), lambda m: "500 mil"), (re.compile(r"\bun millon\b"), lambda m: "1 millon"),
           (re.compile(r"\b(\d+) millon(?:es)? y medio\b"), lambda m: f"{m[1]}.5 millones"),
           (re.compile(r"\b(\d+) millon(?:es)? (?:y |con )?(\d{1,3}) mil\b"), lambda m: f"{int(m[1]) * 1000 + int(m[2])} mil"))
 # de un rango cuenta el tope: "entre 300 y 400 mil", "300 a 400 mil"
-RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*(?=\$?\s*\d[\d,.]*\s*{SCALE_WORD})")
-HEADCOUNT = re.compile(rf"{AMOUNT}\s*(?:de\s+)?{PEOPLE}")
+RANGE = re.compile(rf"\bentre\s+\$?\s*{AMOUNT}\s*y\s+(?=\$?\s*\d)|\$?\s*\b{AMOUNT}\s*(?:a|o|-)\s*"
+                   rf"(?=\$?\s*(?:\d[\d,.]*\s*{SCALE_WORD}|\d{{1,3}}(?:[,.]\d{{3}})+))")
+HEADCOUNT = re.compile(rf"(?<![\d,.])(\d[\d,.]*)[ \t]*(?:mil[ \t]+)?{PEOPLE}|\b(?:invitados|personas)\s*:\s*(\d[\d,.]*)")
+NOT_BUDGET = re.compile(r"\b(?:deposit|anticipo|pagu?e|pago|abon|transfer|cobra|por persona|cada un)")
 MONEY_IN_TEXT = re.compile(rf"(\$\s?)?(?<![\d,.]){AMOUNT}\s*((?:de\s+)?pesos\b|mxn\b)?")
 
 
@@ -88,17 +91,14 @@ def _date(t: str, today: date) -> date | None:
         return None
 
 
-def _budget(t: str) -> int | None:
-    """El presupuesto del mensaje. Una fecha o un número de personas no lo es, y una cifra suelta solo cuenta junto a "presupuesto"."""
-    for pattern in (*DATES, HEADCOUNT):
-        t = pattern.sub("#", t)
-    t = RANGE.sub("", t)
-    word = t.find("presupuesto")
+def _budget(t: str, wanted: bool) -> int | None:
+    """El presupuesto del mensaje. Una cifra suelta solo cuenta junto a la palabra "presupuesto"; otra cantidad de dinero, solo si el
+    bot todavía no lo sabe ("ya deposité 20 mil" no lo cambia)."""
     near, clear = [], []
     for m in MONEY_IN_TEXT.finditer(t):
         sign, raw, scale, currency = m.groups()
         value = amount(raw, scale)
-        named = word >= 0 and m.start() > word and re.fullmatch(r"\D{0,25}", t[word + len("presupuesto"):m.start()])
+        named = re.search(r"presupuesto\D{0,45}$", t[:m.start()])
         if named and value is None:
             return None  # la cifra que dio no se entiende
         if value is None:
@@ -106,13 +106,33 @@ def _budget(t: str) -> int | None:
         if named or re.match(r"\s*(?:de|como|es (?:el|mi))\s+presupuesto", t[m.end():]):
             if sign or scale or currency or (value >= 1000 and not re.fullmatch(r"20\d\d", raw)):
                 near.append(value)
-        if sign or currency or (scale and "?" not in t):
+        if wanted and not NOT_BUDGET.search(t) and (sign or currency or (scale and "?" not in t)):
             clear.append(value)
+    if wanted and not near and not clear and (alone := re.fullmatch(rf"\s*{AMOUNT}\s*", t)):  # contesta solo con la cifra
+        value = amount(*alone.groups())
+        return value if value and value > MAX_GUESTS else None
     return next(iter(near + clear), None)
 
 
-def extract(text: str, today: date) -> dict:
-    """Datos del mensaje (C01: "20 de marzo 2027, unos 250, presupuesto 400 mil"). Lo que no se entiende no se adivina."""
+MAX_GUESTS = 5000
+
+
+def _guests(t: str, wanted: bool) -> int | None:
+    found = [m[1] or m[2] for m in HEADCOUNT.finditer(t)]
+    if not found:
+        few = r"unos?" + (r"|unas|somos|seremos|seriamos|serian|aprox\w*" if wanted else "")
+        m = re.search(rf"\b(?:{few})\s+(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn))", t) or \
+            (re.fullmatch(r"\s*(?:como\s+)?(\d{2,4})\s*", t) if wanted else None)
+        found = [m[1]] if m else []
+    for raw in found:
+        if re.fullmatch(r"\d{2,4}|\d{1,2}[,.]\d{3}", raw.rstrip(".,")) and 10 <= (n := int(re.sub(r"[,.]", "", raw))) <= MAX_GUESTS:
+            return n
+    return None
+
+
+def extract(text: str, today: date, wants: tuple | list = ("invitados", "presupuesto")) -> dict:
+    """Datos del mensaje (C01: "20 de marzo 2027, unos 250, presupuesto 400 mil"). Lo que no se entiende no se adivina.
+    `wants`: lo que el bot todavía no sabe; solo eso se acepta en una respuesta corta ("250", "400 mil")."""
     t = _plain(re.sub(r"(?<=\d)['’](?=\d{3})", ",", text))  # "1'200,000", como se escribe en México
     for pattern, digits in SPOKEN:
         t = pattern.sub(digits, t)
@@ -123,12 +143,13 @@ def extract(text: str, today: date) -> dict:
             break
     if d := _date(t, today):
         args["tentative_date"] = d.isoformat()
-    if budget := _budget(t):
+    for pattern in DATES:  # ni la fecha ni un número de personas son dinero, ni al revés
+        t = pattern.sub("#", t)
+    t = RANGE.sub("", t)
+    if guests := _guests(t, "invitados" in wants):
+        args["guest_count"] = guests
+    if budget := _budget(HEADCOUNT.sub("#", t), "presupuesto" in wants):
         args["budget"] = budget
-    m = re.search(rf"\b(\d{{1,2}}[,.]\d{{3}}|\d{{2,4}})\s*{PEOPLE}", t) or \
-        re.search(rf"\bunos?\s+(\d{{2,4}})\b(?![,.]\d|\s*(?:{SCALE_WORD}|pesos|mxn))", t)
-    if m and 10 <= int(re.sub(r"[,.]", "", m.group(1))) <= 5000:
-        args["guest_count"] = int(re.sub(r"[,.]", "", m.group(1)))
     return args
 
 
@@ -158,13 +179,13 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             answer=bot.answer, contact_id: str | None = None) -> tuple[list[Out], dict, str | None, bool]:
     """Un turno del bot comercial. Devuelve (mensajes, nuevo estado, lead_id, pasar_a_humano)."""
     state = dict(state)
-    args = {} if reply_id else extract(text, today)
-    merged = {"merged_lead_id": state.pop("merged_lead")} if state.get("merged_lead") else {}
-    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **merged, **args)
+    args = {} if reply_id else extract(text, today, state.get("wants", () if state.get("checked") else FIELD_Q))
+    lead = tools.find_or_create_lead(tenant_id, phone, contact_id, first_name=name, **args)
     lead_id, salon = lead["lead_id"], lead.get("tenant", "el salón")
     hello = None if state.get("greeted") else (f"¡Hola{', ' + name.split()[0] if name else ''}! Gracias por escribir a {salon}. "
                                                  "Soy el asistente virtual y te ayudo con disponibilidad, apartado de fecha y dudas.")
     state["greeted"] = True
+    state["wants"] = lead["missing"]
     current_event = lead.get("has_current_event", lead.get("stage") == "WON")
 
     def done(outs: list[Out], handoff: bool = False):
@@ -185,10 +206,12 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         if held is None:
             return done([Out(f"Lo siento, {offer['locations'][location_id]} ya no está disponible el {long_date(offer['date'])}. "
                              "¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
+        state["held"] = held["date"]
         return done([Out(f"¡Listo! Te aparté {held['location']} el {long_date(held['date'])} por {held.get('hold_hours', 48)} horas sin costo. "
                          "Tu asesor te contacta para enviarte la propuesta formal y el anticipo, que es lo que confirma la fecha.")])
     if reply_id == "otra_fecha":
         state.pop("offer", None)
+        state.pop("held", None)
         return done([Out("Claro. ¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
     if ASESOR.search(text):  # también en el primer mensaje: sin el saludo comercial, que pide datos que ya no toca pedir
         tools.handoff(tenant_id, lead_id, "el cliente pidió a una persona")
@@ -230,11 +253,12 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         ask = ", ".join(FIELD_Q[f] for f in lead["missing"])
         return done([Out(f"{known} Para revisar disponibilidad y calibrar tu propuesta, ¿me compartes {ask}?")])
 
-    again = args.get("tentative_date") and "offer" not in state  # la vuelve a pedir después de "Ver otra fecha"
-    resized = state.get("too_many") and state["too_many"] != lead.get("guest_count")
-    if lead.get("tentative_date") and (state.get("checked") != lead["tentative_date"] or again or resized):
-        state["checked"] = lead["tentative_date"]
-        state.pop("too_many", None)
+    day, size = lead.get("tentative_date"), lead.get("guest_count")
+    again = args.get("tentative_date") and "offer" not in state and state.get("held") != day  # vuelve después de "Ver otra fecha"
+    resized = args.get("guest_count") and state.get("size", size) != size and state.get("held") != day
+    if day and (state.get("checked") != day or again or resized):
+        state["checked"], state["size"] = day, size
+        state.pop("offer", None)
         avail = tools.check_availability(tenant_id, lead["tentative_date"], lead.get("guest_count"), lead_id)
         if avail["free"]:
             free = avail["free"][:2]
@@ -247,7 +271,6 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
                 ({"id": "otra_fecha", "title": "Ver otra fecha"},)
             return done([Out(text_out, buttons)])
         if (lead.get("guest_count") or 0) > (avail.get("max_capacity") or float("inf")):
-            state["too_many"] = lead["guest_count"]
             return done([Out(f"Para {lead['guest_count']} invitados no tenemos un recinto: el más grande es para {avail['max_capacity']}. "
                              "Si ajustas tu lista, dime cuántos serían; o escribe *asesor* y vemos opciones contigo.")])
         alts = ", ".join(long_date(a) for a in avail["alternatives"]) or "ninguna cercana"

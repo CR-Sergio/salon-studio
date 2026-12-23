@@ -145,10 +145,11 @@ def test_si_no_habia_otra_conversacion_solo_se_completa_el_telefono(client, queu
     assert people()[PHONE, ANA].id == before.id
 
 
-def test_quien_cambia_de_numero_se_lleva_su_identificador(client, queue, channel, leads):
+def test_quien_cambia_de_numero_sigue_en_su_conversacion(client, queue, channel, leads):
     hook(client, channel, queue, phone="5218112345678", user_id=ANA)
     hook(client, channel, queue, phone="5218187654321", user_id=ANA)
-    assert set(people()) == {(PHONE, None), ("+528187654321", ANA)}
+    [one] = people().values()
+    assert (one.phone, one.wa_user_id) == ("+528187654321", ANA)
 
 
 NEW = "MX.55555555555555555555"

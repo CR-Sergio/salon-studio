@@ -108,19 +108,25 @@ def contacts_of(db: Session, lead: Lead) -> list[WaContact]:
 
 
 def phone_of(db: Session, lead: Lead) -> str | None:
-    contacts = contacts_of(db, lead)
-    return contacts[0].phone if contacts else lead.phone
+    contact = _writes_from(db, lead)
+    return contact.phone if contact else lead.phone
+
+
+def _writes_from(db: Session, lead: Lead) -> WaContact | None:
+    """El contacto desde el que escribe. Uno que nunca ha escrito y tiene otro teléfono es un envío a un número mal capturado."""
+    return next((c for c in contacts_of(db, lead) if c.last_inbound_at or lead.phone is None or c.phone in (None, lead.phone)), None)
 
 
 def address_of(db: Session, lead: Lead) -> dict:
     """A dónde le escribe el broker: `{phone}` o `{contact_id}` si su conversación llegó sin teléfono. Su identificador solo sirve en el
     número del salón al que escribió: si ese ya no está activo, el teléfono que capturó el vendedor."""
-    contacts = contacts_of(db, lead)
-    if contacts and contacts[0].phone is None:
-        if lead.phone and not db.get(WaChannel, contacts[0].channel_id).enabled:
+    contact = _writes_from(db, lead)
+    if contact and contact.phone is None:
+        someone_elses = lead.phone == contact.state.get("was")  # cambió de número y el que está capturado ya lo usa otra persona
+        if lead.phone and not someone_elses and not db.get(WaChannel, contact.channel_id).enabled:
             return {"phone": lead.phone}
-        return {"contact_id": str(contacts[0].id)}
-    return {"phone": contacts[0].phone if contacts else lead.phone}
+        return {"contact_id": str(contact.id)}
+    return {"phone": contact.phone if contact else lead.phone}
 
 
 @router.get("/leads/{lead_id}/conversation", summary="A03 · Conversación: mensajes del lead por WhatsApp y quién la atiende")

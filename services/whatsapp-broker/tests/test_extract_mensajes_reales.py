@@ -47,3 +47,30 @@ def test_fecha(text, when):
 @pytest.mark.parametrize("text,asks", [("Evento para 200 ejecutivos", False), ("quiero un ejecutivo", True), ("pásame con un ejecutivo", True)])
 def test_ejecutivos_invitados_no_es_pedir_asesor(text, asks):
     assert bool(commercial.ASESOR.search(text)) is asks
+
+
+@pytest.mark.parametrize("text,when", [
+    ("Boda el 20 de marzo de 10 a 3 de la tarde", "2027-03-20"), ("15 de mayo de 14:00 a 20:00", "2027-05-15"),
+    ("el 13 de noviembre de 12 a 8 pm", "2027-11-13"), ("20 de marzo de 18 hrs", "2027-03-20"), ("mi cel 10-12-34-56-78", None)])
+def test_una_hora_o_un_celular_no_es_un_anio(text, when):
+    assert commercial.extract(text, TODAY).get("tentative_date") == when
+
+
+@pytest.mark.parametrize("text,budget,guests", [
+    ("Boda 20 de marzo 2027 $400,000 250 personas", 400_000, 250), ("presupuesto 400,000 250 personas", 400_000, 250),
+    ("presupuesto 400000 250 personas", 400_000, 250), ("Presupuesto: 400,000 Invitados: 250", 400_000, 250),
+    ("Tipo de evento: Boda\nFecha: 20/03/2027\nInvitados: 250\nPresupuesto: 400,000", 400_000, 250),
+    ("Hola quiero un presupuesto para mi boda. Mi presupuesto es 400,000", 400_000, None),
+    ("el presupuesto que tenemos contemplado es de 350,000", 350_000, None), ("presupuesto de 300,000 a 400,000", 400_000, None),
+    ("unos 300 a 350 mil pesos", 350_000, None), ("250", None, 250), ("400,000", 400_000, None), ("400000", 400_000, None),
+    ("somos 250", None, 250), ("aprox 200", None, 200), ("ya deposité 20 mil pesos del anticipo", None, None),
+    ("otro salón me cobra 80 mil", None, None), ("1500 pesos por persona", None, None)])
+def test_dinero_e_invitados_juntos(text, budget, guests):
+    got = commercial.extract(text, TODAY)
+    assert (got.get("budget"), got.get("guest_count")) == (budget, guests)
+
+
+@pytest.mark.parametrize("text", ["ya deposité 20 mil pesos", "ya pagué $20,000", "¿y si gasto 80 mil?", "mi hermano pagó 90 mil", "250", "400,000"])
+def test_lo_que_ya_se_sabe_no_cambia_por_una_cifra_suelta(text):
+    assert commercial.extract(text, TODAY, wants=()) == {}
+    assert commercial.extract("mi presupuesto ahora es 500 mil, somos 180 personas", TODAY, wants=()) == {"budget": 500_000, "guest_count": 180}

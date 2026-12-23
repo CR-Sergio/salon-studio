@@ -1,11 +1,14 @@
 """P-38 · juntar las dos conversaciones de una persona, también a media respuesta del bot, y cambios de número."""
 import json
 import uuid
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
+import httpx
 import pytest
 from sqlalchemy import select, update
 
-from app import core_client, outbound, providers, worker
+from app import core_client, identity, maintenance, outbound, providers, worker
 from app.db import contacts, engine, messages
 from tests.conftest import make_channel
 from tests.test_cliente_sin_telefono import ANA, BETO, NEW, PHONE, _invited, hook, leads, people, sent  # noqa: F401
@@ -36,18 +39,32 @@ def _mode(contact_id, mode):
         conn.execute(update(contacts).where(contacts.c.id == contact_id).values(mode=mode))
 
 
-def test_se_queda_el_lead_que_ya_tenia_y_el_core_sabe_cual_sobra(client, queue, channel, leads, core, monkeypatch):  # noqa: F811
+@pytest.fixture
+def told(core, monkeypatch):
+    """Lo que el core-api supo de la identidad de cada contacto."""
+    seen, fake = [], core_client._post
+
+    def post(path, body):
+        if path == "tools/settle-contact":
+            seen.append({k: v for k, v in body["args"].items() if k != "contact_id"})
+        return fake(path, body)
+
+    monkeypatch.setattr(core_client, "_post", post)
+    return seen
+
+
+@pytest.mark.parametrize("writes_again", [True, False])
+def test_el_core_decide_cual_de_los_dos_leads_sigue(client, queue, channel, told, leads, writes_again):  # noqa: F811
     hook(client, channel, queue, phone=WA)
-    known = people()[PHONE, None].lead_id
     hook(client, channel, queue, user_id=ANA)
     extra = people()[None, ANA].lead_id
-    bodies, fake = [], core_client._post
-    monkeypatch.setattr(core_client, "_post", lambda path, body: bodies.append((path, body)) or fake(path, body))
-    for text in ("Boda para 200 personas", "somos 210 personas"):
-        hook(client, channel, queue, text, phone=WA, user_id=ANA)
-    assert people()[PHONE, ANA].lead_id == known
-    asked = [b.get("merged_lead_id") for path, b in bodies if path == "tools/find-or-create-lead"]
-    assert asked == [str(extra), None]  # se avisa una vez
+    hook(client, channel, phone=WA, user_id=ANA, statuses=[{"id": "wamid.X", "status": "delivered"}])
+    if writes_again:
+        hook(client, channel, queue, "Boda para 200 personas", phone=WA, user_id=ANA)
+    worker.recover(queue)
+    worker.recover(queue)
+    assert told == [{"merged_lead_id": str(extra)}]  # se avisa una vez, escriba o no
+    assert "pending" not in people()[PHONE, ANA].state
 
 
 def test_si_se_juntan_mientras_el_bot_envia_no_se_repite_la_respuesta(client, queue, channel, leads, out):  # noqa: F811
@@ -159,3 +176,65 @@ def test_citar_no_liga_si_el_mensaje_no_lo_mando_el_salon_o_ya_se_conoce_su_tele
     hook(client, channel, queue, phone="5218187654321", user_id=BETO)
     hook(client, channel, queue, user_id=BETO, context="wamid.INV")  # le reenviaron la invitación de otra persona
     assert ("+528187654321", BETO) in people() and (PHONE, None) in people()
+
+
+OTHER = "5218199990001"
+
+
+def test_al_mostrar_su_numero_nuevo_sigue_en_su_conversacion(client, queue, channel, told, leads, out):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    ana = people()[PHONE, ANA]
+    hook(client, channel, queue, user_id=NEW, **MOVED)
+    hook(client, channel, queue, "Boda para 200 personas", phone=OTHER, user_id=NEW)
+    [one] = people().values()
+    assert (one.id, one.phone) == (ana.id, "+528199990001") and out[0][-1] == "+528199990001"
+    assert told == [{"previous_phone": PHONE}]
+    hook(client, channel, queue, phone=WA, user_id=BETO, name="Beto")  # otra persona hereda el número viejo
+    assert people()[PHONE, BETO].id != ana.id
+
+
+def test_el_invitado_que_cambia_de_numero_y_lo_muestra_sigue_siendo_invitado(client, queue, channel, told, leads):  # noqa: F811
+    invited = _invited(channel)
+    hook(client, channel, queue, phone=OTHER, user_id=NEW, context="wamid.INV")
+    assert people()["+528199990001", NEW].id == invited and told == [{"previous_phone": PHONE}]
+
+
+def test_quien_perdio_su_numero_sigue_siendo_el_invitado_y_se_borra_a_los_90_dias(client, queue, channel, leads, monkeypatch):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    hook(client, channel, queue, user_id=NEW, **MOVED)
+    hook(client, channel, queue, phone=WA, user_id=BETO, name="Beto")
+    taps = []
+    monkeypatch.setattr(core_client, "guests", lambda path, tenant_id, **b: taps.append(b) or httpx.Response(
+        200, json={"messages": []}, request=httpx.Request("POST", "http://core/" + path)))
+    hook(client, channel, queue, user_id=NEW, reply="rsvp:si:i")
+    assert taps == [{"phone": PHONE, "tap": "rsvp:si:i"}]
+    with engine.begin() as conn:
+        conn.execute(update(contacts).values(lead_id=None))
+    maintenance.forget(str(channel["tenant_id"]), PHONE, datetime.now(timezone.utc))
+    assert people() == {}
+
+
+def test_un_estado_atrasado_no_le_quita_su_numero(client, queue, channel, leads):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    hook(client, channel, queue, user_id=NEW, **MOVED)
+    hook(client, channel, phone=WA, user_id=ANA, statuses=[{"id": "wamid.X", "status": "read"}])
+    assert set(people()) == {(PHONE, NEW)}
+
+
+def test_si_el_aviso_de_cambio_llega_durante_el_envio_no_se_repite(client, queue, channel, leads, out):  # noqa: F811
+    hook(client, channel, queue, phone=WA, user_id=NEW)
+    seen, during = out
+    seen.clear()
+    during["run"] = lambda: hook(client, channel, user_id=NEW, **MOVED)
+    hook(client, channel, queue, "Boda para 200 personas", user_id=ANA)
+    assert seen == [ANA] and queue.items == {} and set(people()) == {(PHONE, NEW)}
+
+
+def test_dos_numeros_del_salon_no_mezclan_contactos_que_se_juntaron(client, queue, channel, leads):  # noqa: F811
+    hook(client, channel, queue, phone=WA)
+    hook(client, channel, queue, user_id=ANA)
+    gone = people()[None, ANA]
+    hook(client, channel, queue, phone=WA, user_id=ANA)
+    with engine.begin() as conn:
+        assert identity.current(conn, gone).phone == PHONE
+        assert identity.current(conn, SimpleNamespace(id=gone.id, channel_id=uuid.uuid4())) is None

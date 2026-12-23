@@ -13,14 +13,14 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock, proposals
 from app.activity import SystemActor, log
 from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
-from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventType, HoldStatus, Lead, LeadSource, LeadStage, Location,
+from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Lead, LeadSource, LeadStage, Location,
                         Quotation, QuotationStatus, User, UserRole, WaContact)
 from app.phones import to_e164
 from app.pricing import Line, calculate
@@ -98,36 +98,85 @@ def _learn_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> None:
     db.flush()
 
 
+def _choose(db: Session, leads: list[Lead], linked: set[uuid.UUID]) -> Lead | None:
+    """En qué lead sigue la conversación de una persona que tiene varios: el del evento vigente, el que tiene propuesta, el que ya
+    tenía la conversación y sigue abierto, o el más nuevo. Lo usan igual el teléfono y dos conversaciones que se juntan."""
+    ids = [lead.id for lead in leads]
+    events = set(db.scalars(select(Quotation.lead_id).join(Event, Event.quotation_id == Quotation.id)
+                            .where(Quotation.lead_id.in_(ids), Event.status == EventStatus.CONFIRMED)))
+    proposals_ = set(db.scalars(select(Quotation.lead_id).where(Quotation.lead_id.in_(ids),
+                                                                Quotation.status.in_([QuotationStatus.SENT, QuotationStatus.ACCEPTED]))))
+
+    def rank(lead: Lead):
+        is_open = lead.stage not in (LeadStage.WON, LeadStage.LOST)
+        return lead.id in events, is_open and lead.id in proposals_, is_open and lead.id in linked, lead.created_at
+
+    return max(leads, key=rank, default=None)
+
+
 def _lead_by_phone(db: Session, tenant_id: uuid.UUID, phone: str) -> Lead | None:
-    """El lead de la conversación de ese teléfono, aunque el vendedor le haya capturado otro número. Con ese lead ya ganado o perdido
-    (cliente que vuelve), o sin conversación todavía, el más nuevo que tenga el teléfono."""
-    mine = db.scalar(select(Lead).join(WaContact, WaContact.lead_id == Lead.id).where(
-        WaContact.tenant_id == tenant_id, WaContact.phone == phone, Lead.tenant_id == tenant_id, Lead.archived_at.is_(None))
-        .order_by(WaContact.last_inbound_at.desc().nulls_last()).limit(1))
-    if mine and mine.stage not in (LeadStage.WON, LeadStage.LOST):
-        return mine
-    newest = db.scalar(select(Lead).where(Lead.tenant_id == tenant_id, Lead.phone == phone, Lead.archived_at.is_(None))
-                       .order_by(Lead.created_at.desc()).limit(1))
-    return newest or mine
+    """El lead de quien escribe desde ese teléfono: el de su conversación, aunque el vendedor le haya capturado otro número, o uno
+    con ese teléfono. Si el número era de otra persona, los leads que lo tienen capturado son de ella."""
+    linked = set(db.scalars(select(WaContact.lead_id).where(WaContact.tenant_id == tenant_id, WaContact.phone == phone, WaContact.lead_id.is_not(None))))
+    inherited = db.scalar(select(WaContact.id).where(WaContact.tenant_id == tenant_id, WaContact.state["was"].astext == phone).limit(1))
+    mine = Lead.id.in_(linked) if inherited else Lead.id.in_(linked) | (Lead.phone == phone)
+    return _choose(db, list(db.scalars(select(Lead).where(Lead.tenant_id == tenant_id, Lead.archived_at.is_(None), mine))), linked)
 
 
-def _absorb(db: Session, tenant_id: uuid.UUID, lead: Lead | None, extra_id: str, phone: str | None) -> Lead | None:
-    """WhatsApp mostró que dos conversaciones eran de la misma persona y cada una tenía su lead. Sigue `lead`, con los datos que solo
+def _join_leads(db: Session, contact: WaContact, extra_id: str) -> None:
+    """WhatsApp mostró que dos conversaciones eran de la misma persona y cada una tenía su lead. Sigue uno, con los datos que solo
     traía el otro; el otro queda con una nota y el salón decide si lo archiva."""
-    extra = db.get(Lead, uuid.UUID(extra_id))
-    if extra is None or extra.tenant_id != tenant_id or extra.archived_at is not None or extra is lead:
-        return lead
+    both = list(db.scalars(select(Lead).where(Lead.id.in_({contact.lead_id, uuid.UUID(extra_id)} - {None}),
+                                              Lead.tenant_id == contact.tenant_id, Lead.archived_at.is_(None))))
+    lead = _choose(db, both, {contact.lead_id})
     if lead is None:
-        extra.phone = extra.phone or phone
-        return extra
-    if not has_current_event(db, lead):
-        for field in ("event_type", "guest_count", "tentative_date", "budget"):
-            if getattr(lead, field) is None:
-                setattr(lead, field, getattr(extra, field))
-    names = [" ".join(filter(None, (x.first_name, x.last_name))) for x in (lead, extra)]
-    log(db, lead, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[1]}»; sus dos conversaciones quedaron aquí")
-    log(db, extra, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[0]}», donde sigue su conversación; este se puede archivar")
-    return lead
+        return
+    contact.lead_id = lead.id
+    for extra in both:
+        extra.phone = extra.phone or contact.phone
+        if extra is lead:
+            continue
+        if not has_current_event(db, lead):
+            for field in ("event_type", "guest_count", "tentative_date", "budget"):
+                if getattr(lead, field) is None:
+                    setattr(lead, field, getattr(extra, field))
+        names = [" ".join(filter(None, (x.first_name, x.last_name))) for x in (lead, extra)]
+        empty = db.scalar(select(Quotation.id).where(Quotation.lead_id == extra.id).limit(1)) is None
+        log(db, lead, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[1]}»; sus dos conversaciones quedaron aquí")
+        log(db, extra, None, "UPDATED", f"{BOT}: es la misma persona que el lead «{names[0]}», donde sigue su conversación"
+                                        + ("; este se puede archivar" if empty else ""))
+
+
+def _change_number(db: Session, contact: WaContact, previous: str) -> None:
+    """Esa persona escribe desde otro número: se cambia en sus leads y en sus invitaciones, para que el salón no le escriba a quien
+    hoy tenga el anterior."""
+    of_others = select(WaContact.lead_id).where(WaContact.tenant_id == contact.tenant_id, WaContact.id != contact.id, WaContact.lead_id.is_not(None))
+    for lead in db.scalars(select(Lead).where(Lead.tenant_id == contact.tenant_id, Lead.phone == previous,
+                                              (Lead.id == contact.lead_id) | Lead.id.not_in(of_others))):
+        lead.phone = contact.phone
+        log(db, lead, None, "UPDATED", f"{BOT}: cambió de número de WhatsApp; se actualizó su teléfono")
+    events = select(Event.id).where(Event.tenant_id == contact.tenant_id)
+    already = select(Guest.event_id).where(Guest.phone == contact.phone)
+    db.execute(update(Guest).where(Guest.phone == previous, Guest.event_id.in_(events), Guest.event_id.not_in(already)).values(phone=contact.phone)
+               .execution_options(synchronize_session=False))
+
+
+@internal.post("/settle-contact")
+async def settle_contact(request: Request, db: Session = Depends(get_db)):
+    """P-38: lo que WhatsApp enseñó de un contacto. `previous_phone`: cambió de número. `merged_lead_id`: eran dos conversaciones de la
+    misma persona, cada una con su lead. Un reintento deja los mismos datos."""
+    body = await signed_body(request)
+    tenant = _tenant(db, body["tenant_id"])
+    args = body["args"]
+    contact = db.scalar(select(WaContact).where(WaContact.id == uuid.UUID(args["contact_id"]), WaContact.tenant_id == tenant.id).with_for_update())
+    if contact is None:  # se juntó con otro mientras tanto: el aviso va con el que quedó
+        return {"ok": True}
+    if args.get("previous_phone") and contact.phone and contact.phone != args["previous_phone"]:
+        _change_number(db, contact, args["previous_phone"])
+    if args.get("merged_lead_id"):
+        _join_leads(db, contact, args["merged_lead_id"])
+    db.commit()
+    return {"ok": True}
 
 
 @internal.post("/find-or-create-lead")
@@ -150,8 +199,6 @@ async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
         if contact is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Falta el teléfono o el contacto")
         lead = db.scalar(select(Lead).where(Lead.id == contact.lead_id, Lead.archived_at.is_(None)))
-    if body.get("merged_lead_id"):
-        lead = _absorb(db, tenant.id, lead, body["merged_lead_id"], phone)
     if lead is None:
         lead = Lead(tenant_id=tenant.id, phone=phone, first_name=(args.get("first_name") or "Contacto de WhatsApp")[:200],
                     stage=LeadStage.NEW, source=LeadSource.WHATSAPP)

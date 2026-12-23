@@ -3,6 +3,7 @@ import httpx
 import pytest
 
 from app import modules
+from app.clock import now_utc
 from app.models import AIRenderCache, Lead, Quotation, QuotationStatus, UserRole, WaContact
 from app.routers import whatsapp, whatsapp_portal
 
@@ -29,8 +30,8 @@ def env(client, make_user, db, monkeypatch):
     lead_b = Lead(tenant_id=tid, first_name="Beto", phone=PHONE_B)
     db.add_all([lead_a, lead_b])
     db.flush()
-    db.add_all([WaContact(tenant_id=tid, channel_id=channel.id, phone=PHONE_A, lead_id=lead_a.id),
-                WaContact(tenant_id=tid, channel_id=channel.id, phone=PHONE_B, lead_id=lead_b.id)])
+    db.add_all([WaContact(tenant_id=tid, channel_id=channel.id, phone=PHONE_A, lead_id=lead_a.id, last_inbound_at=now_utc()),
+                WaContact(tenant_id=tid, channel_id=channel.id, phone=PHONE_B, lead_id=lead_b.id, last_inbound_at=now_utc())])
     quotation = Quotation(tenant_id=tid, lead_id=lead_a.id, quote_number="COT-0001", status=QuotationStatus.SENT)
     render = AIRenderCache(selected_items_json={}, rendered_image_url="s3://salon-fotos/renders/listo.jpg", tenant_id=tid, cache_key="k",
                            lighting_preset="WARM", status="DONE")

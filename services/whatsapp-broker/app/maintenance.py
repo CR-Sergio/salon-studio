@@ -10,7 +10,7 @@ from datetime import datetime
 
 from sqlalchemy import delete, func, select
 
-from app import core_client, outbound
+from app import core_client, identity, outbound
 from app.config import MAINTENANCE_SECONDS
 from app.db import bot_turns, contacts, engine, messages
 
@@ -31,7 +31,7 @@ def forget(tenant_id: str, phone: str, cutoff: datetime) -> None:
     """P-45 · fase 2: borra la conversación de un teléfono hasta el corte, y el contacto si quedó vacío. Un contacto que se
     volvió lead después de que el core-api eligió se respeta (Q35)."""
     with engine.begin() as conn:
-        rows = conn.execute(select(contacts.c.id).where(contacts.c.tenant_id == uuid.UUID(tenant_id), contacts.c.phone == phone,
+        rows = conn.execute(select(contacts.c.id).where(contacts.c.tenant_id == uuid.UUID(tenant_id), func.coalesce(contacts.c.phone, contacts.c.state[identity.WAS].astext) == phone,
                                                         contacts.c.lead_id.is_(None)).with_for_update()).scalars().all()
         for contact_id in rows:
             old = select(messages.c.id).where(messages.c.contact_id == contact_id, messages.c.created_at <= cutoff)

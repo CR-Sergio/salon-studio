@@ -26,7 +26,7 @@ from app.identity import Sender
 
 log = logging.getLogger("broker.webhook")
 OUT_STATUS = {"sent": "SENT", "delivered": "DELIVERED", "read": "READ", "failed": "FAILED"}
-PASSED = {"SENT": ("DELIVERED", "READ"), "DELIVERED": ("READ",)}  # Meta no garantiza el orden: un aviso atrasado no retrocede el mensaje
+PASSED = {"SENT": ("DELIVERED", "READ", "FAILED"), "DELIVERED": ("READ",)}  # Meta no garantiza el orden: un aviso atrasado no retrocede el mensaje
 
 
 class Rejected(Exception):
@@ -177,7 +177,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                 if value.get("statuses"):  # aquí Meta junta el teléfono al que se escribió con el identificador de esa persona
                     for c in value.get("contacts", []):
                         if e164(c.get("wa_id")) and c.get("user_id"):
-                            identity.find(conn, channel, Sender(e164(c["wa_id"]), c["user_id"]))
+                            identity.find(conn, channel, Sender(e164(c["wa_id"]), c["user_id"]), wrote=False)
                 for st in value.get("statuses", []):
                     status = OUT_STATUS.get(st.get("status"))
                     if status:
