@@ -74,11 +74,17 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
   const base = `/whatsapp/leads/${leadId}/conversation`;
   const [conv, setConv] = useState<Conversation | null>(null);
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(""); // la última consulta falló; se quita en cuanto una sale bien
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
-    api<Conversation>(base).then(setConv).catch((e) => setError(e.message));
+    api<Conversation>(base)
+      .then((c) => {
+        setConv(c);
+        setOffline("");
+      })
+      .catch((e) => setOffline(e.message));
   }, [base]);
   useEffect(() => {
     load();
@@ -142,7 +148,7 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
         {conv?.messages.map((m) => <Bubble key={m.id} m={m} contactName={conv.contact_name || leadName} />)}
       </div>
 
-      {error && <p role="alert" className="mx-4 mt-2 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {(error || offline) && <p role="alert" className="mx-4 mt-2 rounded-control bg-error-bg px-3 py-2 text-error">{error || offline}</p>}
       {conv?.mode && !readOnly && (
         <form onSubmit={send} className="space-y-2 border-t border-outline p-4">
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4096} disabled={!human || busy}
