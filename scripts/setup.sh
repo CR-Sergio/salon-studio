@@ -4,7 +4,7 @@
 #   1. .env a partir de .env.example, con secretos de desarrollo generados (nunca toca un .env existente).
 #   2. Un .venv por servicio con requirements-dev.lock (Python 3.11, como los Dockerfile; scripts/lock.sh lo genera).
 #   3. PostgreSQL 16 + PostGIS + pgvector en 127.0.0.1:5433 y Redis en 6379 (scripts/deps.sh).
-#   4. apps/web: npm ci y Chromium de Playwright.
+#   4. apps/web y apps/mobile: npm ci; Chromium de Playwright.
 # Uso: bash scripts/setup.sh
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -61,11 +61,13 @@ done
 say "PostgreSQL y Redis"
 bash scripts/deps.sh up
 
-say "Web"
+say "Web y app móvil"
 # npm ci borra node_modules: solo se corre cuando package-lock.json cambió desde la última instalación.
-if [ ! -f apps/web/node_modules/.package-lock.json ] || [ apps/web/package-lock.json -nt apps/web/node_modules/.package-lock.json ]; then
-  npm ci --prefix apps/web --no-audit --no-fund
-fi
+for app in apps/web apps/mobile; do
+  if [ ! -f "$app/node_modules/.package-lock.json" ] || [ "$app/package-lock.json" -nt "$app/node_modules/.package-lock.json" ]; then
+    npm ci --prefix "$app" --no-audit --no-fund
+  fi
+done
 # Chromium de Playwright. Si la red bloquea su descarga (VM de Claude), las pruebas usan el Chromium que ya traiga la
 # máquina en $PLAYWRIGHT_BROWSERS_PATH (lib.sh: pw_chromium).
 pw_flags=""; [ "$(uname -s)" = Linux ] && pw_flags="--with-deps"   # --with-deps usa sudo si no es root
@@ -74,6 +76,6 @@ if ! (cd apps/web && npx playwright install $pw_flags chromium) >"$ROOT/.verify-
   [ -n "$fallback" ] || { tail -5 "$ROOT/.verify-run/playwright-install.log"; die "No se pudo instalar Chromium de Playwright."; }
   echo "Descarga de Chromium bloqueada; se usa $fallback"
 fi
-echo "apps/web listo"
+echo "apps/web y apps/mobile listos"
 
 say "Listo. Siguiente: bash scripts/check.sh"
