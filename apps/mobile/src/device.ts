@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 import { createStore, type Ports, type Storage } from "./door/store.ts";
 
+if (!__DEV__ && !process.env.EXPO_PUBLIC_API_URL) throw new Error("Falta EXPO_PUBLIC_API_URL: la app instalada no sabría a qué servidor llamar");
 const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 const TIMEOUT_MS = 12_000; // en la puerta, una red lenta cuenta como sin red
 

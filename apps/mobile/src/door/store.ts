@@ -39,6 +39,8 @@ const DOOR = "door:";
 const ROWS_PER_CHUNK = 500; // Android lee de su base en renglones de 2 MB como máximo
 const BATCH = 200; // el máximo de CheckInsIn
 const KEEP_DAYS = 3;
+const FRESH_MS = 1_500; // lo que se espera al servidor antes de dejar pasar a alguien
+const STALE: Reply = { status: -1, body: null }; // contestó a una sesión que ya no es la de este teléfono
 const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], rejected: [], connection: "ONLINE", refusal: "", lastSync: null };
 
 const parse = <T>(text: string | null, fallback: T): T => (text === null ? fallback : (JSON.parse(text) as T));
@@ -56,6 +58,7 @@ export function createStore(ports: Ports) {
   let running: Promise<void> | null = null;
   let writes: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
+  const known = new Map<string, Door>(); // la lista más nueva que contestó el servidor, por evento
 
   const put = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
   const now = () => new Date(ports.now() + skew);
@@ -65,6 +68,11 @@ export function createStore(ports: Ports) {
     writes = run.catch(() => undefined);
     return run;
   };
+  async function ask(method: string, path: string, body?: unknown): Promise<Reply> {
+    const session = token;
+    const reply = await ports.request(method, path, session, body);
+    return session === token ? reply : STALE;
+  }
   const queueRow = (): [string, string][] => [[K.queue, JSON.stringify(state.queue)], [K.rejected, JSON.stringify(state.rejected)]];
 
   async function saveDoor(door: Door) {
@@ -73,11 +81,14 @@ export function createStore(ports: Ports) {
     const at = now().toISOString();
     syncs = { ...syncs, [door.event.id]: at };
     if (state.door?.event.id === door.event.id) put({ door, lastSync: at });
+    const prefix = `${DOOR}${door.event.id}:`;
+    const left = (await ports.storage.keys()).filter((k) => k.startsWith(prefix) && Number(k.slice(prefix.length)) >= chunks.length);
     await write(() => [
       ...chunks.map((c, i): [string, string] => [`${DOOR}${door.event.id}:${i}`, JSON.stringify(c)]),
       [`${DOOR}${door.event.id}`, JSON.stringify({ ...meta, chunks: chunks.length })],
       [K.skew, String(skew)], [K.syncs, JSON.stringify(syncs)],
     ]);
+    if (left.length) await ports.storage.remove(left);
   }
 
   async function loadDoor(eventId: string): Promise<Door | null> {
@@ -90,7 +101,7 @@ export function createStore(ports: Ports) {
 
   /** Datos de invitados fuera del teléfono: listas de eventos que ya pasaron y no deben nada. */
   async function forgetOldDoors(all = false) {
-    const limit = new Date(ports.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const limit = new Date(now().getTime() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
     const keys = (await ports.storage.keys()).filter((k) => k.startsWith(DOOR));
     const old = new Set<string>();
     for (const key of keys.filter((k) => k.split(":").length === 2)) {
@@ -99,11 +110,21 @@ export function createStore(ports: Ports) {
       if ((all || !meta || meta.event.event_date < limit) && !state.queue.some((e) => e.event_id === id)) old.add(id);
     }
     const gone = keys.filter((k) => old.has(k.split(":")[1]!));
+    old.forEach((id) => known.delete(id));
     if (gone.length) await ports.storage.remove(gone);
+  }
+
+  /** Lo que vio la cuenta anterior. La cola se queda: son entradas que el salón todavía no recibe. */
+  async function forgetPeople() {
+    put({ events: [], door: null, gate: "", rejected: [], lastSync: null });
+    await write(queueRow);
+    await ports.storage.remove([K.events, K.gate]);
+    await forgetOldDoors(true);
   }
 
   /** Traduce la respuesta a estado de conexión; true si sirve. */
   function heard({ status, body }: Reply): boolean {
+    if (status === STALE.status) return false;
     if (status >= 200 && status < 300) { put({ connection: "ONLINE", refusal: "" }); return true; }
     if (status === 401) put({ connection: "SIGNED_OUT" });
     else if (status === 0 || status >= 500 || status === 429) put({ connection: "OFFLINE" });
@@ -111,7 +132,11 @@ export function createStore(ports: Ports) {
     return false;
   }
 
+  /** Dos respuestas pueden llegar en desorden: la más vieja se tira, o quitaría entradas que ya se vieron. */
   async function received(door: Door, askedAt: number) {
+    const have = known.get(door.event.id);
+    if (have && Date.parse(door.generated_at) < Date.parse(have.generated_at)) return;
+    known.set(door.event.id, door);
     skew = Date.parse(door.generated_at) - Math.round((askedAt + ports.now()) / 2);
     await saveDoor(door);
   }
@@ -121,13 +146,14 @@ export function createStore(ports: Ports) {
       const batch = state.queue.filter((e) => e.event_id === eventId).slice(0, BATCH);
       if (!batch.length) return true;
       const askedAt = ports.now();
-      const reply = await ports.request("POST", `/events/${eventId}/check-ins`, token, { device_id: device, entries: batch.map(({ event_id: _, ...e }) => e) });
+      const reply = await ask("POST", `/events/${eventId}/check-ins`, { device_id: device, entries: batch.map(({ event_id: _, ...e }) => e) });
       if (!heard(reply)) return false;
       const { results, door } = reply.body as { results: { id: string; status: "SAVED" | "REJECTED"; reason: string | null }[]; door: Door };
       const answered = new Map(results.map((r) => [r.id, r]));
       if (!batch.some((e) => answered.has(e.id))) return false;
+      const guests = (known.get(eventId) ?? (await loadDoor(eventId)))?.guests;
       const refused = batch.filter((e) => answered.get(e.id)?.status === "REJECTED").map((entry): Rejected => ({
-        entry, reason: answered.get(entry.id)!.reason ?? "", name: state.door?.guests.find((g) => g.id === entry.guest_id)?.name ?? "",
+        entry, reason: answered.get(entry.id)!.reason ?? "", name: guests?.find((g) => g.id === entry.guest_id)?.name ?? "",
       }));
       await received(door, askedAt); // primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
       put({ queue: state.queue.filter((e) => !answered.has(e.id)), rejected: [...state.rejected, ...refused] });
@@ -142,9 +168,19 @@ export function createStore(ports: Ports) {
     for (const id of owing) if (!(await push(id)) && state.connection !== "REFUSED") return;
     if (open && !owing.includes(open)) {
       const askedAt = ports.now();
-      const reply = await ports.request("GET", `/events/${open}/door`, token);
+      const reply = await ask("GET", `/events/${open}/door`);
       if (heard(reply)) await received(reply.body as Door, askedAt);
     }
+    if (!open) await loadEvents();
+  }
+
+  async function loadEvents() {
+    const reply = await ask("GET", "/events");
+    if (!heard(reply)) return;
+    const events = (reply.body as EventInfo[]).filter((e) => e.status === "CONFIRMED").sort((a, b) => a.event_date.localeCompare(b.event_date));
+    put({ events });
+    await write(() => [[K.events, JSON.stringify(events)]]);
+    await forgetOldDoors();
   }
 
   const store = {
@@ -178,7 +214,7 @@ export function createStore(ports: Ports) {
       if (!tenant?.modules.includes("CHECKIN_QR")) return "El check-in con QR no está en el plan de tu salón";
       token = session;
       const user = { email: email.trim().toLowerCase(), name: full_name };
-      if (state.user && state.user.email !== user.email) await forgetOldDoors(true); // otra persona, quizá de otro salón
+      if (state.user && state.user.email !== user.email) await forgetPeople(); // otra persona, quizá de otro salón
       await ports.secret.set(K.token, session);
       await ports.storage.set([[K.user, JSON.stringify(user)]]);
       put({ user, connection: "ONLINE", refusal: "" });
@@ -188,30 +224,25 @@ export function createStore(ports: Ports) {
     async signOut() {
       token = null;
       await ports.secret.remove(K.token);
-      await ports.storage.remove([K.user, K.events, K.gate]);
-      put({ user: null, events: [], door: null, gate: "", connection: "SIGNED_OUT" });
-      await forgetOldDoors(true);
-    },
-
-    async loadEvents() {
-      const reply = await ports.request("GET", "/events", token);
-      if (!heard(reply)) return;
-      const events = (reply.body as EventInfo[]).filter((e) => e.status === "CONFIRMED").sort((a, b) => a.event_date.localeCompare(b.event_date));
-      put({ events });
-      await write(() => [[K.events, JSON.stringify(events)]]);
+      await ports.storage.remove([K.user]);
+      put({ user: null, connection: "SIGNED_OUT" });
+      await forgetPeople();
     },
 
     /** Baja la lista; sin red usa la que ya estaba. Devuelve el motivo si no hay ninguna. */
     async openDoor(eventId: string, gate: string): Promise<string | null> {
-      const saved = await loadDoor(eventId);
       const askedAt = ports.now();
-      const reply = await ports.request("GET", `/events/${eventId}/door`, token);
-      const fresh = heard(reply) ? (reply.body as Door) : null;
-      const door = fresh ?? saved;
+      const reply = await ask("GET", `/events/${eventId}/door`);
+      try {
+        if (heard(reply)) await received(reply.body as Door, askedAt);
+      } catch {
+        known.delete(eventId);
+        return "Este teléfono no tiene espacio para guardar la lista. Libera espacio y vuelve a intentar.";
+      }
+      const door = known.get(eventId) ?? (await loadDoor(eventId));
       if (!door) return state.connection === "OFFLINE" ? "Sin conexión, y este teléfono todavía no baja la lista de este evento." : state.refusal || "Vuelve a entrar para bajar la lista.";
-      put({ door, gate, lastSync: syncs[eventId] ?? null });
-      await write(() => [[K.gate, gate]]);
-      if (fresh) await received(fresh, askedAt);
+      put({ door: known.get(eventId) ?? door, gate, lastSync: syncs[eventId] ?? null });
+      await write(() => [[K.gate, gate]]).catch(() => undefined);
       return null;
     },
 
@@ -233,6 +264,15 @@ export function createStore(ports: Ports) {
         return "NOT_STORED";
       }
       return "SAVED";
+    },
+
+    /** Con red, trae lo que registraron las otras puertas antes de dejar pasar. Si no contesta a tiempo, decide la lista del teléfono. */
+    async refresh(): Promise<void> {
+      if (state.connection !== "ONLINE") return;
+      const latest = (running ?? Promise.resolve()).then(() => store.sync()); // la que ya corría pudo preguntar antes
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([latest, new Promise<void>((done) => { timer = setTimeout(done, FRESH_MS); })]);
+      clearTimeout(timer);
     },
 
     /** Una a la vez: quien llega mientras otra corre espera a esa misma. */

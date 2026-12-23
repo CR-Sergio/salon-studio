@@ -4,6 +4,7 @@ import { store } from "../device";
 import { type EventInfo, showDate } from "../door/door.ts";
 import type { State } from "../door/store.ts";
 import { Button, Icon, S, T } from "./kit";
+import { SyncStatus } from "./SyncStatus";
 import { C } from "./theme.ts";
 
 const today = () => { const d = store.now(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
@@ -20,7 +21,7 @@ export function Events({ state }: { state: State }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => { void store.loadEvents(); }, []);
+  useEffect(() => { void store.sync(); }, []);
   const events = nearest(state.events);
   const event = events.find((e) => e.id === chosen) ?? events[0];
 
@@ -45,6 +46,7 @@ export function Events({ state }: { state: State }) {
           <Button label="Quedarme" tone="light" onPress={() => setLeaving(false)} />
         </View>
       )}
+      {(state.connection !== "ONLINE" || state.queue.length > 0 || state.rejected.length > 0) && <SyncStatus state={state} />}
       {events.length === 0 && <T color={C.soft}>{state.connection === "OFFLINE" ? "Sin conexión: conéctate una vez para bajar tus eventos." : "No hay eventos confirmados."}</T>}
       <View accessibilityRole="radiogroup" accessibilityLabel="Evento" style={{ gap: 10 }}>
         {events.map((e) => {

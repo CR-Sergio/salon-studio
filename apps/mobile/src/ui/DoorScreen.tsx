@@ -1,6 +1,6 @@
 import { useKeepAwake } from "expo-keep-awake";
-import { useEffect, useMemo, useState } from "react";
-import { AppState, BackHandler, ScrollView, Vibration, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, ScrollView, Vibration, View } from "react-native";
 import { store } from "../device";
 import { type Arrival, arrivals, doorIsOpen, scan, showDate } from "../door/door.ts";
 import type { State } from "../door/store.ts";
@@ -11,21 +11,15 @@ import { type Outcome, Result } from "./Result";
 import { Scanner } from "./Scanner";
 import { C } from "./theme.ts";
 
-const SYNC_MS = 15_000;
-
 export function DoorScreen({ state }: { state: State }) {
   useKeepAwake();
   const [tab, setTab] = useState<"SCAN" | "LIST">("SCAN");
   const [searching, setSearching] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
   const door = state.door!;
   const list = useMemo(() => arrivals(door, state.queue), [door, state.queue]);
-
-  useEffect(() => {
-    const timer = setInterval(() => void store.sync(), SYNC_MS);
-    const active = AppState.addEventListener("change", (s) => { if (s === "active") void store.sync(); });
-    return () => { clearInterval(timer); active.remove(); };
-  }, []);
 
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -41,21 +35,47 @@ export function DoorScreen({ state }: { state: State }) {
     setOutcome(next);
   }
 
-  async function enter(guestId: string, people: number, method: "QR" | "MANUAL") {
-    const r = await store.enter(guestId, people, method);
-    show(r === "SAVED" ? { kind: "IN", guestId, people } : r === "FULL" ? { kind: "USED", guestId } : { kind: r });
-    void store.sync();
+  /** Uno a la vez: mientras se registra, ni otra lectura ni otro toque cuentan. */
+  async function alone(work: () => Promise<void>) {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    await work().finally(() => { working.current = false; setBusy(false); });
   }
 
-  function onCode(text: string) {
-    const r = scan(door, list, text);
-    if (r.kind === "INVALID") return show(r);
-    const guestId = r.arrival.guest.id;
-    if (r.kind === "USED") return show({ kind: "USED", guestId });
-    if (!doorIsOpen(door, store.now())) return show({ kind: "CLOSED" });
-    if (r.arrival.guest.party_size === 1) void enter(guestId, 1, "QR");
-    else show({ kind: "ASK", guestId, method: "QR" });
+  async function register(guestId: string, people: number, method: "QR" | "MANUAL") {
+    const r = await store.enter(guestId, people, method);
+    void store.sync();
+    if (r === "SAVED") return show({ kind: "IN", guestId, people });
+    if (r !== "FULL") return show({ kind: r });
+    const { door: current, queue } = store.getState();
+    const left = current ? arrivals(current, queue).find((a) => a.guest.id === guestId)?.remaining ?? 0 : 0;
+    show(left ? { kind: "ASK", guestId, method, changed: true } : { kind: "USED", guestId });
   }
+
+  const enter = (guestId: string, people: number, method: "QR" | "MANUAL") => void alone(async () => {
+    await store.refresh();
+    await register(guestId, people, method);
+  });
+
+  // Lee del store: la cámara web se queda con la primera función que recibe
+  function look(text: string) {
+    const { door: current, queue } = store.getState();
+    return current && { current, r: scan(current, arrivals(current, queue), text) };
+  }
+
+  const onCode = (text: string) => void alone(async () => {
+    if (look(text)?.r.kind === "VALID") await store.refresh();
+    const seen = look(text);
+    if (!seen) return;
+    const { current, r } = seen;
+    if (r.kind === "INVALID") return show(r);
+    const { guest } = r.arrival;
+    if (r.kind === "USED") return show({ kind: "USED", guestId: guest.id });
+    if (!doorIsOpen(current, store.now())) return show({ kind: "CLOSED" });
+    if (guest.party_size === 1) await register(guest.id, 1, "QR");
+    else show({ kind: "ASK", guestId: guest.id, method: "QR" });
+  });
 
   const onManual = (a: Arrival) => (doorIsOpen(door, store.now()) ? show({ kind: "ASK", guestId: a.guest.id, method: "MANUAL" }) : show({ kind: "CLOSED" }));
   const toSearch = () => { setOutcome(null); setSearching(true); setTab("LIST"); };
@@ -67,7 +87,7 @@ export function DoorScreen({ state }: { state: State }) {
         <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
           <DoorHeader state={state} />
           {early && <Notice text={`El evento es el ${showDate(door.event.event_date)}. Puedes probar los pases, pero no se registran entradas hasta ese día.`} />}
-          <Scanner list={list} paused={outcome !== null} onCode={onCode} onSearch={toSearch} />
+          <Scanner list={list} paused={outcome !== null || busy} checking={busy} onCode={onCode} onSearch={toSearch} />
         </ScrollView>
       ) : (
         <View style={{ flex: 1 }}>
@@ -79,7 +99,7 @@ export function DoorScreen({ state }: { state: State }) {
         <Button label="Escanear" icon="qr-code-scanner" tone={tab === "SCAN" ? "gold" : "dark"} selected={tab === "SCAN"} onPress={() => setTab("SCAN")} style={{ flex: 1 }} />
         <Button label="Llegadas" icon="fact-check" tone={tab === "LIST" ? "gold" : "dark"} selected={tab === "LIST"} onPress={() => { setSearching(false); setTab("LIST"); }} style={{ flex: 1 }} />
       </View>
-      {outcome && <Result outcome={outcome} state={state} list={list} onEnter={enter} onSearch={toSearch} onNext={() => setOutcome(null)} />}
+      {outcome && <Result outcome={outcome} busy={busy} state={state} list={list} onEnter={enter} onSearch={toSearch} onNext={() => setOutcome(null)} />}
     </View>
   );
 }

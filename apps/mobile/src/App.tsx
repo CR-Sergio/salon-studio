@@ -6,7 +6,7 @@ import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useSyncExternalStore } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { store } from "./device";
 import { DoorScreen } from "./ui/DoorScreen";
@@ -14,11 +14,18 @@ import { Events } from "./ui/Events";
 import { SignIn } from "./ui/SignIn";
 import { C } from "./ui/theme.ts";
 
+const SYNC_MS = 15_000;
+
 // Recepción (SRS §6 Fase 4; Operativo §2.5; mockups D01-D03): entrar → elegir evento y puerta → escanear.
 export default function App() {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const [fonts] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlayfairDisplay_700Bold, ...MaterialIcons.font });
-  useEffect(() => { void store.start().then(() => store.sync()); }, []);
+  useEffect(() => {
+    void store.start().then(() => store.sync());
+    const timer = setInterval(() => void store.sync(), SYNC_MS);
+    const active = AppState.addEventListener("change", (s) => { if (s === "active") void store.sync(); });
+    return () => { clearInterval(timer); active.remove(); };
+  }, []);
   if (!state.ready || !fonts) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return (
     <SafeAreaProvider>

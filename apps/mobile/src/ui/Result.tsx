@@ -7,7 +7,7 @@ import { Button, Icon, passes, people, S, T } from "./kit";
 import { C } from "./theme.ts";
 
 export type Outcome =
-  | { kind: "ASK"; guestId: string; method: "QR" | "MANUAL" } // falta decir cuántos entran
+  | { kind: "ASK"; guestId: string; method: "QR" | "MANUAL"; changed?: boolean } // falta decir cuántos entran
   | { kind: "IN"; guestId: string; people: number }
   | { kind: "USED"; guestId: string }
   | { kind: "INVALID"; reason: "FORMAT" | "SIGNATURE" | "OTHER_EVENT" | "NOT_CONFIRMED" }
@@ -22,20 +22,20 @@ const WHY = {
 } as const;
 
 // D02 · resultado del escaneo
-export function Result({ outcome, state, list, onEnter, onNext, onSearch }: {
-  outcome: Outcome; state: State; list: Arrival[]; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void; onNext: () => void; onSearch: () => void;
+export function Result({ outcome, busy, state, list, onEnter, onNext, onSearch }: {
+  outcome: Outcome; busy: boolean; state: State; list: Arrival[]; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void; onNext: () => void; onSearch: () => void;
 }) {
   const door = state.door!;
   const arrival = "guestId" in outcome ? list.find((a) => a.guest.id === outcome.guestId) : undefined;
   const good = outcome.kind === "ASK" || outcome.kind === "IN";
   return (
-    <Modal animationType="fade" onRequestClose={onNext}>
+    <Modal animationType="fade" onRequestClose={() => { if (!busy) onNext(); }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: good ? C.validDark : C.invalidDark }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 20, gap: 14 }} testID={`resultado-${outcome.kind}`}>
           <View><T size={13} bold color={C.soft} lines={1}>{door.event.title}</T><T bold>{state.gate}</T></View>
-          {good && arrival ? <Admitted key={outcome.kind} arrival={arrival} outcome={outcome} onEnter={onEnter} /> : <Denied outcome={outcome} arrival={arrival} state={state} />}
+          {good && arrival ? <Admitted key={outcome.kind} arrival={arrival} outcome={outcome} busy={busy} onEnter={onEnter} /> : <Denied outcome={outcome} arrival={arrival} state={state} />}
           <View style={{ flex: 1 }} />
-          {outcome.kind === "ASK" ? <Button label="Cancelar" tone="outline" onPress={onNext} /> : <Button label="Siguiente invitado" icon="qr-code-scanner" tone="white" onPress={onNext} />}
+          {outcome.kind === "ASK" ? <Button label="Cancelar" tone="outline" disabled={busy} onPress={onNext} /> : <Button label="Siguiente invitado" icon="qr-code-scanner" tone="white" onPress={onNext} />}
           {!good && <Button label="Buscar por nombre" icon="person-search" tone="outline" onPress={onSearch} />}
           {!good && door.contact_phone && <Button label="Llamar al salón" icon="call" tone="outline" onPress={() => void Linking.openURL(`tel:${door.contact_phone}`)} />}
         </ScrollView>
@@ -51,10 +51,14 @@ const Badge = ({ icon, color, text }: { icon: "check" | "block"; color: string; 
   </View>
 );
 
-function Admitted({ arrival, outcome, onEnter }: { arrival: Arrival; outcome: Extract<Outcome, { kind: "ASK" | "IN" }>; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void }) {
+const Alert = ({ title, text }: { title: string; text: string }) => (
+  <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14 }}><T bold color={C.goldInk}>{title}</T><T color={C.goldInk}>{text}</T></View>
+);
+
+function Admitted({ arrival, outcome, busy, onEnter }: { arrival: Arrival; busy: boolean; outcome: Extract<Outcome, { kind: "ASK" | "IN" }>; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void }) {
   const { guest, entered, remaining } = arrival;
-  const [n, setN] = useState(Math.max(1, remaining));
-  const [sent, setSent] = useState(false);
+  const [chosen, setN] = useState(remaining);
+  const n = Math.max(1, Math.min(chosen, remaining)); // otra puerta pudo registrar a alguien mientras se elegía
   const asking = outcome.kind === "ASK";
   return (
     <>
@@ -63,11 +67,10 @@ function Admitted({ arrival, outcome, onEnter }: { arrival: Arrival; outcome: Ex
         <T bold size={28} center heading>{asking ? guest.name : `¡Bienvenidos, ${guest.name}!`}</T>
         <T center color={C.soft}>{[guest.group, passes(guest.party_size)].filter(Boolean).join(" · ")}</T>
       </View>
+      {!asking && entered > guest.party_size && <Alert title="Entraron más personas que pases" text={`Este pase también se usó en otra puerta: van ${entered} de ${guest.party_size}. Llama al salón.`} />}
+      {asking && outcome.changed && <Alert title="Alguien más entró con este pase" text="Otra puerta acaba de registrar entradas. Revisa cuántos lugares quedan." />}
       {asking && guest.rsvp_status !== "CONFIRMED" && (
-        <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14 }}>
-          <T bold color={C.goldInk}>{guest.rsvp_status === "DECLINED" ? "Avisó que no asistiría" : "No ha confirmado su asistencia"}</T>
-          <T color={C.goldInk}>Registra la entrada solo si el anfitrión o el salón lo autoriza.</T>
-        </View>
+        <Alert title={guest.rsvp_status === "DECLINED" ? "Avisó que no asistiría" : "No ha confirmado su asistencia"} text="Registra la entrada solo si el anfitrión o el salón lo autoriza." />
       )}
       {asking && (
         <View style={[S.panel, { backgroundColor: "rgba(0,0,0,0.25)", gap: 12 }]}>
@@ -77,7 +80,7 @@ function Admitted({ arrival, outcome, onEnter }: { arrival: Arrival; outcome: Ex
             <T testID="cuantos" bold size={40} style={{ minWidth: 56, textAlign: "center" }}>{n}</T>
             <Button label="+" name="Uno más" tone="white" onPress={() => setN(n + 1)} disabled={n >= remaining} style={{ width: 64 }} />
           </View>
-          <Button label={`Registrar ${people(n)}`} icon="how-to-reg" tone="white" disabled={sent} onPress={() => { setSent(true); onEnter(guest.id, n, outcome.method); }} />
+          <Button label={`Registrar ${people(n)}`} icon="how-to-reg" tone="white" disabled={busy || remaining === 0} onPress={() => onEnter(guest.id, n, outcome.method)} />
         </View>
       )}
       <View style={[S.panel, { backgroundColor: "rgba(255,255,255,0.12)", borderColor: "rgba(255,255,255,0.35)", alignItems: "center", gap: 6 }]}>

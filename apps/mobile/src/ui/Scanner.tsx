@@ -6,7 +6,7 @@ import { Button, Icon, people, S, T } from "./kit";
 import { C } from "./theme.ts";
 
 // D01 · escáner
-export function Scanner({ list, paused, onCode, onSearch }: { list: Arrival[]; paused: boolean; onCode: (text: string) => void; onSearch: () => void }) {
+export function Scanner({ list, paused, checking, onCode, onSearch }: { list: Arrival[]; paused: boolean; checking: boolean; onCode: (text: string) => void; onSearch: () => void }) {
   const [permission, ask] = useCameraPermissions();
   const [torch, setTorch] = useState(false);
   const [failed, setFailed] = useState("");
@@ -35,7 +35,7 @@ export function Scanner({ list, paused, onCode, onSearch }: { list: Arrival[]; p
             <CameraView style={StyleSheet.absoluteFill} facing="back" enableTorch={torch} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onMountError={(e) => setFailed(e.message)}
               onBarcodeScanned={paused ? undefined : ({ data }) => { if (!seen.current) { seen.current = true; onCode(data); } }} />
             <View pointerEvents="none" style={Q.guide} />
-            <View pointerEvents="none" style={Q.hint}><Icon name="center-focus-strong" size={18} color={C.goldSoft} /><T bold size={14}>Apunta al código QR del invitado</T></View>
+            <View pointerEvents="none" style={Q.hint}><Icon name="center-focus-strong" size={18} color={C.goldSoft} /><T bold size={14}>{checking ? "Revisando el pase…" : "Apunta al código QR del invitado"}</T></View>
           </>
         )}
       </View>

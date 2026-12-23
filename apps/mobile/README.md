@@ -7,7 +7,8 @@ Valida en la puerta los pases QR que los invitados reciben por WhatsApp, **tambi
 1. Entra **con internet** y abre la puerta del evento: el teléfono guarda la lista. Desde ahí ya no necesita red.
 2. Escanea el pase. Si la fila tiene varias personas, la app pregunta cuántas entran.
 3. Quien no trae su pase entra desde **Llegadas**, buscando su nombre.
-4. Al volver la red, las entradas pendientes se mandan solas. La barra de arriba dice cuántas faltan.
+4. Al volver la red, las entradas pendientes se mandan solas. La app dice cuántas faltan, en la puerta y en la lista de eventos.
+5. Con dos puertas y red, un pase usado en una ya no entra en la otra. Sin red no se ven entre sí: usen un solo teléfono.
 
 ## Correrla
 
@@ -18,7 +19,7 @@ npm run typecheck && npm test                                # lo mismo que corr
 npm run export:web                                           # versión web, la que usa Playwright
 ```
 
-El teléfono no ve el `localhost` de tu PC: usa su IP en la red local. La versión web sirve para probar; su origen debe estar en `CORS_ORIGINS`.
+El teléfono no ve el `localhost` de tu PC: usa su IP en la red local. Una app instalada exige `EXPO_PUBLIC_API_URL` y debe ser `https://`: Android e iOS bloquean `http://`. La versión web sirve para probar; su origen debe estar en `CORS_ORIGINS`.
 
 ## Dónde está cada cosa
 

@@ -74,3 +74,10 @@ test("la puerta abre el día del evento en la zona del salón y sigue abierta pa
   assert.equal(doorIsOpen(d, new Date("2026-12-25T08:00:00Z")), true);
   assert.equal(doorIsOpen(door([], { status: "CANCELLED" }), new Date("2026-12-25T02:00:00Z")), false);
 });
+
+test("un pase cuya fila ya no está confirmada, o que se volvió a emitir, no entra aunque la firma sea buena", () => {
+  for (const over of [{ qr_code_hash: null, rsvp_status: "DECLINED" as const }, { qr_code_hash: "0".repeat(64) }]) {
+    const d = door([guest(over)]);
+    assert.deepEqual(scan(d, arrivals(d, []), GOOD), { kind: "INVALID", reason: "NOT_CONFIRMED" });
+  }
+});
