@@ -13,6 +13,9 @@ async function edit(page: Page, url: string, change: (json: never) => unknown) {
   });
 }
 
+// una petición interceptada que sigue en vuelo al terminar la prueba tumbaba a la siguiente
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 test("la lista de cotizaciones y las alertas de pago llevan centavos", async ({ page }) => {
   await loginAs(page, ADMIN);
   await edit(page, "**/api/v1/quotations", (rows: Json[]) => rows.map((q, i) => (i ? q : { ...q, total: "478685.60" })));
