@@ -433,6 +433,7 @@ test("Trabajador: el salón lo da de alta, solo entra a la app de recepción, ve
   await door.getByRole("button", { name: "Uno menos" }).click({ timeout: 20_000 });
   await door.getByRole("button", { name: "Registrar 3 personas" }).click();
   await show(null);
+  await settle(); // el lector puede traer todavía el último cuadro con el pase
   await door.getByRole("button", { name: "Siguiente invitado" }).click();
   await door.getByRole("button", { name: "Buscar por nombre" }).last().click();
   const mateo = door.getByTestId("fila").filter({ hasText: "Mateo Aréchiga" });
