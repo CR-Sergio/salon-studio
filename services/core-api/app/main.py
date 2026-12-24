@@ -54,7 +54,7 @@ async def no_free_connection(request: Request, exc: PoolTimeout) -> JSONResponse
                         status_code=status.HTTP_503_SERVICE_UNAVAILABLE, headers={"Retry-After": "2"})
 
 
-for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
+for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, users.workers, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,
           calendar.router, whatsapp.router, whatsapp.internal, whatsapp.platform, bot_tools.internal, public.router,
           whatsapp_portal.router, whatsapp_portal.internal, whatsapp_portal.host_router, events.router, guest_tools.internal,
           closure.router, layout.router, door.router, survey_tools.internal, company_config.router, company_config.public):

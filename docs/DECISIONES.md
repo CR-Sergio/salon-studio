@@ -551,15 +551,28 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 | Entradas mientras se cierra | A10 no cierra con un número de llegadas viejo: muestra el nuevo y pide confirmar otra vez | `tests/test_door.py` |
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
-- Quién usa la app de la puerta: hoy entra cualquier ADMIN o SALES del salón, y esa misma cuenta abre el CRM. ¿Quieres un usuario solo de recepción? Además, cerrar sesión en la web cierra también la del teléfono de la puerta con esa cuenta: las entradas quedan guardadas, pero ese teléfono deja de ver las otras puertas hasta volver a entrar.
-- Corregir una entrada registrada por error: hoy no se puede deshacer; se corrige la asistencia al cerrar el evento. ¿Quieres un botón para anularla?
-- Q19, dos puertas sin internet: cada teléfono solo conoce sus propias entradas, así que una fila puede entrar de más. Se registra y se avisa en el panel. ¿Basta con eso, o prefieres un solo teléfono cuando no hay red?
-- Si a un invitado se le cambia la mesa después de recibir su pase, el pase que ya tiene conserva la mesa anterior; la app de la puerta sí muestra la nueva. ¿Quieres que se le reenvíe solo?
 - Quien llega después de cerrar el evento queda registrado en la puerta, pero el excedente ya no se recalcula. ¿Quieres poder reabrir el cierre?
-- Quien entra a mano sin haber confirmado queda como «entró sin confirmar» y su respuesta ya no cambia. ¿Debe contar como confirmado?
 - ¿Están bien los dos módulos dentro de las plantillas Bodas y galas y Jardín y hacienda?
 - Nombre e identificador de la app en las tiendas, y quién abre las cuentas de Expo, Google y Apple.
-- Siguen abiertos Q18 (tope de 20 pases por fila), Q21 (cuántas sillas para bebé) y Q23 (aviso de aforo al importar).
+- Sigue abierto Q21 (cuántas sillas para bebé).
+
+### Respuestas de MrM a la Fase 4 (24/12/2026) · propuestas aprobadas
+
+| MrM decidió | Cómo queda | Lo hace cumplir |
+|---|---|---|
+| Un usuario «trabajador» que lea los QR y solo haga cosas del evento de ese día | Rol `WORKER`. Lo crea el administrador del salón en Reglas de negocio, pestaña «Invitados y recepción». Solo entra a la app de recepción y solo ve el evento de hoy y el de la noche anterior, porque la fiesta pasa de medianoche. Todo lo demás le contesta 403 | `tests/test_trabajador_y_anular.py`, `apps/web/e2e/sprint12.spec.ts` |
+| Un botón para anular una entrada | En el resultado del escaneo y en la lista, con confirmación y también sin internet. La entrada no se borra: guarda quién la anuló y cuándo, y deja de contar en la puerta, B01, A10 y la encuesta | `app/arrivals.py` (`COUNTS`), `store.test.mts` |
+| Tiene que funcionar sin internet | Sigue Q19: con dos teléfonos sin red una fila puede entrar de más; se registra y B01 lo avisa | `tests/test_door.py` |
+| Si cambia la mesa después de mandar el pase: el día del evento se deja así; antes, cambia en el sistema y reenviarlo es opcional | B03 lo ofrece al guardar y B01 lista los pases con la mesa anterior, uno por uno o todos. Reenviar usa un mensaje del plan | `pass_outdated` en `app/routers/events.py` |
+| Quien entra a mano sin haber confirmado cuenta como confirmado | Cuenta en B01, B03, A10, la encuesta y la app. Se calcula con las entradas, así que anularla lo regresa a su respuesta. No gana pase ni platillo | `arrivals.attending` |
+| Lo específico del negocio lo pone el administrador de ese salón | Q18: máximo de pases por invitación, de 1 a 20. Q23: aviso al importar si la lista pasa del aforo contratado más la tolerancia; se puede apagar y nunca bloquea | `max_party_size` y `warn_over_capacity` en `BUSINESS_RULES` |
+
+**Elegido al construir, para revisión de MrM:**
+- Los trabajadores no ocupan usuarios del plan. Hay un tope de 50 por salón.
+- Cambiar el correo o la contraseña de un trabajador saca a los iPads que usan esa cuenta. Cerrar sesión en uno no saca a los demás.
+- Un iPad que se quedó sin red puede entregar sus entradas hasta 7 días después, aunque el trabajador ya no vea ese evento.
+- Un trabajador puede anular también las entradas que registró otra puerta.
+- Los módulos contratados los sigue cambiando el dueño de la plataforma, no el salón.
 
 ## Demo privada con túnel de Cloudflare (23/12/2026) · pedida por MrM
 - **Qué es:** la app completa en un solo contenedor (`deploy/demo/`), en la PC de MrM, con un link público por un túnel de Cloudflare. MrM eligió la vía gratis ("aunque mi computadora tenga que estar encendida"); la alternativa era Workers Paid, 5 USD al mes.

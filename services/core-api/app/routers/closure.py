@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import activity, arrivals, clock, event_lifecycle as lifecycle, modules, outgoing, payments
 from app.db import get_db
-from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse,
+from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, SurveyResponse,
                         Tenant, User)
 from app.pricing import money
 from app.routers import whatsapp
@@ -176,7 +176,7 @@ def _extras(db: Session, user: User, extras: list[ExtraLineIn]) -> list[lifecycl
 
 
 def _confirmed_persons(db: Session, event: Event) -> int:
-    return db.scalar(select(func.coalesce(func.sum(Guest.party_size), 0)).where(Guest.event_id == event.id, Guest.rsvp_status == RsvpStatus.CONFIRMED))
+    return db.scalar(select(func.coalesce(func.sum(Guest.party_size), 0)).where(Guest.event_id == event.id, arrivals.attending()))
 
 
 def _calculate(db: Session, user: User, event: Event, body: ClosureIn) -> lifecycle.Closure:

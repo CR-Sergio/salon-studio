@@ -12,10 +12,10 @@ from sqlalchemy import Date, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
 
-from app import clock, modules, outgoing, survey_flow
+from app import arrivals, clock, modules, outgoing, survey_flow
 from app.db import get_db
 from app.event_lifecycle import RETENTION_DAYS, survey_too_late
-from app.models import (CancelNotice, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse, Tenant, WaContact)
+from app.models import (CancelNotice, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, SurveyResponse, Tenant, WaContact)
 from app.routers.guest_tools import event_phrase, not_found, share_event
 from app.routers.whatsapp import signed_body
 from app.routers.whatsapp_portal import dial, contacts_of, phone_of
@@ -32,7 +32,7 @@ def _lead_of(db: Session, event: Event) -> Lead:
 
 def _surveyed_guests(db: Session, event: Event, host_phone: str | None) -> list[uuid.UUID]:
     """Q13: las filas confirmadas con teléfono; si el anfitrión también es invitado, solo recibe la suya."""
-    return list(db.scalars(select(Guest.id).where(Guest.event_id == event.id, Guest.rsvp_status == RsvpStatus.CONFIRMED,
+    return list(db.scalars(select(Guest.id).where(Guest.event_id == event.id, arrivals.attending(),
                                                   Guest.has_whatsapp, Guest.phone.is_(None) | (Guest.phone != host_phone))))
 
 

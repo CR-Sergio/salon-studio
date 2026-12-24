@@ -17,7 +17,7 @@ from openpyxl.worksheet._reader import WorkSheetParser
 
 from app.phones import to_e164
 
-MAX_PARTY = 20  # Q18 (propuesta mientras tanto)
+MAX_PARTY = 20  # tope de la base; cada salón puede poner uno menor (BUSINESS_RULES.max_party_size, Q18)
 MAX_TABLE = 9999  # el mismo tope que el PATCH de B03 (GuestPatch.table_number)
 MAX_ROWS = 5000  # shortcut: tope de filas por archivo; si un salón lo pide, se sube
 MAX_COLS = 20  # solo se leen las primeras 20 columnas (las 5 de la lista caben de sobra)
@@ -121,7 +121,7 @@ def _rows(data: bytes):
         raise ImportFailed([ImportError_(0, "archivo", "BAD_FILE")])
 
 
-def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
+def parse(data: bytes, existing_phones: set[str], max_party: int = MAX_PARTY) -> list[GuestImportRow]:
     _check_zip(data)
     rows = _rows(data)
     first, header = next(rows, (None, ()))
@@ -172,7 +172,7 @@ def parse(data: bytes, existing_phones: set[str]) -> list[GuestImportRow]:
         if _text(cell(row, "table_number")) and not (table and 1 <= table <= MAX_TABLE):
             bad.append(ImportError_(n, "mesa", "BAD_TABLE"))
         party = _int(cell(row, "party_size")) if _text(cell(row, "party_size")) else 1
-        if party is None or not 1 <= party <= MAX_PARTY:
+        if party is None or not 1 <= party <= max_party:
             bad.append(ImportError_(n, "pases", "BAD_PARTY_SIZE"))
         if bad:
             errors += bad

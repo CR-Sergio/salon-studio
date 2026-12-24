@@ -83,7 +83,8 @@ def logout(request: Request, creds: HTTPAuthorizationCredentials | None = Depend
         user = current_user(request, creds, db)
     except HTTPException:
         return response  # sin sesión válida (o sin CSRF): solo se borran las cookies
-    user.session_version = (user.session_version or 0) + 1  # DEC 12/11/2026: revoca los JWT anteriores
+    if user.role != UserRole.WORKER:  # varios iPads comparten la cuenta de recepción: salir en uno no cierra las otras puertas
+        user.session_version = (user.session_version or 0) + 1  # DEC 12/11/2026: revoca los JWT anteriores
     db.commit()  # la IP conocida se conserva: cerrar sesión no debe exponer al dueño al tope por cuenta
     return response
 
@@ -127,7 +128,7 @@ def me_out(db: Session, user: User) -> MeOut:
     tenant = db.get(Tenant, user.tenant_id) if user.tenant_id else None
     plan = None
     if tenant:
-        s, staff = settings_of(db, tenant.id), user.role != UserRole.HOST  # las etapas de venta y el plan son del salón, no del anfitrión
+        s, staff = settings_of(db, tenant.id), user.role in (UserRole.ADMIN, UserRole.SALES)  # las etapas de venta y el plan no son del anfitrión ni del trabajador
         plan = TenantPlanOut(
             id=tenant.id, name=tenant.name, timezone=tenant.timezone,
             modules=modules.effective(tenant), contracted_modules=modules.contracted(tenant) if staff else [],

@@ -158,6 +158,7 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pass_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q25: el pase vigente ya salió
+    pass_table_number: Mapped[int | None] = mapped_column(Integer)  # la mesa que dice el último pase enviado; None: "Mesa por asignar"
 
 
 class CheckIn(Base):  # Fase 4 · Operativo §2.5 · un renglón por cada vez que entran personas de una fila (Q5: N por pase)
@@ -173,6 +174,9 @@ class CheckIn(Base):  # Fase 4 · Operativo §2.5 · un renglón por cada vez qu
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # hora del teléfono, que pudo estar sin red
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # MrM 24/12/2026: una entrada por error se anula, no se borra; anulada deja de contar en todas partes
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    voided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class OutgoingMixin:

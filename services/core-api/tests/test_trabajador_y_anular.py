@@ -1,0 +1,248 @@
+"""Respuestas de MrM del 24/12/2026: usuario trabajador, anular entradas, mesa del pase enviado, entrar cuenta como confirmado y reglas de invitados."""
+import uuid
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select, text
+
+from app import clock
+from app.db import engine
+from app.models import CheckIn, Event, Guest, Invitation, User, UserRole
+from app.routers import guest_tools
+from tests.test_door import DEVICE, gate, guest_of, statuses  # noqa: F401
+from tests.test_guest_import import xlsx
+from tests.test_migrations import _cfg, command
+from tests.test_sprint11 import env, make_event  # noqa: F401
+
+WORKERS = "/api/v1/users/workers"
+
+
+@pytest.fixture
+def worker(client, gate):  # noqa: F811
+    body = {"full_name": "Recepción 1", "email": "Puerta@Salon.example", "password": "puerta2026"}
+    r = client.post(WORKERS, json=body, headers=gate["h"])
+    assert (r.status_code, r.json()["role"], r.json()["email"]) == (201, "WORKER", "puerta@salon.example")
+    token = client.post("/api/v1/auth/login", json={"email": body["email"], "password": body["password"]}, headers={"X-Client-Type": "native"}).json()["access_token"]
+    client.cookies.clear()
+    return {"id": r.json()["id"], "h": {"Authorization": f"Bearer {token}"}, **{k: body[k] for k in ("email", "password")}}
+
+
+def void(client, gate, *entries, h=None):  # noqa: F811
+    voids = [{"id": e["id"], "guest_id": e["guest_id"]} for e in entries]
+    r = client.post(gate["base"] + "/check-ins", json={"device_id": DEVICE, "entries": [], "voids": voids}, headers=h or gate["h"])
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# ---------- trabajador ----------
+def test_el_trabajador_registra_en_la_puerta_del_evento_de_hoy(gate, worker):  # noqa: F811
+    assert gate["door"](worker["h"]).status_code == 200
+    assert statuses(gate["sync"](gate["entry"](gate["lopez"], 2), h=worker["h"])) == [("SAVED", None)]
+
+
+def test_el_trabajador_solo_ve_el_evento_de_hoy_y_el_de_anoche(client, gate, worker, db):  # noqa: F811
+    loc = gate["ev"].location_id
+    for days in (-2, -1, 1):
+        make_event(db, gate["tid"], str(loc), days=120 + days)  # el del fixture es a 120 días
+    seen = [e["event_date"] for e in client.get("/api/v1/events", headers=worker["h"]).json()]
+    assert seen == [(gate["ev"].event_date + timedelta(days=d)).isoformat() for d in (-1, 0)]
+
+
+def test_lo_que_quedo_en_un_ipad_sin_red_se_entrega_dias_despues(client, gate, worker, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(clock, "now_utc", lambda: gate["now"] + timedelta(days=5))
+    assert gate["door"](worker["h"]).status_code == 404
+    assert statuses(gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"])) == [("SAVED", None)]
+    monkeypatch.setattr(clock, "now_utc", lambda: gate["now"] + timedelta(days=9))
+    assert gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"]).status_code == 404
+
+
+def test_el_trabajador_no_entra_a_nada_mas(client, gate, worker):  # noqa: F811
+    """Todas las rutas del portal, menos las de la puerta y su propia sesión."""
+    allowed = {("GET", "/api/v1/events"), ("GET", "/api/v1/events/{event_id}/door"), ("POST", "/api/v1/events/{event_id}/check-ins")}
+    checked = 0
+    for path, methods in client.get("/openapi.json").json()["paths"].items():
+        if path.startswith(("/api/v1/auth", "/api/v1/public", "/api/v1/me", "/api/v1/webhooks", "/health")):
+            continue
+        url = path.replace("{event_id}", gate["eid"])
+        while "{" in url:
+            url = url[:url.index("{")] + str(uuid.uuid4()) + url[url.index("}") + 1:]
+        for method in methods:
+            if (method.upper(), path) in allowed:
+                continue
+            r = client.request(method.upper(), url, headers=worker["h"], json={})
+            assert r.status_code == 403, (method, path, r.status_code, r.text[:200])
+            checked += 1
+    assert checked > 80
+
+
+def test_me_no_le_da_el_plan_al_trabajador(client, worker):
+    tenant = client.get("/api/v1/me", headers=worker["h"]).json()["tenant"]
+    assert (tenant["limits"], tenant["contracted_modules"], tenant["stage_labels"]) == ({}, [], {})
+    assert "CHECKIN_QR" in tenant["modules"]
+
+
+def test_solo_el_administrador_de_su_salon_administra_trabajadores(client, gate, worker, make_user):  # noqa: F811
+    _, other = make_user(role=UserRole.ADMIN)
+    _, sales = make_user(role=UserRole.SALES)
+    url = f"{WORKERS}/{worker['id']}"
+    assert client.get(WORKERS, headers=other).json() == []
+    assert client.patch(url, json={"full_name": "X"}, headers=other).status_code == client.delete(url, headers=other).status_code == 404
+    for h in (sales, gate["host_h"], worker["h"]):
+        assert client.get(WORKERS, headers=h).status_code == 403
+    admin_id = client.get("/api/v1/me", headers=gate["h"]).json()["id"]
+    assert client.delete(f"{WORKERS}/{admin_id}", headers=gate["h"]).status_code == 404  # solo trabajadores
+    r = client.post(WORKERS, json={"full_name": "Otro", "email": "PUERTA@salon.example", "password": "puerta2026"}, headers=other)
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "EMAIL_TAKEN")
+
+
+def test_cambiar_la_contrasena_saca_a_los_ipads_y_quitar_al_trabajador_conserva_sus_entradas(client, gate, worker, db):  # noqa: F811
+    assert statuses(gate["sync"](gate["entry"](gate["lopez"], 2), h=worker["h"])) == [("SAVED", None)]
+    url = f"{WORKERS}/{worker['id']}"
+    assert client.patch(url, json={"full_name": "Puerta jardín"}, headers=gate["h"]).json()["full_name"] == "Puerta jardín"
+    assert gate["door"](worker["h"]).status_code == 200
+    assert client.patch(url, json={"password": "otra-clave-9"}, headers=gate["h"]).status_code == 200
+    assert gate["door"](worker["h"]).status_code == 401
+    assert client.delete(url, headers=gate["h"]).status_code == 204
+    entry = db.scalar(select(CheckIn))
+    assert (entry.people, entry.user_id) == (2, None)
+
+
+def test_salir_en_un_ipad_no_cierra_los_demas(client, gate, worker):  # noqa: F811
+    assert client.post("/api/v1/auth/logout", headers=worker["h"]).status_code == 204
+    assert gate["door"](worker["h"]).status_code == 200
+
+
+def test_los_trabajadores_no_ocupan_usuarios_del_plan_ni_salen_como_vendedores(client, gate, worker, db):  # noqa: F811
+    assert worker["id"] not in [u["id"] for u in client.get("/api/v1/users", headers=gate["h"]).json()]
+    from app.routers.platform import _staff_count
+    from app.models import Tenant
+    assert _staff_count(db, db.get(Tenant, gate["tid"])) == 1
+
+
+# ---------- anular ----------
+def test_anular_deja_de_contar_en_todas_partes_y_guarda_quien_fue(client, gate, worker, db):  # noqa: F811
+    good, wrong = gate["entry"](gate["lopez"], 1), gate["entry"](gate["lopez"], 3)
+    gate["sync"](good, wrong)
+    for _ in range(2):  # repetirlo no cambia nada
+        out = void(client, gate, wrong, h=worker["h"])
+        assert out["voided"] == [wrong["id"]]
+        assert [e["people"] for e in guest_of(out["door"], gate["lopez"])["entries"]] == [1]
+    assert client.get(gate["base"] + "/rsvp-summary", headers=gate["h"]).json()["arrivals"]["people"] == 1
+    assert client.get(gate["base"] + "/closure", headers=gate["h"]).json()["entered_persons"] == 1
+    row = db.get(CheckIn, uuid.UUID(wrong["id"]))
+    assert row.voided_at is not None and str(row.voided_by) == worker["id"]
+    # la cola que se reenvía por una respuesta perdida no la revive
+    r = gate["sync"](wrong)
+    assert statuses(r) == [("SAVED", None)] and [e["people"] for e in guest_of(r.json()["door"], gate["lopez"])["entries"]] == [1]
+
+
+def test_una_entrada_puede_llegar_ya_anulada(client, gate, db):  # noqa: F811
+    e = gate["entry"](gate["lopez"], 2)
+    r = client.post(gate["base"] + "/check-ins", json={"device_id": DEVICE, "entries": [e], "voids": [{"id": e["id"], "guest_id": e["guest_id"]}]}, headers=gate["h"])
+    assert statuses(r) == [("SAVED", None)] and guest_of(r.json()["door"], gate["lopez"])["entries"] == []
+
+
+def test_anular_un_id_repetido_solo_quita_al_invitado_correcto(client, gate):  # noqa: F811
+    first = gate["entry"](gate["lopez"], 3)
+    other = gate["entry"](gate["mateo"], 1, id=first["id"])
+    gate["sync"](first, other)
+    door = void(client, gate, other)["door"]
+    assert [len(guest_of(door, g)["entries"]) for g in (gate["lopez"], gate["mateo"])] == [1, 0]
+
+
+def test_no_se_anula_lo_de_otro_salon(client, gate, make_user, db):  # noqa: F811
+    e = gate["entry"](gate["lopez"], 1)
+    gate["sync"](e)
+    _, other = make_user(role=UserRole.ADMIN)
+    voids = [{"id": e["id"], "guest_id": e["guest_id"]}]
+    assert client.post(gate["base"] + "/check-ins", json={"device_id": DEVICE, "entries": [], "voids": voids}, headers=other).status_code == 404
+    assert db.scalar(select(CheckIn.voided_at)) is None
+
+
+def test_anular_descongela_la_respuesta(client, gate):  # noqa: F811
+    e, url = gate["entry"](gate["lopez"], 1), f"{gate['base']}/guests/{gate['lopez']}"
+    gate["sync"](e)
+    assert client.patch(url, json={"party_size": 5, "menu_counts": {"RES": 5}}, headers=gate["h"]).status_code == 422
+    void(client, gate, e)
+    assert client.patch(url, json={"party_size": 5, "menu_counts": {"RES": 5}}, headers=gate["h"]).status_code == 200
+
+
+# ---------- entrar cuenta como confirmado ----------
+def test_quien_entra_sin_haber_confirmado_cuenta_como_confirmado(client, gate, db):  # noqa: F811
+    def counts():
+        people = client.get(gate["base"] + "/rsvp-summary", headers=gate["h"]).json()["people"]
+        listed = [g["first_name"] for g in client.get(gate["base"] + "/guests?status=CONFIRMED", headers=gate["h"]).json()]
+        return people["confirmed"], people["pending"], client.get(gate["base"] + "/closure", headers=gate["h"]).json()["confirmed_persons"], len(listed)
+    before = counts()
+    e = gate["entry"](gate["mateo"], 1, method="MANUAL")
+    gate["sync"](e)
+    assert counts() == (before[0] + 1, before[1] - 1, before[2] + 1, before[3] + 1)
+    row = next(g for g in client.get(gate["base"] + "/guests", headers=gate["h"]).json() if g["id"] == gate["mateo"])
+    assert (row["rsvp_status"], row["entered"]) == ("PENDING", 1)
+    void(client, gate, e)
+    assert counts() == before
+
+
+# ---------- mesa del pase enviado ----------
+def sent_pass(client, gate, db):  # noqa: F811
+    inv = db.scalar(select(Invitation).where(Invitation.guest_id == uuid.UUID(gate["lopez"])))
+    guest_tools.authorize_guest_message(db, gate["tid"], {"purpose": "PASS", "invitation_id": str(inv.id), "qr_code_hash": inv.qr_code_hash})
+    db.commit()
+
+
+def test_mover_de_mesa_antes_del_evento_ofrece_reenviar_y_el_dia_del_evento_no(client, gate, db, monkeypatch):  # noqa: F811
+    today = gate["now"]
+    monkeypatch.setattr(clock, "now_utc", lambda: today - timedelta(days=3))
+    sent_pass(client, gate, db)
+    outdated = lambda: client.get(gate["base"] + "/rsvp-summary", headers=gate["h"]).json()["outdated_passes"]  # noqa: E731
+    assert outdated() == []
+    url = f"{gate['base']}/guests/{gate['lopez']}"
+    assert client.patch(url, json={"table_number": 5}, headers=gate["h"]).json()["pass_outdated"] is True
+    assert outdated() == [{"guest_id": gate["lopez"], "first_name": "Familia López", "pass_table": 8, "table_number": 5}]
+    assert client.patch(url, json={"table_number": None}, headers=gate["h"]).json()["pass_outdated"] is False  # sin mesa no hay nada nuevo que decir
+    client.patch(url, json={"table_number": 5}, headers=gate["h"])
+    monkeypatch.setattr(clock, "now_utc", lambda: today)
+    assert outdated() == []
+    monkeypatch.setattr(clock, "now_utc", lambda: today - timedelta(days=3))
+    sent_pass(client, gate, db)  # reenviado
+    assert outdated() == []
+
+
+# ---------- reglas del salón ----------
+def test_el_salon_pone_su_maximo_de_pases(client, gate, db):  # noqa: F811
+    rules = client.get("/api/v1/business-rules", headers=gate["h"]).json()
+    assert (rules.pop("updated_at") and rules["max_party_size"], rules["warn_over_capacity"]) == (20, True)
+    assert client.put("/api/v1/business-rules", json={**rules, "max_party_size": 21}, headers=gate["h"]).status_code == 422
+    assert client.put("/api/v1/business-rules", json={**rules, "max_party_size": 3}, headers=gate["h"]).status_code == 200
+    url = f"{gate['base']}/guests/{gate['lopez']}"
+    r = client.patch(url, json={"party_size": 5, "menu_counts": {"RES": 5}}, headers=gate["h"])
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "PARTY_TOO_LARGE")
+    assert client.patch(url, json={"party_size": 4, "menu_counts": {"RES": 4}}, headers=gate["h"]).status_code == 200  # la que ya tenía 4 se queda
+    r = client.post(gate["base"] + "/guests/import", files={"file": ("l.xlsx", xlsx([["Ana", "8112340001", None, None, 4]]))}, headers=gate["h"])
+    assert (r.status_code, r.json()["detail"]["errors"][0]["code"], r.json()["detail"]["max_party_size"]) == (422, "BAD_PARTY_SIZE", 3)
+
+
+def test_importar_mas_gente_que_el_aforo_avisa_y_se_puede_apagar(client, gate, db):  # noqa: F811
+    event = db.get(Event, uuid.UUID(gate["eid"]))
+    event.max_capacity = 10
+    db.commit()
+    load = lambda phone: client.post(gate["base"] + "/guests/import", files={"file": ("l.xlsx", xlsx([["Ana", phone, None, None, 15]]))}, headers=gate["h"]).json()  # noqa: E731
+    first = load("8112340001")
+    assert first["imported"] == 1 and first["over_capacity"]["people"] >= 19 and first["over_capacity"]["limit"] >= 10
+    rules = client.get("/api/v1/business-rules", headers=gate["h"]).json()
+    client.put("/api/v1/business-rules", json={**rules, "warn_over_capacity": False}, headers=gate["h"])
+    assert load("8112340002")["over_capacity"] is None
+
+
+def test_0032_los_pases_enviados_conservan_su_mesa(client, gate, db):  # noqa: F811
+    sent_pass(client, gate, db)
+    gate["sync"](gate["entry"](gate["lopez"], 1))
+    db.close()
+    try:
+        command.downgrade(_cfg(), "0031")
+        command.upgrade(_cfg(), "head")
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT i.pass_table_number, count(c.id) FROM invitations i JOIN guests g ON g.id = i.guest_id LEFT JOIN check_ins c "
+                                     "ON c.guest_id = g.id WHERE i.pass_sent_at IS NOT NULL GROUP BY 1")).all() == [(8, 1)]
+    finally:
+        command.upgrade(_cfg(), "head")

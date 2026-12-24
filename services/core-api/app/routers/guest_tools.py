@@ -329,7 +329,7 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
         if g.rsvp_status != RsvpStatus.CONFIRMED or not current or current != guest.get("qr_code_hash"):
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
         # Q25: con el cupo revisado después (check_quota), sin cupo no se guarda: B01 la sigue mostrando "sin pase enviado"
-        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc()))
+        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc(), pass_table_number=table_number(db, g)))
     if purpose == "INVITATION":
         invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
         if invitation.sent_at is not None:

@@ -124,6 +124,8 @@ def require_roles(*roles: UserRole):
 # Operativo §1.1: el CRM es del Administrador y del Ejecutivo de Ventas, no del Anfitrión
 crm_user = require_roles(UserRole.ADMIN, UserRole.SALES)
 admin_user = require_roles(UserRole.ADMIN)
+# MrM 24/12/2026: la puerta es lo único que abre un trabajador; events_visible_to lo limita al evento del día
+door_user = require_roles(UserRole.ADMIN, UserRole.SALES, UserRole.WORKER)
 # DEC 06/11/2026: dueño de la plataforma (crea tenants, módulos, límites y procesamiento IA)
 platform_session = require_roles(UserRole.PLATFORM_OWNER)
 
