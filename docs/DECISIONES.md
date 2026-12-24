@@ -513,7 +513,7 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 | Dos personas a la vez | Al guardar viaja solo lo que se cambió, campo por campo, y se combina con lo que haya en ese momento. Lo que otra persona guardó mientras tanto se conserva | `components/company/draft.ts`, `tests/test_company_config.py`, `apps/web/e2e/empresas.spec.ts` |
 | La misma regla, dos personas | Si otra persona cambió la misma regla (o los pagos, que se validan juntos), no se guarda encima: la pantalla muestra lo que guardó y dice cuál fue. Vale en `/plataforma` y en A07 | `lib/rules-merge.ts` (`rules-merge.check.mts`) |
 | Concepto sin precio | No se cotiza, no se cobra en el cierre y el bot no lo ofrece. En A08 el salón todavía puede cotizar algo en $0.00 como cortesía, pero la pantalla lo pregunta | `DecorationCatalog.offered`, `tests/test_company_config.py`, `tests/test_marca_en_invitados.py` |
-| Tipo de evento que la empresa no ofrece | El bot no aparta la fecha: pasa la conversación a un asesor. *Pendiente de MrM: si prefiere que el bot diga que no hacen ese evento* | broker `tests/test_bot_empresa_personalizada.py` |
+| Tipo de evento que la empresa no ofrece | El bot no aparta la fecha: pasa la conversación a un asesor. | broker `tests/test_bot_empresa_personalizada.py` |
 | Logo casi blanco | Se rechaza con un aviso, porque no se vería en la propuesta ni en el PDF, que son blancos | `app/branding.py` |
 | Módulo de invitados apagado | Quien escribe pasa al bot comercial, y un toque viejo ya no cambia la confirmación | `app/routers/guest_tools.py`, `tests/test_marca_en_invitados.py` |
 | Cliente que ya venía de un tipo que se deja de ofrecer | Conserva su cotización y su apartado, y el bot lo sigue atendiendo | `tests/test_company_config.py` |
@@ -527,10 +527,10 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 
 **Revisión.** Se hicieron las 3 rondas del tope, cada una con seis cazadores y el revisor de zona roja. Todo lo alto y medio que causó este cambio se corrigió; el revisor final dio PASA. Los errores que ya existían quedan en issues `[R6·…]`.
 
-**Aprobado por MrM (24/12/2026):** el contenido de las plantillas por giro (`app/company_templates.py`): sus marcas, reglas, etapas y conceptos, que no salen de los documentos.
-
-**Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
-- Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?
+**Aprobado por MrM (24/12/2026):**
+- El contenido de las plantillas por giro (`app/company_templates.py`): sus marcas, reglas, etapas y conceptos, que no salen de los documentos.
+- Lista de Excel: lo que llega sin unidad ni categoría entra, de momento, como «por evento» y «Banquete».
+- Tipo de evento que la empresa no ofrece: el bot pasa la conversación a un asesor.
 
 ## Fase 4 · Croquis 2D y puerta (23/12/2026) · lecturas del diseño, para revisión de MrM
 
@@ -591,4 +591,4 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 **Pendientes de MrM (23/12/2026):**
 - **Citas (#85):** ¿qué días y horas recibe visitas el salón y cuánto dura cada una? ¿Cuándo sale el recordatorio de la cita? Hoy el bot acepta cualquier hora que proponga el cliente y el asesor la confirma.
 - **Invitado que escribe con el módulo de invitados apagado (#88):** hoy pasa al bot comercial y queda como lead, por la decisión del centro de configuración. ¿Lo dejamos así o prefieres que no se cree el lead?
-- **Plantilla de centro de convenciones:** llama «Cena de empresa» al tipo ANIVERSARIO. Es parte de las plantillas por aprobar.
+- **Plantilla de centro de convenciones:** llama «Cena de empresa» al tipo ANIVERSARIO. Las plantillas se aprobaron el 24/12/2026; falta confirmar este nombre.
