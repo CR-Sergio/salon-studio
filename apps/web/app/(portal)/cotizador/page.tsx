@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { api, leadName, QUOTATION_STATUS_LABEL, type Lead, type QuotationSummary } from "@/lib/api";
-import { money, shortDate } from "@/lib/format";
+import { cents, shortDate } from "@/lib/format";
 
 // Cotizador · lista de cotizaciones del tenant y alta desde un lead (SRS §6 Fase 1 · Operativo §2.2)
 export default function QuotationsPage() {
@@ -75,7 +75,7 @@ export default function QuotationsPage() {
                   <td className="px-4 py-3">{q.event_date ? shortDate(q.event_date) : "—"}</td>
                   <td className="px-4 py-3">{QUOTATION_STATUS_LABEL[q.status]}</td>
                   <td className="px-4 py-3">{q.valid_until ? shortDate(q.valid_until) : "—"}</td>
-                  <td className="px-4 py-3 text-right font-semibold">{money(q.total)}</td>
+                  <td className="px-4 py-3 text-right font-semibold">{cents(q.total)}</td>
                 </tr>
               ))}
             </tbody>

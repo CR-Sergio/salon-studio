@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import JWT_SECRET
 from app.db import get_db
 from app import modules, ratelimit, totp
-from app.models import Tenant, User
+from app.models import Tenant, User, UserRole
 from app.schemas import LoginIn, MeOut, TenantPlanOut, TokenOut, TotpCodeIn, TotpEnabledOut, TotpLoginIn, TotpSetupIn, TotpSetupOut
 from app.security import ALGORITHM, bearer, clear_session, create_token, current_user, platform_session, set_session, verify_password
 from app.tenant_settings import brand_of, event_types_of, settings_of, stage_labels_of
@@ -127,12 +127,12 @@ def me_out(db: Session, user: User) -> MeOut:
     tenant = db.get(Tenant, user.tenant_id) if user.tenant_id else None
     plan = None
     if tenant:
-        s = settings_of(db, tenant.id)
+        s, staff = settings_of(db, tenant.id), user.role != UserRole.HOST  # las etapas de venta y el plan son del salón, no del anfitrión
         plan = TenantPlanOut(
             id=tenant.id, name=tenant.name, timezone=tenant.timezone,
-            modules=modules.effective(tenant), contracted_modules=modules.contracted(tenant),
-            limits={k: getattr(tenant, k) for k in ("max_renders_month", "max_users", "max_locations", "max_whatsapp_month")},
-            brand=brand_of(tenant, s), event_types=event_types_of(s), stage_labels=stage_labels_of(s),
+            modules=modules.effective(tenant), contracted_modules=modules.contracted(tenant) if staff else [],
+            limits={k: getattr(tenant, k) for k in ("max_renders_month", "max_users", "max_locations", "max_whatsapp_month")} if staff else {},
+            brand=brand_of(tenant, s), event_types=event_types_of(s), stage_labels=stage_labels_of(s) if staff else {},
         )
     return MeOut.model_validate(user).model_copy(update={"tenant": plan})
 

@@ -228,7 +228,7 @@ function Ambiance() {
           </button>
           <button type="button" onClick={sendWhatsApp} disabled={!done || !lead}
             title={lead ? "Manda el render como imagen con la leyenda «Representación ilustrativa generada con IA»" : "Elige una cotización para saber a qué lead mandarlo"}
-            className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
+            className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-surface disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
           </button>
         </div>

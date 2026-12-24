@@ -23,7 +23,7 @@ from app.routers.events import _event, _event_out
 from app.routers.guest_tools import event_phrase
 from app.routers.survey_tools import expected_recipients, survey_phase
 from app.routers.whatsapp import _signed_post
-from app.routers.whatsapp_portal import address_of
+from app.routers.whatsapp_portal import dial
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/events", tags=["Cierre y cancelación"])
@@ -143,7 +143,7 @@ def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
     active = modules.effective(tenant)
     kind = next((k for k, m in whatsapp.MODULE_BY_KIND.items() if m.value in active), None)
     if kind is None:
-        return "MODULE_NOT_ENABLED"
+        return modules.why_off(tenant, Module.WHATSAPP_COMERCIAL)["code"]
     location = db.get(Location, event.location_id)
     hosts = db.scalar(select(EventDetails.host_names).where(EventDetails.event_id == event.id))
     host_detail = (f"Tu reembolso es de ${event.refund_amount:,.2f} MXN, el {_percent(event.refund_percentage)} % de lo pagado."
@@ -151,7 +151,7 @@ def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
     try:
         r = _signed_post("/internal/jobs", {
             "kind": kind, "action": "SEND_CANCEL_NOTICE", "tenant_id": str(event.tenant_id), "event_id": str(event.id), "modules": active,
-            "host": {**address_of(db, lead), "lead_id": str(lead.id), "vars": {
+            "host": {**dial(db, lead), "lead_id": str(lead.id), "vars": {
                 "name": lead.first_name, "event": event_phrase(db, event, hosts), "event_date": event.event_date.isoformat(), "location": location.name,
                 "detail": host_detail}}})
     except HTTPException:

@@ -9,18 +9,20 @@ import difflib
 import re
 import unicodedata
 import uuid
+from collections import Counter
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from typing import NamedTuple
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app import clock, proposals
-from app.activity import SystemActor, log
+from app.activity import SystemActor, log, phone_captured_at
 from app.agenda import active_hold, event_on, expire_stale_holds, has_current_event, hours_left
 from app.db import get_db
-from app.models import (Appointment, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Lead, LeadSource, LeadStage, Location,
+from app.models import (Appointment, AppointmentStatus, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Lead, LeadSource, LeadStage, Location,
                         Quotation, QuotationStatus, TenantSettings, User, UserRole, WaContact)
 from app.phones import to_e164
 from app.pricing import Line, calculate
@@ -32,6 +34,7 @@ from app.tenant_settings import event_type_in, event_types_of, own_event_label, 
 
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/tools", include_in_schema=False)
 BOT = "Bot de WhatsApp"
+VISIT_TITLE = "Visita al salón (agendada por WhatsApp)"
 ALTERNATIVE_DAYS = 21  # si la fecha está ocupada, se buscan fechas libres cercanas (±3 semanas)
 
 
@@ -164,7 +167,7 @@ def _lose_number(db: Session, contact: WaContact, phone: str, since: datetime) -
     Lo que se capturó después de que Meta avisó del cambio ya es de la otra persona."""
     of_others = select(WaContact.lead_id).where(WaContact.tenant_id == contact.tenant_id, WaContact.id != contact.id, WaContact.lead_id.is_not(None))
     for lead in db.scalars(select(Lead).where(Lead.tenant_id == contact.tenant_id, Lead.phone == phone,
-                                              (Lead.id == contact.lead_id) | (Lead.id.not_in(of_others) & (Lead.created_at < since)))).all():
+                                              (Lead.id == contact.lead_id) | (Lead.id.not_in(of_others) & (phone_captured_at() < since)))).all():
         lead.phone = None
         log(db, lead, None, "UPDATED", f"{BOT}: cambió de número de WhatsApp y el {phone} ya es de otra persona; falta su teléfono nuevo")
     db.execute(_guests_of_tenant(contact).where(Guest.phone == phone, Guest.created_at < since).values(phone=None, wa_contact_id=contact.id))
@@ -248,7 +251,7 @@ def find_or_create_lead(body: dict = Depends(signed_body), db: Session = Depends
         log(db, lead, None, "STAGE_CHANGED", f"{BOT}: datos completos, pasa a QUALIFIED")
     db.commit()
     return {**_lead_out(db, lead), "tenant": public_name(tenant, settings_of(db, tenant.id)),
-            "said_event_type": own_type.value if own_type else None}
+            "said_event_type": own_type.value if own_type else None, "today": clock.tenant_today(db, tenant.id).isoformat()}
 
 
 def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None) -> bool:
@@ -279,10 +282,12 @@ def check_availability(body: dict = Depends(signed_body), db: Session = Depends(
                     alternatives.append(d.isoformat())
             if len(alternatives) >= 3:
                 break
-    own = next((h for loc in locations if (h := active_hold(db, loc.id, day)) and h.lead_id == lead_id), None) if lead_id else None
-    hold_hours = hours_left(own.expires_at) if own else get_rules(db, tenant.id).tentative_hold_hours
+    own = next(((h, loc) for loc in every if (h := active_hold(db, loc.id, day)) and h.lead_id == lead_id), None) if lead_id else None
+    held = {"location_id": str(own[1].id), "name": own[1].name, "banquet_capacity": own[1].banquet_capacity,
+            "hold_hours": hours_left(own[0].expires_at)} if own else None
+    hold_hours = held["hold_hours"] if own and own[1] in locations else get_rules(db, tenant.id).tentative_hold_hours
     db.commit()  # apartados vencidos marcados
-    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours,
+    return {"date": day.isoformat(), "free": free, "alternatives": alternatives[:3], "hold_hours": hold_hours, "held": held,
             "no_locations": not every, "max_capacity": None if locations else max((loc.banquet_capacity for loc in every), default=None)}
 
 
@@ -327,17 +332,26 @@ def book_appointment(body: dict = Depends(signed_body), db: Session = Depends(ge
     args = body.get("args", {})
     lead = _lead(db, tenant.id, args["lead_id"])
     when = datetime.fromisoformat(args["when"])
+    if when.tzinfo is None:  # la hora que escribió el cliente es la del salón
+        when = when.replace(tzinfo=clock.tenant_zone(db, tenant.id))
     if when <= clock.now_utc():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "La cita debe ser en el futuro")
-    location_id = uuid.UUID(args["location_id"]) if args.get("location_id") else lead.preferred_location_id
-    appt = Appointment(tenant_id=tenant.id, lead_id=lead.id, location_id=location_id, title="Visita al salón (agendada por WhatsApp)",
-                       scheduled_at=when)
-    db.add(appt)
-    if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED):
-        lead.stage = LeadStage.APPOINTMENT
-    log(db, lead, None, "APPOINTMENT", f"{BOT}: agendó una visita el {when.astimezone(clock.tenant_zone(db, tenant.id)):%d/%m/%Y %H:%M}")
-    db.commit()
-    return {"appointment_id": str(appt.id), "when": when.isoformat(), "stage": lead.stage.value}
+    db.refresh(lead, with_for_update={"key_share": True})  # dos mensajes seguidos no crean dos citas
+    appt = db.scalar(select(Appointment).where(
+        Appointment.lead_id == lead.id, Appointment.title == VISIT_TITLE, Appointment.created_by.is_(None), Appointment.scheduled_at > clock.now_utc(),
+        Appointment.status.in_([AppointmentStatus.SCHEDULED, AppointmentStatus.CONFIRMED])).order_by(Appointment.created_at.desc()).limit(1))
+    rescheduled = appt is not None and appt.scheduled_at != when
+    if appt is None:
+        appt = Appointment(tenant_id=tenant.id, lead_id=lead.id, location_id=lead.preferred_location_id, title=VISIT_TITLE)
+        db.add(appt)
+    if appt.scheduled_at != when:  # si no, es un reintento
+        appt.scheduled_at, appt.status = when, AppointmentStatus.SCHEDULED
+        if lead.stage in (LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED):
+            lead.stage = LeadStage.APPOINTMENT
+        did = "cambió la visita al" if rescheduled else "agendó una visita el"
+        log(db, lead, None, "APPOINTMENT", f"{BOT}: {did} {when.astimezone(clock.tenant_zone(db, tenant.id)):%d/%m/%Y %H:%M}")
+        db.commit()
+    return {"appointment_id": str(appt.id), "when": when.isoformat(), "stage": lead.stage.value, "rescheduled": rescheduled}
 
 
 def match_items(db: Session, tenant_id: uuid.UUID, names: list[str]) -> tuple[list[DecorationCatalog], list[str]]:
@@ -362,21 +376,57 @@ def match_items(db: Session, tenant_id: uuid.UUID, names: list[str]) -> tuple[li
 
 def _norm(text: str) -> list[str]:
     plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
-    return re.findall(r"[a-z0-9]{4,}", plain)
+    return re.findall(r"[a-z0-9]{4,}|\b\d+\b", plain)
 
 
-def items_in_text(db: Session, tenant_id: uuid.UUID, text: str) -> list[DecorationCatalog]:
+# Se dicen en cualquier pregunta de precio: una sola de estas no nombra un concepto ("un evento así", "por 5 horas", "fecha libre")
+GENERIC_WORDS = {"evento", "eventos", "boda", "bodas", "fiesta", "fiestas", "salon", "jardin", "recinto", "lugar", "servicio", "personas", "invitados",
+                 "persona", "invitado", "hora", "horas", "libre", "noche", "paquete", "precio", "costo", "total", "todo", "todos", "para", "como", "cada"}
+
+
+def _generic(word: str) -> bool:
+    return word in GENERIC_WORDS or word.isdigit()
+
+
+class Named(NamedTuple):
+    items: list[DecorationCatalog]
+    choose: list[DecorationCatalog]  # el cliente nombró algo que está en varios conceptos ("barra libre")
+
+
+def items_in_text(db: Session, tenant_id: uuid.UUID, text: str) -> Named:
     """Insumos que el cliente nombra en su mensaje: por una palabra que solo tiene ese insumo ("tiffany", "crossback")
-    o por dos palabras de su nombre ("barra libre"). Palabras comunes a varios insumos ("silla") no bastan solas."""
+    o por dos palabras de su nombre, desde la primera ("barra libre"). Palabras comunes a varios insumos ("silla") no bastan solas.
+    Si otro insumo cubre más de lo que dijo, el de nombre parecido no entra ("copa de cristal" no trae el plato de cristal)."""
     catalog = list(db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None),
-                                                              DecorationCatalog.available_in_quoter.is_(True))))
-    words = set(_norm(text))
-    names = {c.id: set(_norm(c.item_name)) for c in catalog}
-    counts: dict[str, int] = {}
-    for toks in names.values():
-        for t in toks:
-            counts[t] = counts.get(t, 0) + 1
-    return [c for c in catalog if any(counts[t] == 1 for t in names[c.id] & words) or len(names[c.id] & words) >= 2]
+                                                              DecorationCatalog.available_in_quoter.is_(True)).order_by(DecorationCatalog.item_name)))
+    said = _norm(text)
+    names = {c.id: _norm(c.item_name) for c in catalog}
+    counts = Counter(word for name in names.values() for word in set(name))
+
+    def in_order(c: DecorationCatalog) -> bool:
+        at = [said.index(word) for word in names[c.id] if word in said]
+        return at == sorted(at)
+
+    hits = {c.id: frozenset(names[c.id]) & set(said) for c in catalog}
+
+    def named(c: DecorationCatalog) -> bool:
+        name, hit = names[c.id], hits[c.id]
+        return bool(hit) and (hit == set(name) or any(counts[w] == 1 and not _generic(w) for w in hit)
+                              or (len(hit) >= 2 and not all(map(_generic, hit)) and name[0] in hit and in_order(c)))
+
+    found = [c for c in catalog if named(c)]
+    groups: dict[frozenset, list[DecorationCatalog]] = {}
+    for c in found:
+        if not any(hits[c.id] < hits[o.id] and in_order(o) for o in found):
+            groups.setdefault(hits[c.id], []).append(c)
+    items, choose = [], []
+    for hit, same in groups.items():
+        exact = [c for c in same if set(names[c.id]) == hit]
+        if exact or len(same) == 1:
+            items += exact or same
+        else:
+            choose += same
+    return Named(items, choose)
 
 
 @internal.post("/estimate-quote")
@@ -388,7 +438,10 @@ def estimate_quote(body: dict = Depends(signed_body), db: Session = Depends(get_
     day = date.fromisoformat(args["date"]) if args.get("date") else None
     items, unknown = match_items(db, tenant.id, [str(n) for n in args.get("items", [])])
     if args.get("text"):
-        items += [i for i in items_in_text(db, tenant.id, str(args["text"])[:1000]) if i not in items]
+        named = items_in_text(db, tenant.id, str(args["text"])[:1000])
+        if named.choose:  # sumar uno al azar, o todos, no es lo que pidió
+            return {"ok": False, "unknown": unknown, "choose": [i.item_name for i in named.choose[:5]], "message": "Hay varios conceptos con ese nombre"}
+        items += [i for i in named.items if i not in items]
     if not items:
         return {"ok": False, "unknown": unknown, "message": "Sin insumos reconocidos del catálogo"}
     lines, detail = [], []

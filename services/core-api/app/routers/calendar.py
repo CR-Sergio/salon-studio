@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import clock, payments
 from app.db import get_db
 from app.models import (Appointment, AppointmentStatus, DateHold, Event, HoldStatus, Lead, LeadActivity, Location, Payment,
-                        Quotation, User)
+                        Quotation, QuotationStatus, User)
 from app.routers.business_rules import get_rules
 from app.routers.dashboard import _month_range
 from app.security import crm_user
@@ -61,12 +61,16 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
     for hold, lead in holds:
         q = db.scalar(select(Quotation).where(Quotation.lead_id == lead.id, Quotation.location_id == hold.location_id,
                                               Quotation.event_date == hold.hold_date).order_by(Quotation.created_at.desc()).limit(1))
-        deposit = (q.total * rules.deposit_percentage / 100).quantize(Decimal("0.01")) if q else None
+        percentage = rules.deposit_percentage
+        deposit = (q.total * percentage / 100).quantize(Decimal("0.01")) if q else None
+        if q and q.status != QuotationStatus.DRAFT and q.breakdown_json:  # el esquema que se congeló al enviarla
+            frozen = q.breakdown_json["payments"][0]
+            percentage, deposit = frozen["percentage"], frozen["amount"]
         entries.setdefault(hold.location_id, []).append({
             "kind": "HOLD", "id": str(hold.id), "date": hold.hold_date.isoformat(), "expires_at": hold.expires_at.isoformat(),
             "lead_id": str(lead.id), "lead_name": _lead_name(lead), "event_type": lead.event_type.value if lead.event_type else None,
             "guests": q.guest_count if q else None, "quotation_id": str(q.id) if q else None, "total": str(q.total) if q else None,
-            "deposit_required": str(deposit) if deposit is not None else None, "deposit_percentage": str(rules.deposit_percentage),
+            "deposit_required": str(deposit) if deposit is not None else None, "deposit_percentage": str(percentage),
             "executive": names.get(lead.assigned_user_id)})
     for appt, lead in appts:
         local = appt.scheduled_at.astimezone(tz)
@@ -74,7 +78,7 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
             "kind": "APPOINTMENT", "id": str(appt.id), "date": local.date().isoformat(), "time": local.strftime("%H:%M"),
             "title": appt.title, "lead_id": str(lead.id), "lead_name": _lead_name(lead)})
 
-    return {"month": month, "today": clock.tenant_today(db, tid).isoformat(),
+    return {"month": month, "today": clock.tenant_today(db, tid).isoformat(), "hold_hours": rules.tentative_hold_hours,
             "locations": [{"id": str(loc.id), "name": loc.name, "banquet_capacity": loc.banquet_capacity,
                            "cocktail_capacity": loc.cocktail_capacity, "entries": sorted(entries[loc.id], key=lambda e: e["date"])}
                           for loc in locations]}

@@ -10,12 +10,12 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock, proposals, ratelimit, storage
+from app import clock, modules, proposals, ratelimit, storage
 from app.activity import log
 from app.agenda import hours_left, taken_by_other
 from app.db import get_db
-from app.hosts import token_hash
-from app.models import AIRenderCache, EventStatus, HostInvite, Lead, Location, Quotation, QuotationStatus, Tenant, User
+from app.hosts import lock_host, token_hash
+from app.models import AIRenderCache, EventStatus, HostInvite, Lead, Location, Module, Quotation, QuotationStatus, Tenant, User
 from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
@@ -52,8 +52,8 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
     location = db.get(Location, q.location_id) if q.location_id else None
     out = qr._out(db, q, q.breakdown_json or {})
     executive = db.get(User, lead.assigned_user_id) if lead.assigned_user_id else None
-    renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id,
-                                                                        AIRenderCache.rendered_image_url.is_not(None)))
+    renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id, AIRenderCache.rendered_image_url.is_not(None))
+                         ) if modules.why_off(tenant, Module.AMBIENTACION_IA) is None else []  # igual que el PDF
     settings = settings_of(db, tenant.id)
     return {"tenant": public_name(tenant, settings), "brand": asdict(brand_of(tenant, settings)), "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
             "client": " ".join(filter(None, [lead.first_name, lead.last_name])), "event_type": lead.event_type.value if lead.event_type else None,
@@ -135,6 +135,9 @@ class InviteIn(BaseModel):
 
 @router.post("/host-invites/{token}", summary="P-43: el anfitrión define su contraseña (y su correo) con el enlace de un solo uso")
 def use_invite(token: str, body: InviteIn, request: Request, db: Session = Depends(get_db)):
+    owner = db.scalar(select(User).join(HostInvite, HostInvite.user_id == User.id).where(HostInvite.token_hash == token_hash(token)))
+    if owner:
+        lock_host(db, owner)
     inv, user = _invite(db, token, request)
     if user.email.endswith("@pendiente.salon-studio.example"):
         if not body.email:

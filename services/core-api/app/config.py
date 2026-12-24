@@ -2,6 +2,8 @@ import os
 from urllib.parse import urlsplit
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql+psycopg://salon:salon@127.0.0.1:5433/salon")
+DB_POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "40"))  # conexiones como máximo; caben en las 100 de PostgreSQL junto con el broker
+DB_POOL_TIMEOUT = float(os.environ.get("DB_POOL_TIMEOUT", "5"))  # segundos de espera antes de contestar 503
 JWT_SECRET = os.environ.get("JWT_SECRET", "")  # obligatorio; se valida al arrancar (app/main.py)
 JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "720"))
 # Cookie de sesión solo por HTTPS; en desarrollo por http://localhost se apaga con COOKIE_SECURE=0

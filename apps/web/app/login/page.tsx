@@ -49,7 +49,7 @@ export default function LoginPage() {
         <p className="max-w-md font-display text-4xl leading-tight text-white">
           Del primer mensaje al último invitado, todo en un mismo lugar.
         </p>
-        <p className="text-label uppercase tracking-widest text-white/50">Portal administrativo y de ventas</p>
+        <p className="text-label uppercase tracking-widest text-white/75">Portal administrativo y de ventas</p>
       </section>
 
       <section className="flex items-center justify-center p-6">

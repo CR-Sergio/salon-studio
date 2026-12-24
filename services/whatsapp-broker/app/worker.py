@@ -42,7 +42,7 @@ def _set(message_id: uuid.UUID, **values) -> None:
 def _finish(message_id: uuid.UUID, status: str, **values) -> None:
     """Ya no hay reintentos: lo que quedaba por enviar (enlaces firmados, pases) no se guarda en el mensaje."""
     body = messages.c.body
-    for key in ("outs", "sent", "in_human"):
+    for key in ("outs", "sent", "in_human", "before"):
         body = body - key
     _set(message_id, status=status, body=body, **values)
 
@@ -106,11 +106,28 @@ def _save_turn(row, contact, body: dict, turn: Turn, t0: float) -> dict | None:
                                               answer=turn.answer[:20000], handoff=turn.handoff, latency_ms=int((time.perf_counter() - t0) * 1000)))
         now = identity.current(conn, contact)
         if now and turn.contact:
+            base, mine = contact.state or {}, turn.contact["state"]
+            body["before"] = {k: [base.get(k), mine.get(k)] for k in base.keys() | mine.keys() if base.get(k) != mine.get(k)}
             conn.execute(update(contacts).where(contacts.c.id == now.id).values(**_changes(contact, now, turn)))
         if now and now.mode == "HUMAN" and not turn.in_human:
             return None
         conn.execute(update(messages).where(messages.c.id == row.id).values(body=body))
     return body
+
+
+def _forget_turn(message_id: uuid.UUID) -> None:
+    """La respuesta no salió (límite del plan, módulo apagado, sin red): el bot no da por dicho lo que el cliente nunca leyó y lo vuelve a
+    ofrecer en el siguiente mensaje (#83). Si el turno pasó la conversación a un asesor, ahí se queda."""
+    with engine.begin() as conn:
+        row = conn.execute(select(messages).where(messages.c.id == message_id)).first()
+        if row is None or "before" not in (row.body or {}) or row.body.get("sent"):
+            return
+        now = identity.current(conn, conn.execute(select(contacts).where(contacts.c.id == row.contact_id)).first())
+        if now:  # solo lo que cambió ese turno y sigue igual: lo de su identidad y lo de un turno más nuevo se quedan
+            state = now.state or {}
+            undo = {k: old for k, (old, new) in row.body["before"].items() if state.get(k) == new}
+            state = {k: v for k, v in (state | undo).items() if v is not None}
+            conn.execute(update(contacts).where(contacts.c.id == now.id).values(state=state))
 
 
 def _unsettled(contact) -> list:
@@ -163,6 +180,7 @@ def process(queue, message_id: str, answer=bot.answer) -> None:
     try:
         handle(mid, answer)
     except (core_client.SendBlocked, WindowClosed, TemplateNotApproved) as e:
+        _forget_turn(mid)
         _finish(mid, "SKIPPED", last_error=f"{type(e).__name__}: {e}"[:500])
     except Exception as e:  # noqa: BLE001 · cualquier otra falla se reintenta y no se pierde el mensaje
         with engine.begin() as conn:
@@ -172,6 +190,7 @@ def process(queue, message_id: str, answer=bot.answer) -> None:
         if attempts is None:
             return
         if attempts >= MAX_ATTEMPTS:
+            _forget_turn(mid)
             _finish(mid, "DEAD")
             queue.dead(message_id)
             log.error("mensaje %s a la cola de fallidos tras %s intentos", message_id, attempts)

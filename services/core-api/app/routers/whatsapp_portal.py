@@ -14,15 +14,15 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import modules, proposals, storage
-from app.activity import log
+from app.activity import log, phone_captured_at
 from app.db import get_db
-from app.hosts import create_host_access, host_of, new_invite, owns_host_account
-from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
+from app.hosts import account_to_confirm, create_host_access, host_of, lock_host, new_invite, owns_host_account
+from app.models import AIRenderCache, Event, EventStatus, HostInvite, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
 from app.routers.leads import _editable, latest_events
 from app.routers.quotations import _reject_past_date, quotation_pdf
-from app.routers.whatsapp import _signed_post, _tenant, signed_body
+from app.routers.whatsapp import _signed_post, _tenant, mask_phone, signed_body
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/whatsapp", tags=["WhatsApp"])
@@ -67,7 +67,7 @@ def send_render(render_id: uuid.UUID, body: SendRenderIn, user: User = Depends(c
     lead = _lead(db, user, body.lead_id)
     url = storage.presign(storage.key_of(render.rendered_image_url), "public", "get", 3600)
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_IMAGE",
-                   {**address_of(db, lead), "url": url, "caption": AI_CAPTION, "lead_id": str(lead.id),
+                   {**dial(db, lead), "url": url, "caption": AI_CAPTION, "lead_id": str(lead.id),
                     "agent_user_id": str(user.id)})
     log(db, lead, user, "WHATSAPP", "Mandó un render de ambientación por WhatsApp")
     db.commit()
@@ -90,7 +90,7 @@ def send_quotation_pdf(quotation_id: uuid.UUID, user: User = Depends(crm_user), 
         _reject_past_date(db, q.tenant_id, q.event_date)
     caption = f"Tu propuesta {q.quote_number}. Puedes verla y aceptarla en línea aquí: {proposals.public_url(q.id)}"
     out = send_job(db, db.get(Tenant, user.tenant_id), "SEND_DOCUMENT",
-                   {**address_of(db, lead), "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
+                   {**dial(db, lead), "quotation_id": str(q.id), "filename": f"{q.quote_number}.pdf", "caption": caption,
                     "lead_id": str(lead.id), "agent_user_id": str(user.id)})
     log(db, lead, user, "WHATSAPP", f"Mandó la cotización {q.quote_number} por WhatsApp")
     db.commit()
@@ -121,6 +121,16 @@ def address_of(db: Session, lead: Lead) -> dict:
             return {"phone": lead.phone}
         return {"contact_id": str(contacts[0].id)}
     return {"phone": contacts[0].phone if contacts else lead.phone}
+
+
+def dial(db: Session, lead: Lead) -> dict:
+    """`address_of` para un envío: con el teléfono va desde cuándo se le conoce a este cliente. Si WhatsApp avisó antes que su dueño
+    anterior lo dejó, el broker no escribe en la conversación de ese dueño. La fecha es la del teléfono de la ficha: no va si la
+    conversación sigue en otro."""
+    to = address_of(db, lead)
+    if to.get("phone") and to["phone"] == lead.phone:
+        to["phone_since"] = db.scalar(select(phone_captured_at()).where(Lead.id == lead.id)).isoformat()
+    return to
 
 
 @router.get("/leads/{lead_id}/conversation", summary="A03 · Conversación: mensajes del lead por WhatsApp y quién la atiende")
@@ -168,7 +178,7 @@ def agent_message(lead_id: uuid.UUID, body: AgentMessageIn, user: User = Depends
     taken = next(iter(contacts_of(db, lead)), None)
     if taken is None or taken.mode != "HUMAN":
         raise HTTPException(status.HTTP_409_CONFLICT, "Primero toma la conversación")
-    return send_job(db, db.get(Tenant, user.tenant_id), "SEND_TEXT", {**address_of(db, lead), "text": body.text, "lead_id": str(lead.id),
+    return send_job(db, db.get(Tenant, user.tenant_id), "SEND_TEXT", {**dial(db, lead), "text": body.text, "lead_id": str(lead.id),
                                                                           "agent_user_id": str(user.id)})
 
 
@@ -191,7 +201,7 @@ def notify_host(db: Session, lead: Lead, url: str) -> bool:
     try:
         if Module.WHATSAPP_COMERCIAL not in modules.effective(tenant):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "sin WhatsApp")
-        send_job(db, tenant, "SEND_TEXT", {**address_of(db, lead), "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
+        send_job(db, tenant, "SEND_TEXT", {**dial(db, lead), "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
         return True
     except HTTPException as e:
         log(db, lead, None, "HOST", f"No se pudo mandar el acceso del anfitrión por WhatsApp ({e.status_code}): "
@@ -211,7 +221,7 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
         raise HTTPException(status.HTTP_409_CONFLICT, "El acceso del anfitrión existe cuando el lead está ganado")
     event = latest_events(db, [lead]).get(lead.id)
     _reject_finished(event)
-    db.refresh(lead, with_for_update=True)  # dos clics a la vez no crean dos accesos
+    db.refresh(lead, with_for_update={"key_share": True})  # dos clics a la vez no crean dos accesos; otro reenvío sí puede anotar en su bitácora
     host = host_of(db, lead)
     if host is None and event is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este lead no tiene acceso de anfitrión")
@@ -221,11 +231,15 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     if host is None or corrected:
         url = create_host_access(db, lead)
         db.commit()
+        if url is None and account_to_confirm(db, lead):
+            raise HTTPException(status.HTTP_409_CONFLICT, "El correo ya es de otro cliente con otro teléfono: confirma en la ficha que es la misma "
+                                                          "persona, o corrige el correo y vuelve a reenviar el acceso")
         if url is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "El correo del lead ya pertenece a otro usuario: pide otro correo al cliente, "
                                                           "corrígelo en «Editar datos» y vuelve a reenviar el acceso")
         sent = notify_host(db, lead, url)
         return {"sent": sent, "url": None if sent else url}
+    lock_host(db, host)
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
     if not own:  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
@@ -236,3 +250,41 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     db.commit()
     sent = notify_host(db, lead, url)
     return {"sent": sent, "url": None if sent else url}
+
+
+def _won_lead(db: Session, user: User, lead_id: uuid.UUID) -> Lead | None:
+    """El lead ganado con evento vigente: el único que puede ligarse a una cuenta de anfitrión."""
+    lead = _lead(db, user, lead_id)
+    event = latest_events(db, [lead]).get(lead.id)
+    return lead if lead.stage == LeadStage.WON and event and event.status == EventStatus.CONFIRMED else None
+
+
+@host_router.get("/{lead_id}/host-access", summary="#76: ¿el correo del lead ganado ya es de otro cliente?")
+def host_access(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    lead = _won_lead(db, user, lead_id)
+    account = account_to_confirm(db, lead) if lead else None
+    if account is None:
+        return {"same_person_as": None}
+    other = db.scalar(select(Lead).join(HostInvite, HostInvite.lead_id == Lead.id).where(HostInvite.user_id == account.id)
+                      .order_by(HostInvite.created_at).limit(1))
+    return {"same_person_as": {"account_id": str(account.id), "name": account.full_name, "phone": mask_phone(other.phone if other else None)}}
+
+
+class SamePersonIn(BaseModel):
+    account_id: uuid.UUID  # la cuenta que el vendedor vio: si mientras tanto cambió, no se liga a otra
+
+
+@host_router.post("/{lead_id}/host-access/same-person", summary="#76: el vendedor confirma que es la misma persona y se liga a su cuenta")
+def confirm_same_person(lead_id: uuid.UUID, body: SamePersonIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    lead = _won_lead(db, user, lead_id)
+    if lead:
+        db.refresh(lead, with_for_update={"key_share": True})
+    account = account_to_confirm(db, lead) if lead else None
+    if account is None or account.id != body.account_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya no hay nada que confirmar: actualiza la ficha")
+    log(db, lead, user, "HOST", "Confirmó que es la misma persona que ya usa ese correo; los enlaces anteriores ya no sirven")
+    url = create_host_access(db, lead, same_person_as=account)
+    db.commit()
+    if url is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El correo cambió de cuenta mientras confirmabas: actualiza la ficha")
+    return {"sent": notify_host(db, lead, url)}  # si no salió, un ADMIN lo manda con «Reenviar acceso»: el enlace no se le da al vendedor

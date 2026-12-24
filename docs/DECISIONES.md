@@ -567,3 +567,27 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 - **Sigue en simulación** (MrM, 22/12/2026): `APP_ENV=development` con el simulador de WhatsApp. La vista previa con IA usa la respuesta fija de las pruebas de interfaz y el bot contesta con el modelo falso, salvo que se defina `OLLAMA_URL`.
 - **Acceso:** una página pide la clave de acceso antes de mostrar cualquier pantalla (`deploy/demo/gate.mjs`). Las contraseñas de los usuarios de demo no son las de `seed.py`.
 - **Sin efecto en el entorno de desarrollo:** contenedores, volumen y puerto propios (127.0.0.1:3900).
+
+## Issues abiertos de las rondas de revisión (23/12/2026) · cómo quedaron, para revisión de MrM
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Correo de un anfitrión que ya es de otra persona (#52) | Liberar una cuenta nunca la borra si es la de otro cliente. Dos altas a la vez con el mismo correo se atienden una después de la otra | `app/hosts.py` |
+| Dos clientes con el mismo correo (#76, MrM 23/12/2026) | Precisa #22: el evento se liga solo si el teléfono también coincide. Si es otro, no se liga ni se manda acceso; el vendedor confirma en la ficha que es la misma persona. Al confirmar, los enlaces anteriores dejan de servir y, si nadie había activado la cuenta, el enlace nuevo va al teléfono del segundo lead, que queda como dueño. Si falta algún teléfono, también se confirma. Las ligas que ya existían no cambian, y quien ya activó su propia cuenta la conserva | `hosts.account_to_confirm`, `/leads/{id}/host-access` |
+| Carácter NUL en un texto (#58) | En WhatsApp se quita y el mensaje sigue. En el alta y la edición de leads se contesta 422 y se dice qué campo es. Antes eran errores 500 | `PlainText` en `app/schemas.py`; `_storable` en el broker |
+| Mensaje que no salió (#74) | El cupo se devuelve al mes en que se cobró, aunque el fallo llegue el mes siguiente | `modules.record_usage`, `charged_at` |
+| Anticipo en A04 (#75) | Muestra el anticipo congelado con la propuesta, no el de las reglas de hoy | `app/routers/calendar.py` |
+| Número que pasa a otra persona (#80) | Un número vale para un contacto desde que se capturó: lo escrito antes desde ahí es de otra persona. Si la invitación ya está registrada con otro número, el toque se rechaza y se dice por qué | `activity.phone_captured_at`, `guest_tools.OTHER_NUMBER` |
+| Bot: qué entiende al calificar (#81, #86) | Mesas, «adultos y niños», precio por persona, fechas sin año. Con dos fechas revisa la primera; si está ocupada, revisa la otra, y si está libre recuerda que puede revisar la segunda. Se puede apartar escribiendo. Lo que habla de otro evento no cambia los datos | broker `app/commercial.py`, `tests/test_frases_al_calificar.py` |
+| Bot: fecha ocupada que se libera (#73) | La vuelve a revisar cuando el cliente pregunta otra vez. Si el apartado es suyo, dice qué recinto es y cuántas horas le quedan | `check-availability` (`held`) |
+| Bot: turno que no salió (#83) | Si la respuesta no se pudo mandar, el bot olvida lo que cambió en ese turno, salvo lo que ya cambió un mensaje más nuevo | `worker._forget_turn` |
+| Bot: estimado con nombres parecidos (#84) | Si «mesa» puede ser dos conceptos del catálogo, pregunta cuál en vez de elegir | `estimate-quote` (`choose`) |
+| Cita por WhatsApp (#85, Operativo §2.1) | El cliente propone día y hora, el bot la anota en la agenda y dice que un asesor la confirma. Si propone otra hora, mueve la misma cita. Si el mensaje no dice más que la visita y cuándo, agenda. Si también habla de otra cosa (la boda, un pago), propone el día y la hora y agenda cuando el cliente contesta «sí». Un día y una hora sueltos solo se agendan si el bot acababa de preguntar por la visita. Una hora sola del 1 al 7 se toma como tarde | broker `app/visits.py`, `book-appointment` |
+| Módulo apagado (#88) | La pantalla abierta por dirección y los mensajes dicen si falta en el plan o si está en desarrollo. La propuesta pública ya no muestra renders sin Ambientación IA. La encuesta que ya estaba en curso se contesta hasta el final con el módulo comercial | `modules.why_off`, `components/ModuleOff.tsx` |
+| Conexiones a la base (#87) | Hasta 40 (`DB_POOL_SIZE`). Si se agotan, espera 5 s (`DB_POOL_TIMEOUT`) y contesta 503 con un aviso. Medido en la VM de 4 núcleos con 100 lecturas a la vez: antes 38 errores 500 y 31 s; ahora 100 respuestas correctas en 2.2 s. Con 200 a la vez, 59 reciben el 503 | `app/db.py`, `app/main.py` |
+| Lo que recibe el anfitrión en `/auth/me` (#89) | Sin límites del plan, módulos contratados ni nombres de etapas del CRM | `app/routers/auth.py` |
+
+**Pendientes de MrM (23/12/2026):**
+- **Citas (#85):** ¿qué días y horas recibe visitas el salón y cuánto dura cada una? ¿Cuándo sale el recordatorio de la cita? Hoy el bot acepta cualquier hora que proponga el cliente y el asesor la confirma.
+- **Invitado que escribe con el módulo de invitados apagado (#88):** hoy pasa al bot comercial y queda como lead, por la decisión del centro de configuración. ¿Lo dejamos así o prefieres que no se cree el lead?
+- **Plantilla de centro de convenciones:** llama «Cena de empresa» al tipo ANIVERSARIO. Es parte de las plantillas por aprobar.

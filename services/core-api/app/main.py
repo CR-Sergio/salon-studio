@@ -8,6 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.openapi.utils import get_openapi
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from app import ratelimit
 from app.config import CORS_ORIGINS, JWT_SECRET
@@ -44,6 +45,13 @@ async def validation_without_input(request: Request, exc: RequestValidationError
     """PLAN_FASE3 §10 Sprint 9: un 422 no repite lo que se mandó (secretos de Meta, contraseñas); solo dónde y por qué."""
     errors = [{k: v for k, v in e.items() if k != "input"} for e in exc.errors()]
     return JSONResponse(jsonable_encoder({"detail": errors}), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+@app.exception_handler(PoolTimeout)
+async def no_free_connection(request: Request, exc: PoolTimeout) -> JSONResponse:
+    logging.getLogger("salon.db").error("sin conexiones libres a la base (DB_POOL_SIZE)")
+    return JSONResponse({"detail": {"code": "BUSY", "message": "El sistema está muy ocupado. Inténtalo de nuevo en unos segundos."}},
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE, headers={"Retry-After": "2"})
 
 
 for r in (auth.router, auth.me_router, platform.router, ai_admin.router, ai_admin.internal, users.router, leads.router, catalog.router, locations.router, photos.router, renders.router, renders.quotation_router, business_rules.router, quotations.router, dashboard.router, future.router,

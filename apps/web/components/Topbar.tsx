@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { ROLE_LABEL, session } from "@/lib/api";
 import { usePortal } from "./PortalContext";
 
@@ -8,16 +9,22 @@ import { usePortal } from "./PortalContext";
 export function Topbar({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const router = useRouter();
   const { user, openNewLead: onNewLead, locations, activeLocationId, setActiveLocationId } = usePortal();
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const el = button.current;
+    return () => el?.focus(); // ya cerrado: mientras la barra está inert no recibe el foco
+  }, [menuOpen]);
   const initials = user.full_name.split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-outline/60 bg-surface px-4 shadow-card md:px-8">
-      <button type="button" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu} className="rounded-control p-2 text-on-surface md:hidden">
+      <button ref={button} type="button" aria-label="Abrir menú" aria-expanded={menuOpen} aria-controls="menu" onClick={onMenu} className="rounded-control p-2 text-on-surface md:hidden">
         <span className="material-symbols-outlined" aria-hidden>menu</span>
       </button>
       <div className={`hidden min-w-0 flex-1 items-center gap-4 md:flex ${user.role === "HOST" ? "invisible" : ""}`}>
         {/* Recinto activo (DEC Sprint 2): filtra el Kanban por recinto preferido del lead */}
-        <label className="relative flex min-w-0 items-center gap-2 rounded-control border border-outline bg-surface-low py-1.5 pl-3 pr-8 hover:border-on-surface-variant">
+        <label className="relative flex min-w-0 items-center gap-2 rounded-control border border-outline bg-surface-low py-1.5 pl-3 pr-8 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold hover:border-on-surface-variant">
           <span className="material-symbols-outlined icon-fill shrink-0 text-gold" aria-hidden>location_city</span>
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-label uppercase text-on-surface-variant">Recinto activo</span>

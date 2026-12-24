@@ -211,6 +211,7 @@ export default function LeadPage() {
           Lead archivado el {dateTime(lead.archived_at!)}. Se conserva su historial; solo se puede consultar.
         </p>
       )}
+      {confirmed && !archived && <SamePerson lead={lead} ask={ask} onDone={(m) => { setNotice(m); refresh(); }} />}
       {duplicates.length > 0 && <div className="mt-4"><DuplicatesWarning duplicates={duplicates} /></div>}
 
       <div className="mt-6 grid grid-cols-12 gap-6">
@@ -226,7 +227,8 @@ export default function LeadPage() {
                 Etapa:
                 <select
                   value={lead.stage}
-                  disabled={archived}
+                  disabled={archived || lead.stage === "WON"}
+                  title={lead.stage === "WON" ? "Un lead ganado ya es un evento confirmado" : undefined}
                   onChange={(e) => changeStage(e.target.value as Stage)}
                   className="h-9 rounded-control border border-outline bg-surface px-2 font-semibold text-on-surface"
                 >
@@ -450,6 +452,45 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
         {props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
       </ul>
     </section>
+  );
+}
+
+// #76 · el correo del lead ganado ya abre la cuenta de otro cliente con otro teléfono: el evento no se liga hasta que el vendedor confirma.
+function SamePerson({ lead, ask, onDone }: { lead: Lead; ask: ReturnType<typeof useConfirm>[0]; onDone: (m: string) => void }) {
+  const [other, setOther] = useState<{ account_id: string; name: string; phone: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const url = `/leads/${lead.id}/host-access`;
+  useEffect(() => {
+    api<{ same_person_as: typeof other }>(url).then((r) => setOther(r.same_person_as)).catch(() => {});
+  }, [url, lead]);
+  if (!other) return null;
+
+  async function confirm(account: NonNullable<typeof other>) {
+    const ok = await ask({
+      title: "¿Es la misma persona?",
+      message: `${leadName(lead)} va a ver también los eventos de ${account.name} (${account.phone}). Los enlaces de acceso que se mandaron antes dejan de servir.`,
+      confirmLabel: "Sí, es la misma persona",
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await api<{ sent: boolean }>(`${url}/same-person`, { method: "POST", body: JSON.stringify({ account_id: account.account_id }) });
+      onDone(r.sent ? "Quedó ligado a su cuenta y se le mandó su acceso por WhatsApp." : "Quedó ligado a su cuenta, pero el aviso no salió por WhatsApp. Si aún no tiene contraseña, un administrador puede usar «Reenviar acceso».");
+    } catch (e) {
+      onDone(e instanceof Error ? e.message : "No se pudo confirmar");
+    }
+    setBusy(false);
+  }
+  return (
+    <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-gold bg-gold-soft/40 p-4">
+      <p className="min-w-0 flex-1 basis-72">
+        <strong>Todavía no se le manda su acceso.</strong> El correo {lead.email} ya es de {other.name} ({other.phone}). Si es otra persona, corrige el correo en
+        «Editar datos» y pide a un administrador que use «Reenviar acceso».
+      </p>
+      <button type="button" disabled={busy} onClick={() => confirm(other)} className="h-11 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-50">
+        Es la misma persona
+      </button>
+    </div>
   );
 }
 

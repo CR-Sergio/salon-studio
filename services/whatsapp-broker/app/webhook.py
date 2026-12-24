@@ -97,7 +97,7 @@ def _channel_for(payload: dict):
     except (KeyError, IndexError, TypeError):
         raise Rejected(400, "Formato de webhook desconocido")
     with engine.connect() as conn:
-        channel = conn.execute(select(channels).where(channels.c.phone_number_id == str(pnid), channels.c.enabled.is_(True))).first()
+        channel = conn.execute(select(channels).where(channels.c.phone_number_id == _storable(str(pnid)), channels.c.enabled.is_(True))).first()
     if channel is not None and channel.provider == "SIMULATOR" and not WHATSAPP_SIMULATOR:
         return None  # un canal simulado nunca se atiende con el simulador apagado
     return channel
@@ -108,6 +108,15 @@ def _verify(channel, raw: bytes, signature: str | None) -> None:
     expected = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     if not secret or not signature or not hmac.compare_digest(expected.encode(), signature.encode()):
         raise Rejected(401, "Firma inválida")
+
+
+def _storable(node):
+    """Sin lo que PostgreSQL no guarda (NUL y medios caracteres sueltos): un solo mensaje así perdería el lote entero en cada reintento."""
+    if isinstance(node, str):
+        return node.replace("\x00", "").encode("utf-8", "ignore").decode()
+    if isinstance(node, list):
+        return [_storable(n) for n in node]
+    return {_storable(k): _storable(v) for k, v in node.items()} if isinstance(node, dict) else node
 
 
 def _parse(msg: dict) -> tuple[str, dict]:
@@ -138,6 +147,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
     if channel is None:  # mismo 401 que una firma mala: no revela qué números están registrados
         raise Rejected(401, "Firma inválida")
     _verify(channel, raw, signature)
+    payload = _storable(payload)
     new_ids: list[str] = []
     now = datetime.now(timezone.utc)
     with engine.begin() as conn:

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePortal } from "@/components/PortalContext";
 import { api, EVENT_TYPE_LABEL, type Dashboard, type EventType } from "@/lib/api";
-import { localToday, money, salonHour, shortDate } from "@/lib/format";
+import { cents, localToday, money, salonHour, shortDate } from "@/lib/format";
 
 // Mockup A01 · Dashboard · definiciones en DEC "Diseño del Sprint 4"
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -157,7 +157,7 @@ export default function DashboardPage() {
                   <li key={`${a.quotation_id}-${a.installment}`} className={`rounded-card border p-4 ${a.overdue ? "border-error/40 bg-error-bg/40" : "border-outline bg-surface-low"}`}>
                     <div className="flex justify-between gap-2">
                       <p className="font-bold">{a.event_title}</p>
-                      <p className="whitespace-nowrap font-bold">{money(a.amount_due)}</p>
+                      <p className="whitespace-nowrap font-bold">{cents(a.amount_due)}</p>
                     </div>
                     <p className="text-label text-on-surface-variant">
                       <Link href={`/cotizador/${a.quotation_id}`} className="hover:underline">{a.quote_number}</Link> · {a.installment}

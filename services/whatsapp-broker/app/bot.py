@@ -20,7 +20,8 @@ MIN_SIMILARITY = 0.44
 # Con reordenador (bge-reranker-v2-m3, MrM 14/11/2026): puntaje del cross-encoder; calibrado con eval/rag_suite.json
 RERANK_MIN = config.RERANK_MIN
 # Preguntas de precio: nunca se contestan con el RAG (las cifras solo salen de estimate_quote)
-PRICE = re.compile(r"\b(cu[aá]nto (?:cuesta|sale|cobran|ser[ií]a|me sale)|precios?\b|presupuesto|descuentos?|cot[ií]z(?:ar|ame|an))", re.IGNORECASE)
+PRICE = re.compile(r"\b(cu[aá]nto (?:cuesta|sale|cobran|ser[ií]a|me sale)|precios?\b|presupuesto|descuentos?|cot[ií]z(?:ar|ame|an)"
+                   r"|(?:m[aá]nd|env[ií]|pas|compart|lista|tienen?|quier|quisier|necesit)\w*\b(?![^.;\n]{0,25}\bcancel)[^.;\n]{0,25}\bcotizaci[oó]n)", re.IGNORECASE)
 QUOTE = "Con gusto te preparo la cotización. Un asesor del salón te la manda con los precios exactos."
 HANDOFF = "No tengo ese dato. ¿Quieres que te comunique con una persona del salón? Responde *asesor* y te contactamos."
 SYSTEM = ("Eres el asistente de WhatsApp de un salón de eventos. Responde en español, breve (máximo 3 frases) y cálido. "

@@ -17,6 +17,15 @@ from app.phones import to_e164
 Phone = Annotated[str, Field(min_length=7, max_length=40), AfterValidator(to_e164)]
 
 
+def _no_nul(text: str) -> str:
+    if "\x00" in text:  # PostgreSQL no lo guarda
+        raise ValueError("El texto trae un carácter no válido")
+    return text
+
+
+PlainText = Annotated[str, AfterValidator(_no_nul)]
+
+
 class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=200)
@@ -105,7 +114,7 @@ class AmbiancePreferences(BaseModel):
     """DEC P-19: misma forma que el contrato de SRS §5 /ai/render-decoration (foto y luz opcionales en el lead)."""
     model_config = ConfigDict(extra="forbid")
     location_photo_id: uuid.UUID | None = None
-    selected_decoration_ids: list[str]
+    selected_decoration_ids: list[PlainText]
     lighting_preset: LightingPreset | None = None
 
 
@@ -115,7 +124,7 @@ INT4_MAX = 2_147_483_647  # límite de la columna INTEGER de PostgreSQL
 
 class LeadFields(BaseModel):
     budget: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)  # NUMERIC(12,2)
-    last_name: str | None = Field(default=None, max_length=200)
+    last_name: PlainText | None = Field(default=None, max_length=200)
     email: EmailStr | None = None
     event_type: EventType | None = None
     tentative_date: date | None = None
@@ -124,18 +133,18 @@ class LeadFields(BaseModel):
     source: LeadSource | None = None
     assigned_user_id: uuid.UUID | None = None
     score: int | None = Field(default=None, ge=0, le=100)
-    next_action: str | None = None
+    next_action: PlainText | None = None
     ambiance_preferences: AmbiancePreferences | None = None
 
 
 class LeadCreate(LeadFields):
-    first_name: str = Field(min_length=1, max_length=200)
+    first_name: PlainText = Field(min_length=1, max_length=200)
     phone: Phone
 
 
 class LeadUpdate(LeadFields):
     """Sin `stage`: la etapa solo cambia por PATCH /stage (DEC P-6)."""
-    first_name: str | None = Field(default=None, min_length=1, max_length=200)
+    first_name: PlainText | None = Field(default=None, min_length=1, max_length=200)
     phone: Phone | None = None
 
 

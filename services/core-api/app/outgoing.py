@@ -62,9 +62,9 @@ def failed(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
     row = db.scalar(select(model).where(model.id == uuid.UUID(str(guest[key])), model.tenant_id == tenant_id).with_for_update())
     if row is None or row.sent_at is None:
         return
-    row.sent_at, row.attempts = None, row.attempts + 1
+    charged_at, row.sent_at, row.attempts = row.sent_at, None, row.attempts + 1
     row.retry_at = clock.now_utc() + timedelta(minutes=RETRY_MINUTES * 2 ** (row.attempts - 1))
-    modules.record_usage(db, row.tenant_id, UsageKind.WHATSAPP_MESSAGE, ref_id=row.id, quantity=-1)
+    modules.record_usage(db, row.tenant_id, UsageKind.WHATSAPP_MESSAGE, ref_id=row.id, quantity=-1, at=charged_at)
 
 
 def counts(rows: list[Outgoing]) -> dict:

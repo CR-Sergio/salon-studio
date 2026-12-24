@@ -40,7 +40,7 @@ function Portal({ draft, logoUrl, c, section }: Props & { c: Palette }) {
         {MENU.map(([icon, label, module], i) => {
           const locked = module && !draft.plan.modules.includes(module);
           return (
-            <div key={label} className={`flex items-center gap-1.5 rounded px-1.5 py-1 ${locked ? "text-white/35" : "text-white/75"}`}
+            <div key={label} className={`flex items-center gap-1.5 rounded px-1.5 py-1 ${locked ? "text-white/60" : "text-white/75"}`}
               style={i === 1 ? { background: `${c.primary}66`, color: c.soft, fontWeight: 700 } : undefined}>
               <Icon name={icon} className="!text-sm" />{label}{locked && <Icon name="lock" className="ml-auto !text-xs" />}
             </div>

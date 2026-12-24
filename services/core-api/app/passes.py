@@ -127,24 +127,52 @@ def _font(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default(size=size)
 
 
+def _wrap(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, width: int) -> list[str]:
+    """El texto en renglones que caben en `width`; una palabra más ancha que el renglón se parte."""
+    lines, line = [], ""
+    for word in text.split():
+        if line and draw.textlength(f"{line} {word}", font=font) > width:
+            lines, line = [*lines, line], ""
+        line = f"{line} {word}".strip()
+        while draw.textlength(line, font=font) > width:
+            cut = next(n for n in range(len(line) - 1, 0, -1) if n == 1 or draw.textlength(line[:n], font=font) <= width)
+            lines, line = [*lines, line[:cut]], line[cut:]
+    return [*lines, line]
+
+
 def pass_image(token: str, name: str, party_size: int, counts_text: str, table: str, event_title: str,
                colors: dict[str, str] = DEFAULT_PALETTE) -> bytes:
-    """C03: nombre, pases y reparto (Q5), mesa y QR. El QR lleva el token completo (corrección M)."""
+    """C03: nombre, pases y reparto (Q5), mesa y QR. El QR lleva el token completo (corrección M). La imagen crece con los textos."""
     qr = segno.make(token, error="m")
     buf = io.BytesIO()
     qr.save(buf, kind="png", scale=8, border=4)
     code = Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
     width = max(code.width + 80, 640)
-    img = Image.new("RGB", (width, code.height + 300), "white")
-    draw = ImageDraw.Draw(img)
-    draw.rectangle([0, 0, width, 90], fill=colors["dark"])
-    draw.text((32, 28), event_title[:40], fill="white", font=_font(30))
-    img.paste(code, ((width - code.width) // 2, 110))
-    y = 120 + code.height
+    measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     pases = "1 pase" if party_size == 1 else f"{party_size} pases"
-    draw.text((32, y), f"{name[:40]} · {pases}", fill=colors["dark"], font=_font(28))
-    draw.text((32, y + 48), counts_text[:60], fill=colors["primary"], font=_font(24))
-    draw.text((32, y + 90), table, fill=colors["dark"], font=_font(24))
+
+    def block(text: str, size: int, color: str) -> list[tuple[str, ImageFont.ImageFont, str, int]]:
+        font = _font(size)
+        return [(line, font, color, round(size * 1.35)) for line in _wrap(measure, text, font, width - 64)]
+
+    title = block(event_title, 30, "white")
+    header = 50 + sum(step for *_, step in title)
+    body = [block(f"{name} · {pases}", 28, colors["dark"]), block(counts_text, 24, colors["primary"]), block(table, 24, colors["dark"])]
+    img = Image.new("RGB", (width, header + 20 + code.height + sum(step for b in body for *_, step in b) + 14 * len(body) + 40), "white")
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([0, 0, width, header], fill=colors["dark"])
+
+    def write(lines, y: int) -> int:
+        for line, font, color, step in lines:
+            draw.text((32, y), line, fill=color, font=font)
+            y += step
+        return y
+
+    write(title, 25)
+    img.paste(code, ((width - code.width) // 2, header + 20))
+    y = header + 30 + code.height
+    for lines in body:
+        y = write(lines, y) + 14
     out = io.BytesIO()
     img.save(out, format="PNG")
     return out.getvalue()

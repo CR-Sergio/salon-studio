@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ModuleOff } from "@/components/ModuleOff";
 import { NewLeadDialog } from "@/components/NewLeadDialog";
 import { PortalContext } from "@/components/PortalContext";
-import { Sidebar } from "@/components/Sidebar";
+import { moduleScreen, Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { useSameUser } from "@/lib/use-same-user";
 import { api, session, type Location, type Module, type User } from "@/lib/api";
@@ -24,6 +25,20 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   const [newLead, setNewLead] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const shown = useRef("");
+
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  // La primera vez, y al volver a la pestaña si la empresa cambió su marca, sus nombres o su plan
+  const show = useCallback((me: User) => {
+    const now = JSON.stringify(me);
+    if (now === shown.current) return;
+    shown.current = now;
+    setSalonTimeZone(me.tenant?.timezone); // antes de pintar: las pantallas formatean en la zona del salón
+    if (me.tenant) setCompanyLabels(me.tenant); // igual: los nombres de eventos y etapas de la empresa
+    setUser(me);
+  }, []);
+
   const reloadLocations = useCallback(() => {
     api<Location[]>("/locations").then(setLocations).catch(() => setLocations([]));
   }, []);
@@ -36,16 +51,14 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     api<User>("/auth/me")
       .then((me) => {
         if (me.role === "PLATFORM_OWNER") return router.replace("/plataforma");
-        setSalonTimeZone(me.tenant?.timezone); // antes de pintar: las pantallas formatean en la zona del salón
-        if (me.tenant) setCompanyLabels(me.tenant); // igual: los nombres de eventos y etapas de la empresa
-        setUser(me);
+        show(me);
         if (me.role !== "HOST") reloadLocations(); // los recintos son del salón: al anfitrión le contesta 403
       })
       .catch(() => router.replace("/login"));
     setActive(localStorage.getItem(LOCATION_KEY) ?? "");
-  }, [router, reloadLocations]);
+  }, [router, reloadLocations, show]);
 
-  useSameUser(user?.id);
+  useSameUser(user?.id, show);
 
   const brand = user?.tenant?.brand;
   useLayoutEffect(() => (brand ? applyBrand(brand) : undefined), [brand]);
@@ -56,6 +69,12 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   };
 
   useEffect(() => setMenuOpen(false), [pathname]);
+  useEffect(() => { // en pantalla ancha el menú siempre está a la vista: lo de atrás no se queda sin foco
+    const wide = window.matchMedia("(min-width: 768px)");
+    const close = () => { if (wide.matches) setMenuOpen(false); };
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, []);
 
   const isHost = user?.role === "HOST";
   useEffect(() => {
@@ -76,12 +95,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     openNewLead: () => setNewLead(true),
   };
 
+  const screen = moduleScreen(pathname);
+  const locked = screen && !portal.hasModule(screen.module);
+
   return (
     <PortalContext.Provider value={portal}>
-      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} isHost={isHost} open={menuOpen} onClose={() => setMenuOpen(false)} />
-      <div className="flex h-screen flex-col overflow-hidden md:ml-sidebar">
+      <Sidebar onNewLead={portal.openNewLead} hasModule={portal.hasModule} isHost={isHost} open={menuOpen} onClose={closeMenu} />
+      <div inert={menuOpen} className="flex h-screen flex-col overflow-hidden md:ml-sidebar">
         <Topbar menuOpen={menuOpen} onMenu={() => setMenuOpen(true)} />
-        {children}
+        {locked ? <ModuleOff title={screen.label} contracted={!!user.tenant?.contracted_modules.includes(screen.module)} /> : children}
       </div>
       <NewLeadDialog open={newLead} onClose={() => setNewLead(false)} />
     </PortalContext.Provider>
