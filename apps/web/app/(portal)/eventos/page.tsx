@@ -8,7 +8,7 @@ import { shortDate } from "@/lib/format";
 
 // Sprint 11 · eventos confirmados (SPRINT11_DISENO §6.1 GET /events). ADMIN y SALES ven el salón; el anfitrión, los suyos.
 export default function EventsPage() {
-  const { user } = usePortal();
+  const { user, hasModule } = usePortal();
   const [events, setEvents] = useState<EventSummary[] | null>(null);
   const [error, setError] = useState("");
 
@@ -42,6 +42,11 @@ export default function EventsPage() {
               <Link href={`/eventos/${e.id}/invitados`} className="rounded-control border border-outline px-3 py-2 font-semibold text-on-surface hover:bg-surface-low">
                 Invitados
               </Link>
+              {hasModule("CROQUIS_2D") && (
+                <Link href={`/eventos/${e.id}/croquis`} className="rounded-control border border-outline px-3 py-2 font-semibold text-on-surface hover:bg-surface-low">
+                  Croquis
+                </Link>
+              )}
               {user.role !== "HOST" && (
                 <Link href={`/eventos/${e.id}/cierre`} className="rounded-control border border-outline px-3 py-2 font-semibold text-on-surface hover:bg-surface-low">
                   Cierre

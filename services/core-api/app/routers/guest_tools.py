@@ -6,12 +6,13 @@ invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo
 import uuid
 from typing import get_args
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app import clock, guest_flow, modules, outgoing, passes, storage
+from app import arrivals, clock, guest_flow, modules, outgoing, passes, storage
 from app.db import get_db
+from app.event_tables import leave_full_table, lock_layout
 from app.models import (Event, EventDetails, EventStatus, EventTable, EventType, Guest, Invitation, Lead, Location, Module, RsvpStatus, Tenant,
                         WaContact)
 from app.routers.whatsapp import signed_body
@@ -43,17 +44,18 @@ def share_event(db: Session, event_id: uuid.UUID) -> Event:
 
 
 def lock_guest(db: Session, guest_id: uuid.UUID) -> tuple[Guest, Event]:
-    """FOR UPDATE sobre el invitado y FOR SHARE sobre el evento (§6.2): un toque a la vez por fila, y una cancelación
-    (11b, FOR UPDATE del evento) queda antes o después, nunca en medio."""
+    """FOR SHARE sobre el evento y FOR UPDATE sobre el invitado (§6.2): un toque a la vez por fila, y una cancelación
+    (11b, FOR UPDATE del evento) queda antes o después, nunca en medio. Mismo orden que el croquis, la puerta y el envío de invitaciones."""
+    row = db.execute(select(Guest.event_id, Guest.rsvp_status, Guest.table_id).where(Guest.id == guest_id)).first()
+    if row is None:
+        raise not_found()
+    if row.rsvp_status == RsvpStatus.DECLINED and row.table_id:  # si vuelve a confirmar, ocupa lugar en su mesa
+        lock_layout(db, row.event_id)
+    event = share_event(db, row.event_id)
     guest = db.scalar(select(Guest).where(Guest.id == guest_id).with_for_update().execution_options(populate_existing=True))
     if guest is None:
         raise not_found()
-    return guest, share_event(db, guest.event_id)
-
-
-def checked_in(guest: Guest) -> bool:
-    """Q20. shortcut: las entradas llegan con la Fase 4; entonces se cuenta por fila y se pasa aquí."""
-    return False
+    return guest, event
 
 
 def row_of(guest: Guest, invitation: Invitation | None) -> guest_flow.Row:
@@ -103,12 +105,15 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     private = passes.ensure_tenant_keys(db, event.tenant_id)
     token = passes.sign(private, event.id, guest.id)
     out = guest_flow.apply_tap(row_of(guest, invitation), event, details, tap, clock.tenant_today(db, event.tenant_id),
-                               checked_in(guest), passes.qr_hash(token), deadline_applies=deadline_applies)
+                               arrivals.has_entered(db, guest.id), passes.qr_hash(token), deadline_applies=deadline_applies)
     now = clock.now_utc()
     if out.late_tap is not None:  # R8b: el router anota el intento en la misma transacción
         guest.late_rsvp_at, guest.late_rsvp_tap = now, out.late_tap
     new = out.row
+    back = guest.rsvp_status == RsvpStatus.DECLINED and new.rsvp_status != RsvpStatus.DECLINED
     guest.rsvp_status, guest.menu_counts, guest.selected_menu = new.rsvp_status, dict(new.menu_counts), new.selected_menu
+    if back:
+        leave_full_table(db, guest)
     invitation.qr_code_hash = new.qr_code_hash
     if out.kind == "PASS":
         invitation.confirmed_at = now  # SRS §4: con cada CONFIRMED (Q2)
@@ -123,9 +128,8 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
 
 
 @internal.post("/rsvp")
-async def rsvp(request: Request, db: Session = Depends(get_db)):
+def rsvp(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """`{tenant_id, phone | contact_id, tap}`: la invitación debe ser de ese tenant y de quien escribe."""
-    body = await signed_body(request)
     try:
         tap = guest_flow.parse_tap(str(body.get("tap", "")))
         tenant_id = uuid.UUID(str(body["tenant_id"]))
@@ -180,9 +184,8 @@ NOTE_SAVED = {"HIGH_CHAIR": "silla para bebé"}
 
 
 @internal.post("/notes")
-async def notes(request: Request, db: Session = Depends(get_db)):
+def notes(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Q8: el broker ya clasificó. ALLERGY se agrega (separado por "; ") sin borrar; HIGH_CHAIR pone la silla."""
-    body = await signed_body(request)
     kind = body.get("kind")
     detail = str(body.get("detail") or "").strip()[:120]
     if kind not in ("ALLERGY", "HIGH_CHAIR") or (kind == "ALLERGY" and not detail):
@@ -204,10 +207,9 @@ def _iso(value) -> str | None:
 
 
 @internal.post("/context")
-async def context(request: Request, db: Session = Depends(get_db)):
+def context(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Invitado, evento, EVENT_DETAILS, mesa y recinto para el bot de dudas (P-44). Sin invitado: `{guest: null}` (Q9),
     con `cancelled` si su evento se canceló."""
-    body = await signed_body(request)
     tenant_id = uuid.UUID(str(body["tenant_id"]))
     guest = guest_of(db, tenant_id, body)
     if guest is None:
@@ -230,9 +232,8 @@ async def context(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/invitations/{invitation_id}/delivery")
-async def delivery(invitation_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
+def delivery(invitation_id: uuid.UUID, body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """SENT llena whatsapp_msg_id; DEAD borra sent_at (R3b: sent_at se escribe al autorizar, §8.2)."""
-    body = await signed_body(request)
     if body.get("status") not in ("SENT", "DEAD"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Estado inválido")
     row = db.execute(select(Invitation, Event.tenant_id).join(Guest, Guest.id == Invitation.guest_id)

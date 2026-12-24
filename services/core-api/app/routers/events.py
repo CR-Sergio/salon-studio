@@ -10,14 +10,15 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import activity, clock, guest_flow, guest_import, modules, passes
+from app import activity, arrivals, clock, guest_flow, guest_import, modules, passes
 from app.db import get_db
+from app.event_tables import check_seats, lock_layout, table_id
 from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
                         UsageKind, User, UserRole)
-from app.routers.guest_tools import _pass_messages, apply_and_save, checked_in, lock_guest, row_of
+from app.routers.guest_tools import _pass_messages, apply_and_save, lock_guest, row_of
 from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
-from app.schemas import EventDetailsIn, GuestPatch, ManualRsvpIn
+from app.schemas import NO_NUL, EventDetailsIn, GuestPatch, ManualRsvpIn
 from app.security import require_roles
 from app.tenant_settings import event_label, settings_of
 
@@ -127,12 +128,6 @@ def _tables(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
     return dict(db.execute(select(EventTable.id, EventTable.number).where(EventTable.event_id == event_id)).all())
 
 
-def _table_id(db: Session, event_id: uuid.UUID, number: int) -> uuid.UUID:
-    """La mesa por número; si no existe se crea (Op §2.4: la lista trae la mesa)."""
-    db.execute(insert(EventTable).values(event_id=event_id, number=number).on_conflict_do_nothing(constraint="uq_event_tables_event_number"))
-    return db.scalar(select(EventTable.id).where(EventTable.event_id == event_id, EventTable.number == number))
-
-
 def _guest_out(g: Guest, inv: Invitation | None, tables: dict) -> dict:
     return {"id": str(g.id), "first_name": g.first_name, "phone": g.phone, "group_name": g.group_name,
             "table_number": tables.get(g.table_id), "party_size": g.party_size, "rsvp_status": g.rsvp_status.value,
@@ -161,17 +156,18 @@ def import_guests(event_id: uuid.UUID, file: UploadFile = File(...), user: User 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {
             "code": "IMPORT_ERRORS", "message": "El archivo tiene errores; no se guardó nada",
             "errors": [{"row": x.row, "field": x.field, "code": x.code} for x in e.errors]})
+    lock_layout(db, event.id)  # las mesas de la lista se crean aquí
     db.refresh(event, with_for_update=True)  # pudo cancelarse mientras se leía el archivo
     _reject_finished(event)
     for r in rows:
         db.add(Guest(event_id=event.id, first_name=r.first_name, phone=r.phone, group_name=r.group_name, party_size=r.party_size,
-                     table_id=_table_id(db, event.id, r.table_number) if r.table_number else None))
+                     table_id=table_id(db, event.id, r.table_number) if r.table_number else None))
     db.commit()
     return {"imported": len(rows)}
 
 
 @router.get("/{event_id}/guests", summary="B03: invitados con estado, pases, reparto, grupo, mesa, alergias y silla para bebé")
-def list_guests(event_id: uuid.UUID, rsvp_status: RsvpStatus | None = Query(None, alias="status"), group: str | None = Query(None, max_length=120),
+def list_guests(event_id: uuid.UUID, rsvp_status: RsvpStatus | None = Query(None, alias="status"), group: str | None = Query(None, max_length=120, pattern=NO_NUL),
                 user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event = _event(db, user, event_id)
     q = select(Guest, Invitation).outerjoin(Invitation, Invitation.guest_id == Guest.id).where(Guest.event_id == event.id)
@@ -195,23 +191,35 @@ def _menu(db: Session, event: Event) -> list[dict]:
     return list(d.menu_options) if d else []
 
 
+def _reject_unseen(db: Session, guest: Guest, seen: dict | None) -> None:
+    now = _guest_out(guest, None, _tables(db, guest.event_id))
+    if any(now[field] != value for field, value in (seen or {}).items()):
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "GUEST_CHANGED", "message": f"La fila de {guest.first_name} cambió mientras la editabas. Ya ves lo más reciente: revisa y vuelve a guardar"})
+
+
 @router.patch("/{event_id}/guests/{guest_id}", summary="B03: corrige grupo, mesa, alergias, silla, pases y reparto (no el RSVP)")
 def patch_guest(event_id: uuid.UUID, guest_id: uuid.UUID, body: GuestPatch, user: User = Depends(portal_user), db: Session = Depends(get_db)):
-    guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
+    event, sent = _event(db, user, event_id), body.model_fields_set
+    if sent & {"table_number", "party_size"}:
+        lock_layout(db, event.id)
+    guest, event = _guest_in_event(db, event, guest_id)
     _reject_finished(event)
-    sent = body.model_fields_set
+    _reject_unseen(db, guest, body.seen)
+    before = (guest.table_id, guest.party_size)
     if "party_size" in sent or "menu_counts" in sent:
         invitation = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
         try:
             new = guest_flow.edit_party(row_of(guest, invitation), body.party_size or guest.party_size, body.menu_counts, _menu(db, event),
-                                        checked_in=checked_in(guest))
+                                        checked_in=arrivals.has_entered(db, guest.id))
         except guest_flow.EditRefused as e:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, {"code": str(e), "message": {
                 "MENU_COUNTS_MISMATCH": "El reparto de platillos debe sumar los pases", "UNKNOWN_DISH": "Ese platillo no está en el menú",
                 "ALREADY_CHECKED_IN": "Alguien de la fila ya entró: los pases y el reparto ya no cambian"}[str(e)]})
         guest.party_size, guest.menu_counts, guest.selected_menu = new.party_size, dict(new.menu_counts), new.selected_menu
     if "table_number" in sent:
-        guest.table_id = _table_id(db, event.id, body.table_number) if body.table_number else None
+        guest.table_id = table_id(db, event.id, body.table_number) if body.table_number else None
+    if guest.table_id and (guest.table_id != before[0] or guest.party_size > before[1]):
+        check_seats(db, db.get(EventTable, guest.table_id), [guest])
     for field in ("group_name", "allergies"):
         if field in sent:
             setattr(guest, field, (getattr(body, field) or "").strip() or None)
@@ -227,6 +235,7 @@ def manual_rsvp(event_id: uuid.UUID, guest_id: uuid.UUID, body: ManualRsvpIn, us
     guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
     if body.action == "CONFIRM" and not body.dish:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Elige el platillo de la fila")
+    _reject_unseen(db, guest, body.seen)
     inv_id = db.scalar(select(Invitation.id).where(Invitation.guest_id == guest.id)) or uuid.uuid4()
     tap = guest_flow.PickDish(inv_id, body.dish) if body.action == "CONFIRM" else guest_flow.Decline(inv_id)
     out = apply_and_save(db, guest, event, tap, deadline_applies=False)
@@ -271,7 +280,8 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict]) ->
 
 PASS_NOT_SENT = {"NO_PHONE": (409, "La fila no tiene teléfono de WhatsApp"),
                  "QUOTA_EXCEEDED": (429, "Llegaste al límite de mensajes de WhatsApp de tu plan"),
-                 "NO_CHANNEL": (409, "El salón no tiene un número de WhatsApp activo")}
+                 "NO_CHANNEL": (409, "El salón no tiene un número de WhatsApp activo"),
+                 "MODULE_NOT_ENABLED": (409, "El WhatsApp de invitados no está activo en tu plan")}
 
 
 @router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): reenvía el pase de una fila confirmada que quedó sin pase enviado")
@@ -352,7 +362,7 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
     return {
         "event": {**_event_out(db, event), "days_left": (event.event_date - clock.tenant_today(db, event.tenant_id)).days},
         "people": {"confirmed": people[RsvpStatus.CONFIRMED], "declined": people[RsvpStatus.DECLINED], "pending": people[RsvpStatus.PENDING],
-                   "total": sum(people.values()), "without_table": sum(g.party_size for g, _ in rows if g.table_id is None)},
+                   "total": sum(people.values()), "without_table": sum(g.party_size for g, _ in rows if g.table_id is None and g.rsvp_status != RsvpStatus.DECLINED)},
         "dishes": [{"code": m["code"], "name": m["name"], "count": dish_count.get(m["code"], 0)} for m in _menu(db, event)],
         "invitations": {"rows": len(rows), "sent": sent, "not_sent": len(rows) - sent},
         "rows_with_allergies": sum(1 for g, _ in rows if g.allergies), "rows_with_high_chair": sum(1 for g, _ in rows if g.needs_high_chair),
@@ -361,4 +371,5 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
                          if g.rsvp_status == RsvpStatus.CONFIRMED and (inv is None or inv.pass_sent_at is None)],
         "late_attempts": [{"guest_id": str(g.id), "first_name": g.first_name, "tap": g.late_rsvp_tap.value, "at": g.late_rsvp_at.isoformat()}
                           for g in late],
+        "arrivals": arrivals.summary(db, event.id),
     }

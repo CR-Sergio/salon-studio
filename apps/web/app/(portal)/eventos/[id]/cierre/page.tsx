@@ -16,6 +16,7 @@ import { cents, dateTime, plural, shortDate } from "@/lib/format";
 // solo captura. Sin cargo final, CFDI, checklist, daños, firma ni depósito en garantía (Q14, Q31).
 const CARD = "rounded-card border border-outline bg-surface p-6 shadow-card";
 const PREVIEW_MS = 300;
+const POLL_MS = 5000;
 const by = (name: string | null) => (name ? ` por ${name}` : "");
 
 const HOST_NOTICE_LABEL: Record<string, string> = {
@@ -27,36 +28,46 @@ export default function ClosurePage() {
   const { id } = useParams<{ id: string }>();
   const { isAdmin } = usePortal();
   const [data, setData] = useState<EventClosure | null>(null);
-  const [attendance, setAttendance] = useState("");
+  const [typed, setTyped] = useState<string | null>(null);
   const [extras, setExtras] = useState<ExtraLine[]>([]);
   const [preview, setPreview] = useState<ClosureResult | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
+  const [previewError, setPreviewError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
 
+  const fetchClosure = useCallback(() => api<EventClosure>(`/events/${id}/closure`, { cache: "no-store" }).then(setData), [id]);
   const load = useCallback(() => {
-    api<EventClosure>(`/events/${id}/closure`, { cache: "no-store" }).then(setData).catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el cierre"));
-  }, [id]);
+    fetchClosure().catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo cargar el cierre"));
+  }, [fetchClosure]);
   useEffect(load, [load]);
+  const canClose = data?.can_close ?? false;
+  useEffect(() => { // la gente sigue entrando mientras esta pantalla está abierta
+    if (!canClose) return;
+    const t = setInterval(() => fetchClosure().catch(() => undefined), POLL_MS);
+    return () => clearInterval(t);
+  }, [canClose, fetchClosure]);
+
+  const attendance = typed ?? (data?.entered_persons ? String(data.entered_persons) : ""); // Q14: la llena la puerta hasta que alguien la corrige
 
   const missing = extras.find((x) => !(Number(x.quantity) > 0));
   const invalid = attendance && !/^\d+$/.test(attendance) ? "Los asistentes reales van en número entero." : missing ? `Falta la cantidad de ${missing.item.item_name}.` : "";
   const valid = !!attendance && !invalid;
-  const body = JSON.stringify({ attendance: Number(attendance), extras: extras.map((x) => ({ catalog_item_id: x.item.id, quantity: x.quantity })) });
-  const canClose = data?.can_close ?? false;
+  const captured = { attendance: Number(attendance), extras: extras.map((x) => ({ catalog_item_id: x.item.id, quantity: x.quantity })) };
+  const body = JSON.stringify(captured);
 
   useEffect(() => {
     setPreview(null);
     if (!canClose) return;
-    setError("");
+    setPreviewError("");
     if (!valid) return;
     let current = true;
     const t = setTimeout(() => {
       api<ClosureResult>(`/events/${id}/closure/preview`, { method: "POST", body })
         .then((r) => { if (current) setPreview(r); })
-        .catch((e) => { if (current) setError(e instanceof ApiError ? e.message : "No se pudo calcular el cierre"); });
+        .catch((e) => { if (current) setPreviewError(e instanceof ApiError ? e.message : "No se pudo calcular el cierre"); });
     }, PREVIEW_MS);
     return () => { current = false; clearTimeout(t); };
   }, [id, canClose, valid, body]);
@@ -77,11 +88,12 @@ export default function ClosurePage() {
     setBusy(true);
     setError("");
     try {
-      const r = await api<CloseResult>(`/events/${id}/close`, { method: "POST", body });
+      const r = await api<CloseResult>(`/events/${id}/close`, { method: "POST", body: JSON.stringify({ ...captured, entered_persons: data!.entered_persons }) });
       if (r.replayed) setError(`Este evento ya estaba cerrado${by(r.closed_by)} desde el ${dateTime(r.closed_at)}. Se muestra lo que quedó guardado, no lo que capturaste.`);
       else setNotice("Evento cerrado.");
       load();
     } catch (e) {
+      await fetchClosure().catch(() => undefined);
       setError(e instanceof ApiError ? e.message : "No se pudo cerrar el evento");
     } finally {
       setBusy(false);
@@ -111,7 +123,7 @@ export default function ClosurePage() {
       </header>
 
       {notice && <p role="status" className="mt-4 rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
-      {error && <p role="alert" className="mt-4 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {[error, previewError].filter(Boolean).map((text) => <p key={text} role="alert" className="mt-4 rounded-control bg-error-bg px-3 py-2 text-error">{text}</p>)}
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
@@ -152,15 +164,18 @@ export default function ClosurePage() {
                 {canClose ? (
                   <label className="block">
                     <span className="text-label uppercase text-on-surface-variant">Asistentes reales</span>
-                    <input type="number" min={0} max={100000} step={1} required value={attendance} onChange={(e) => setAttendance(e.target.value)}
+                    <input type="number" min={0} max={100000} step={1} required value={attendance} onChange={(e) => { setTyped(e.target.value); setError(""); }}
                       className={`${inputCls} mt-1 text-2xl font-bold`} />
-                    <span className="mt-1 block text-on-surface-variant">Capturados a mano</span>
+                    <span className="mt-1 block text-on-surface-variant">
+                      {data.entered_persons > 0 ? `La puerta registró ${data.entered_persons}: corrígelo si hace falta` : "Capturados a mano"}
+                    </span>
                   </label>
                 ) : (
                   <>
                     <p className="text-label uppercase text-on-surface-variant">Asistentes reales</p>
                     <p className={`mt-1 text-2xl font-bold ${data.closure?.excess_guests ? "text-error" : "text-on-surface"}`}>{data.closure?.attendance ?? "—"}</p>
                     <p className="text-on-surface-variant">{data.closure ? "Capturados al cerrar" : "Se capturan al cerrar"}</p>
+                    {data.closure && data.entered_persons > 0 && data.entered_persons !== data.closure.attendance && <p className="text-error">La puerta registró {data.entered_persons}</p>}
                   </>
                 )}
               </div>

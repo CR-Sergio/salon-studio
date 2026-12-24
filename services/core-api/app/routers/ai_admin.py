@@ -251,12 +251,15 @@ def _apply_test(db: Session, job: AiJob) -> None:
 RESULT_HANDLERS[AiJobKind.TEST] = _apply_test
 
 
-@internal.post("/ai-jobs/{job_id}/result")
-async def job_result(job_id: uuid.UUID, request: Request, x_signature: str | None = Header(default=None), db: Session = Depends(get_db)):
+async def signed_result(request: Request, x_signature: str | None = Header(default=None)) -> JobResult:
     raw = await request.body()
     if not ai.verify(raw, x_signature):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Firma inválida")
-    body = JobResult.model_validate_json(raw)
+    return JobResult.model_validate_json(raw)
+
+
+@internal.post("/ai-jobs/{job_id}/result")
+def job_result(job_id: uuid.UUID, body: JobResult = Depends(signed_result), db: Session = Depends(get_db)):
     if body.job_id != job_id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "El resultado no corresponde a este trabajo")
     job = db.get(AiJob, job_id, with_for_update=True)

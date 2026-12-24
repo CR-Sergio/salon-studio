@@ -20,7 +20,7 @@ TEMPLATES = {
     "BODAS_GALAS": {
         "name": "Salón de bodas y galas", "description": "Bodas, XV años y aniversarios con banquete propio.", "icon": "favorite",
         "brand": {"primary_color": "#7B5811", "dark_color": "#121C2A"},
-        "modules": [M.AMBIENTACION_IA, M.WHATSAPP_COMERCIAL, M.WHATSAPP_INVITADOS],
+        "modules": [M.AMBIENTACION_IA, M.WHATSAPP_COMERCIAL, M.WHATSAPP_INVITADOS, M.CROQUIS_2D, M.CHECKIN_QR],
         "event_types": {},
         "stage_labels": {},
         "rules": {},
@@ -30,7 +30,7 @@ TEMPLATES = {
     "JARDIN_HACIENDA": {
         "name": "Jardín o hacienda", "description": "Eventos al aire libre, con renta de exteriores.", "icon": "park",
         "brand": {"primary_color": "#3F6B3A", "dark_color": "#1D2A1E"},
-        "modules": [M.AMBIENTACION_IA, M.WHATSAPP_COMERCIAL, M.WHATSAPP_INVITADOS],
+        "modules": [M.AMBIENTACION_IA, M.WHATSAPP_COMERCIAL, M.WHATSAPP_INVITADOS, M.CROQUIS_2D, M.CHECKIN_QR],
         "event_types": {},
         "stage_labels": {"APPOINTMENT": "Recorrido agendado"},
         "rules": {},

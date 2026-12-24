@@ -1,0 +1,146 @@
+"use client";
+
+import type Konva from "konva";
+import { useEffect, useRef, useState } from "react";
+import { Circle, Group, Layer, Line, Rect, Stage, Text } from "react-konva";
+import { CHAIR_M, halfBox, keepInside, type Placement, type Plan, type PlanElement, type PlanTable, type Room } from "@/lib/layout-geometry";
+
+// SRS §6 Fase 4: Konva.js. El lienzo dibuja en metros × escala; todo lo que hace el ratón también se puede con los campos del panel.
+export type Selection = { table: number } | { element: number } | null;
+const MIN_PX_PER_M = 14; // en el teléfono el plano se desplaza en vez de encogerse hasta no leerse
+const SNAP_M = 0.1;
+const MUTED = "#6B6E75";
+const OUTLINE = "#C5C6CC";
+const ERROR = "#BA1A1A";
+
+interface Props {
+  room: Room;
+  plan: Plan;
+  zoom: number;
+  selection: Selection;
+  alerted: Set<number>; // mesas con aviso de servicio
+  seatedAt: (n: number) => number;
+  editable: boolean;
+  onSelect: (s: Selection) => void;
+  onMove: (s: NonNullable<Selection>, x_m: number, y_m: number) => void;
+}
+
+interface Theme { navy: string; gold: string; goldSoft: string; font: string }
+
+export default function FloorPlan({ room, plan, zoom, selection, alerted, seatedAt, editable, onSelect, onMove }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [theme, setTheme] = useState<Theme | null>(null);
+
+  useEffect(() => {
+    const el = box.current!;
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    const css = getComputedStyle(el);
+    const rgb = (name: string) => `rgb(${css.getPropertyValue(name).trim().split(/\s+/).join(",")})`;
+    const read = () => setTheme({ navy: rgb("--c-navy"), gold: rgb("--c-gold"), goldSoft: rgb("--c-gold-soft"), font: css.fontFamily });
+    document.fonts.ready.then(read); // Konva no vuelve a dibujar cuando llega la fuente
+    return () => observer.disconnect();
+  }, []);
+
+  const px = Math.max(MIN_PX_PER_M, width / room.length_m) * zoom;
+  const [w, h] = [room.length_m * px, room.width_m * px];
+  const lines = (side: number) => Array.from({ length: Math.ceil(side) - 1 }, (_, i) => i + 1);
+
+  const drag = (which: NonNullable<Selection>, p: Placement) => ({
+    x: p.x_m * px, y: p.y_m * px,
+    draggable: editable,
+    dragDistance: 3,
+    dragBoundFunc(this: Konva.Node, pos: { x: number; y: number }) {
+      const snap = (v: number) => Math.round(v / px / SNAP_M) * SNAP_M;
+      const inside = keepInside(room, { ...p, x_m: snap(pos.x), y_m: snap(pos.y) });
+      return { x: inside.x_m * px, y: inside.y_m * px };
+    },
+    onDragStart: () => onSelect(which),
+    onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => onMove(which, e.target.x() / px, e.target.y() / px),
+    onClick: () => onSelect(which),
+    onTap: () => onSelect(which),
+    onMouseEnter: (e: Konva.KonvaEventObject<MouseEvent>) => cursor(e, editable ? "grab" : "pointer"),
+    onMouseLeave: (e: Konva.KonvaEventObject<MouseEvent>) => cursor(e, "default"),
+  });
+
+  const label = (t: Theme, y: number, text: string, size: number, fill: string, bold: boolean, boxWidth: number) => (
+    <Text text={text} x={-boxWidth / 2} y={y} width={boxWidth} align="center" fontFamily={t.font} fontSize={size} fontStyle={bold ? "bold" : "normal"} fill={fill}
+      wrap="none" ellipsis listening={false} />
+  );
+
+  function table(t: Theme, p: PlanTable) {
+    const [selected, alert] = [!!selection && "table" in selection && selection.table === p.number, alerted.has(p.number)];
+    const taken = seatedAt(p.number);
+    const over = taken > p.seats;
+    const [lw, ww, chair] = [p.length_m * px, p.width_m * px, CHAIR_M * px];
+    const stroke = selected ? t.gold : alert || over ? ERROR : p.shape === "VIP" ? t.gold : MUTED;
+    const paint = { fill: selected ? "#FFFFFF" : "#F4F4F1", stroke, strokeWidth: selected ? 3 : 1.5 };
+    const chairs = { stroke: alert ? ERROR : OUTLINE, strokeWidth: 1, dash: [4, 3], listening: false };
+    const size = Math.min(15, Math.max(9, px * 0.5));
+    const [halfX, halfY] = halfBox(p);
+    const span = Math.max(halfX * 2 * px + chair, size * 7);
+    const thin = halfY * 2 * px < size * 2.4;
+    const name = `${p.shape === "VIP" ? "★ " : ""}${lw < size * (thin ? 8 : 4.5) ? "" : "Mesa "}${p.number}`;
+    return (
+      <Group key={p.number} {...drag({ table: p.number }, p)}>
+        {p.shape === "ROUND" ? (
+          <><Circle radius={lw / 2 + chair} {...chairs} /><Circle radius={lw / 2} {...paint} /></>
+        ) : (
+          <Group rotation={p.rotation_deg}>
+            <Rect x={-lw / 2 - chair} y={-ww / 2 - chair} width={lw + 2 * chair} height={ww + 2 * chair} cornerRadius={6} {...chairs} />
+            <Rect x={-lw / 2} y={-ww / 2} width={lw} height={ww} cornerRadius={4} {...paint} />
+          </Group>
+        )}
+        {thin ? label(t, -size / 2, `${name} · ${taken}/${p.seats}`, size, over ? ERROR : t.navy, true, span) : <>
+          {label(t, -size * 1.05, name, size, t.navy, true, span)}
+          {label(t, size * 0.1, `${taken}/${p.seats}`, size * 0.9, over ? ERROR : MUTED, over, span)}
+        </>}
+      </Group>
+    );
+  }
+
+  function element(t: Theme, p: PlanElement, i: number) {
+    const selected = !!selection && "element" in selection && selection.element === i;
+    const [lw, ww] = [p.length_m * px, p.width_m * px];
+    const dark = p.kind === "STAGE";
+    const size = Math.min(16, Math.max(9, px * 0.55));
+    const upright = p.rotation_deg > 90 && p.rotation_deg <= 270 ? 180 : 0; // el nombre nunca queda de cabeza
+    return (
+      <Group key={`e${i}`} {...drag({ element: i }, p)}>
+        <Group rotation={p.rotation_deg}>
+          <Rect x={-lw / 2} y={-ww / 2} width={lw} height={ww} cornerRadius={6} fill={dark ? t.navy : p.kind === "DANCE_FLOOR" ? "#FFFDF3" : "#F4F4F1"}
+            stroke={selected ? t.gold : p.kind === "DANCE_FLOOR" ? t.goldSoft : dark ? t.navy : OUTLINE} strokeWidth={selected ? 3 : 1.5} />
+          <Group rotation={upright}>
+            {label(t, ww > size * 3 ? -size : -size / 2, p.name, size, dark ? t.goldSoft : t.navy, true, lw)}
+            {ww > size * 3 && label(t, size * 0.3, `${p.length_m} × ${p.width_m} m`, size * 0.8, dark ? "#FFFFFF" : MUTED, false, lw)}
+          </Group>
+        </Group>
+      </Group>
+    );
+  }
+
+  return (
+    <div ref={box} data-testid="b02-plano" data-px={px} className="max-h-[70vh] overflow-auto rounded-card border border-outline bg-surface">
+      {width > 0 && theme && (
+        <Stage width={w} height={h} onMouseDown={(e) => { if (e.target === e.target.getStage()) onSelect(null); }} onTap={(e) => { if (e.target === e.target.getStage()) onSelect(null); }}>
+          <Layer listening={false}>
+            {lines(room.length_m).map((m) => <Line key={`x${m}`} points={[m * px, 0, m * px, h]} stroke={m % 5 ? "#EFEFEB" : "#DADAD5"} strokeWidth={1} />)}
+            {lines(room.width_m).map((m) => <Line key={`y${m}`} points={[0, m * px, w, m * px]} stroke={m % 5 ? "#EFEFEB" : "#DADAD5"} strokeWidth={1} />)}
+            {lines(room.length_m).filter((m) => m % 5 === 0).map((m) => <Text key={`tx${m}`} x={m * px + 3} y={3} text={`${m} m`} fontSize={10} fill={MUTED} fontFamily={theme.font} />)}
+            {lines(room.width_m).filter((m) => m % 5 === 0).map((m) => <Text key={`ty${m}`} x={3} y={m * px + 3} text={`${m} m`} fontSize={10} fill={MUTED} fontFamily={theme.font} />)}
+          </Layer>
+          <Layer>
+            {plan.elements.map((e, i) => element(theme, e, i))}
+            {plan.tables.map((t) => table(theme, t))}
+          </Layer>
+        </Stage>
+      )}
+    </div>
+  );
+}
+
+function cursor(e: Konva.KonvaEventObject<MouseEvent>, value: string) {
+  const stage = e.target.getStage();
+  if (stage) stage.container().style.cursor = value;
+}

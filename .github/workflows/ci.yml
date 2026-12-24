@@ -30,7 +30,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/mobile/package-lock.json
       - run: bash scripts/lock.sh --check
       - run: bash scripts/setup.sh
       - run: bash scripts/check.sh fast
@@ -50,7 +52,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: |
+            apps/web/package-lock.json
+            apps/mobile/package-lock.json
       - run: bash scripts/setup.sh
       - run: bash scripts/check.sh full
       - if: failure()

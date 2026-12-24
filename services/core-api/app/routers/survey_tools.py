@@ -7,7 +7,7 @@ import uuid
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import Date, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, aliased
@@ -74,9 +74,8 @@ def _due(db: Session, model, query, order: tuple, now) -> list:
 
 
 @internal.post("/surveys/due")
-async def surveys_due(request: Request, db: Session = Depends(get_db)):
+def surveys_due(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Las encuestas por salir, primero la del anfitrión (Q37). Dos ticks pueden recibir la misma; authorize-send deja salir una."""
-    await signed_body(request)
     now = clock.now_utc()
     _create_due_rows(db, now)
     query = (select(SurveyResponse).join(Event, Event.id == SurveyResponse.event_id).outerjoin(Guest, Guest.id == SurveyResponse.guest_id)
@@ -91,9 +90,8 @@ async def surveys_due(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/cancel-notices/due")
-async def cancel_notices_due(request: Request, db: Session = Depends(get_db)):
+def cancel_notices_due(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """P-42: los avisos de cancelación a invitados que faltan. Después de la fecha del evento ya no se mandan."""
-    await signed_body(request)
     now = clock.now_utc()
     query = (select(CancelNotice).join(Event, Event.id == CancelNotice.event_id).join(Tenant, Tenant.id == Event.tenant_id)
              .join(Guest, Guest.id == CancelNotice.guest_id)
@@ -139,9 +137,8 @@ def _arrived(survey: SurveyResponse) -> None:
 
 
 @internal.post("/surveys/tap")
-async def survey_tap(request: Request, db: Session = Depends(get_db)):
+def survey_tap(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """`{tenant_id, phone, tap}`: la fila debe ser de ese tenant y de ese teléfono, con el evento cerrado y sin borrar (P-45)."""
-    body = await signed_body(request)
     try:
         tap = survey_flow.parse_tap(str(body.get("tap", "")))
         tenant_id = uuid.UUID(str(body["tenant_id"]))
@@ -159,10 +156,9 @@ async def survey_tap(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/surveys/comment")
-async def survey_comment(request: Request, db: Session = Depends(get_db)):
+def survey_comment(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """`{tenant_id, phone, survey_id, text}`: el broker decide si el texto contesta a la encuesta (survey_text). Lo que llega
     en otro mensaje se suma al comentario. 404 pasadas 24 h de la tercera calificación: el broker sigue su ruta (Q9)."""
-    body = await signed_body(request)
     text = str(body.get("text") or "").strip()[:survey_flow.COMMENT_MAX]
     if not text:
         raise not_found("Sin comentario")
@@ -212,9 +208,8 @@ def _deletable(db: Session, event: Event, batch: list[uuid.UUID]) -> dict[str, l
 
 
 @internal.post("/retention/due")
-async def retention_due(request: Request, db: Session = Depends(get_db)):
+def retention_due(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """P-45 · fase 1: qué conversaciones borra el broker y hasta qué hora (los mensajes posteriores al corte se quedan)."""
-    await signed_body(request)
     now = clock.now_utc()
     events = db.scalars(select(Event).join(Tenant, Tenant.id == Event.tenant_id).where(*_purgeable(now)).order_by(Event.event_date, Event.id)
                         .limit(RETENTION_BATCH).with_for_update(of=Event, skip_locked=True)).all()
@@ -225,9 +220,8 @@ async def retention_due(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/retention/{event_id}/done")
-async def retention_done(event_id: uuid.UUID, request: Request, db: Session = Depends(get_db)):
+def retention_done(event_id: uuid.UUID, body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """P-45 · fase 3: teléfonos, alergias y comentarios a NULL (Q34); el nombre se conserva. Repetirla no cambia nada."""
-    await signed_body(request)
     now = clock.now_utc()
     event = db.scalar(select(Event).join(Tenant, Tenant.id == Event.tenant_id).where(Event.id == event_id, *_purgeable(now)).with_for_update(of=Event))
     if event is None:

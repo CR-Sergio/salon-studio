@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instancia de verificación de Salón Studio: core-api (8011) + whatsapp-broker (8014) + web (3011) sobre la base salon_e2e
+# Instancia de verificación de Salón Studio: core-api (8011) + whatsapp-broker (8014) + web (3011) + app de recepción (3012) sobre la base salon_e2e
 # (recreada con migraciones y seed en cada `up`). Uso, desde la raíz del repo, en Git Bash (Windows) o bash (Linux, macOS):
 #   bash .claude/skills/verify-salon-studio/verify.sh up       # arranca, espera a que la web sirva /login y abre el Chromium de control-salon
 # No pases la salida de `up` por una tubería (| tail): los servidores heredan la tubería y el comando nunca termina.
@@ -10,7 +10,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 . "$ROOT/scripts/lib.sh"   # venv_python, pw_chromium
 RUN="$ROOT/.verify-run"            # PIDs y logs de esta instancia (git-ignorado)
-API=8011 BROKER=8014 WEB=3011
+API=8011 BROKER=8014 WEB=3011 DOOR=3012
 CORE="$ROOT/services/core-api" BRK="$ROOT/services/whatsapp-broker" WEBDIR="$ROOT/apps/web"
 PY_CORE="$(venv_python core-api)" PY_BRK="$(venv_python whatsapp-broker)"
 WINDOWS=0; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; esac
@@ -31,7 +31,7 @@ wait_url() { # url, segundos
 }
 
 record_all() { # tras un fallo, registra a quien ya escuche en nuestros puertos para que down lo apague
-  for pair in api:$API broker:$BROKER web:$WEB; do
+  for pair in api:$API broker:$BROKER web:$WEB door:$DOOR; do
     pid=$(port_pid "${pair#*:}"); n=${pair%%:*}
     [ -n "$pid" ] && ! grep -q "^$n " "$RUN/pids" 2>/dev/null && echo "$n $pid" >>"$RUN/pids"
   done
@@ -39,11 +39,11 @@ record_all() { # tras un fallo, registra a quien ya escuche en nuestros puertos 
 
 up() {
   [ -f "$RUN/pids" ] && { echo "Ya hay una instancia (corre down primero)"; exit 1; }
-  for p in $API $BROKER $WEB; do [ -n "$(port_pid $p)" ] && { echo "El puerto $p está ocupado por otro proceso; no lo toco"; exit 1; }; done
+  for p in $API $BROKER $WEB $DOOR; do [ -n "$(port_pid $p)" ] && { echo "El puerto $p está ocupado por otro proceso; no lo toco"; exit 1; }; done
   mkdir -p "$RUN"
   bash "$ROOT/scripts/deps.sh" up >/dev/null || { echo "scripts/deps.sh falló: ¿Docker Desktop arriba? (en Linux sin Docker usa PostgreSQL y Redis nativos)"; exit 1; }
-  (cd "$CORE" && E2E_API_PORT=$API CORS_ORIGINS="http://localhost:$WEB" WEB_PUBLIC_URL="http://localhost:$WEB" E2E_FAKE_RENDER=1 COOKIE_SECURE=0 \
-     WHATSAPP_SIMULATOR=1 WHATSAPP_BROKER_URL="http://127.0.0.1:$BROKER" FEATURES_DISABLED=CROQUIS_2D,CHECKIN_QR \
+  (cd "$CORE" && E2E_API_PORT=$API CORS_ORIGINS="http://localhost:$WEB,http://localhost:$DOOR" WEB_PUBLIC_URL="http://localhost:$WEB" E2E_FAKE_RENDER=1 COOKIE_SECURE=0 \
+     WHATSAPP_SIMULATOR=1 WHATSAPP_BROKER_URL="http://127.0.0.1:$BROKER" FEATURES_DISABLED= \
      "$PY_CORE" scripts/e2e_server.py >"$RUN/api.log" 2>&1 &)
   wait_url "http://127.0.0.1:$API/health" 120 || exit 1   # la base ya está migrada y sembrada
   echo "api $(port_pid $API)" >>"$RUN/pids"
@@ -54,18 +54,24 @@ up() {
   (cd "$WEBDIR" && CORE_API_URL="http://127.0.0.1:$API" NEXT_DIST_DIR=.next-verify npx next dev -p $WEB >"$RUN/web.log" 2>&1 &)
   wait_url "http://localhost:$WEB/login" 240 || exit 1
   echo "web $(port_pid $WEB)" >>"$RUN/pids"
+  # La app de recepción (apps/mobile) en su versión web: la misma lógica y pantallas que en el teléfono
+  (cd "$ROOT/apps/mobile" && EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 EXPO_PUBLIC_API_URL="http://127.0.0.1:$API" npx expo export --platform web --output-dir "$RUN/door" >"$RUN/door.log" 2>&1) \
+    || { echo "expo export falló (revisa .verify-run/door.log); apago lo que arrancó"; down; exit 1; }
+  ("$PY_CORE" -m http.server $DOOR --directory "$RUN/door" >>"$RUN/door.log" 2>&1 &)
+  wait_url "http://localhost:$DOOR/" 20 || exit 1
+  echo "door $(port_pid $DOOR)" >>"$RUN/pids"
   node "$ROOT/.claude/skills/verify-salon-studio/control-salon.mjs" start   # Chromium vivo entre comandos de control-salon
-  echo "LISTO: web http://localhost:$WEB · API http://127.0.0.1:$API · broker http://127.0.0.1:$BROKER"
+  echo "LISTO: web http://localhost:$WEB · recepción http://localhost:$DOOR · API http://127.0.0.1:$API · broker http://127.0.0.1:$BROKER"
 }
 
 doctor() {
   ok=0
   [ -f "$RUN/pids" ] || { echo "sin instancia (.verify-run/pids no existe)"; exit 1; }
   while read -r name pid; do  # el puerto sigue siendo de NUESTRO proceso
-    port=$(case $name in api) echo $API;; broker) echo $BROKER;; web) echo $WEB;; esac)
+    port=$(case $name in api) echo $API;; broker) echo $BROKER;; web) echo $WEB;; door) echo $DOOR;; esac)
     [ "$(port_pid $port)" = "$pid" ] && echo "$name: puerto $port de nuestro PID $pid" || { echo "$name: el puerto $port ya no es de $pid"; ok=1; }
   done <"$RUN/pids"
-  for u in "http://127.0.0.1:$API/health" "http://127.0.0.1:$BROKER/health" "http://localhost:$WEB/login"; do
+  for u in "http://127.0.0.1:$API/health" "http://127.0.0.1:$BROKER/health" "http://localhost:$WEB/login" "http://localhost:$DOOR/"; do
     curl -fs -o /dev/null "$u" && echo "OK $u" || { echo "FALLA $u"; ok=1; }
   done
   code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://localhost:$WEB/api/v1/auth/login" -H 'Content-Type: application/json' \

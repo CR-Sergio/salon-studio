@@ -139,7 +139,7 @@ def test_un_solo_guardado_cambia_todo_y_el_salon_lo_ve(client, owner, company):
     login = client.post("/api/v1/auth/login", json={"email": "ventas@quinta.example", "password": "ventas12345"}, headers={"X-Client-Type": "native"})
     h = {"Authorization": f"Bearer {login.json()['access_token']}"}
     plan = client.get("/api/v1/me", headers=h).json()["tenant"]
-    assert plan["brand"]["name"] == "Quinta Real" and plan["brand"]["website"] == "https://quintareal.example" and plan["modules"] == ["CORE"]
+    assert plan["brand"]["name"] == "Quinta Real" and plan["brand"]["website"] == "https://quintareal.example" and plan["modules"] == ["CORE", "CROQUIS_2D", "CHECKIN_QR"]
     assert plan["stage_labels"]["APPOINTMENT"] == "Recorrido" and plan["stage_labels"]["NEW"] == "Nuevo"
     assert next(t for t in plan["event_types"] if t["code"] == "XV_ANOS")["label"] == "Quinceañera"
     assert client.get("/api/v1/business-rules", headers=h).json()["deposit_percentage"] == "50.00"

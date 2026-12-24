@@ -7,7 +7,7 @@ Cada envío es un trabajo firmado al broker, que cuenta en el consumo y respeta 
 """
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -173,9 +173,8 @@ def agent_message(lead_id: uuid.UUID, body: AgentMessageIn, user: User = Depends
 
 
 @internal.post("/quotation-pdf")
-async def internal_quotation_pdf(request: Request, db: Session = Depends(get_db)):
+def internal_quotation_pdf(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """El broker baja el PDF para subirlo a Meta como documento. Solo con firma interna y del mismo tenant."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     q = db.get(Quotation, uuid.UUID(body["quotation_id"]))
     if q is None or q.tenant_id != tenant.id:

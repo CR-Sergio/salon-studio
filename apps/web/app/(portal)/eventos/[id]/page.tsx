@@ -5,8 +5,8 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { EventFinished } from "@/components/EventFinished";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, LATE_TAP_LABEL, type RsvpSummary } from "@/lib/api";
-import { plural, dateTime, shortDate } from "@/lib/format";
+import { api, ApiError, LATE_TAP_LABEL, type Arrival, type RsvpSummary } from "@/lib/api";
+import { plural, dateTime, shortDate, time } from "@/lib/format";
 
 // B01 · Panel del anfitrión (Op §3.3; SPRINT11_DISENO §6.5). Cuenta PERSONAS (suma de pases, Q5). "Sin recargar" con una
 // consulta cada 5 s (atajo del diseño; con muchos anfitriones a la vez, pasar a SSE).
@@ -17,7 +17,7 @@ const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100)
 
 export default function EventPanelPage() {
   const { id } = useParams<{ id: string }>();
-  const { user } = usePortal();
+  const { user, hasModule } = usePortal();
   const [s, setS] = useState<RsvpSummary | null>(null);
   const [error, setError] = useState("");
   const [resent, setResent] = useState<Record<string, string>>({}); // Q25: resultado de "Reenviar pase" por fila
@@ -80,6 +80,8 @@ export default function EventPanelPage() {
             <span className="rounded-full border border-outline px-3 py-1 text-label text-gold-ink">{shortDate(event.event_date)}</span>
           </div>}
         </section>
+
+        {hasModule("CHECKIN_QR") && s.arrivals.people > 0 && <Arrivals arrivals={s.arrivals} expected={people.confirmed} />}
 
         <section aria-labelledby="rsvp-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <div className="flex items-center justify-between gap-2">
@@ -197,6 +199,15 @@ export default function EventPanelPage() {
               <span className="text-on-surface-variant">Lista y código QR</span>
             </span>
           </Link>
+          {hasModule("CROQUIS_2D") && (
+            <Link href={`/eventos/${id}/croquis`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
+              <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>table_restaurant</span>
+              <span>
+                <span className="block font-semibold text-on-surface">Croquis de mesas</span>
+                <span className="text-on-surface-variant">Distribución a escala y quién se sienta en cada mesa</span>
+              </span>
+            </Link>
+          )}
           {user.role !== "HOST" && (
             <Link href={`/eventos/${id}/cierre`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
               <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>lock</span>
@@ -209,5 +220,36 @@ export default function EventPanelPage() {
         </section>
       </div>
     </main>
+  );
+}
+
+// Operativo §2.5: la entrada "notifica al anfitrión en su panel". Q19: dos teléfonos sin red pueden admitir de más; aquí se ve.
+function Arrivals({ arrivals, expected }: { arrivals: RsvpSummary["arrivals"]; expected: number }) {
+  const row = (a: Arrival) => `${a.table_number ? `Mesa ${a.table_number} · ` : ""}${time(a.at)}`;
+  return (
+    <section aria-labelledby="llegadas-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="llegadas-title" className="flex items-center gap-2 text-card text-on-surface">
+          <span className="material-symbols-outlined text-gold" aria-hidden>how_to_reg</span>Llegadas
+        </h2>
+        <p className="text-on-surface-variant" aria-live="polite">
+          <strong className="font-display text-2xl text-on-surface" data-testid="b01-llegadas">{arrivals.people}</strong> {arrivals.people === 1 ? "persona" : "personas"} · {plural(expected, "confirmada", "confirmadas")}
+        </p>
+      </div>
+      {arrivals.over_party.length > 0 && (
+        <div role="note" className="mt-3 rounded-control bg-error-bg p-3 text-error">
+          <p className="font-semibold">Entraron más personas que pases</p>
+          <ul>{arrivals.over_party.map((a) => <li key={a.guest_id}>{a.first_name}: {a.people} de {plural(a.party_size, "pase", "pases")}</li>)}</ul>
+        </div>
+      )}
+      <ul className="mt-3 divide-y divide-outline/60">
+        {arrivals.latest.map((a) => (
+          <li key={a.guest_id} className="flex justify-between gap-3 py-2 text-on-surface">
+            <span><span className="font-semibold">{a.first_name}</span> <span className="text-on-surface-variant">· {a.people} de {a.party_size}</span></span>
+            <span className="whitespace-nowrap text-on-surface-variant">{row(a)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

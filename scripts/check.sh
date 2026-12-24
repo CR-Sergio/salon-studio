@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # El gate único: lo corren igual MrM, cada hilo o VM de Claude y CI. Si falla, el trabajo no está terminado.
-#   fast (por defecto): pytest de core-api, whatsapp-broker y ai-pipeline (sin GPU); lint, tipos y formato de apps/web.
+#   fast (por defecto): pytest de core-api, whatsapp-broker y ai-pipeline (sin GPU); lint, tipos y formato de apps/web;
+#         tipos y pruebas de apps/mobile (la puerta sin internet).
 #   full: fast + las pruebas de interfaz de Playwright (apps/web/e2e) contra servidores de prueba con su propia base.
 #         Necesita Docker (el S3 de docker compose): corre en CI y en la PC de MrM, no en una VM sin Docker.
 # Requiere bash scripts/setup.sh. Uso: bash scripts/check.sh [fast|full]
@@ -23,7 +24,9 @@ run "whatsapp-broker · pytest" services/whatsapp-broker "$(venv_python whatsapp
 run "ai-pipeline · pytest (sin GPU)" services/ai-pipeline "$(venv_python ai-pipeline)" -m pytest -q -p no:cacheprovider -m "not gpu"
 run "web · lint" apps/web npm run -s lint
 run "web · tipos" apps/web npm run -s typecheck
-run "web · formato de fechas" apps/web npm run -s check:format
+run "web · formato y geometría" apps/web npm run -s check:format
+run "móvil · tipos" apps/mobile npm run -s typecheck
+run "móvil · pruebas" apps/mobile npm test --silent
 
 if [ "$MODE" = full ]; then
   s3_ready || die "check.sh full necesita el S3 de docker compose (storage) en 127.0.0.1:8333; sin Docker usa check.sh fast"

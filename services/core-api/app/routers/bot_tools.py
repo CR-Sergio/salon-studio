@@ -12,7 +12,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -188,11 +188,10 @@ def _show_number(db: Session, contact: WaContact, previous: dict[str, datetime],
 
 
 @internal.post("/settle-contact")
-async def settle_contact(request: Request, db: Session = Depends(get_db)):
+def settle_contact(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """P-38: lo que WhatsApp enseñó de un contacto desde el último aviso: `lost` (su número ya es de otra persona, y desde cuándo se sabe
     que lo dejó), `merged_contacts` y `merged_leads` (eran varias conversaciones de la misma persona) y `shown` con `previous_phones` (ya muestra
     otro número). Un reintento deja los mismos datos."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body["args"]
     contact = db.scalar(select(WaContact).where(WaContact.id == uuid.UUID(args["contact_id"]), WaContact.tenant_id == tenant.id).with_for_update())
@@ -214,10 +213,9 @@ async def settle_contact(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/find-or-create-lead")
-async def find_or_create_lead(request: Request, db: Session = Depends(get_db)):
+def find_or_create_lead(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Op §2.1: el lead se encuentra por teléfono E.164 o, si el cliente no lo muestra, por su contacto; si no existe, nace en NEW con origen WHATSAPP. Con los
     datos clave completos (tipo, fecha, invitados y presupuesto) pasa a QUALIFIED (etapa del SRS §4)."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args, contact, phone = body.get("args", {}), None, None
     if body.get("phone"):
@@ -262,9 +260,8 @@ def _free(db: Session, location: Location, day: date, lead_id: uuid.UUID | None)
 
 
 @internal.post("/check-availability")
-async def check_availability(request: Request, db: Session = Depends(get_db)):
+def check_availability(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Op §2.1: confirma si la fecha está libre; si no, ofrece las fechas libres más cercanas."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body.get("args", {})
     day = date.fromisoformat(args["date"])
@@ -301,9 +298,8 @@ def _draft_quote(db: Session, lead: Lead, actor: User, day: date, location_id: u
 
 
 @internal.post("/hold-date")
-async def hold_date(request: Request, db: Session = Depends(get_db)):
+def hold_date(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """C01b: "Te lo aparto 48 h sin costo" → DATE_HOLD de la Fase 1 (sin anticipo, se libera solo)."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body.get("args", {})
     lead = _lead(db, tenant.id, args["lead_id"])
@@ -325,9 +321,8 @@ async def hold_date(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/book-appointment")
-async def book_appointment(request: Request, db: Session = Depends(get_db)):
+def book_appointment(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Op §2.1: cita presencial o virtual; el lead pasa a APPOINTMENT (etapa del DEC)."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body.get("args", {})
     lead = _lead(db, tenant.id, args["lead_id"])
@@ -385,9 +380,8 @@ def items_in_text(db: Session, tenant_id: uuid.UUID, text: str) -> list[Decorati
 
 
 @internal.post("/estimate-quote")
-async def estimate_quote(request: Request, db: Session = Depends(get_db)):
+def estimate_quote(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Guardarrail 2: TODA cifra del bot sale de aquí, del motor de reglas de la Fase 1 (no guarda nada)."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body.get("args", {})
     guests = int(args.get("guest_count") or 0) or None
@@ -408,9 +402,8 @@ async def estimate_quote(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/send-quotation")
-async def send_quotation(request: Request, db: Session = Depends(get_db)):
+def send_quotation(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """La propuesta del lead (enviada por el ejecutivo) con su enlace firmado de B04. El PDF lo baja el broker aparte."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     lead = _lead(db, tenant.id, body.get("args", {})["lead_id"])
     expire_due_quotations(db, tenant.id)
@@ -432,9 +425,8 @@ async def send_quotation(request: Request, db: Session = Depends(get_db)):
 
 
 @internal.post("/handoff")
-async def handoff(request: Request, db: Session = Depends(get_db)):
+def handoff(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """Guardarrail 5: el bot pasa la conversación a una persona; queda en la bitácora para el ejecutivo."""
-    body = await signed_body(request)
     tenant = _tenant(db, body["tenant_id"])
     args = body.get("args", {})
     if args.get("lead_id"):

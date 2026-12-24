@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import activity, clock, event_lifecycle as lifecycle, modules, outgoing, payments
+from app import activity, arrivals, clock, event_lifecycle as lifecycle, modules, outgoing, payments
 from app.db import get_db
 from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse,
                         Tenant, User)
@@ -35,8 +35,12 @@ class ExtraLineIn(BaseModel):  # Operativo §2.6 "horas extra o consumos adicion
 
 
 class ClosureIn(BaseModel):
-    attendance: int = Field(ge=0, le=100_000)  # Q14: capturada a mano; en la Fase 4 la llena el escáner
+    attendance: int = Field(ge=0, le=100_000)  # Q14: la llena el escáner y el salón la puede corregir
     extras: list[ExtraLineIn] = Field(default=[], max_length=50)
+
+
+class CloseIn(ClosureIn):
+    entered_persons: int | None = Field(default=None, ge=0)  # las entradas que mostraba A10 al confirmar
 
 
 class CancelIn(BaseModel):
@@ -198,6 +202,7 @@ def get_closure(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session
     return {"event": _event_out(db, event), "quotation_id": str(q.id), "quote_number": q.quote_number,
             "contracted": t.contracted, "tolerance_guests": t.tolerance_guests, "threshold": t.threshold,
             "extra_guest_price": str(t.extra_guest_price), "tax_percentage": str(t.tax_percentage), "confirmed_persons": _confirmed_persons(db, event),
+            "entered_persons": arrivals.people_entered(db, event.id),
             "total": str(q.total), "paid_total": str(paid), "balance": str(money(q.total - paid)), "refunded_total": str(payments.refunded_total(registered)),
             "sends_survey": not lifecycle.survey_too_late(event.closed_at or clock.now_utc(), event.event_date, clock.tenant_zone(db, event.tenant_id)),
             "can_close": confirmed and today >= event.event_date, "can_cancel": confirmed and today < event.event_date,
@@ -210,7 +215,7 @@ def preview_closure(event_id: uuid.UUID, body: ClosureIn, user: User = Depends(c
 
 
 @router.post("/{event_id}/close", summary="Cierra el evento con la asistencia a mano y los consumos extra; programa la encuesta (Operativo §2.6)")
-def close_event(event_id: uuid.UUID, body: ClosureIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+def close_event(event_id: uuid.UUID, body: CloseIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
     q, event = _locked(db, user, event_id)
     if event.status == EventStatus.CLOSED:
         return {**_closed_out(db, event), "replayed": True}
@@ -218,6 +223,9 @@ def close_event(event_id: uuid.UUID, body: ClosureIn, user: User = Depends(crm_u
         raise _conflict("EVENT_CANCELLED", "El evento está cancelado: no se puede cerrar")
     if clock.tenant_today(db, event.tenant_id) < event.event_date:  # Q30
         raise _conflict("EVENT_NOT_HELD_YET", "El evento se cierra desde el día en que se celebra")
+    entered = arrivals.people_entered(db, event.id)
+    if body.entered_persons is not None and body.entered_persons != entered:  # el cierre no se deshace y el excedente sale de aquí
+        raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas entró más gente: la puerta registró {entered}. Revisa los asistentes y vuelve a cerrar")
     result = _calculate(db, user, event, body)
     now = clock.now_utc()
     survey_due_at = lifecycle.survey_due_at(now, event.event_date, clock.tenant_zone(db, event.tenant_id))

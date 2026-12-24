@@ -50,7 +50,8 @@ def test_autorizar_envio_sin_modulo_o_sin_firma(client, make_user, db, monkeypat
     raw = json.dumps({"exp": int(time.time()) + 60, "tenant_id": str(tenant.id), "kind": "COMMERCIAL"}).encode()
     assert client.post("/api/v1/internal/whatsapp/authorize-send", content=raw, headers={"X-Signature": "0" * 64}).status_code == 401
     old = json.dumps({"exp": int(time.time()) - 1, "tenant_id": str(tenant.id), "kind": "COMMERCIAL"}).encode()
-    assert client.post("/api/v1/internal/whatsapp/authorize-send", content=old, headers={"X-Signature": ai.sign(old)}).status_code == 403
+    r = client.post("/api/v1/internal/whatsapp/authorize-send", content=old, headers={"X-Signature": ai.sign(old)})
+    assert (r.status_code, r.json()["detail"]["code"]) == (403, "EXPIRED")
 
 
 def test_conocimiento_del_tenant_sin_precios_ni_datos_ajenos(client, make_user, db):

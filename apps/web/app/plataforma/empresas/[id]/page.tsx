@@ -15,6 +15,7 @@ import { inputCls } from "@/components/LeadForm";
 import { api, type TenantAdmin } from "@/lib/api";
 import { companyConfig, type CompanyConfig, type ConfigPatch, type SectionKey } from "@/lib/company-config";
 import { plural } from "@/lib/format";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { mergeRules } from "@/lib/rules-merge";
 
 // Lo que abre cada pendiente de «Falta para entregar»
@@ -37,8 +38,6 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState("");
   const [showChanges, setShowChanges] = useState(false);
-  const leaving = useRef(false);
-  const guarded = useRef(false);
   const [showPreview, setShowPreview] = useState(false);
   const [jump, setJump] = useState<{ setting: string } | null>(null);
   const jumped = useRef<object | null>(null);
@@ -99,53 +98,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const dirty = pending.length > 0;
   const { colors, current: colorsCurrent } = usePalette(draft?.brand.primary_color ?? "", draft?.brand.dark_color ?? "", config?.brand);
 
-  // Salir con cambios sin guardar siempre pregunta: al cerrar la pestaña, con un enlace, con «Salir» y con «Atrás»
-  useEffect(() => {
-    if (!dirty) {
-      // ya guardado: la entrada repetida del historial (ver abajo) se salta sola
-      if (!guarded.current) return;
-      const skip = () => { guarded.current = false; window.history.back(); };
-      window.addEventListener("popstate", skip);
-      return () => window.removeEventListener("popstate", skip);
-    }
-    const ask = () => confirm({ title: "Hay cambios sin guardar", message: "Si sales ahora se pierden.", confirmLabel: "Salir sin guardar" });
-    const unload = (e: BeforeUnloadEvent) => { if (!leaving.current) e.preventDefault(); };
-    const click = async (e: MouseEvent) => {
-      const out = (e.target as HTMLElement).closest<HTMLElement>("a[href], [data-leave]");
-      if (!out || leaving.current || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (!(await ask())) return;
-      leaving.current = true;
-      out.click();
-    };
-    // «Atrás» no se puede cancelar: se deja una entrada repetida en el historial. Al volver a la anterior se repone de
-    // inmediato (otro «Atrás» con la pregunta abierta tampoco sale) y, si aceptan, se retroceden las dos
-    let asking = false;
-    const back = async () => {
-      if (leaving.current) return;
-      window.history.pushState(window.history.state, "", window.location.href);
-      if (asking) return;
-      asking = true;
-      const out = await ask();
-      asking = false;
-      if (!out) return;
-      leaving.current = true;
-      window.history.go(-2);
-    };
-    if (!guarded.current) {
-      window.history.pushState(window.history.state, "", window.location.href);
-      guarded.current = true;
-    }
-    window.addEventListener("beforeunload", unload);
-    window.addEventListener("popstate", back);
-    document.addEventListener("click", click, true);
-    return () => {
-      window.removeEventListener("beforeunload", unload);
-      window.removeEventListener("popstate", back);
-      document.removeEventListener("click", click, true);
-    };
-  }, [dirty, confirm]);
+  useLeaveGuard(dirty, confirm, { message: "Si sales ahora se pierden.", confirmLabel: "Salir sin guardar" });
 
   const set: Set = useCallback((part, value) => {
     setNotice("");

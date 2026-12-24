@@ -389,7 +389,7 @@ def test_b01_cuenta_personas_platillos_e_invitaciones_por_fila(client, env, db):
     tap(client, env, MATEO, f"rsvp:no:{invs[MATEO].id}")
     internal(client, "guests/notes", tenant_id=str(env["tid"]), phone=LOPEZ, kind="HIGH_CHAIR", detail=None)
     s = client.get(f"/api/v1/events/{env['eid']}/rsvp-summary", headers=env["host_h"]).json()
-    assert s["people"] == {"confirmed": 4, "declined": 1, "pending": 2, "total": 7, "without_table": 3}
+    assert s["people"] == {"confirmed": 4, "declined": 1, "pending": 2, "total": 7, "without_table": 2}
     assert s["dishes"] == [{"code": "RES", "name": "Medallón de Res al Oporto", "count": 3}, {"code": "SALMON", "name": "Salmón Glaseado Cítrico", "count": 0},
                            {"code": "VEGANO", "name": "Risotto Silvestre Vegano", "count": 1}, {"code": "INFANTIL", "name": "Menú Infantil Especial", "count": 0}]
     assert s["invitations"] == {"rows": 3, "sent": 1, "not_sent": 2}

@@ -180,6 +180,17 @@ class LateTap(str, enum.Enum):  # Q3 · qué tocó el invitado después de la fe
     MOVE = "MOVE"
 
 
+class TableShape(str, enum.Enum):  # Operativo §2.4 "mesas (circulares, rectangulares, VIP)"
+    ROUND = "ROUND"
+    RECTANGULAR = "RECTANGULAR"
+    VIP = "VIP"
+
+
+class CheckInMethod(str, enum.Enum):  # Fase 4 · D01 (escaneo) y D03 ("Registrar entrada manual")
+    QR = "QR"
+    MANUAL = "MANUAL"
+
+
 class HoldStatus(str, enum.Enum):  # DEC "DATE_HOLDS"
     ACTIVE = "ACTIVE"  # fecha apartada sin anticipo
     RELEASED = "RELEASED"  # liberada a mano
@@ -488,14 +499,34 @@ class DateHold(Base):  # DEC "Apartado tentativo (48 h)" · Operativo §2.3
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class EventTable(Base):  # P-44 · mesas mínimas del evento (la Fase 4 agrega la geometría)
+class EventTable(Base):  # P-44 · mesas del evento; la geometría es de la Fase 4 (Operativo §2.4, B02)
     __tablename__ = "event_tables"
     __table_args__ = (UniqueConstraint("event_id", "number", name="uq_event_tables_event_number"),
-                      UniqueConstraint("event_id", "id", name="uq_event_tables_event_id"))
+                      UniqueConstraint("event_id", "id", name="uq_event_tables_event_id"),
+                      CheckConstraint("num_nulls(shape, x_m, y_m, length_m, width_m, rotation_deg, seats) IN (0, 7)", name="ck_event_tables_geometry"),
+                      CheckConstraint("seats BETWEEN 1 AND 40", name="ck_event_tables_seats"))
     id: Mapped[uuid.UUID] = pk()
     event_id: Mapped[uuid.UUID] = fk("events.id")
     number: Mapped[int] = mapped_column(Integer)
     name: Mapped[str | None] = mapped_column(String(60))
+    # Todo o nada: una mesa que llegó con la lista (B03) no tiene lugar en el plano hasta que alguien la coloca.
+    # Metros desde la esquina superior izquierda del recinto (x a lo largo, y a lo ancho) al centro de la mesa.
+    shape: Mapped[TableShape | None] = mapped_column(Enum(TableShape, name="table_shape"))
+    x_m: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    y_m: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    length_m: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    width_m: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    rotation_deg: Mapped[int | None] = mapped_column(SmallInteger)
+    seats: Mapped[int | None] = mapped_column(SmallInteger)
+
+
+class EventLayout(Base):  # DEC "Tablas adicionales: TABLES/LAYOUTS" · Fase 4 · B02
+    __tablename__ = "event_layouts"
+    event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # sube con cada guardado: nadie pisa el croquis de otro
+    elements: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")  # lista de LayoutElement (schemas)
+    last_save: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))  # {screen, seq, base}: reconoce un guardado repetido por la red
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class EventDetails(Base):  # P-44 · EVENT_DETAILS (dirección y mapa salen de locations)
@@ -573,6 +604,21 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pass_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q25: el pase vigente ya salió
+
+
+class CheckIn(Base):  # Fase 4 · Operativo §2.5 · un renglón por cada vez que entran personas de una fila (Q5: N por pase)
+    __tablename__ = "check_ins"
+    __table_args__ = (CheckConstraint("people BETWEEN 1 AND 20", name="ck_check_ins_people"),)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)  # lo genera el teléfono: reenviar la cola no duplica
+    event_id: Mapped[uuid.UUID] = fk("events.id")
+    guest_id: Mapped[uuid.UUID] = fk("guests.id")
+    people: Mapped[int] = mapped_column(SmallInteger)
+    method: Mapped[CheckInMethod] = mapped_column(Enum(CheckInMethod, name="check_in_method"))
+    gate: Mapped[str] = mapped_column(String(60))
+    device_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # hora del teléfono, que pudo estar sin red
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class OutgoingMixin:
