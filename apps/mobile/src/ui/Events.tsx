@@ -1,19 +1,11 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { store } from "../device";
-import { type EventInfo, showDate } from "../door/door.ts";
+import { isToday, nearest, showDate } from "../door/door.ts";
 import type { State } from "../door/store.ts";
 import { Button, Icon, S, T } from "./kit";
 import { SyncStatus } from "./SyncStatus";
 import { C } from "./theme.ts";
-
-const today = () => { const d = store.now(); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10); };
-
-/** El evento más cercano a hoy va primero: en la puerta casi siempre es el de esa noche. */
-const nearest = (events: EventInfo[]) => {
-  const now = Date.parse(today());
-  return [...events].sort((a, b) => Math.abs(Date.parse(a.event_date) - now) - Math.abs(Date.parse(b.event_date) - now));
-};
 
 export function Events({ state }: { state: State }) {
   const [chosen, setChosen] = useState<string | null>(null);
@@ -22,7 +14,7 @@ export function Events({ state }: { state: State }) {
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => { void store.sync(); }, []);
-  const events = nearest(state.events);
+  const events = nearest(state.events, store.now());
   const event = events.find((e) => e.id === chosen) ?? events[0];
 
   async function open() {
@@ -57,7 +49,7 @@ export function Events({ state }: { state: State }) {
             <Pressable key={e.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${e.title}, ${showDate(e.event_date)}`} onPress={() => setChosen(e.id)}
               style={[S.panel, S.between, on && { borderColor: C.goldSoft, borderWidth: 2 }]}>
               <View style={{ flexShrink: 1 }}><T bold size={17}>{e.title}</T><T color={C.soft}>{e.location ? `${e.location} · ` : ""}{showDate(e.event_date)}</T></View>
-              {e.event_date === today() && <View style={{ backgroundColor: C.goldSoft, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 3 }}><T bold size={13} color={C.goldInk}>Hoy</T></View>}
+              {isToday(e, store.now()) && <View style={{ backgroundColor: C.goldSoft, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 3 }}><T bold size={13} color={C.goldInk}>Hoy</T></View>}
               <Icon name={on ? "radio-button-checked" : "radio-button-unchecked"} color={on ? C.goldSoft : C.soft} />
             </Pressable>
           );

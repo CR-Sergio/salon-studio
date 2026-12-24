@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { arrivals, type Door, type DoorGuest, doorIsOpen, scan, search, totals, type QueuedEntry } from "./door.ts";
+import { arrivals, type Door, type DoorGuest, doorIsOpen, type EventInfo, isToday, nearest, scan, search, totals, type QueuedEntry } from "./door.ts";
 
 const V = JSON.parse(readFileSync(path.join(import.meta.dirname, "pass-vectors.json"), "utf8")) as {
   public_key: string; event_id: string; guest_id: string; qr_code_hash: string; cases: { name: string; token: string; expected: string }[];
@@ -15,7 +15,7 @@ export const guest = (over: Partial<DoorGuest> = {}): DoorGuest => ({
   menu: "Res ×4", allergies: null, needs_high_chair: false, entries: [], ...over,
 });
 const door = (guests: DoorGuest[], over: Partial<Door["event"]> = {}): Door => ({
-  event: { id: V.event_id, title: "Boda", event_date: "2026-12-24", location: "Salón", status: "CONFIRMED", ...over },
+  event: { id: V.event_id, title: "Boda", event_date: "2026-12-24", location: "Salón", status: "CONFIRMED", timezone: "America/Monterrey", ...over },
   timezone: "America/Monterrey", public_key: V.public_key, contact_phone: null, generated_at: "2026-12-25T02:00:00Z", guests,
 });
 const entry = (id: string, people: number, over: Partial<QueuedEntry> = {}): QueuedEntry => ({
@@ -80,4 +80,12 @@ test("un pase cuya fila ya no está confirmada, o que se volvió a emitir, no en
     const d = door([guest(over)]);
     assert.deepEqual(scan(d, arrivals(d, []), GOOD), { kind: "INVALID", reason: "NOT_CONFIRMED" });
   }
+});
+
+test("«Hoy» y el orden de los eventos son los del salón, no los del teléfono", () => {
+  const event = (event_date: string): EventInfo => ({ ...door([]).event, id: event_date, event_date });
+  const night = new Date("2026-12-25T05:30:00Z"); // 23:30 del 24 en Monterrey; en otras zonas ya es 25
+  assert.deepEqual(["2026-12-23", "2026-12-24", "2026-12-25"].map((d) => isToday(event(d), night)), [false, true, false]);
+  assert.deepEqual(nearest([event("2026-12-26"), event("2026-12-25"), event("2026-12-24")], night).map((e) => e.id), ["2026-12-24", "2026-12-25", "2026-12-26"]);
+  assert.equal(isToday({ ...event("2026-12-25"), timezone: "Europe/Madrid" }, night), true);
 });

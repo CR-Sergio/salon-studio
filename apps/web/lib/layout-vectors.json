@@ -1,0 +1,20 @@
+{
+  "room": {"length_m": 30, "width_m": 18},
+  "cases": [
+    {"name": "redonda justo en la orilla", "round": true, "x_m": 0.9, "y_m": 0.9, "length_m": 1.8, "width_m": 1.8, "rotation_deg": 0, "inside": true},
+    {"name": "redonda 10 cm afuera", "round": true, "x_m": 0.8, "y_m": 0.9, "length_m": 1.8, "width_m": 1.8, "rotation_deg": 0, "inside": false},
+    {"name": "rectangular en la esquina", "round": false, "x_m": 1.5, "y_m": 0.5, "length_m": 3, "width_m": 1, "rotation_deg": 0, "inside": true},
+    {"name": "la misma, girada, se sale", "round": false, "x_m": 1.5, "y_m": 0.5, "length_m": 3, "width_m": 1, "rotation_deg": 90, "inside": false},
+    {"name": "girada y recorrida sí cabe", "round": false, "x_m": 0.5, "y_m": 1.5, "length_m": 3, "width_m": 1, "rotation_deg": 90, "inside": true},
+    {"name": "en diagonal se sale por poco", "round": false, "x_m": 1.4, "y_m": 1.4, "length_m": 3, "width_m": 1, "rotation_deg": 45, "inside": false},
+    {"name": "en diagonal, redondeada a centímetros", "round": false, "x_m": 1.42, "y_m": 1.42, "length_m": 3, "width_m": 1, "rotation_deg": 45, "inside": true},
+    {"name": "redonda girada en la esquina opuesta", "round": true, "x_m": 29.1, "y_m": 17.1, "length_m": 1.8, "width_m": 1.8, "rotation_deg": 45, "inside": true},
+    {"name": "un centímetro afuera es redondeo", "round": true, "x_m": 0.89, "y_m": 0.9, "length_m": 1.8, "width_m": 1.8, "rotation_deg": 0, "inside": true},
+    {"name": "dos centímetros ya no", "round": true, "x_m": 0.88, "y_m": 0.9, "length_m": 1.8, "width_m": 1.8, "rotation_deg": 0, "inside": false},
+    {"name": "un centímetro afuera del otro lado", "round": false, "x_m": 28.51, "y_m": 17.5, "length_m": 3, "width_m": 1, "rotation_deg": 0, "inside": true},
+    {"name": "dos centímetros del otro lado", "round": false, "x_m": 28.52, "y_m": 17.5, "length_m": 3, "width_m": 1, "rotation_deg": 0, "inside": false},
+    {"name": "dos centímetros por abajo", "round": false, "x_m": 28.5, "y_m": 17.52, "length_m": 3, "width_m": 1, "rotation_deg": 0, "inside": false},
+    {"name": "ángulo negativo en diagonal", "round": false, "x_m": 1.42, "y_m": 1.42, "length_m": 3, "width_m": 1, "rotation_deg": -45, "inside": true},
+    {"name": "más larga que el recinto", "round": false, "x_m": 15, "y_m": 9, "length_m": 31, "width_m": 1, "rotation_deg": 0, "inside": false}
+  ]
+}

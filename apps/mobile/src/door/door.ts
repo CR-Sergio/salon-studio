@@ -7,6 +7,7 @@ export interface EventInfo {
   event_date: string; // AAAA-MM-DD en la zona del salón
   location: string | null;
   status: "CONFIRMED" | "CLOSED" | "CANCELLED";
+  timezone: string;
 }
 export type Method = "QR" | "MANUAL";
 export interface Entry { id: string; people: number; gate: string; method: Method; entered_at: string }
@@ -104,6 +105,14 @@ export function search(list: Arrival[], text: string, filter: Filter): Arrival[]
 export const dayIn = (timezone: string, at: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 export const timeIn = (timezone: string, iso: string) => new Intl.DateTimeFormat("es-MX", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 export const showDate = (day: string) => day.split("-").reverse().join("/");
+
+export const isToday = (event: EventInfo, now: Date) => event.event_date === dayIn(event.timezone, now);
+
+/** El evento más cercano a hoy va primero: en la puerta casi siempre es el de esa noche. */
+export function nearest(events: EventInfo[], now: Date): EventInfo[] {
+  const away = (e: EventInfo) => Math.abs(Date.parse(e.event_date) - Date.parse(dayIn(e.timezone, now)));
+  return [...events].sort((a, b) => away(a) - away(b));
+}
 
 /** Se registran entradas desde el día del evento (la fiesta puede pasar de medianoche). */
 export const doorIsOpen = (door: Door, now: Date) => door.event.status !== "CANCELLED" && dayIn(door.timezone, now) >= door.event.event_date;

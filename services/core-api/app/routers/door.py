@@ -68,8 +68,13 @@ def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(c
         reason = ("EVENT_CANCELLED" if event.status == EventStatus.CANCELLED else "UNKNOWN_GUEST" if e.guest_id not in guests
                   else "EVENT_NOT_TODAY" if entered_at.astimezone(zone).date() < event.event_date else None)
         if reason is None:
-            db.execute(insert(CheckIn).values(id=e.id, event_id=event.id, guest_id=e.guest_id, people=e.people, method=e.method, gate=e.gate,
-                                              device_id=body.device_id, user_id=user.id, entered_at=entered_at).on_conflict_do_nothing())
+            row = insert(CheckIn).on_conflict_do_nothing()
+            values = {"event_id": event.id, "guest_id": e.guest_id, "people": e.people, "method": e.method, "gate": e.gate,
+                      "device_id": body.device_id, "user_id": user.id, "entered_at": entered_at}
+            db.execute(row.values(id=e.id, **values))
+            if db.scalar(select(CheckIn.guest_id).where(CheckIn.id == e.id)) != e.guest_id:
+                # el teléfono repitió el id de otra entrada: esta también pasó por la puerta. El id nuevo sale de los dos y reenviarla no duplica
+                db.execute(row.values(id=uuid.uuid5(e.id, str(e.guest_id)), **values))
         results.append({"id": str(e.id), "status": "REJECTED" if reason else "SAVED", "reason": reason})
     db.commit()
     return {"results": results, "door": _door(db, event)}

@@ -3,12 +3,15 @@ import uuid
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app import clock, modules
+from app.db import engine
 from app.models import CheckIn, Event, EventStatus, Guest, RsvpStatus, Tenant, UserRole
+from app.routers import events as events_router
 from tests.test_sprint11 import LOPEZ, env, make_event, setup_guests  # noqa: F401
 
 DEVICE = str(uuid.uuid4())
@@ -64,6 +67,15 @@ def test_reenviar_la_cola_no_duplica(gate, db):
     assert statuses(r) == [("SAVED", None), ("SAVED", None)]
     assert [e["people"] for e in guest_of(r.json()["door"], gate["lopez"])["entries"]] in ([3, 1], [1, 3])
     assert db.scalar(select(func.sum(CheckIn.people))) == 4
+
+
+def test_un_id_repetido_para_otro_invitado_no_pierde_la_entrada(gate, db):
+    first = gate["entry"](gate["lopez"], 3)
+    other = gate["entry"](gate["mateo"], 1, id=first["id"])
+    for _ in range(2):  # reenviar tampoco la duplica
+        r = gate["sync"](first, other)
+        assert statuses(r) == [("SAVED", None), ("SAVED", None)]
+        assert [[e["people"] for e in guest_of(r.json()["door"], g)["entries"]] for g in (gate["lopez"], gate["mateo"])] == [[3], [1]]
 
 
 def test_dos_telefonos_sin_red_se_registran_y_el_exceso_se_ve_en_b01(client, gate):
@@ -166,3 +178,23 @@ def test_la_base_no_acepta_una_entrada_de_cero_ni_de_mas_de_20(gate, db):  # mig
         with pytest.raises(IntegrityError):
             db.execute(text(f"UPDATE check_ins SET people = {people}"))
         db.rollback()
+
+
+def test_el_pase_no_ocupa_una_conexion_mientras_contesta_el_broker(client, gate, monkeypatch):
+    busy = []
+
+    def broker(path, payload, **_):
+        busy.append(engine.pool.checkedout())
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(events_router, "_signed_post", broker)
+    before = engine.pool.checkedout()
+    assert client.post(f"{gate['base']}/guests/{gate['lopez']}/pass", headers=gate["h"]).status_code == 200
+    assert client.post(f"{gate['base']}/guests/{gate['mateo']}/rsvp", json={"action": "CONFIRM", "dish": "RES"}, headers=gate["h"]).status_code == 200
+    assert busy == [before, before]
+
+
+def test_el_evento_dice_la_zona_del_salon(client, gate, db):
+    """La app de recepción marca «Hoy» con ella, no con la del teléfono."""
+    zone = db.scalar(select(Tenant.timezone).where(Tenant.id == gate["tid"]))
+    assert {e["timezone"] for e in client.get("/api/v1/events", headers=gate["h"]).json()} == {zone}

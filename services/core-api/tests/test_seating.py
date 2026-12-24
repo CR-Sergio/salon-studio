@@ -1,6 +1,8 @@
 """Reparto automático por grupo y límites del recinto (Operativo §2.4 · B02), sin base de datos."""
+import json
 import uuid
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -45,16 +47,10 @@ def test_nunca_pasa_del_cupo_ni_mueve_a_nadie():
         assert sum(p.people for p in parties if seated.get(p.guest_id) == table) <= seats
 
 
-@pytest.mark.parametrize("x,y,length,width,rotation,is_round,inside", [
-    ("0.90", "0.90", "1.80", "1.80", 0, True, True),
-    ("0.80", "0.90", "1.80", "1.80", 0, True, False),
-    ("1.50", "0.50", "3.00", "1.00", 0, False, True),
-    ("1.50", "0.50", "3.00", "1.00", 90, False, False),
-    ("0.50", "1.50", "3.00", "1.00", 90, False, True),
-    ("1.40", "1.40", "3.00", "1.00", 45, False, False),
-    ("1.42", "1.42", "3.00", "1.00", 45, False, True),
-    ("29.10", "17.10", "1.80", "1.80", 45, True, True),
-])
-def test_la_pieza_completa_cabe_en_el_recinto(x, y, length, width, rotation, is_round, inside):
-    piece = SimpleNamespace(x_m=Decimal(x), y_m=Decimal(y), length_m=Decimal(length), width_m=Decimal(width), rotation_deg=rotation)
-    assert fits(Room(30, 18), piece, is_round) is inside
+# Los mismos casos que comprueba la pantalla (apps/web/lib/layout-geometry.check.mts): el aviso y el rechazo no se separan
+VECTORS = json.loads((Path(__file__).resolve().parents[3] / "apps/web/lib/layout-vectors.json").read_text(encoding="utf-8"), parse_float=Decimal)
+
+
+@pytest.mark.parametrize("case", VECTORS["cases"], ids=lambda c: c["name"])
+def test_la_pieza_completa_cabe_en_el_recinto(case):
+    assert fits(Room(**VECTORS["room"]), SimpleNamespace(**case), case["round"]) is case["inside"]
