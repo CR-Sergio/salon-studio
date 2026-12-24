@@ -16,13 +16,13 @@ from sqlalchemy.orm import Session
 from app import modules, proposals, storage
 from app.activity import log, phone_captured_at
 from app.db import get_db
-from app.hosts import create_host_access, host_of, lock_host, new_invite, owns_host_account
-from app.models import AIRenderCache, Event, EventStatus, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
+from app.hosts import account_to_confirm, create_host_access, host_of, lock_host, new_invite, owns_host_account
+from app.models import AIRenderCache, Event, EventStatus, HostInvite, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
 from app.routers.leads import _editable, latest_events
 from app.routers.quotations import _reject_past_date, quotation_pdf
-from app.routers.whatsapp import _signed_post, _tenant, signed_body
+from app.routers.whatsapp import _signed_post, _tenant, mask_phone, signed_body
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/whatsapp", tags=["WhatsApp"])
@@ -232,6 +232,9 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     if host is None or corrected:
         url = create_host_access(db, lead)
         db.commit()
+        if url is None and account_to_confirm(db, lead):
+            raise HTTPException(status.HTTP_409_CONFLICT, "El correo ya es de otro cliente con otro teléfono: confirma en la ficha que es la misma "
+                                                          "persona, o corrige el correo y vuelve a reenviar el acceso")
         if url is None:
             raise HTTPException(status.HTTP_409_CONFLICT, "El correo del lead ya pertenece a otro usuario: pide otro correo al cliente, "
                                                           "corrígelo en «Editar datos» y vuelve a reenviar el acceso")
@@ -248,3 +251,41 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     db.commit()
     sent = notify_host(db, lead, url)
     return {"sent": sent, "url": None if sent else url}
+
+
+def _won_lead(db: Session, user: User, lead_id: uuid.UUID) -> Lead | None:
+    """El lead ganado con evento vigente: el único que puede ligarse a una cuenta de anfitrión."""
+    lead = _lead(db, user, lead_id)
+    event = latest_events(db, [lead]).get(lead.id)
+    return lead if lead.stage == LeadStage.WON and event and event.status == EventStatus.CONFIRMED else None
+
+
+@host_router.get("/{lead_id}/host-access", summary="#76: ¿el correo del lead ganado ya es de otro cliente?")
+def host_access(lead_id: uuid.UUID, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    lead = _won_lead(db, user, lead_id)
+    account = account_to_confirm(db, lead) if lead else None
+    if account is None:
+        return {"same_person_as": None}
+    other = db.scalar(select(Lead).join(HostInvite, HostInvite.lead_id == Lead.id).where(HostInvite.user_id == account.id)
+                      .order_by(HostInvite.created_at).limit(1))
+    return {"same_person_as": {"account_id": str(account.id), "name": account.full_name, "phone": mask_phone(other.phone if other else None)}}
+
+
+class SamePersonIn(BaseModel):
+    account_id: uuid.UUID  # la cuenta que el vendedor vio: si mientras tanto cambió, no se liga a otra
+
+
+@host_router.post("/{lead_id}/host-access/same-person", summary="#76: el vendedor confirma que es la misma persona y se liga a su cuenta")
+def confirm_same_person(lead_id: uuid.UUID, body: SamePersonIn, user: User = Depends(crm_user), db: Session = Depends(get_db)):
+    lead = _won_lead(db, user, lead_id)
+    if lead:
+        db.refresh(lead, with_for_update={"key_share": True})
+    account = account_to_confirm(db, lead) if lead else None
+    if account is None or account.id != body.account_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya no hay nada que confirmar: actualiza la ficha")
+    log(db, lead, user, "HOST", "Confirmó que es la misma persona que ya usa ese correo; los enlaces anteriores ya no sirven")
+    url = create_host_access(db, lead, same_person_as=account)
+    db.commit()
+    if url is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El correo cambió de cuenta mientras confirmabas: actualiza la ficha")
+    return {"sent": notify_host(db, lead, url)}  # si no salió, un ADMIN lo manda con «Reenviar acceso»: el enlace no se le da al vendedor

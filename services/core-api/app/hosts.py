@@ -7,7 +7,7 @@ import logging
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -29,9 +29,20 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_host_access(db: Session, lead: Lead) -> str | None:
+def account_to_confirm(db: Session, lead: Lead) -> User | None:
+    """La cuenta de anfitrión que ya usa el correo del lead, si nada dice que sea suya: ningún lead con ella tiene su teléfono (#76)."""
+    account = db.scalar(select(User).where(User.email == (lead.email or "").lower(), User.role == UserRole.HOST, User.tenant_id == lead.tenant_id))
+    if account is None:
+        return None
+    known = select(Lead.id).join(HostInvite, HostInvite.lead_id == Lead.id).where(HostInvite.user_id == account.id)
+    same = (Lead.id == lead.id) | (Lead.phone == lead.phone)
+    return None if db.scalar(known.where(same).limit(1)) else account
+
+
+def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None = None) -> str | None:
     """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si no hay a quién avisar.
-    Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta.
+    Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta si tiene el mismo teléfono
+    o si el vendedor confirmó que es la misma persona (`same_person_as`, #76); si no, queda una nota y no se liga.
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     host = host_of(db, lead)
     email = (lead.email or placeholder_email(lead)).lower()
@@ -45,6 +56,7 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
         for _, user in sorted(pending.items()):  # siempre en el mismo orden
             lock_host(db, user)
         locked |= pending  # mientras se esperaba, a la cuenta pudieron corregirle el correo: se busca otra vez
+    confirm = account_to_confirm(db, lead)
     own = bool(host) and owns_host_account(db, lead, host)
     # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
     # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
@@ -71,6 +83,17 @@ def create_host_access(db: Session, lead: Lead) -> str | None:
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id and not existing.session_version \
             and set(db.scalars(select(HostInvite.lead_id).where(HostInvite.user_id == existing.id))) == {lead.id}:
         return new_invite(db, lead, existing.id)  # la que se le creó antes de corregirle el correo dos veces: nadie más la usa
+    if confirm and confirm != same_person_as:
+        log(db, lead, None, "HOST", "El correo ya es de otro cliente con otro teléfono: no se ligó a su cuenta. Confirma en la ficha que es la "
+                                    "misma persona, o corrige el correo (P-43)")
+        return None
+    if confirm:
+        now = clock.now_utc()  # los enlaces que se mandaron al otro teléfono dejan de servir
+        links = update(HostInvite).where(HostInvite.user_id == confirm.id)
+        if not confirm.session_version:  # nadie la ha activado: su dueño es ahora este lead y los demás quedan como ligas
+            db.execute(links.values(used_at=now, expires_at=now))
+            return new_invite(db, lead, confirm.id)
+        db.execute(links.where(HostInvite.used_at.is_(None)).values(used_at=now))
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
         log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
         # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la

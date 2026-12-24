@@ -6,13 +6,19 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 
-from app.models import HostInvite, Tenant, User, UserRole
+from app.models import HostInvite, Lead, Tenant, User, UserRole
 from app.security import create_token
 from tests.test_commercial_flow import env  # noqa: F401
 from app.clock import DEFAULT_TIMEZONE, today_in
-from tests.test_host_correo_repetido import DAY_2, _won, jobs  # noqa: F401
+from tests.test_host_correo_repetido import DAY_2, _confirm, _won, jobs  # noqa: F401
 
 DAY_3 = (today_in(DEFAULT_TIMEZONE) + timedelta(days=260)).isoformat()
+
+
+def _same_phone(db, *leads):
+    """Para la app son la misma persona: el mismo correo los liga sin preguntar (#22, #76)."""
+    db.query(Lead).filter(Lead.id.in_([uuid.UUID(x["id"]) for x in leads])).update({"phone": "+528112345678"})
+    db.commit()
 
 
 def _resend(client, env, lead, h="h_admin"):  # noqa: F811
@@ -47,9 +53,12 @@ def test_si_el_correo_sigue_siendo_de_otro_dice_que_hacer(client, db, env, jobs,
 
 def test_corregido_al_correo_de_un_anfitrion_del_salon_se_liga_sin_token(client, db, env, jobs, make_user):  # noqa: F811
     lead, _ = _won_con_correo_ajeno(client, db, env, make_user)
-    same, h = make_user(role=UserRole.HOST, tenant=db.get(Tenant, uuid.UUID(client.get("/api/v1/auth/me", headers=env["h"]).json()["tenant_id"])))
+    same, _ = make_user(role=UserRole.HOST, tenant=db.get(Tenant, uuid.UUID(client.get("/api/v1/auth/me", headers=env["h"]).json()["tenant_id"])))
+    same.session_version = 1  # ya la activó
+    db.commit()
+    h = {"Authorization": f"Bearer {create_token(same)}"}
     client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": same.email}, headers=env["h"])
-    r = _resend(client, env, lead)
+    r = _confirm(client, env, lead)
     assert r.status_code == 200, r.text
     assert "/acceso/" not in jobs[-1]["text"]  # un enlace con token le daría la cuenta a quien tenga el teléfono del lead (#49)
     assert len(client.get("/api/v1/events", headers=h).json()) == 1
@@ -124,7 +133,8 @@ def test_al_corregir_el_correo_del_dueno_no_ve_el_evento_de_quien_se_ligo(client
 
 def test_corregir_y_regresar_el_correo_manda_un_enlace_que_sirve(client, db, env, jobs):  # noqa: F811
     ana, _ = _won(client, db, env, "a@example.com", "Ana")
-    _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    beto, _ = _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    _same_phone(db, ana, beto)
     for email in ("b@example.com", "a@example.com"):
         client.patch(f"/api/v1/crm/leads/{ana['id']}", json={"email": email}, headers=env["h"])
         assert _resend(client, env, ana).status_code == 200
@@ -134,6 +144,7 @@ def test_corregir_y_regresar_el_correo_manda_un_enlace_que_sirve(client, db, env
 
 def test_dos_leads_con_el_mismo_correo_nuevo_a_la_vez(client, db, env, jobs):  # noqa: F811
     leads = [_won(client, db, env, f"{n}@example.com", n)[0] for n in ("uno",)] + [_won(client, db, env, "dos@example.com", "dos", DAY_2)[0]]
+    _same_phone(db, *leads)
     for lead in leads:
         client.patch(f"/api/v1/crm/leads/{lead['id']}", json={"email": "juntos@example.com"}, headers=env["h"])
     got = []
@@ -146,12 +157,13 @@ def test_dos_leads_con_el_mismo_correo_nuevo_a_la_vez(client, db, env, jobs):  #
 
 
 def test_corregido_a_una_cuenta_que_ya_tenia_no_conserva_la_del_otro(client, db, env, jobs):  # noqa: F811
-    _won(client, db, env, "ana@example.com", "Ana")
+    ana, _ = _won(client, db, env, "ana@example.com", "Ana")
     token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
     client.post(f"/api/v1/public/host-invites/{token}", json={"password": "contraseña-larga"})
     again, _ = _won(client, db, env, "beto@example.com", "Ana", DAY_2)  # su segundo evento, con el correo de Beto
     wrong = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
     beto, _ = _won(client, db, env, "beto@example.com", "Beto", DAY_3)
+    _same_phone(db, ana, again)
     client.patch(f"/api/v1/crm/leads/{again['id']}", json={"email": "ana@example.com"}, headers=env["h"])
     assert _resend(client, env, again).status_code == 200
     assert client.post(f"/api/v1/public/host-invites/{wrong}", json={"password": "contraseña-larga"}).status_code == 404
@@ -163,7 +175,8 @@ def test_corregido_a_una_cuenta_que_ya_tenia_no_conserva_la_del_otro(client, db,
 def test_el_correo_repetido_de_un_solo_lead_no_da_enlace_a_una_cuenta_activa(client, db, env, jobs):  # noqa: F811
     ana, _ = _won(client, db, env, "a@example.com", "Ana")
     token = jobs[-1]["text"].split("/anfitrion/acceso/")[1]
-    _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    beto, _ = _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    _same_phone(db, ana, beto)
     client.patch(f"/api/v1/crm/leads/{ana['id']}", json={"email": "b@example.com"}, headers=env["h"])
     assert _resend(client, env, ana).status_code == 200
     db.query(User).filter(User.email == "a@example.com").update({"session_version": 1})  # ya la había activado

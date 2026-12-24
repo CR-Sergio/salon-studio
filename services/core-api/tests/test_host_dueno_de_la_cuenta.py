@@ -14,6 +14,7 @@ from app.models import HostInvite, Lead, User
 from app.routers import quotations, whatsapp_portal
 from tests.test_commercial_flow import env  # noqa: F401
 from tests.test_host_correo_repetido import DAY_2, _again, _won, jobs  # noqa: F401
+from tests.test_host_correo_corregido import _same_phone
 from tests.test_host_reenviar_acceso_ligado import INVITE, _resend, _tokens
 
 
@@ -84,6 +85,7 @@ def test_activar_espera_al_reenvio_y_el_enlace_anterior_ya_no_sirve(client, db, 
 def test_dos_clientes_que_intercambian_correos_a_la_vez_no_se_bloquean(client, db, env, jobs, monkeypatch):  # noqa: F811
     ana, _ = _won(client, db, env, "a@example.com", "Ana")
     beto, _ = _won(client, db, env, "b@example.com", "Beto", DAY_2)
+    _same_phone(db, ana, beto)
     for lead, email in ((ana, "b@example.com"), (beto, "a@example.com")):
         db.get(Lead, uuid.UUID(lead["id"])).email = email
     db.commit()

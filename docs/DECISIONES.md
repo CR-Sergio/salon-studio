@@ -543,6 +543,7 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 | Tema | Cómo queda | Dónde |
 |---|---|---|
 | Correo de un anfitrión que ya es de otra persona (#52) | Liberar una cuenta nunca la borra si es la de otro cliente. Dos altas a la vez con el mismo correo se atienden una después de la otra | `app/hosts.py` |
+| Dos clientes con el mismo correo (#76, MrM 23/12/2026) | Precisa #22: el evento se liga solo si el teléfono también coincide. Si es otro, no se liga ni se manda acceso; el vendedor confirma en la ficha que es la misma persona. Al confirmar, los enlaces anteriores dejan de servir y, si nadie había activado la cuenta, el enlace nuevo va al teléfono del segundo lead, que queda como dueño. Las ligas que ya existían no cambian | `hosts.account_to_confirm`, `/leads/{id}/host-access` |
 | Carácter NUL en un texto (#58) | En WhatsApp se quita y el mensaje sigue. En el alta y la edición de leads se contesta 422 y se dice qué campo es. Antes eran errores 500 | `PlainText` en `app/schemas.py`; `_storable` en el broker |
 | Mensaje que no salió (#74) | El cupo se devuelve al mes en que se cobró, aunque el fallo llegue el mes siguiente | `modules.record_usage`, `charged_at` |
 | Anticipo en A04 (#75) | Muestra el anticipo congelado con la propuesta, no el de las reglas de hoy | `app/routers/calendar.py` |
@@ -557,7 +558,6 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 | Lo que recibe el anfitrión en `/auth/me` (#89) | Sin límites del plan, módulos contratados ni nombres de etapas del CRM | `app/routers/auth.py` |
 
 **Pendientes de MrM (23/12/2026):**
-- **#76, sin arreglar.** Si el lead de Ana se captura con el correo de Beto y después Beto contrata, el enlace que recibió Ana abre la cuenta donde también está el evento de Beto. Nace de la regla #22 (mismo correo, misma cuenta). ¿Quién se queda con la cuenta? (a) Al ligar un segundo lead con otro teléfono, los enlaces anteriores dejan de servir y el vendedor confirma que es la misma persona. (b) Se queda como está.
 - **Citas (#85):** ¿qué días y horas recibe visitas el salón y cuánto dura cada una? ¿Cuándo sale el recordatorio de la cita? Hoy el bot acepta cualquier hora que proponga el cliente y el asesor la confirma.
 - **Invitado que escribe con el módulo de invitados apagado (#88):** hoy pasa al bot comercial y queda como lead, por la decisión del centro de configuración. ¿Lo dejamos así o prefieres que no se cree el lead?
 - **Plantilla de centro de convenciones:** llama «Cena de empresa» al tipo ANIVERSARIO. Es parte de las plantillas por aprobar.

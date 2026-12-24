@@ -1,4 +1,5 @@
 """P-43 · un cliente que repite con el mismo correo · issue #22 · DEC 21/12/2026 (bucle)."""
+import hashlib
 import uuid
 from datetime import timedelta
 
@@ -29,14 +30,23 @@ def jobs(monkeypatch):
     return sent
 
 
-def _won(client, db, env, email, name, day=None):  # noqa: F811
+def _won(client, db, env, email, name, day=None, phone=None):  # noqa: F811
+    """El mismo correo lleva el mismo teléfono (el cliente que repite, #22), salvo que se diga otro (#76)."""
     lead, q = env["quotation"](name, *([day] if day else []))
-    db.query(Lead).filter(Lead.id == uuid.UUID(lead["id"])).update({"email": email})
+    db.query(Lead).filter(Lead.id == uuid.UUID(lead["id"])).update(
+        {"email": email, **({"phone": phone or f"+5281{int(hashlib.sha256(email.encode()).hexdigest(), 16) % 10**8:08d}"} if email else {})})
     db.commit()
     client.post(f"{Q}/{q['id']}/accept", headers=env["h"])
     r = client.post(f"{Q}/{q['id']}/payments", json={"kind": "DEPOSIT", "amount": "34800"}, headers=env["h"])
     assert r.status_code == 201 and r.json()["event_id"], r.text
     return lead, r.json()
+
+
+def _confirm(client, env, lead):  # noqa: F811
+    """El vendedor confirma en la ficha que es la misma persona (#76)."""
+    url = f"/api/v1/leads/{lead['id']}/host-access"
+    account = client.get(url, headers=env["h"]).json()["same_person_as"]
+    return client.post(f"{url}/same-person", json={"account_id": account["account_id"]}, headers=env["h"])
 
 
 def _activity(client, env, lead):  # noqa: F811
@@ -129,6 +139,7 @@ def test_con_el_correo_corregido_el_dueno_anterior_deja_de_ver_sus_eventos(clien
     if new_email == "nuevo":
         assert "/anfitrion/acceso/" in jobs[-1]["text"]
     if new_email == "otro anfitrión":
+        assert _confirm(client, env, lead).status_code == 200
         assert r["event_id"] in _events_seen(client, db, email)
 
 
@@ -150,4 +161,5 @@ def test_quien_no_activo_y_cambia_al_correo_de_otro_anfitrion_queda_en_esa_cuent
     carla = make_user(role=UserRole.HOST, tenant=tenant)[0].email
     lead, q = _won(client, db, env, "ana@example.com", "Ana")  # nunca abre su enlace
     r = _again(client, env, lead, q, email=carla)
+    assert _confirm(client, env, lead).status_code == 200
     assert r["event_id"] in _events_seen(client, db, carla)
