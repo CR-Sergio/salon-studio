@@ -22,6 +22,10 @@ npm run export:web                                           # versión web, la 
 
 El teléfono no ve el `localhost` de tu PC: usa su IP en la red local. Una app instalada exige `EXPO_PUBLIC_API_URL` y debe ser `https://`: Android e iOS bloquean `http://`. La versión web sirve para probar; su origen debe estar en `CORS_ORIGINS`.
 
+## Prueba en un iPad simulado
+
+`.github/workflows/ipad.yml` corre en cada PR que toca esta carpeta, en una Mac de GitHub: compila la app, la instala en un iPad simulado y recorre `e2e/ipad.yaml` con Maestro contra `e2e/servidor.mjs`. Registra y anula sin red, cierra la app a medias y revisa que todo llegue al volver la red. Las capturas quedan en el artefacto `ipad`. El simulador no tiene cámara: leer un QR se prueba en un iPad o teléfono de verdad.
+
 ## Dónde está cada cosa
 
 | Archivo | Qué hace |
