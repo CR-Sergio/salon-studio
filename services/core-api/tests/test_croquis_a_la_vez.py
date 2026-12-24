@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 
 from app.clock import now_utc
 from app.db import SessionLocal
+from app.event_tables import lock_layout
 from app.models import Event, EventLayout, EventStatus, EventTable, Guest, RsvpStatus
 from app.routers import events as events_router, guest_tools, layout as layout_router
 from tests.test_door import gate  # noqa: F401
@@ -198,3 +199,38 @@ def test_quien_declina_con_mesa_justo_antes_de_tomar_su_fila_tambien_espera_al_c
         assert (locked.rsvp_status, locked.table_id) == (RsvpStatus.DECLINED, seat)
         for key, value in ((EventLayout.event_id, guest.event_id), (Guest.id, guest.id)):
             assert other.scalar(select(key).where(key == value).with_for_update(skip_locked=True)) is None, f"{key} quedó sin candado"
+
+
+def test_reconfirmar_no_se_traba_con_quien_ya_tiene_el_croquis(b02, db, monkeypatch):  # noqa: F811
+    """Al descubrir que hace falta el croquis se suelta la fila: quien ya tiene el croquis puede estar esperándola."""
+    b02["save"](0, [table(1)])
+    guest = Guest(event_id=uuid.UUID(str(b02["eid"])), first_name="Zoe", party_size=2, table_id=db.scalar(select(EventTable.id)))
+    db.add(guest)
+    db.commit()
+    real, calls, taken = guest_tools.share_event, [], threading.Event()
+
+    def declined_meanwhile(session, event_id):
+        if not calls:
+            calls.append(1)
+            with SessionLocal() as other:
+                other.execute(update(Guest).where(Guest.id == guest.id).values(rsvp_status=RsvpStatus.DECLINED))
+                other.commit()
+            assert taken.wait(5)
+        return real(session, event_id)
+
+    monkeypatch.setattr(guest_tools, "share_event", declined_meanwhile)
+
+    def rsvp():
+        with SessionLocal() as mine:
+            guest_tools.lock_guest(mine, guest.id)
+            return "listo"
+
+    def seating():
+        with SessionLocal() as mine:
+            lock_layout(mine, guest.event_id)
+            taken.set()
+            time.sleep(1)
+            mine.scalar(select(Guest).where(Guest.id == guest.id).with_for_update())
+            return "listo"
+
+    assert together(rsvp, seating) == ["listo", "listo"]

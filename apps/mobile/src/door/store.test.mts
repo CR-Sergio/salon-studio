@@ -480,3 +480,16 @@ test("un código que no es de aquí se rechaza, y sin puerta abierta no se conte
   store.closeDoor();
   assert.equal(await store.scanned(PASS), null);
 });
+
+test("con red, un pase que ya se usó en otra puerta no se pone en verde al escanearlo", async () => {
+  const { store, saved } = await atTheDoor([paid({ party_size: 1 })]);
+  saved.set("x", { id: "x", event_id: EV, guest_id: V.guest_id, people: 1, method: "QR", gate: "Jardín", entered_at: new Date(NOW).toISOString() });
+  assert.deepEqual(await store.scanned(PASS), { kind: "USED", guestId: V.guest_id });
+});
+
+test("antes del día del evento, un pase de varias personas ni siquiera pregunta cuántas entran", async () => {
+  const { w, store } = await atTheDoor([paid()]);
+  w.eventDate = "2026-12-31";
+  await store.sync();
+  assert.deepEqual(await store.scanned(PASS), { kind: "CLOSED" });
+});
