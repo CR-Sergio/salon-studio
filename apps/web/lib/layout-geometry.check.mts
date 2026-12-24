@@ -1,5 +1,6 @@
 // Autoprueba de la geometría del croquis (B02): `npm run check:format`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { ELEMENT_PRESET, findSpot, gap, halfBox, keepInside, type Plan, type PlanTable, TABLE_PRESET, warnings } from "./layout-geometry.ts";
 
 const round = (number: number, x_m: number, y_m: number): PlanTable => ({ number, name: null, shape: "ROUND", x_m, y_m, rotation_deg: 0, ...TABLE_PRESET.ROUND });
@@ -25,6 +26,13 @@ assert.deepEqual(warnings(plan([round(1, 15, 3)]), room), [{ kind: "ON_ELEMENT",
 
 assert.deepEqual(warnings(plan([round(1, 28, 16)]), { length_m: 20, width_m: 12 }), [{ kind: "OUTSIDE", piece: { table: 1 }, name: "La mesa 1" }]);
 assert.deepEqual(warnings(plan([]), { length_m: 18, width_m: 12 }), [{ kind: "OUTSIDE", piece: { element: 0 }, name: "Escenario" }]);
+
+// Los mismos casos que comprueba core-api (tests/test_seating.py): el aviso de la pantalla y el rechazo del servidor no se separan
+const vectors = JSON.parse(readFileSync(new URL("./layout-vectors.json", import.meta.url), "utf8")) as { room: typeof room; cases: ({ name: string; round: boolean; inside: boolean } & Omit<PlanTable, "name" | "number" | "shape" | "seats">)[] };
+for (const { name, round: isRound, inside, ...piece } of vectors.cases) {
+  const outside = warnings({ tables: [{ ...piece, number: 1, name: null, shape: isRound ? "ROUND" : "RECTANGULAR", seats: 10 }], elements: [] }, vectors.room).length > 0;
+  assert.equal(!outside, inside, name);
+}
 
 near(halfBox(rect(1, 0, 0, 90))[0], 0.5);
 assert.deepEqual([keepInside(room, round(1, -3, 40)).x_m, keepInside(room, round(1, -3, 40)).y_m], [0.9, 17.1]);
