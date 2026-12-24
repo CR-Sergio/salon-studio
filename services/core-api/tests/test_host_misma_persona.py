@@ -1,10 +1,13 @@
 """Issue #76 · dos clientes con el mismo correo y otro teléfono: el vendedor confirma que es la misma persona (MrM, 23/12/2026)."""
+import threading
 import uuid
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app.models import Module, Tenant, User, UserRole
+from app.main import app
+from app.models import Lead, Module, Tenant, User, UserRole
 from tests.test_commercial_flow import env  # noqa: F401
 from tests.test_host_correo_repetido import DAY_2, _activate, _activity, _events_seen, _hosts, _won, jobs  # noqa: F401
 
@@ -106,3 +109,61 @@ def test_si_no_sale_por_whatsapp_el_vendedor_no_recibe_el_enlace(client, db, env
     tenant.modules = [m for m in tenant.modules if m != Module.WHATSAPP_COMERCIAL]
     db.commit()
     assert _confirm(client, env, beto, _pending(client, env, beto)["account_id"]).json() == {"sent": False}
+
+
+def test_dos_clientes_sin_telefono_no_cuentan_como_el_mismo(client, db, env, jobs, ana_y_beto):  # noqa: F811
+    """El bot crea leads sin teléfono: que a los dos les falte no dice que sean la misma persona."""
+    _, _, _, beto, _ = ana_y_beto
+    db.query(Lead).filter(Lead.email == EMAIL).update({"phone": None})
+    db.commit()
+    assert _pending(client, env, beto)["name"] == "Ana"
+    assert client.post(f"/api/v1/leads/{beto['id']}/host-access/resend", headers=env["h_admin"]).status_code == 409
+
+
+def test_quien_ya_activo_su_propia_cuenta_no_se_confirma_en_otra(client, db, env, jobs):  # noqa: F811
+    carla, q = _won(client, db, env, "carla@example.com", "Carla", phone=ANA)
+    _activate(client, _link(jobs), "carla@example.com")
+    _won(client, db, env, EMAIL, "Beto", DAY_2, phone=BETO)
+    client.patch(f"/api/v1/crm/leads/{carla['id']}", json={"email": EMAIL}, headers=env["h"])
+    assert _pending(client, env, carla) is None and _open(client, _link(jobs)) == 200
+    assert _events_seen(client, db, "carla@example.com") == [q["event_id"]]
+
+
+def test_al_confirmar_tambien_muere_el_enlace_de_su_cuenta_sin_activar(client, db, env, jobs):  # noqa: F811
+    carla, _ = _won(client, db, env, "carla@example.com", "Carla", phone=ANA)
+    own = _link(jobs)
+    _won(client, db, env, EMAIL, "Beto", DAY_2, phone=BETO)
+    client.patch(f"/api/v1/crm/leads/{carla['id']}", json={"email": EMAIL}, headers=env["h"])
+    other = _link(jobs)
+    assert _confirm(client, env, carla, _pending(client, env, carla)["account_id"]).status_code == 200
+    assert [_open(client, x) for x in (own, other, _link(jobs))] == [404, 404, 200]
+
+
+def test_la_cuenta_de_otro_salon_no_se_muestra(client, db, env, jobs, make_user):  # noqa: F811
+    other, _ = make_user(role=UserRole.HOST)
+    beto, _ = _won(client, db, env, other.email, "Beto", phone=BETO)
+    assert _pending(client, env, beto) is None and _confirm(client, env, beto, str(other.id)).status_code == 409
+
+
+def test_sin_evento_vigente_no_hay_nada_que_confirmar(client, db, env, jobs, ana_y_beto):  # noqa: F811
+    _, _, _, beto, q_beto = ana_y_beto
+    account = _pending(client, env, beto)["account_id"]
+    assert client.post(f"/api/v1/events/{q_beto['event_id']}/cancel", json={"reason": "x"}, headers=env["h_admin"]).status_code == 200
+    assert _pending(client, env, beto) is None and _confirm(client, env, beto, account).status_code == 409
+
+
+def test_dos_confirmaciones_a_la_vez_mandan_un_solo_enlace(client, db, env, jobs, ana_y_beto):  # noqa: F811
+    _, _, _, beto, _ = ana_y_beto
+    account, got = _pending(client, env, beto)["account_id"], []
+    db.commit()
+
+    def click():
+        with TestClient(app) as c:
+            got.append(_confirm(c, env, beto, account).status_code)
+
+    clicks = [threading.Thread(target=click) for _ in range(2)]
+    for t in clicks:
+        t.start()
+    for t in clicks:
+        t.join(20)
+    assert sorted(got) == [200, 409] and _open(client, _link(jobs)) == 200

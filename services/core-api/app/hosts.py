@@ -30,12 +30,14 @@ def token_hash(token: str) -> str:
 
 
 def account_to_confirm(db: Session, lead: Lead) -> User | None:
-    """La cuenta de anfitrión que ya usa el correo del lead, si nada dice que sea suya: ningún lead con ella tiene su teléfono (#76)."""
+    """La cuenta de anfitrión que ya usa el correo del lead, si nada dice que sea suya: ningún lead con ella tiene su teléfono (#76).
+    Quien ya activó la suya entra con esa aunque el correo de su ficha cambie."""
     account = db.scalar(select(User).where(User.email == (lead.email or "").lower(), User.role == UserRole.HOST, User.tenant_id == lead.tenant_id))
-    if account is None:
+    host = host_of(db, lead)
+    if account is None or host and host.session_version and owns_host_account(db, lead, host):
         return None
     known = select(Lead.id).join(HostInvite, HostInvite.lead_id == Lead.id).where(HostInvite.user_id == account.id)
-    same = (Lead.id == lead.id) | (Lead.phone == lead.phone)
+    same = (Lead.id == lead.id) | (Lead.phone.is_not(None) & (Lead.phone == lead.phone))
     return None if db.scalar(known.where(same).limit(1)) else account
 
 
@@ -89,7 +91,7 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
         return None
     if confirm:
         now = clock.now_utc()  # los enlaces que se mandaron al otro teléfono dejan de servir
-        links = update(HostInvite).where(HostInvite.user_id == confirm.id)
+        links = update(HostInvite).where((HostInvite.user_id == confirm.id) | (HostInvite.lead_id == lead.id))
         if not confirm.session_version:  # nadie la ha activado: su dueño es ahora este lead y los demás quedan como ligas
             db.execute(links.values(used_at=now, expires_at=now))
             return new_invite(db, lead, confirm.id)
