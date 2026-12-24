@@ -32,7 +32,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
-      - run: npm ci
+      - id: app
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/app
+          key: ipad-app-1-${{ hashFiles('apps/mobile/src/**', 'apps/mobile/*.json', 'apps/mobile/index.ts') }}
       - name: Enciende un iPad
         run: |
           xcodebuild -version
@@ -41,22 +45,29 @@ jobs:
           echo "IPAD=$IPAD" >> "$GITHUB_ENV"
           xcrun simctl boot "$IPAD"
       - name: Compila la app
+        if: steps.app.outputs.cache-hit != 'true'
         run: |
+          npm ci
           # el identificador de verdad lo decide MrM antes de publicarla
           jq '.expo.ios.bundleIdentifier = "com.salonstudio.prueba"' app.json > app.tmp && mv app.tmp app.json
           npx expo prebuild --platform ios
           set -o pipefail
           xcodebuild -workspace ios/*.xcworkspace -scheme "$(basename ios/*.xcworkspace .xcworkspace)" -configuration Release \
-            -sdk iphonesimulator -destination "id=$IPAD" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            -sdk iphonesimulator -destination "id=$IPAD" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > "$RUNNER_TEMP/xcode.log" 2>&1 \
             || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/xcode.log" | head -40; exit 1; }
-          xcrun simctl bootstatus "$IPAD"
-          xcrun simctl install "$IPAD" build/Build/Products/Release-iphonesimulator/*.app
+          mkdir -p "$RUNNER_TEMP/app" && cp -R build/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/app/"
       - name: Recorre la puerta
         run: |
           curl -fsSL https://get.maestro.mobile.dev | MAESTRO_VERSION=2.13.0 bash > /dev/null
           node e2e/servidor.mjs > "$RUNNER_TEMP/servidor.log" 2>&1 &
-          mkdir -p "$RUNNER_TEMP/ipad" && cd "$RUNNER_TEMP/ipad"
-          "$HOME/.maestro/bin/maestro" --device "$IPAD" test --debug-output "$RUNNER_TEMP/ipad/maestro" "$GITHUB_WORKSPACE/apps/mobile/e2e/ipad.yaml"
+          xcrun simctl bootstatus "$IPAD"
+          xcrun simctl install "$IPAD" "$RUNNER_TEMP"/app/*.app
+          mkdir -p "$RUNNER_TEMP/ipad"
+          "$HOME/.maestro/bin/maestro" --device "$IPAD" test --test-output-dir "$RUNNER_TEMP/ipad" e2e/ipad.yaml || {
+            xcrun simctl io "$IPAD" screenshot "$RUNNER_TEMP/ipad/al-fallar.png"
+            "$HOME/.maestro/bin/maestro" --device "$IPAD" hierarchy > "$RUNNER_TEMP/ipad/al-fallar.json"
+            exit 1
+          }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -65,4 +76,5 @@ jobs:
             ${{ runner.temp }}/ipad/
             ${{ runner.temp }}/servidor.log
             ${{ runner.temp }}/xcode.log
+          include-hidden-files: true
           retention-days: 14

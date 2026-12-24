@@ -13,9 +13,11 @@ appId: com.salonstudio.prueba
 - tapOn: { text: "Contraseña", index: 1 }
 - inputText: puerta-2026
 - pressKey: Enter
+- waitForAnimationToEnd
+- takeScreenshot: 1b-despues-de-entrar
 - tapOn: { text: "Not Now|Ahora no", optional: true }
 - extendedWaitUntil: { visible: "¿Qué evento recibes.*", timeout: 30000 }
-- assertVisible: "Hoy"
+- assertVisible: "Boda Camila y Andrés.*"
 - takeScreenshot: 2-evento-de-hoy
 - tapOn: "Abrir la puerta"
 - extendedWaitUntil: { visible: "En línea", timeout: 20000 }
