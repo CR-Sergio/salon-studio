@@ -6,7 +6,7 @@ import { api, type CatalogItem, type ChargeUnit, type ClosureResult } from "@/li
 import { cents } from "@/lib/format";
 
 // A10 · Conciliación de consumos y cargos extraordinarios (Operativo §2.6, Q32): los extras salen del catálogo del salón, al precio de hoy
-export interface ExtraLine { item: CatalogItem; quantity: string }
+export interface ExtraLine { item: Pick<CatalogItem, "id" | "item_name" | "charge_unit">; quantity: string }
 
 const UNIT: Record<ChargeUnit, string> = {
   POR_EVENTO: "evento", POR_PERSONA: "pax", POR_PIEZA: "pzas", POR_SERVICIO: "servicio", POR_HORA: "h", POR_MESA: "mesas",

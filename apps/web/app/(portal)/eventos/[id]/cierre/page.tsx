@@ -29,7 +29,7 @@ export default function ClosurePage() {
   const { isAdmin } = usePortal();
   const [data, setData] = useState<EventClosure | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
-  const [extras, setExtras] = useState<ExtraLine[]>([]);
+  const [typedExtras, setExtras] = useState<ExtraLine[] | null>(null);
   const [preview, setPreview] = useState<ClosureResult | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
@@ -52,7 +52,10 @@ export default function ClosurePage() {
     return () => clearInterval(t);
   }, [canClose, fetchClosure]);
 
-  const attendance = typed ?? (data?.entered_persons ? String(data.entered_persons) : ""); // Q14: la llena la puerta hasta que alguien la corrige
+  const previous = data?.previous_closure; // reabierto: se parte de lo que decía el cierre anterior
+  const attendance = typed ?? String(data?.entered_persons || previous?.attendance || ""); // Q14: la llena la puerta hasta que alguien la corrige
+  const extras = typedExtras ?? previous?.lines.flatMap((l): ExtraLine[] =>
+    (l.catalog_item_id ? [{ item: { id: l.catalog_item_id, item_name: l.name, charge_unit: l.charge_unit }, quantity: String(Number(l.quantity)) }] : [])) ?? [];
 
   const missing = extras.find((x) => !(Number(x.quantity) > 0));
   const invalid = attendance && !/^\d+$/.test(attendance) ? "Los asistentes reales van en número entero." : missing ? `Falta la cantidad de ${missing.item.item_name}.` : "";
@@ -85,7 +88,7 @@ export default function ClosurePage() {
     const balance = owes ? `\nQueda un saldo pendiente de ${cents(data!.balance)}: se sigue cobrando desde la cotización.` : "";
     if (!(await confirm({
       title: "Cerrar evento", confirmLabel: "Cerrar evento",
-      message: `${preview.attendance} asistentes y ${cents(preview.total)} de consumos extraordinarios. El cierre es definitivo${data!.sends_survey ? " y programa la encuesta de satisfacción" : ""}.${balance}`,
+      message: `${preview.attendance} asistentes y ${cents(preview.total)} de consumos extraordinarios. Solo un administrador lo puede reabrir.${data!.sends_survey ? " Programa la encuesta de satisfacción." : ""}${balance}`,
     }))) return;
     setBusy(true);
     setError("");
@@ -97,6 +100,28 @@ export default function ClosurePage() {
     } catch (e) {
       await fetchClosure().catch(() => undefined);
       setError(e instanceof ApiError ? e.message : "No se pudo cerrar el evento");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reopen() {
+    if (!(await confirm({
+      title: "Reabrir evento", confirmLabel: "Reabrir evento",
+      message: "Podrás corregir los asistentes y los consumos, y tendrás que volver a cerrarlo. Los consumos ya capturados se conservan con su precio. La encuesta que no haya salido espera al nuevo cierre.",
+    }))) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api(`/events/${id}/reopen`, { method: "POST" });
+      setTyped(null);
+      setExtras(null);
+      await fetchClosure();
+      setNotice("Evento reabierto. Revisa los asistentes y vuelve a cerrarlo.");
+    } catch (e) {
+      await fetchClosure().catch(() => undefined);
+      setError(e instanceof ApiError ? e.message : "No se pudo reabrir el evento");
     } finally {
       setBusy(false);
     }
@@ -170,6 +195,7 @@ export default function ClosurePage() {
                     <span className="text-label uppercase text-on-surface-variant">Asistentes reales</span>
                     <input type="number" min={0} max={100000} step={1} required value={attendance} onChange={(e) => { setTyped(e.target.value); setError(""); }}
                       className={`${inputCls} mt-1 text-2xl font-bold`} />
+                    {previous && <span className="mt-1 block text-on-surface-variant">El cierre anterior decía {previous.attendance}.</span>}
                     <span className="mt-1 block text-on-surface-variant">
                       {data.entered_persons > 0 ? `La puerta registró ${data.entered_persons}: corrígelo si hace falta` : "Capturados a mano"}
                     </span>
@@ -219,7 +245,7 @@ export default function ClosurePage() {
                   <span className="material-symbols-outlined" aria-hidden>lock</span>Cerrar evento
                 </button>
                 <p className="text-label text-on-surface-variant">
-                  {canClose ? invalid || (attendance ? "El cierre no se puede deshacer." : "Captura los asistentes reales para cerrar. El cierre no se puede deshacer.") : `Se puede cerrar desde el ${shortDate(event.event_date)}, el día en que se celebra.`}
+                  {canClose ? invalid || (attendance ? "Solo un administrador puede reabrirlo." : "Captura los asistentes reales para cerrar.") : `Se puede cerrar desde el ${shortDate(event.event_date)}, el día en que se celebra.`}
                 </p>
                 {isAdmin && data.can_cancel && (
                   <button type="button" onClick={() => setCancelling(true)}
@@ -230,6 +256,12 @@ export default function ClosurePage() {
               </div>
             )}
             {data.closed_at && <p className="mt-4 rounded-control bg-success-bg p-3 text-success">Cerrado el {dateTime(data.closed_at)}{data.closed_by ? ` por ${data.closed_by}` : ""}.</p>}
+            {isAdmin && data.closed_at && (
+              <button type="button" disabled={busy} onClick={reopen}
+                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-control border border-outline bg-surface font-semibold text-on-surface hover:bg-surface-low disabled:opacity-50">
+                <span className="material-symbols-outlined" aria-hidden>lock_open</span>Reabrir evento
+              </button>
+            )}
           </section>
           <EventSurveyCard eventId={id} refreshKey={data.closed_at} />
         </aside>}

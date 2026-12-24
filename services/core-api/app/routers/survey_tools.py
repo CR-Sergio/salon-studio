@@ -113,12 +113,13 @@ def _belongs_to(db: Session, survey: SurveyResponse, event: Event, sender: dict)
 
 
 def _open_survey(db: Session, tenant_id: uuid.UUID, survey_id: uuid.UUID, sender: dict) -> SurveyResponse:
-    """La fila bajo candado, solo si es de ese salón y de quien escribe, con el evento cerrado y sin borrar (P-45)."""
+    """La fila bajo candado, solo si es de ese salón y de quien escribe, sin borrar (P-45). Que el salón haya reabierto
+    el cierre no detiene a quien ya la recibió."""
     survey = db.scalar(select(SurveyResponse).where(SurveyResponse.id == survey_id).with_for_update())
     if survey is None or survey.tenant_id != tenant_id:
         raise not_found("Encuesta no encontrada")
     event = share_event(db, survey.event_id)
-    if event.status != EventStatus.CLOSED or event.guest_data_purged_at or not _belongs_to(db, survey, event, sender):
+    if event.status == EventStatus.CANCELLED or event.guest_data_purged_at or not _belongs_to(db, survey, event, sender):
         raise not_found("Encuesta no encontrada")
     return survey
 
@@ -138,7 +139,7 @@ def _arrived(survey: SurveyResponse) -> None:
 
 @internal.post("/surveys/tap")
 def survey_tap(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
-    """`{tenant_id, phone, tap}`: la fila debe ser de ese tenant y de ese teléfono, con el evento cerrado y sin borrar (P-45)."""
+    """`{tenant_id, phone, tap}`: la fila debe ser de ese tenant y de ese teléfono, y el evento sin borrar (P-45)."""
     try:
         tap = survey_flow.parse_tap(str(body.get("tap", "")))
         tenant_id = uuid.UUID(str(body["tenant_id"]))

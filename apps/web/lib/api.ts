@@ -708,6 +708,7 @@ export interface EventClosure {
   can_cancel: boolean;
   cancellation: Cancellation | null;
   closure: ClosureResult | null;
+  previous_closure: ClosureResult | null; // de un evento reabierto: lo que decía el cierre
   closed_at: string | null;
   closed_by: string | null;
   survey_due_at: string | null;

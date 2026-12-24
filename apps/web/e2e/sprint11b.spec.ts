@@ -52,6 +52,25 @@ test("A10: el cierre cobra el excedente y los extras, programa la encuesta y dej
   await page.goto(`/eventos/${ev.id}/invitados`);
   await expect(page.getByRole("note")).toContainText("Evento cerrado");
   await expect(page.getByLabel("Importar Excel (.xlsx)")).toHaveCount(0);
+
+  // MrM 24/12/2026: si alguien llega después, el administrador lo reabre; ventas no
+  await page.goto(`/eventos/${ev.id}/cierre`);
+  await expect(page.getByTestId("a10-estado")).toHaveText("Cerrado");
+  await expect(page.getByRole("button", { name: "Reabrir evento" })).toHaveCount(0);
+  await loginAs(page, ADMIN);
+  await page.goto(`/eventos/${ev.id}/cierre`);
+  await page.getByRole("button", { name: "Reabrir evento" }).click();
+  await page.getByRole("alertdialog", { name: "Reabrir evento" }).getByRole("button", { name: "Reabrir evento" }).click();
+  await expect(page.getByTestId("a10-estado")).toHaveText("Confirmado");
+  await expect(page.getByLabel("Asistentes reales")).toHaveValue("108");
+  await expect(page.getByLabel("Cantidad de Hora extra de barra libre")).toHaveValue("2"); // no hay que volver a capturar
+  await page.screenshot({ path: "../../docs/capturas/sprint11b/A10-reabierto.png", fullPage: true });
+  await page.getByLabel("Asistentes reales").fill("110");
+  await expect(page.getByTestId("a10-total")).toHaveText("$17,806.00 MXN"); // (5 × 1,150 + 2 × 4,800) + IVA
+  await page.getByRole("button", { name: "Cerrar evento" }).click();
+  await page.getByRole("alertdialog", { name: "Cerrar evento" }).getByRole("button", { name: "Cerrar evento" }).click();
+  await expect(page.getByTestId("a10-estado")).toHaveText("Cerrado");
+  await expect(page.getByTestId("a10-total")).toHaveText("$17,806.00 MXN");
 });
 
 test("A10: si otra persona ya canceló o cerró, se dice y se muestra lo que quedó guardado", async ({ page }) => {

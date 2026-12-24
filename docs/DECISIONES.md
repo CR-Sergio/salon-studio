@@ -551,7 +551,6 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 | Entradas mientras se cierra | A10 no cierra con un número de llegadas viejo: muestra el nuevo y pide confirmar otra vez | `tests/test_door.py` |
 
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
-- Quien llega después de cerrar el evento queda registrado en la puerta, pero el excedente ya no se recalcula. ¿Quieres poder reabrir el cierre?
 - ¿Están bien los dos módulos dentro de las plantillas Bodas y galas y Jardín y hacienda?
 - Nombre e identificador de la app en las tiendas, y quién abre las cuentas de Expo, Google y Apple.
 - Sigue abierto Q21 (cuántas sillas para bebé).
@@ -566,6 +565,7 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 | Si cambia la mesa después de mandar el pase: el día del evento se deja así; antes, cambia en el sistema y reenviarlo es opcional | B03 lo ofrece al guardar y B01 lista los pases con la mesa anterior, uno por uno o todos. Reenviar manda solo la imagen y usa un mensaje del plan | `pass_outdated` en `app/routers/events.py` |
 | Quien entra a mano sin haber confirmado cuenta como confirmado | Cuenta en B01, B03, A10, la encuesta y la app. Se calcula con las entradas, así que anularla lo regresa a su respuesta. No gana pase ni platillo | `arrivals.attending` |
 | Lo específico del negocio lo pone el administrador de ese salón | Q18: máximo de pases por invitación, de 1 a 20. Q23: aviso al importar si la lista pasa del aforo contratado más la tolerancia; se puede apagar y nunca bloquea | `max_party_size` y `warn_over_capacity` en `BUSINESS_RULES` |
+| El administrador puede reabrir un cierre si alguien llegó después (reemplaza Q40) | «Reabrir evento» en A10, solo `ADMIN`. El evento vuelve a Confirmado con los asistentes y consumos que tenía, y se cierra otra vez. Lo ya cobrado conserva su precio. La encuesta que no había salido se programa con el nuevo cierre; la que ya salió no se repite. El historial del lead guarda quién reabrió y qué decía el cierre. Después del borrado de los 90 días (P-45) ya no se reabre | `test_sprint11b.py`, `apps/web/e2e/sprint11b.spec.ts` |
 
 **Elegido al construir, para revisión de MrM:**
 - Los trabajadores no ocupan usuarios del plan. Hay un tope de 50 por salón.

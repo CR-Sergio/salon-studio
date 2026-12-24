@@ -10,8 +10,8 @@ const QUESTIONS: Record<SurveyQuestion, string> = { salon: "Salón", banquet: "B
 function status(s: EventSurvey) {
   if (!s.enabled) return "Tu plan no incluye WhatsApp para invitados: no se envía.";
   if (s.phase === "TOO_LATE" && !s.sent) return "No se envía: el evento se cerró o se va a cerrar más de 7 días después de celebrarse.";
-  if (!s.due_at || s.phase === "UNSCHEDULED") return "Se programa al cerrar el evento.";
   if (s.sent) return `Enviada a ${s.sent} de ${s.recipients}.`;
+  if (!s.due_at || s.phase === "UNSCHEDULED") return "Se programa al cerrar el evento.";
   if (s.phase === "SCHEDULED") return `Programada para el ${dateTime(s.due_at)} por WhatsApp.`;
   if (s.phase === "SENDING") return "Saliendo por WhatsApp.";
   return `No salió: estaba programada para el ${dateTime(s.due_at)} y se intenta solo por 2 días.`;
