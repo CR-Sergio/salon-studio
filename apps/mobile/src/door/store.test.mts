@@ -1,10 +1,16 @@
 // Cola sin conexión: lo que entra por la puerta no se pierde ni se duplica. `npm test`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import type { Door, DoorGuest, QueuedEntry } from "./door.ts";
 import { arrivals } from "./door.ts";
 import { createStore, type Ports, type Reply } from "./store.ts";
 
+/** El pase bueno que firmó core-api (tests/test_pass_vectors.py). */
+const V = JSON.parse(readFileSync(path.join(import.meta.dirname, "pass-vectors.json"), "utf8")) as { public_key: string; event_id: string; guest_id: string; qr_code_hash: string; cases: { name: string; token: string }[] };
+const PASS = V.cases.find((c) => c.name === "good")!.token;
+const EV = V.event_id;
 const NOW = Date.parse("2026-12-25T02:00:00Z"); // 20:00 en Monterrey
 const row = (id: string, over: Partial<DoorGuest> = {}): DoorGuest => ({
   id, qr_code_hash: "h", name: `Fila ${id}`, group: null, rsvp_status: "CONFIRMED", party_size: 4, table: 1, table_name: null, menu: "", allergies: null, needs_high_chair: false, entries: [], ...over,
@@ -18,7 +24,7 @@ function world(guests = [row("a"), row("b")]) {
   const saved = new Map<string, QueuedEntry>();
   let n = 0;
   const door = (): Door => ({
-    event: { id: "ev", title: "Boda", event_date: w.eventDate, location: null, status: "CONFIRMED" }, timezone: "America/Monterrey", public_key: "k", contact_phone: null,
+    event: { id: EV, title: "Boda", event_date: w.eventDate, location: null, status: "CONFIRMED", timezone: "America/Monterrey" }, timezone: "America/Monterrey", public_key: V.public_key, contact_phone: null,
     generated_at: new Date(w.serverClock).toISOString(), guests: guests.map((g) => ({ ...g, entries: [...saved.values()].filter((e) => e.guest_id === g.id) })),
   });
   const ports: Ports = {
@@ -55,7 +61,7 @@ async function atTheDoor(guests?: DoorGuest[]) {
   const store = createStore(x.ports);
   await store.start();
   assert.equal(await store.signIn("m@x.mx", "p"), null);
-  assert.equal(await store.openDoor("ev", "Principal"), null);
+  assert.equal(await store.openDoor(EV, "Principal"), null);
   const entered = (id: string) => arrivals(store.getState().door!, store.getState().queue).find((a) => a.guest.id === id)!.entered;
   return { ...x, store, entered };
 }
@@ -69,7 +75,7 @@ test("sin red la entrada queda en el teléfono, sobrevive a que se cierre la app
 
   const again = createStore(ports); // la app se cerró y abrió sin conexión
   await again.start();
-  assert.equal(await again.openDoor("ev", "Principal"), null);
+  assert.equal(await again.openDoor(EV, "Principal"), null);
   assert.equal(arrivals(again.getState().door!, again.getState().queue)[0]!.entered, 3);
 
   w.online = true;
@@ -132,7 +138,7 @@ test("la hora de entrada es la del servidor aunque el reloj del teléfono esté 
   const store = createStore(x.ports);
   await store.start();
   await store.signIn("m@x.mx", "p");
-  await store.openDoor("ev", "Principal");
+  await store.openDoor(EV, "Principal");
   assert.equal(await store.enter("a", 1, "QR"), "SAVED");
   assert.equal(store.getState().queue[0]!.entered_at, new Date(NOW).toISOString());
 });
@@ -157,7 +163,7 @@ test("una lista grande se guarda por partes y se lee completa", async () => {
   w.online = false;
   const again = createStore(ports);
   await again.start();
-  await again.openDoor("ev", "Principal");
+  await again.openDoor(EV, "Principal");
   assert.equal(again.getState().door!.guests.length, 1201);
 });
 
@@ -188,17 +194,17 @@ test("cerrar sesión también borra los avisos de entradas rechazadas, que lleva
 });
 test("un teléfono adelantado cinco días no borra la lista de hoy al reiniciar sin red", async () => {
   const x = world(); x.w.clock = NOW + 5 * day;
-  const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.openDoor("ev", "P");
+  const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.openDoor(EV, "P");
   x.w.online = false;
   const again = createStore(x.ports); await again.start();
-  assert.equal(await again.openDoor("ev", "P"), null);
+  assert.equal(await again.openDoor(EV, "P"), null);
 });
 test("una lista vieja que llega tarde no borra una entrada que ya se mandó", async () => {
-  const x = world(); const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.openDoor("ev", "P");
+  const x = world(); const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.openDoor(EV, "P");
   x.w.online = false; await s.enter("a", 4, "QR"); s.closeDoor(); x.w.online = true;
   const real = x.ports.request; let release!: () => void; const hold = new Promise<void>((r) => { release = r; });
   x.ports.request = async (m, p, t, b) => { const r = structuredClone(await real(m, p, t, b)); if (m === "GET" && p.endsWith("/door")) await hold; return r; };
-  const opening = s.openDoor("ev", "P"); await new Promise((r) => setTimeout(r, 5));
+  const opening = s.openDoor(EV, "P"); await new Promise((r) => setTimeout(r, 5));
   await s.sync(); release(); await opening;
   x.w.online = false;
   assert.equal(await s.enter("a", 4, "QR"), "FULL");
@@ -221,20 +227,20 @@ test("si entra otra persona con la puerta abierta, la puerta se cierra", async (
 });
 
 test("abrir la puerta mientras se sincroniza no pierde la entrada", async () => {
-  const x = world(); const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.openDoor("ev", "P");
+  const x = world(); const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.openDoor(EV, "P");
   x.w.online = false; await s.enter("a", 4, "QR"); s.closeDoor(); x.w.online = true;
   const real = x.ports.request; let posted!: () => void; const post = new Promise<void>((r) => { posted = r; });
   x.ports.request = async (m, p, t, b) => {
     if (m === "POST") { await new Promise((r) => setTimeout(r, 5)); const r = structuredClone(await real(m, p, t, b)); setTimeout(posted, 5); return r; }
     const r = structuredClone(await real(m, p, t, b)); if (p.endsWith("/door")) await Promise.race([post, new Promise((r) => setTimeout(r, 50))]); return r; };
-  const syncing = s.sync(); const opening = s.openDoor("ev", "P"); await syncing; await opening;
+  const syncing = s.sync(); const opening = s.openDoor(EV, "P"); await syncing; await opening;
   x.w.online = false;
   assert.equal(await s.enter("a", 4, "QR"), "FULL");
 });
 
 /** Otra puerta registra directo en el servidor. */
 const elsewhere = (saved: Map<string, QueuedEntry>, guest_id: string, people: number) =>
-  saved.set(`otra-${saved.size}`, { id: `otra-${saved.size}`, event_id: "ev", guest_id, people, method: "QR", gate: "Jardín", entered_at: new Date(NOW).toISOString() });
+  saved.set(`otra-${saved.size}`, { id: `otra-${saved.size}`, event_id: EV, guest_id, people, method: "QR", gate: "Jardín", entered_at: new Date(NOW).toISOString() });
 
 test("con red, un pase usado en otra puerta ya no entra aquí", async () => {
   const { store, saved } = await atTheDoor();
@@ -284,7 +290,7 @@ test("cerrar sesión borra la llave del teléfono y conserva la lista que todav�
   w.online = false;
   await store.enter("a", 1, "QR");
   await store.signOut();
-  assert.deepEqual([w.secrets.size, store.getState().queue.length, w.disk.has("door:ev")], [0, 1, true]);
+  assert.deepEqual([w.secrets.size, store.getState().queue.length, w.disk.has(`door:${EV}`)], [0, 1, true]);
 });
 
 test("si entra otra persona no ve los eventos ni la lista de la anterior", async () => {
@@ -334,14 +340,14 @@ test("cerrar sesión mientras se guarda un rechazo no deja el nombre", async () 
 test("cerrar sesión mientras se abre la puerta no la abre ni guarda la lista", async () => {
   const x = world(); const s = createStore(x.ports); await s.start(); await s.signIn("m@x.mx", "p"); await s.sync();
   const set = x.ports.storage.set; x.ports.storage.set = async (p) => { await tick(20); return set(p); };
-  const o = s.openDoor("ev", "P"); await tick(5); await s.signOut(); await o; await tick(60);
+  const o = s.openDoor(EV, "P"); await tick(5); await s.signOut(); await o; await tick(60);
   assert.deepEqual([s.getState().door, names(x)], [null, []]);
 });
 
 test("lo que otro salón rechaza no deja sin red a la cuenta nueva", async () => {
   const x = await atTheDoor(); x.w.online = false; await x.store.enter("a", 1, "QR"); await x.store.signOut(); x.w.online = true;
   const real = x.ports.request;
-  x.ports.request = async (m, p, t, b) => m === "POST" && p.includes("/ev/") ? { status: 404, body: { detail: "Evento no encontrado" } } : real(m, p, t, b);
+  x.ports.request = async (m, p, t, b) => m === "POST" && p.includes(`/${EV}/`) ? { status: 404, body: { detail: "Evento no encontrado" } } : real(m, p, t, b);
   await x.store.signIn("otro@y.mx", "p"); await x.store.sync();
   assert.deepEqual([x.store.getState().connection, x.store.getState().queue.length], ["ONLINE", 1]);
 });
@@ -350,7 +356,7 @@ test("con entradas pendientes y red lenta, cerrar sesión no deja abrir la puert
   const x = await atTheDoor(); x.w.online = false; await x.store.enter("a", 1, "QR"); x.store.closeDoor();
   let release!: () => void; const hold = new Promise<void>((r) => { release = r; });
   x.ports.request = async () => { await hold; return { status: 0, body: null }; };
-  const o = x.store.openDoor("ev", "P"); await tick(20);
+  const o = x.store.openDoor(EV, "P"); await tick(20);
   await x.store.signOut(); release(); await o;
   const s = x.store.getState();
   assert.equal(s.door, null);
@@ -421,4 +427,56 @@ test("cerrar sesión a la mitad de guardar la lista no la deja en el teléfono",
   await syncing;
   await tick(40);
   assert.deepEqual(names(x), []);
+});
+
+const paid = (over: Partial<DoorGuest> = {}) => row(V.guest_id, { qr_code_hash: V.qr_code_hash, ...over });
+
+test("un pase de una persona entra al escanearlo; el segundo escaneo dice que ya se usó", async () => {
+  const { store, saved } = await atTheDoor([paid({ party_size: 1 })]);
+  assert.deepEqual(await store.scanned(PASS), { kind: "IN", guestId: V.guest_id, people: 1 });
+  await store.sync();
+  assert.deepEqual([saved.size, await store.scanned(PASS)], [1, { kind: "USED", guestId: V.guest_id }]);
+});
+
+test("un pase de varias personas pregunta cuántas entran y no registra a nadie todavía", async () => {
+  const { store, entered } = await atTheDoor([paid()]);
+  assert.deepEqual(await store.scanned(PASS), { kind: "ASK", guestId: V.guest_id, method: "QR" });
+  assert.equal(entered(V.guest_id), 0);
+  assert.deepEqual(await store.admit(V.guest_id, 3, "QR"), { kind: "IN", guestId: V.guest_id, people: 3 });
+  assert.equal(entered(V.guest_id), 3);
+});
+
+test("quien confirmó después de abrir la puerta entra: antes de rechazarlo se pregunta al salón", async () => {
+  const guests = [paid({ qr_code_hash: null, rsvp_status: "PENDING" })];
+  const { w, store } = await atTheDoor(guests);
+  guests[0] = paid();
+  w.online = false;
+  assert.deepEqual(await store.scanned(PASS), { kind: "INVALID", reason: "NOT_CONFIRMED" });
+  w.online = true;
+  assert.deepEqual(await store.scanned(PASS), { kind: "ASK", guestId: V.guest_id, method: "QR" });
+});
+
+test("si otra puerta dejó pasar a parte del grupo mientras se elegía cuántos, se vuelve a preguntar", async () => {
+  const { store, saved, entered } = await atTheDoor([paid()]);
+  const elsewhere = (id: string, people: number) => saved.set(id, { id, event_id: EV, guest_id: V.guest_id, people, method: "QR", gate: "Jardín", entered_at: new Date(NOW).toISOString() });
+  elsewhere("x", 3);
+  assert.deepEqual(await store.admit(V.guest_id, 4, "QR"), { kind: "ASK", guestId: V.guest_id, method: "QR", changed: true });
+  elsewhere("y", 1);
+  assert.deepEqual(await store.admit(V.guest_id, 1, "QR"), { kind: "USED", guestId: V.guest_id });
+  assert.equal(entered(V.guest_id), 4);
+});
+
+test("antes del día del evento ni el escaneo ni la lista dejan pasar", async () => {
+  const { w, store } = await atTheDoor([paid({ party_size: 1 })]);
+  assert.deepEqual(store.byHand(V.guest_id), { kind: "ASK", guestId: V.guest_id, method: "MANUAL" });
+  w.eventDate = "2026-12-31";
+  await store.sync();
+  assert.deepEqual([await store.scanned(PASS), store.byHand(V.guest_id)], [{ kind: "CLOSED" }, { kind: "CLOSED" }]);
+});
+
+test("un código que no es de aquí se rechaza, y sin puerta abierta no se contesta nada", async () => {
+  const { store } = await atTheDoor([paid()]);
+  assert.deepEqual(await store.scanned("https://example.com"), { kind: "INVALID", reason: "FORMAT" });
+  store.closeDoor();
+  assert.equal(await store.scanned(PASS), null);
 });

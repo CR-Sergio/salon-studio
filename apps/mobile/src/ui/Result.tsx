@@ -2,17 +2,9 @@ import { useState } from "react";
 import { Linking, Modal, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type Arrival, showDate, timeIn } from "../door/door.ts";
-import type { State } from "../door/store.ts";
+import type { Outcome, State } from "../door/store.ts";
 import { Button, Icon, passes, people, S, T } from "./kit";
 import { C } from "./theme.ts";
-
-export type Outcome =
-  | { kind: "ASK"; guestId: string; method: "QR" | "MANUAL"; changed?: boolean } // falta decir cuántos entran
-  | { kind: "IN"; guestId: string; people: number }
-  | { kind: "USED"; guestId: string }
-  | { kind: "INVALID"; reason: "FORMAT" | "SIGNATURE" | "OTHER_EVENT" | "NOT_CONFIRMED" }
-  | { kind: "CLOSED" }
-  | { kind: "NOT_STORED" };
 
 const WHY = {
   FORMAT: ["Código no reconocido", "Este código QR no es un pase de Salón Studio."],

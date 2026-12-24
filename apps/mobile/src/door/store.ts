@@ -1,6 +1,6 @@
 // Lo que sabe el teléfono: sesión, lista del evento y cola de entradas (Operativo §4 "sin dependencia de internet").
 // Una entrada se guarda en el teléfono ANTES de mostrarse en verde y sale de la cola solo cuando el servidor la contestó.
-import { arrivals, type Arrival, type Door, doorIsOpen, type EventInfo, type Method, type QueuedEntry } from "./door.ts";
+import { arrivals, type Arrival, type Door, doorIsOpen, type EventInfo, type Method, type QueuedEntry, scan, type ScanResult } from "./door.ts";
 
 export interface Storage {
   get(key: string): Promise<string | null>;
@@ -34,6 +34,14 @@ export interface State {
   lastSync: string | null;
 }
 export type EnterResult = "SAVED" | "FULL" | "CLOSED" | "NOT_STORED";
+/** Lo que la puerta contesta a un escaneo o a un toque (D02). */
+export type Outcome =
+  | { kind: "ASK"; guestId: string; method: Method; changed?: boolean } // falta decir cuántos entran
+  | { kind: "IN"; guestId: string; people: number }
+  | { kind: "USED"; guestId: string }
+  | Extract<ScanResult, { kind: "INVALID" }>
+  | { kind: "CLOSED" }
+  | { kind: "NOT_STORED" };
 
 const K = { user: "user", events: "events", queue: "queue", rejected: "rejected", device: "device", gate: "gate", token: "token", skew: "skew", syncs: "syncs" } as const;
 const DOOR = "door:";
@@ -205,6 +213,15 @@ export function createStore(ports: Ports) {
     if (session === token) await forgetOldDoors();
   }
 
+  async function register(guestId: string, people: number, method: Method): Promise<Outcome> {
+    const r = await store.enter(guestId, people, method);
+    void store.sync();
+    if (r === "SAVED") return { kind: "IN", guestId, people };
+    if (r !== "FULL") return { kind: r };
+    const left = state.door ? arrivals(state.door, state.queue).find((a) => a.guest.id === guestId)?.remaining ?? 0 : 0;
+    return left ? { kind: "ASK", guestId, method, changed: true } : { kind: "USED", guestId };
+  }
+
   const store = {
     getState: () => state,
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
@@ -289,6 +306,28 @@ export function createStore(ports: Ports) {
       }
       return "SAVED";
     },
+
+    /** «Registrar»: pregunta primero por las otras puertas y luego deja pasar. */
+    async admit(guestId: string, people: number, method: Method): Promise<Outcome> {
+      await store.refresh();
+      return register(guestId, people, method);
+    },
+
+    /** Un código leído por la cámara. null: la puerta se cerró mientras se revisaba. */
+    async scanned(text: string): Promise<Outcome | null> {
+      const look = () => state.door && scan(state.door, arrivals(state.door, state.queue), text);
+      const first = look(); // quien acaba de confirmar todavía no está en la lista del teléfono
+      if (first?.kind === "VALID" || (first?.kind === "INVALID" && first.reason === "NOT_CONFIRMED")) await store.refresh();
+      const seen = look();
+      if (!seen || seen.kind === "INVALID") return seen;
+      const { guest } = seen.arrival;
+      if (seen.kind === "USED") return { kind: "USED", guestId: guest.id };
+      if (!doorIsOpen(state.door!, now())) return { kind: "CLOSED" };
+      return guest.party_size === 1 ? register(guest.id, 1, "QR") : { kind: "ASK", guestId: guest.id, method: "QR" };
+    },
+
+    /** D03 «Registrar entrada manual». */
+    byHand: (guestId: string): Outcome => (state.door && doorIsOpen(state.door, now()) ? { kind: "ASK", guestId, method: "MANUAL" } : { kind: "CLOSED" }),
 
     /** Trae lo que registraron las otras puertas antes de dejar pasar. Si no contesta a tiempo, decide la lista del teléfono. */
     async refresh(): Promise<void> {
