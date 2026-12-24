@@ -61,7 +61,8 @@ def _event_out(db: Session, event: Event) -> dict:
     loc = db.get(Location, event.location_id)
     return {"id": str(event.id), "title": event.title, "event_type": event.event_type.value if event.event_type else None,
             "event_date": event.event_date.isoformat(), "max_capacity": event.max_capacity, "location": loc.name if loc else None,
-            "status": event.status.value, "closed_at": event.closed_at.isoformat() if event.closed_at else None,
+            "status": event.status.value, "timezone": db.get(Tenant, event.tenant_id).timezone,
+            "closed_at": event.closed_at.isoformat() if event.closed_at else None,
             "cancelled_at": event.cancelled_at.isoformat() if event.cancelled_at else None}
 
 
@@ -265,11 +266,12 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict]) ->
     if not guest.has_whatsapp:
         return "NO_PHONE"
     inv = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
-    tenant = db.get(Tenant, event.tenant_id)
+    job = {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(event.tenant_id), "event_id": str(event.id),
+           "modules": modules.effective(db.get(Tenant, event.tenant_id)), **guest.address, "invitation_id": str(inv.id),
+           "qr_code_hash": inv.qr_code_hash, "messages": messages}
+    db.commit()  # suelta la conexión: el broker tarda y también le pregunta a core-api
     try:
-        r = _signed_post("/internal/jobs", {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(event.tenant_id),
-                                            "event_id": str(event.id), "modules": modules.effective(tenant), **guest.address,
-                                            "invitation_id": str(inv.id), "qr_code_hash": inv.qr_code_hash, "messages": messages})
+        r = _signed_post("/internal/jobs", job)
     except HTTPException:  # el broker no responde
         return "BROKER_UNAVAILABLE"
     if r.status_code < 400:

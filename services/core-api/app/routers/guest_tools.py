@@ -43,19 +43,31 @@ def share_event(db: Session, event_id: uuid.UUID) -> Event:
     return db.scalar(select(Event).where(Event.id == event_id).with_for_update(read=True).execution_options(populate_existing=True))
 
 
+def _would_take_a_seat(guest) -> bool:
+    """Declinó pero conserva su mesa: si vuelve a confirmar, ocupa lugar en ella."""
+    return guest.rsvp_status == RsvpStatus.DECLINED and guest.table_id is not None
+
+
 def lock_guest(db: Session, guest_id: uuid.UUID) -> tuple[Guest, Event]:
     """FOR SHARE sobre el evento y FOR UPDATE sobre el invitado (§6.2): un toque a la vez por fila, y una cancelación
     (11b, FOR UPDATE del evento) queda antes o después, nunca en medio. Mismo orden que el croquis, la puerta y el envío de invitaciones."""
     row = db.execute(select(Guest.event_id, Guest.rsvp_status, Guest.table_id).where(Guest.id == guest_id)).first()
     if row is None:
         raise not_found()
-    if row.rsvp_status == RsvpStatus.DECLINED and row.table_id:  # si vuelve a confirmar, ocupa lugar en su mesa
-        lock_layout(db, row.event_id)
-    event = share_event(db, row.event_id)
-    guest = db.scalar(select(Guest).where(Guest.id == guest_id).with_for_update().execution_options(populate_existing=True))
-    if guest is None:
-        raise not_found()
-    return guest, event
+    layout = _would_take_a_seat(row)
+    while True:
+        attempt = db.begin_nested()
+        if layout:
+            lock_layout(db, row.event_id)
+        event = share_event(db, row.event_id)
+        guest = db.scalar(select(Guest).where(Guest.id == guest_id).with_for_update().execution_options(populate_existing=True))
+        if guest is None:
+            raise not_found()
+        if layout or not _would_take_a_seat(guest):
+            attempt.commit()
+            return guest, event
+        attempt.rollback()  # cambió mientras se esperaba: suelta la fila y empieza por el croquis, que siempre va primero
+        layout = True
 
 
 def row_of(guest: Guest, invitation: Invitation | None) -> guest_flow.Row:

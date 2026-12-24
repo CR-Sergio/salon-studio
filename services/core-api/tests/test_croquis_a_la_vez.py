@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 
 from app.clock import now_utc
 from app.db import SessionLocal
-from app.models import Event, EventStatus, Guest, RsvpStatus
+from app.models import Event, EventLayout, EventStatus, EventTable, Guest, RsvpStatus
 from app.routers import events as events_router, guest_tools, layout as layout_router
 from tests.test_door import gate  # noqa: F401
 from tests.test_layout import b02, table  # noqa: F401
@@ -172,3 +172,29 @@ def test_declinar_mientras_salen_las_invitaciones_no_se_traba(client, b02, db, m
     declined, sent = together(lambda: client.post(f"/api/v1/events/{b02['eid']}/guests/{a}/rsvp", json={"action": "DECLINE"}, headers=b02["h"]).status_code,
                               lambda: reached.wait(10) and client.post(f"/api/v1/events/{b02['eid']}/invitations/send", headers=b02["h"]).status_code)
     assert declined == 200 and "Deadlock" not in str(sent)
+
+
+def test_quien_declina_con_mesa_justo_antes_de_tomar_su_fila_tambien_espera_al_croquis(client, b02, db, monkeypatch):  # noqa: F811
+    """Volver a confirmar ocupa lugar en su mesa: ese cupo se revisa con el croquis tomado, aunque la primera lectura dijera que no hacía falta."""
+    b02["save"](0, [table(1)])
+    guest = Guest(event_id=uuid.UUID(str(b02["eid"])), first_name="Zoe", party_size=2)
+    db.add(guest)
+    db.flush()
+    seat = db.scalar(select(EventTable.id).where(EventTable.event_id == guest.event_id, EventTable.number == 1))
+    db.commit()
+    real, calls = guest_tools.share_event, []
+
+    def changed_meanwhile(session, event_id):
+        if not calls:
+            with SessionLocal() as other:
+                other.execute(update(Guest).where(Guest.id == guest.id).values(rsvp_status=RsvpStatus.DECLINED, table_id=seat))
+                other.commit()
+        calls.append(1)
+        return real(session, event_id)
+
+    monkeypatch.setattr(guest_tools, "share_event", changed_meanwhile)
+    with SessionLocal() as mine, SessionLocal() as other:
+        locked, _ = guest_tools.lock_guest(mine, guest.id)
+        assert (locked.rsvp_status, locked.table_id) == (RsvpStatus.DECLINED, seat)
+        for key, value in ((EventLayout.event_id, guest.event_id), (Guest.id, guest.id)):
+            assert other.scalar(select(key).where(key == value).with_for_update(skip_locked=True)) is None, f"{key} quedó sin candado"
