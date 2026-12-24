@@ -1,16 +1,19 @@
 """Issue #76 · dos clientes con el mismo correo y otro teléfono: el vendedor confirma que es la misma persona (MrM, 23/12/2026)."""
 import threading
 import uuid
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
+from app.clock import DEFAULT_TIMEZONE, today_in
 from app.main import app
 from app.models import Lead, Module, Tenant, User, UserRole
 from tests.test_commercial_flow import env  # noqa: F401
 from tests.test_host_correo_repetido import DAY_2, _activate, _activity, _events_seen, _hosts, _won, jobs  # noqa: F401
 
+DAY_3 = (today_in(DEFAULT_TIMEZONE) + timedelta(days=260)).isoformat()
 EMAIL = "beto@example.com"
 ANA, BETO = "+528112345601", "+528112345602"
 
@@ -137,6 +140,10 @@ def test_al_confirmar_tambien_muere_el_enlace_de_su_cuenta_sin_activar(client, d
     other = _link(jobs)
     assert _confirm(client, env, carla, _pending(client, env, carla)["account_id"]).status_code == 200
     assert [_open(client, x) for x in (own, other, _link(jobs))] == [404, 404, 200]
+    # vuelve con su primer correo: esa cuenta nunca se activó y ya no tiene dueño, así que también se confirma y recibe un enlace que sirve
+    again, _ = _won(client, db, env, "carla@example.com", "Carla", DAY_3, phone=ANA)
+    assert _confirm(client, env, again, _pending(client, env, again)["account_id"]).status_code == 200
+    assert _open(client, _link(jobs)) == 200
 
 
 def test_la_cuenta_de_otro_salon_no_se_muestra(client, db, env, jobs, make_user):  # noqa: F811

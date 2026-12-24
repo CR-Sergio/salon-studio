@@ -91,7 +91,8 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
         return None
     if confirm:
         now = clock.now_utc()  # los enlaces que se mandaron al otro teléfono dejan de servir
-        links = update(HostInvite).where((HostInvite.user_id == confirm.id) | (HostInvite.lead_id == lead.id))
+        db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id != confirm.id))  # ya no es dueño de la suya sin activar
+        links = update(HostInvite).where(HostInvite.user_id == confirm.id)
         if not confirm.session_version:  # nadie la ha activado: su dueño es ahora este lead y los demás quedan como ligas
             db.execute(links.values(used_at=now, expires_at=now))
             return new_invite(db, lead, confirm.id)
