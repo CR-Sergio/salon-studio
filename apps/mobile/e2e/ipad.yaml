@@ -13,8 +13,12 @@ appId: com.salonstudio.prueba
 - tapOn: { text: "Contraseña", index: 1 }
 - inputText: puerta-2026
 - pressKey: Enter
-# iOS ofrece guardar la contraseña en una ventana suya que Maestro no ve: "Not Now" se toca por su lugar en la pantalla
-- waitForAnimationToEnd: { timeout: 8000 }
+# iOS ofrece guardar la contraseña en una ventana suya, a veces varios segundos después. Maestro no la ve: mientras está abierta
+# tampoco ve la app, y así se sabe que ya salió. "Not Now" se toca por su lugar en la pantalla.
+- extendedWaitUntil: { notVisible: "Recepción", timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { notVisible: "¿Qué evento recibes.*", timeout: 60000, optional: true }
+- waitForAnimationToEnd: { timeout: 3000 }
 - tapOn: { point: "41%,58%" }
 - extendedWaitUntil: { visible: "¿Qué evento recibes.*", timeout: 30000 }
 - assertVisible: "Boda Camila y Andrés.*"
