@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EventFinished } from "@/components/EventFinished";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
 import { api, ApiError, LATE_TAP_LABEL, type Arrival, type RsvpSummary } from "@/lib/api";
 import { plural, dateTime, shortDate, time } from "@/lib/format";
@@ -13,6 +14,10 @@ import { plural, dateTime, shortDate, time } from "@/lib/format";
 const POLL_MS = 5000;
 const BAR = ["bg-navy", "bg-gold", "bg-success", "bg-gold-soft", "bg-on-surface-variant"];
 
+const SENDING = "Enviando…";
+// Motivos por los que tampoco saldrían los demás pases
+const STOPS_ALL = new Set(["QUOTA_EXCEEDED", "NO_CHANNEL", "MODULE_NOT_ENABLED", "BROKER_UNAVAILABLE"]);
+
 const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
 export default function EventPanelPage() {
@@ -21,6 +26,9 @@ export default function EventPanelPage() {
   const [s, setS] = useState<RsvpSummary | null>(null);
   const [error, setError] = useState("");
   const [resent, setResent] = useState<Record<string, string>>({}); // Q25: resultado de "Reenviar pase" por fila
+  const sending = useRef(new Set<string>()); // un doble toque no debe mandar (ni cobrar) dos mensajes
+  const [resending, setResending] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(() => {
     api<RsvpSummary>(`/events/${id}/rsvp-summary`, { cache: "no-store" })
@@ -34,15 +42,30 @@ export default function EventPanelPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  async function resend(guestId: string) {
-    setResent((r) => ({ ...r, [guestId]: "Enviando…" }));
+  /** null si salió; si no, el código del motivo. */
+  async function resend(guestId: string): Promise<string | null> {
+    if (sending.current.has(guestId)) return null;
+    sending.current.add(guestId);
+    setResent((r) => ({ ...r, [guestId]: SENDING }));
     try {
       await api(`/events/${id}/guests/${guestId}/pass`, { method: "POST" });
       setResent((r) => ({ ...r, [guestId]: "" }));
       load();
+      return null;
     } catch (e) {
       setResent((r) => ({ ...r, [guestId]: e instanceof ApiError ? e.message : "No se pudo reenviar el pase" }));
+      return (e instanceof ApiError && e.code) || "NOT_SENT";
+    } finally {
+      sending.current.delete(guestId);
     }
+  }
+
+  async function resendAll(passes: RsvpSummary["outdated_passes"]) {
+    const n = plural(passes.length, "pase", "pases");
+    if (!(await confirm({ title: "Reenviar pases", message: `Se ${passes.length === 1 ? "manda" : "mandan"} ${n} por WhatsApp con la mesa nueva. Cada uno usa un mensaje de tu plan.`, confirmLabel: `Reenviar ${n}` }))) return;
+    setResending(true);
+    for (const p of passes) if (STOPS_ALL.has((await resend(p.guest_id)) ?? "")) break;
+    setResending(false);
   }
 
   if (!s) return <main className="flex-1 px-4 pt-6 md:px-8 text-on-surface-variant">{error || "Cargando…"}</main>;
@@ -164,8 +187,36 @@ export default function EventPanelPage() {
                   </span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
-                    <button type="button" onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
-                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low">
+                    <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
+                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low disabled:opacity-60">
+                      Reenviar pase
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {open && s.outdated_passes.length > 0 && (
+          <section aria-labelledby="mesa-vieja-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="mesa-vieja-title" className="text-card text-gold-ink">Pases con la mesa anterior</h2>
+              {s.outdated_passes.length > 1 && (
+                <button type="button" disabled={resending} onClick={() => resendAll(s.outdated_passes)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">
+                  {resending ? "Reenviando…" : "Reenviar todos"}
+                </button>
+              )}
+            </div>
+            <p className="text-on-surface-variant">Estas filas cambiaron de mesa después de recibir su pase. El pase sigue sirviendo para entrar y la puerta ya ve la mesa nueva: reenviarlo es opcional.</p>
+            <ul className="mt-3 divide-y divide-outline/60">
+              {s.outdated_passes.map((g) => (
+                <li key={g.guest_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-on-surface" data-testid="b01-mesa-anterior">
+                  <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice {g.pass_table ? `mesa ${g.pass_table}` : "«Mesa por asignar»"}, ahora es la {g.table_number}</span></span>
+                  <span className="flex items-center gap-2">
+                    {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
+                    <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
+                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low disabled:opacity-60">
                       Reenviar pase
                     </button>
                   </span>
@@ -219,6 +270,7 @@ export default function EventPanelPage() {
           )}
         </section>
       </div>
+      {confirmDialog}
     </main>
   );
 }

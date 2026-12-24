@@ -121,7 +121,7 @@ async function fakeCamera(door: Page) {
 }
 
 /** Evento de hoy en un recinto propio (los del seed ya pueden tener uno: sprint11b) con la app de recepción abierta en su puerta. */
-async function atTheDoor(page: Page, browser: Browser, headers: Headers) {
+async function atTheDoor(page: Page, browser: Browser, headers: Headers, account = { email: ADMIN, password: PASSWORD }) {
   await page.goto("/simulador-whatsapp"); // crea el canal simulado
   await expect(page.getByRole("heading", { name: "Simulador de WhatsApp" })).toBeVisible();
   const place = `Terraza ${uniq()}`;
@@ -137,8 +137,8 @@ async function atTheDoor(page: Page, browser: Browser, headers: Headers) {
   const door = await phone.newPage();
   const show = await fakeCamera(door);
   await door.goto(DOOR);
-  await door.getByLabel("Correo").fill(ADMIN);
-  await door.getByLabel("Contraseña").fill(PASSWORD);
+  await door.getByLabel("Correo").fill(account.email);
+  await door.getByLabel("Contraseña").fill(account.password);
   await door.getByRole("button", { name: "Entrar" }).click();
   await expect(door.getByRole("radio").first()).toContainText("Hoy"); // el evento de hoy va primero
   await door.getByRole("radio").filter({ hasText: place }).click();
@@ -192,8 +192,8 @@ test("Puerta: el pase de WhatsApp se valida sin internet, admite N personas y al
   await door.getByRole("button", { name: "Registrar 1 persona" }).click();
   await door.getByRole("button", { name: "Siguiente invitado" }).click();
   await door.getByRole("button", { name: "Borrar la búsqueda" }).click();
-  await expect(door.getByTestId("total-Llegaron")).toHaveText("4");
-  await expect(door.getByTestId("total-Sin confirmar")).toHaveText("1");
+  await expect(door.getByTestId("total-Llegaron")).toHaveText("5"); // quien entra sin haber confirmado cuenta como confirmado
+  await expect(door.getByTestId("total-Sin confirmar")).toHaveText("0");
   await door.screenshot({ path: `${SHOTS}/D03-llegadas.png` });
 
   await phone.setOffline(false);
@@ -237,6 +237,15 @@ test("Puerta con red: lo que ya entró por otra puerta no vuelve a entrar, lo pe
   await phone.setOffline(false);
   await expect(door.getByTestId("conexion")).toHaveCount(0, { timeout: 25_000 });
   await expect(page.getByLabel("Asistentes reales")).toHaveValue("5", { timeout: 15_000 });
+
+  // Al reabrir vale lo que el salón corrigió a mano, no el conteo de la puerta
+  await page.getByLabel("Asistentes reales").fill("7");
+  await page.getByRole("button", { name: "Cerrar evento" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cerrar evento" }).click();
+  await page.getByRole("button", { name: "Reabrir evento" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reabrir evento" }).click();
+  await expect(page.getByLabel("Asistentes reales")).toHaveValue("7");
+  await expect(page.getByText("La puerta registró 5")).toBeVisible();
   await phone.close();
 });
 
@@ -382,4 +391,138 @@ test("B02: nada se pierde si la red traga la respuesta, si se recarga enseguida 
   await page.goto(`/eventos/${ev.id}/croquis`);
   await expect(count).toContainText("3 mesas montadas");
   await expect(status).toHaveText("Todo guardado");
+});
+
+test("Trabajador: el salón lo da de alta, solo entra a la app de recepción, ve el evento de hoy y anula una entrada sin internet", async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const worker = { email: `puerta-${uniq()}@salon.example`.toLowerCase(), password: "puerta-2026" };
+  await page.goto("/reglas");
+  await page.getByRole("tab", { name: "Invitados y recepción" }).click();
+  const team = page.getByRole("region", { name: "Trabajadores de recepción" });
+  const add = team.getByRole("form", { name: "Agregar trabajador" });
+  await add.getByLabel("Nombre").fill("Recepción jardín");
+  await add.getByLabel("Correo para entrar").fill(worker.email);
+  await add.getByLabel("Contraseña").fill(worker.password);
+  await add.getByRole("button", { name: "Agregar trabajador" }).click();
+  await expect(team.getByRole("status")).toContainText("ya puede entrar a la app de recepción");
+  await page.screenshot({ path: `${SHOTS}/A07-trabajadores.png` });
+
+  const outside = await browser.newContext({ locale: "es-MX" });
+  const portal = await outside.newPage();
+  await portal.goto("/login");
+  await portal.getByLabel("Correo").fill(worker.email);
+  await portal.getByLabel("Contraseña").fill(worker.password);
+  await portal.getByRole("button", { name: "Entrar" }).click();
+  await expect(portal.getByText("Esta cuenta es para la app de recepción")).toBeVisible();
+  await portal.goto("/dashboard");
+  await expect(portal).toHaveURL(/\/login/);
+  await outside.close();
+
+  const { ev, lopez, phone, door, show } = await atTheDoor(page, browser, headers, worker);
+  await phone.setOffline(true);
+  await show(lopez);
+  await door.getByRole("button", { name: "Registrar 4 personas" }).click({ timeout: 20_000 });
+  await expect(door.getByText("ACCESO REGISTRADO · 4 DE 4")).toBeVisible();
+  await show(null);
+  await door.getByRole("button", { name: "Anular esta entrada de Familia López" }).click();
+  await expect(door.getByText(/¿Anular la entrada de 4 personas de las \d\d:\d\d\?/)).toBeVisible();
+  await door.screenshot({ path: `${SHOTS}/D02-anular.png` });
+  const settle = () => door.waitForTimeout(500); // la app ignora el segundo toque de un doble toque
+  await settle();
+  await door.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(door.getByTestId("resultado-VOIDED")).toContainText("Entrada anulada");
+  await settle();
+  await door.getByRole("button", { name: "Siguiente invitado" }).click();
+  await expect(door.getByTestId("conexion")).toContainText("1 entrada y 1 anulación por sincronizar");
+  await expect(door.getByTestId("llegadas")).toHaveText("0 / 4 confirmados");
+
+  // El mismo pase vuelve a tener sus lugares; Mateo entra a mano, se anula desde la lista y vuelve a entrar
+  await show(lopez);
+  await door.getByRole("button", { name: "Uno menos" }).click({ timeout: 20_000 });
+  await door.getByRole("button", { name: "Registrar 3 personas" }).click();
+  await show(null);
+  await settle(); // el lector puede traer todavía el último cuadro con el pase
+  await door.getByRole("button", { name: "Siguiente invitado" }).click();
+  await door.getByRole("button", { name: "Buscar por nombre" }).last().click();
+  const mateo = door.getByTestId("fila").filter({ hasText: "Mateo Aréchiga" });
+  const enter = async () => {
+    await mateo.getByRole("button", { name: /Registrar entrada manual/ }).click();
+    await door.getByRole("button", { name: "Registrar 1 persona" }).click();
+    await door.getByRole("button", { name: "Siguiente invitado" }).click();
+  };
+  await enter();
+  await mateo.getByRole("button", { name: /Anular última entrada/ }).click();
+  await door.screenshot({ path: `${SHOTS}/D03-anular.png` });
+  await settle();
+  await mateo.getByRole("button", { name: "Sí, anular" }).click();
+  await expect(mateo).toContainText("Sin confirmar");
+  await enter();
+  await expect(door.getByTestId("total-Llegaron")).toHaveText("4");
+  await phone.setOffline(false);
+  await expect(door.getByTestId("conexion")).toContainText("Última sincronización", { timeout: 25_000 });
+  await phone.close();
+
+  await page.goto(`/eventos/${ev.id}`);
+  await expect(page.getByTestId("b01-llegadas")).toHaveText("4");
+  await expect(page.getByTestId("b01-confirmados")).toHaveText("5");
+  await page.goto(`/eventos/${ev.id}/invitados`);
+  await expect(page.getByTestId("guest-row").filter({ hasText: "Mateo Aréchiga" })).toContainText("Confirmado en la puerta");
+
+  await page.goto("/reglas");
+  await page.getByRole("tab", { name: "Invitados y recepción" }).click();
+  await team.getByTestId("trabajador").filter({ hasText: worker.email }).getByRole("button", { name: "Quitar a Recepción jardín" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Quitar" }).click();
+  await expect(team.getByText(worker.email)).toHaveCount(0);
+});
+
+test("Mesa cambiada antes del evento: reenviar el pase es opcional, y el salón decide pases máximos y aviso de aforo", async ({ page }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  await page.goto("/simulador-whatsapp");
+  await expect(page.getByRole("heading", { name: "Simulador de WhatsApp" })).toBeVisible();
+  const ev = await withGuests(page, headers, salonDay(154), "Salón Gran Imperial");
+  const PHONE = "81 5550 1001";
+  let before = await passes(page, headers, PHONE);
+  expect((await page.request.post(`${API}/api/v1/events/${ev.id}/guests/${ev.rows["Familia López"]}/rsvp`, { headers, data: { action: "CONFIRM", dish: "RES" } })).ok()).toBeTruthy();
+  await passImage(page, headers, PHONE, before);
+
+  const move = async (table: string) => {
+    await page.getByRole("button", { name: "Editar a Familia López" }).click();
+    await page.getByLabel("Mesa", { exact: true }).fill(table);
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+  };
+  await page.goto(`/eventos/${ev.id}/invitados`);
+  await move("5");
+  await expect(page.getByText("Familia López ahora está en la mesa 5, pero su pase dice otra mesa.")).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/B03-reenviar-pase.png` });
+  await page.getByRole("button", { name: "Ahora no" }).click();
+
+  await page.goto(`/eventos/${ev.id}`);
+  const row = page.getByTestId("b01-mesa-anterior");
+  await expect(row).toContainText("su pase dice mesa 8, ahora es la 5");
+  await page.screenshot({ path: `${SHOTS}/B01-mesa-anterior.png` });
+  before = await passes(page, headers, PHONE);
+  let sends = 0;
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/pass")) sends++; });
+  await row.getByRole("button", { name: "Reenviar pase a Familia López" }).dblclick(); // un doble toque cobra un solo mensaje
+  await expect(row).toHaveCount(0);
+  await passImage(page, headers, PHONE, before);
+  expect(sends).toBe(1);
+
+  // Reglas del salón
+  const limit = async (max: string, warn: boolean) => {
+    await page.goto("/reglas");
+    await page.getByRole("tab", { name: "Invitados y recepción" }).click();
+    await page.getByLabel("Máximo de pases por invitación").fill(max);
+    await page.getByLabel(/Avisar al subir la lista/).setChecked(warn);
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Reglas guardadas" })).toBeVisible();
+  };
+  await limit("3", false);
+  await page.goto(`/eventos/${ev.id}/invitados`);
+  await page.getByRole("button", { name: "Editar a Mateo Aréchiga" }).click();
+  await page.getByLabel("Pases", { exact: true }).fill("4");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("3");
+  await limit("20", true);
 });

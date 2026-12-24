@@ -19,7 +19,7 @@ export function DoorScreen({ state }: { state: State }) {
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
   const door = state.door!;
-  const list = useMemo(() => arrivals(door, state.queue), [door, state.queue]);
+  const list = useMemo(() => arrivals(door, state.queue, state.voids), [door, state.queue, state.voids]);
 
   useEffect(() => {
     const back = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -70,7 +70,7 @@ export function DoorScreen({ state }: { state: State }) {
         <Button label="Escanear" icon="qr-code-scanner" tone={tab === "SCAN" ? "gold" : "dark"} selected={tab === "SCAN"} onPress={() => setTab("SCAN")} style={{ flex: 1 }} />
         <Button label="Llegadas" icon="fact-check" tone={tab === "LIST" ? "gold" : "dark"} selected={tab === "LIST"} onPress={() => { setSearching(false); setTab("LIST"); }} style={{ flex: 1 }} />
       </View>
-      {outcome && <Result outcome={outcome} busy={busy} state={state} list={list} onEnter={(guestId, people, method) => void alone(() => store.admit(guestId, people, method))} onSearch={toSearch} onNext={() => setOutcome(null)} />}
+      {outcome && <Result outcome={outcome} busy={busy} state={state} list={list} onEnter={(guestId, people, method) => void alone(() => store.admit(guestId, people, method))} onVoided={(guestId, n) => setOutcome({ kind: "VOIDED", guestId, people: n })} onSearch={toSearch} onNext={() => setOutcome(null)} />}
     </View>
   );
 }

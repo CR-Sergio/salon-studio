@@ -60,7 +60,7 @@ def test_sin_el_modulo_de_invitados_el_mensaje_lo_atiende_el_bot_comercial_y_un_
 def test_el_cierre_no_cobra_en_cero_lo_que_la_empresa_no_ha_dado_de_alta(client, env, db):  # noqa: F811
     from fastapi import HTTPException
 
-    from app.models import CatalogCategory, ChargeUnit, DecorationCatalog, User
+    from app.models import CatalogCategory, ChargeUnit, DecorationCatalog, Event, User
     from app.routers.closure import ExtraLineIn, _extras
 
     item = DecorationCatalog(tenant_id=env["tid"], category=CatalogCategory.RENTA_RECINTO, item_name="Hora extra", sku="REN-9", charge_unit=ChargeUnit.POR_HORA,
@@ -69,8 +69,8 @@ def test_el_cierre_no_cobra_en_cero_lo_que_la_empresa_no_ha_dado_de_alta(client,
     db.commit()
     user, line = db.scalar(select(User).where(User.tenant_id == env["tid"])), [ExtraLineIn(catalog_item_id=item.id, quantity=3)]
     with pytest.raises(HTTPException) as e:
-        _extras(db, user, line)
+        _extras(db, user, Event(), line)
     assert e.value.status_code == 422
     item.available_in_quoter = True  # una cortesía a propósito sí entra
     db.commit()
-    assert _extras(db, user, line)[0].name == "Hora extra"
+    assert _extras(db, user, Event(), line)[0].name == "Hora extra"

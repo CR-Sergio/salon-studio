@@ -1,9 +1,11 @@
 """Sprint 11b · A10 y cancelación desde el portal (SPRINT11B_DISENO §5.1-§5.3 · Operativo §2.6, §3.1 · P-42, Q13, Q14, Q28-Q40).
 
-Cerrar y cancelar son finales e idempotentes: repetirlos devuelve lo guardado con `replayed: true`, sin avisar ni calcular.
+Cerrar y cancelar son idempotentes: repetirlos devuelve lo guardado con `replayed: true`, sin avisar ni calcular. Cancelar es
+final; un cierre lo reabre solo ADMIN (MrM 24/12/2026).
 Orden de candados: cotización y luego evento, el mismo que `register_payment`.
 """
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -14,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import activity, arrivals, clock, event_lifecycle as lifecycle, modules, outgoing, payments
 from app.db import get_db
-from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, RsvpStatus, SurveyResponse,
+from app.models import (CancelNotice, DecorationCatalog, Event, EventDetails, EventStatus, Guest, Invitation, Lead, Location, Module, Quotation, SurveyResponse,
                         Tenant, User)
 from app.pricing import money
 from app.routers import whatsapp
@@ -164,29 +166,32 @@ def _send_cancel_notice(db: Session, event: Event, lead: Lead) -> str | None:
 
 
 # ---------- cerrar (Operativo §2.6) ----------
-def _extras(db: Session, user: User, extras: list[ExtraLineIn]) -> list[lifecycle.ClosureLine]:
-    """Q32: insumos del catálogo del salón, con copia de nombre, unidad y precio del día del cierre."""
-    items = {i.id: i for i in db.scalars(select(DecorationCatalog).where(
+def _extras(db: Session, user: User, event: Event, extras: list[ExtraLineIn]) -> list[lifecycle.ClosureLine]:
+    """Q32: insumos del catálogo del salón, con copia de nombre, unidad y precio del día del cierre. Al volver a cerrar, lo que ya
+    estaba cobrado conserva el precio de entonces aunque el catálogo haya cambiado."""
+    lines = {str(i.id): (i.item_name, i.charge_unit.value, i.unit_price) for i in db.scalars(select(DecorationCatalog).where(
         DecorationCatalog.id.in_([e.catalog_item_id for e in extras]), DecorationCatalog.tenant_id == user.tenant_id,
         DecorationCatalog.archived_at.is_(None), DecorationCatalog.offered()))}
-    if any(e.catalog_item_id not in items for e in extras):
+    lines |= {x["catalog_item_id"]: (x["name"], x["charge_unit"], Decimal(x["unit_price"]))
+              for x in (event.closure_json or {}).get("lines", []) if x["catalog_item_id"]}
+    if any(str(e.catalog_item_id) not in lines for e in extras):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Un concepto extra no está en el catálogo activo del salón o no tiene precio")
-    return [lifecycle.ClosureLine(str(e.catalog_item_id), items[e.catalog_item_id].item_name, items[e.catalog_item_id].charge_unit.value,
-                                  e.quantity, items[e.catalog_item_id].unit_price) for e in extras]
+    return [lifecycle.ClosureLine(str(e.catalog_item_id), name, unit, e.quantity, price) for e in extras for name, unit, price in [lines[str(e.catalog_item_id)]]]
 
 
 def _confirmed_persons(db: Session, event: Event) -> int:
-    return db.scalar(select(func.coalesce(func.sum(Guest.party_size), 0)).where(Guest.event_id == event.id, Guest.rsvp_status == RsvpStatus.CONFIRMED))
+    return db.scalar(select(func.coalesce(func.sum(Guest.party_size), 0)).where(Guest.event_id == event.id, arrivals.attending()))
 
 
 def _calculate(db: Session, user: User, event: Event, body: ClosureIn) -> lifecycle.Closure:
     q = db.get(Quotation, event.quotation_id)
-    return lifecycle.closure(lifecycle.terms(q.breakdown_json, event.max_capacity), body.attendance, _extras(db, user, body.extras),
+    return lifecycle.closure(lifecycle.terms(q.breakdown_json, event.max_capacity), body.attendance, _extras(db, user, event, body.extras),
                              _confirmed_persons(db, event))
 
 
 def _closed_out(db: Session, event: Event) -> dict:
-    return {"closure": event.closure_json, "closed_at": event.closed_at.isoformat() if event.closed_at else None, "closed_by": _name(db, event.closed_by),
+    closed = event.status == EventStatus.CLOSED
+    return {"closure": event.closure_json if closed else None, "previous_closure": None if closed else event.closure_json, "closed_at": event.closed_at.isoformat() if event.closed_at else None, "closed_by": _name(db, event.closed_by),
             "survey_due_at": event.survey_due_at.isoformat() if event.survey_due_at else None}
 
 
@@ -202,7 +207,7 @@ def get_closure(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session
     return {"event": _event_out(db, event), "quotation_id": str(q.id), "quote_number": q.quote_number,
             "contracted": t.contracted, "tolerance_guests": t.tolerance_guests, "threshold": t.threshold,
             "extra_guest_price": str(t.extra_guest_price), "tax_percentage": str(t.tax_percentage), "confirmed_persons": _confirmed_persons(db, event),
-            "entered_persons": arrivals.people_entered(db, event.id),
+            "entered_persons": arrivals.people_entered(db, event.id), "door_used": arrivals.door_used(db, event.id),
             "total": str(q.total), "paid_total": str(paid), "balance": str(money(q.total - paid)), "refunded_total": str(payments.refunded_total(registered)),
             "sends_survey": not lifecycle.survey_too_late(event.closed_at or clock.now_utc(), event.event_date, clock.tenant_zone(db, event.tenant_id)),
             "can_close": confirmed and today >= event.event_date, "can_cancel": confirmed and today < event.event_date,
@@ -224,14 +229,32 @@ def close_event(event_id: uuid.UUID, body: CloseIn, user: User = Depends(crm_use
     if clock.tenant_today(db, event.tenant_id) < event.event_date:  # Q30
         raise _conflict("EVENT_NOT_HELD_YET", "El evento se cierra desde el día en que se celebra")
     entered = arrivals.people_entered(db, event.id)
-    if body.entered_persons is not None and body.entered_persons != entered:  # el cierre no se deshace y el excedente sale de aquí
-        raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas entró más gente: la puerta registró {entered}. Revisa los asistentes y vuelve a cerrar")
+    if body.entered_persons is not None and body.entered_persons != entered:  # el excedente sale de aquí
+        raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas cambiaron las entradas: la puerta registra {entered}. Revisa los asistentes y vuelve a cerrar")
     result = _calculate(db, user, event, body)
     now = clock.now_utc()
     survey_due_at = lifecycle.survey_due_at(now, event.event_date, clock.tenant_zone(db, event.tenant_id))
     event.status, event.closed_at, event.closed_by = EventStatus.CLOSED, now, user.id
     event.closure_json, event.survey_due_at = result.as_json(), survey_due_at
     activity.log(db, db.get(Lead, q.lead_id), user, "EVENT", f"Evento cerrado: {result.attendance} asistentes, consumos extra por ${result.total:,.2f} MXN")
+    db.commit()
+    return {**_closed_out(db, event), "replayed": False}
+
+
+@router.post("/{event_id}/reopen", summary="A10: reabre un evento cerrado (solo ADMIN) para corregir asistentes y consumos (MrM 24/12/2026)")
+def reopen_event(event_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """`closure_json` se queda como borrador del siguiente cierre. La encuesta que no ha salido espera a que se vuelva a cerrar."""
+    q, event = _locked(db, user, event_id)
+    if event.status == EventStatus.CONFIRMED and event.closure_json:
+        return {**_closed_out(db, event), "replayed": True}
+    if event.status != EventStatus.CLOSED:
+        raise _conflict("EVENT_NOT_CLOSED", "El evento no está cerrado")
+    if clock.tenant_today(db, event.tenant_id) >= event.event_date + timedelta(days=lifecycle.RETENTION_DAYS):  # P-45 no toca un evento abierto
+        raise _conflict("REOPEN_TOO_LATE", "Ya pasaron 90 días del evento y toca borrar los datos de sus invitados: el cierre ya no se puede reabrir")
+    event.status, event.closed_at, event.closed_by, event.survey_due_at = EventStatus.CONFIRMED, None, None, None
+    before = event.closure_json
+    activity.log(db, db.get(Lead, q.lead_id), user, "EVENT",
+                 f"Reabrió el evento. El cierre decía {before['attendance']} asistentes y consumos extra por ${Decimal(before['total']):,.2f} MXN")
     db.commit()
     return {**_closed_out(db, event), "replayed": False}
 

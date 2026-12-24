@@ -28,6 +28,11 @@ NO_DATA = "No tengo ese dato. Escríbele a los anfitriones o al salón."
 OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:me )?(?:toca|tengo|corresponde|asignada))\b", re.IGNORECASE)
 
 
+def pass_of(data: dict) -> dict:
+    """Lo que dice de su pase el core-api: el hash vigente y la mesa que lleva dibujada."""
+    return {k: data[k] for k in ("qr_code_hash", "pass_table") if k in data}
+
+
 class GuestOut(NamedTuple):
     payload: dict  # formato de Meta
     kind: str  # text | interactive | image | location
@@ -128,7 +133,7 @@ def on_tap(tenant_id: str, contact, reply_id: str) -> list[GuestOut]:
     for m in data["messages"]:
         payload, kind = _payload(m)
         if kind in ("image", "location"):
-            guest = {"invitation_id": data["invitation_id"], "purpose": "PASS", "qr_code_hash": data.get("qr_code_hash")}
+            guest = {"invitation_id": data["invitation_id"], "purpose": "PASS", **pass_of(data)}
         else:
             guest = {"invitation_id": data["invitation_id"], "purpose": "DISHES" if m.get("buttons") else "ANSWER"}
         outs.append(GuestOut(payload, kind, guest))

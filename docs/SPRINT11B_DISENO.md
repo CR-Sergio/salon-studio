@@ -455,4 +455,4 @@ El simulador muestra `*salón*` con asteriscos: no pinta las negritas de WhatsAp
 | **Q37** | Si el cupo de WhatsApp del mes no alcanza para toda la encuesta: Q7 rechaza las invitaciones completas, pero la encuesta sale sola, sin nadie que la reintente | Primero el anfitrión, luego los invitados que alcancen; A10 muestra cuántos no salieron; sin reintento |
 | **Q38** | Con el evento CANCELLED, ¿se puede registrar otro pago que no sea REFUND? | No (409). El reembolso se calculó sobre lo pagado al cancelar y no debe moverse |
 | **Q39** | ¿Se puede cerrar con saldo pendiente de la cotización? | Sí. A10 lo muestra en rojo; el cobro sigue siendo del ejecutivo (P-16) |
-| **Q40** | ¿Se puede corregir un cierre? | No: es el visto bueno final. Repetir el cierre devuelve lo guardado. Si hace falta corregir, sería un pendiente nuevo |
+| **Q40** | ¿Se puede corregir un cierre? | No: es el visto bueno final. Repetir el cierre devuelve lo guardado. Si hace falta corregir, sería un pendiente nuevo. **Cambió el 24/12/2026:** el ADMIN puede reabrirlo (DECISIONES, «Respuestas de MrM a la Fase 4») |

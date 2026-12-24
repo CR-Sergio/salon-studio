@@ -59,6 +59,38 @@ test("A04: un apartado sin cotización abre A06 con \"Cotizar\" (lead, fecha y r
   await expect(page).toHaveURL(new RegExp(`/cotizador/${q.id}$`));
 });
 
+test("A04: si la respuesta de un mes anterior llega al final, el calendario conserva los apartados del mes en pantalla", async ({ page }) => {
+  const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
+  const id = uniq();
+  const lead = await (await page.request.post(`${API}/api/v1/crm/leads`, { headers, data: { first_name: `Tarde E2E ${id}`, phone: `81 7${id}` } })).json();
+  const jardin = (await (await page.request.get(`${API}/api/v1/locations`, { headers })).json()).find((l: { name: string }) => l.name === "Jardín Principal");
+  const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
+  const now = new Date();
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 11)).toISOString().slice(0, 10); // dos meses adelante
+  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: next, location_id: jardin.id } });
+  await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers });
+
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.goto("/calendario");
+  const chip = page.getByRole("button", { name: `Tarde E2E ${id}` });
+  const nav = page.getByRole("button", { name: "Mes siguiente" });
+  const between = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 11)).toISOString().slice(0, 7);
+  await page.route(`**/calendar?month=${between}`, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await nav.click();
+  await nav.click();
+  await expect(chip).toBeVisible();
+  const late = page.waitForResponse(`**/calendar?month=${between}`);
+  release();
+  await (await late).finished();
+  await page.waitForTimeout(300); // deja que la pantalla reciba la respuesta atrasada
+  await expect(chip).toBeVisible();
+});
+
 test("simulador: el mensaje pasa por el webhook firmado y el bot contesta solo con datos del salón", async ({ page }) => {
   await loginAs(page, ADMIN);
   await page.goto("/simulador-whatsapp");

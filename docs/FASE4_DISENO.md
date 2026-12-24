@@ -12,7 +12,7 @@
 
 `CROQUIS_2D` y `CHECKIN_QR` ya existían apagados. Ahora vienen encendidos por omisión; el dueño de la plataforma los apaga por salón, y `FEATURES_DISABLED` los apaga en toda la instalación.
 
-## 3. Datos (migración 0031)
+## 3. Datos (migraciones 0031 y 0032)
 
 | Tabla | Qué guarda |
 |---|---|
@@ -20,7 +20,9 @@
 | `event_layouts` | Una fila por evento: `version`, los elementos que no son mesas y `last_save` (qué pantalla guardó al último y su número de guardado) |
 | `check_ins` | Una fila por entrada: invitado, personas, puerta, método (QR o a mano), teléfono, usuario y hora. El `id` lo pone el teléfono |
 
-Una entrada no se edita ni se borra: es lo que pasó en la puerta.
+Una entrada no se edita ni se borra: es lo que pasó en la puerta. Si fue un error se anula (`voided_at`, `voided_by`) y deja de contar en todas partes; el filtro es uno solo, `arrivals.COUNTS`.
+
+`invitations.pass_table_number` guarda la mesa que dice el último pase enviado, para saber cuáles quedaron con la anterior.
 
 ## 4. Croquis (B02)
 
@@ -44,6 +46,8 @@ Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis,
 
 ## 5. Puerta (D01-D03)
 
+**Quién entra.** ADMIN, SALES y el trabajador (`WORKER`), que solo ve el evento de hoy y el de anoche (`events_visible_to`). El trabajador no entra al portal web. Sus entradas pendientes se reciben hasta 7 días después (`UPLOAD_DAYS`), sin devolverle la lista (`door: null`) y sin dejarle anular lo que registraron otros: esas anulaciones vuelven en `not_voided` y la app las muestra con lo que el salón no aceptó.
+
 **Antes de abrir**, con red, el teléfono baja `GET /events/{id}/door`: la llave pública del salón, las filas con su mesa y platillo, el hash del pase de las confirmadas y las entradas que ya hubo.
 
 **Un pase abre** si se cumple todo, sin red:
@@ -62,6 +66,8 @@ Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis,
 
 **Guardar y sincronizar.** La entrada se escribe en el teléfono **antes** de pintar el verde. Si no se pudo escribir, no hay verde. La cola se manda con `POST /events/{id}/check-ins` y cada entrada sale de la cola cuando el servidor la contesta. Reenviar no duplica, porque el `id` ya existe.
 
+**Anular.** «Anular esta entrada» en el resultado y «Anular última entrada» en la lista. La anulación se guarda en el teléfono como una entrada, deja de contar de inmediato y se manda en el mismo `POST`, en `voids`; el servidor la aplica después de las entradas, así que una puede llegar ya anulada. Repetirla no cambia nada.
+
 **Con red**, antes del verde el teléfono pregunta al servidor qué registraron las otras puertas y espera hasta 1.5 s; si no contesta, decide con su lista. Si aun así entraron más personas que pases, el resultado lo avisa. Las respuestas del servidor se ordenan por `generated_at`: la más vieja se descarta.
 
 Quien acaba de confirmar y todavía no está en la lista del teléfono también se consulta antes del rojo.
@@ -70,7 +76,7 @@ Quien acaba de confirmar y todavía no está en la lista del teléfono también 
 
 **La hora** usa la diferencia entre el reloj del servidor y el del teléfono, medida en cada sincronización.
 
-**Lo que cambia al entrar alguien:** su respuesta queda congelada (Q20, Q26), B01 lo muestra en «Llegadas» y A10 llena los asistentes con las personas que entraron (Q14); se puede corregir. Si entra alguien mientras se cierra el evento, el cierre no se guarda con el número viejo (`ARRIVALS_CHANGED`): se muestra el nuevo y se vuelve a confirmar.
+**Lo que cambia al entrar alguien:** cuenta como confirmado aunque no haya contestado (`arrivals.attending`), su respuesta queda congelada (Q20, Q26), B01 lo muestra en «Llegadas» y A10 llena los asistentes con las personas que entraron (Q14); se puede corregir. Si entra alguien mientras se cierra el evento, el cierre no se guarda con el número viejo (`ARRIVALS_CHANGED`): se muestra el nuevo y se vuelve a confirmar.
 
 **Límite conocido (Q19).** Dos teléfonos sin red al mismo tiempo no se ven entre sí, y una fila de N puede entrar de más. El servidor registra las dos entradas, porque ya pasaron, y B01 avisa «Entraron más personas que pases».
 

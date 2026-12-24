@@ -122,7 +122,7 @@ def send_guest_pass(job: dict) -> dict:
     por authorize-send con purpose PASS (pase vigente, cupo y la marca de pase enviado de B01)."""
     channel = _channel(job["tenant_id"])
     contact = _contact(channel, job)
-    guest = {"invitation_id": str(job["invitation_id"]), "purpose": "PASS", "qr_code_hash": job.get("qr_code_hash")}
+    guest = {"invitation_id": str(job["invitation_id"]), "purpose": "PASS", **guests_bot.pass_of(job)}
     outs = [guests_bot._payload(m) for m in job.get("messages", [])]
     if not window_open(contact):
         outs = [(pass_template(p["image"]), "template") for p, kind in outs if kind == "image"]

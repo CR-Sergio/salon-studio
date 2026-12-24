@@ -44,5 +44,8 @@ export const S = StyleSheet.create({
   input: { minHeight: TOUCH, borderRadius: 12, borderWidth: 1, borderColor: C.outline, backgroundColor: C.card, color: C.ink, paddingHorizontal: 14, fontFamily: F.regular, fontSize: 16 },
 });
 
+/** Lo que el teléfono todavía no entrega: "2 entradas y 1 anulación". */
+export const owed = (entries: number, voids: number) =>
+  [entries && `${entries} ${entries === 1 ? "entrada" : "entradas"}`, voids && `${voids} ${voids === 1 ? "anulación" : "anulaciones"}`].filter(Boolean).join(" y ");
 export const people = (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`;
 export const passes = (n: number) => `${n} ${n === 1 ? "pase" : "pases"}`;

@@ -90,6 +90,8 @@ def default_rules() -> dict:
         "custom_holidays": [],  # DEC: fechas propias del salón (MM-DD o AAAA-MM-DD)
         "excluded_legal_holidays": [],  # DEC: festivos de ley que no le aplican
         "tax_percentage": Decimal(16),  # P-11 (A06/A07)
+        "max_party_size": 20,  # Q18
+        "warn_over_capacity": True,  # Q23
         # Operativo §3.1: >90 días 80%; 30-90 días 50%; <30 días 0%
         "cancellation_policy_json": [
             {"min_days_before": 91, "refund_percentage": 80},

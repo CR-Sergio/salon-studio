@@ -10,7 +10,7 @@ import type { Selection } from "@/components/floor/FloorPlan";
 import { ElementEditor, TableEditor } from "@/components/floor/PieceEditor";
 import { UnseatedPanel } from "@/components/floor/UnseatedPanel";
 import { usePortal } from "@/components/PortalContext";
-import { api, type EventDetails, type GuestRow, type MenuOption } from "@/lib/api";
+import { api, rsvpNow, type EventDetails, type GuestRow, type MenuOption } from "@/lib/api";
 import { plural, shortDate } from "@/lib/format";
 import {
   ELEMENT_PRESET, type ElementKind, findSpot, fitsRoom, keepInside, type Plan, type PlanElement, type PlanTable, type Room, TABLE_PRESET, type TableShape, warnings, type Warning,
@@ -64,7 +64,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
 
   const loadGuests = useCallback(() => {
     const mine = ++asked.current; // una respuesta vieja que llega tarde no pisa a la nueva
-    api<GuestRow[]>(`/events/${eventId}/guests`, { cache: "no-store" }).then((all) => { if (mine === asked.current) setListed(all.filter((g) => g.rsvp_status !== "DECLINED")); }).catch(() => undefined);
+    api<GuestRow[]>(`/events/${eventId}/guests`, { cache: "no-store" }).then((all) => { if (mine === asked.current) setListed(all.filter((g) => rsvpNow(g) !== "DECLINED")); }).catch(() => undefined);
   }, [eventId]);
   useEffect(() => {
     api<EventDetails>(`/events/${eventId}/details`).then((d) => setMenu(d.menu_options)).catch(() => undefined);

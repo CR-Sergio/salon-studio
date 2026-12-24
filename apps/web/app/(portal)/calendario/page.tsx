@@ -67,8 +67,10 @@ export default function CalendarPage() {
     setSelected(date);
   };
 
+  const request = useRef(0); // al pasar meses rápido, la respuesta de un mes anterior puede llegar al final
   const load = useCallback(() => {
-    api<Calendar>(`/calendar?month=${month}`).then(setData).catch((e) => setError(e.message));
+    const mine = ++request.current;
+    api<Calendar>(`/calendar?month=${month}`).then((d) => mine === request.current && setData(d)).catch((e) => mine === request.current && setError(e.message));
   }, [month]);
   useEffect(load, [load]);
 

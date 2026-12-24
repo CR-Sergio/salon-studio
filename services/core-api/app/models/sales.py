@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, func, Index, Integer, Numeric, String, Text, text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, Enum, func, Index, Integer, Numeric, SmallInteger, String, Text, text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -95,7 +95,7 @@ class DateHold(Base):  # DEC "Apartado tentativo (48 h)" · Operativo §2.3
 
 class BusinessRules(Base):  # SRS §4 BUSINESS_RULES · una fila por tenant
     __tablename__ = "business_rules"
-    __table_args__ = (UniqueConstraint("tenant_id", name="uq_business_rules_tenant"),)
+    __table_args__ = (UniqueConstraint("tenant_id", name="uq_business_rules_tenant"), CheckConstraint("max_party_size BETWEEN 1 AND 20", name="ck_business_rules_max_party_size"))
     id: Mapped[uuid.UUID] = pk()
     tenant_id: Mapped[uuid.UUID] = fk("tenants.id")
     deposit_percentage: Mapped[Decimal] = mapped_column(Percent)  # SRS §4 · anticipo (Operativo §2.3, §3.1)
@@ -116,6 +116,9 @@ class BusinessRules(Base):  # SRS §4 BUSINESS_RULES · una fila por tenant
     custom_holidays: Mapped[list] = mapped_column(JSONB, server_default="[]")  # "MM-DD" cada año o "AAAA-MM-DD" una vez
     excluded_legal_holidays: Mapped[list] = mapped_column(JSONB, server_default="[]")  # claves de pricing.LEGAL_HOLIDAYS
     tax_percentage: Mapped[Decimal] = mapped_column(Percent, server_default="16")  # P-11
+    # MrM 24/12/2026: lo decide el administrador del salón (Q18 y Q23)
+    max_party_size: Mapped[int] = mapped_column(SmallInteger, server_default="20")
+    warn_over_capacity: Mapped[bool] = mapped_column(Boolean, server_default="true")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 

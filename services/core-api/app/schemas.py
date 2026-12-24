@@ -12,6 +12,7 @@ from app.models import (
     TableShape, UserRole,
 )
 from app.phones import to_e164
+from app.security import check_password_length
 
 # DEC: teléfono del lead en E.164 (+52 por defecto) al crear y al editar
 Phone = Annotated[str, Field(min_length=7, max_length=40), AfterValidator(to_e164)]
@@ -71,6 +72,22 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     role: UserRole
+
+
+WorkerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), AfterValidator(_no_nul)]
+WorkerPassword = Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]
+
+
+class WorkerIn(BaseModel):
+    full_name: WorkerName
+    email: EmailStr = Field(max_length=320)
+    password: WorkerPassword
+
+
+class WorkerPatch(BaseModel):
+    full_name: WorkerName | None = None
+    email: EmailStr | None = Field(default=None, max_length=320)
+    password: WorkerPassword | None = None
 
 
 class BrandOut(BaseModel):
@@ -342,6 +359,8 @@ class BusinessRulesIn(BaseModel):
     excluded_legal_holidays: list[LegalHolidayKey] = Field(max_length=9)
     tax_percentage: Pct
     cancellation_policy_json: list[CancellationTier] = Field(min_length=1, max_length=20)
+    max_party_size: int = Field(default=20, ge=1, le=20)
+    warn_over_capacity: bool = True
 
     @model_validator(mode="after")
     def _consistent(self):
@@ -596,6 +615,12 @@ class CheckInEntry(BaseModel):
     entered_at: AwareDatetime
 
 
+class VoidEntry(BaseModel):
+    id: uuid.UUID  # la entrada que se anula
+    guest_id: uuid.UUID
+
+
 class CheckInsIn(BaseModel):
     device_id: uuid.UUID
     entries: list[CheckInEntry] = Field(max_length=200)
+    voids: list[VoidEntry] = Field(default=[], max_length=200)

@@ -36,6 +36,7 @@ class UserRole(str, enum.Enum):  # Operativo §1.1 · DEC P-3
     ADMIN = "ADMIN"  # Administrador del Salón / Gerente
     SALES = "SALES"  # Ejecutivo de Ventas / Planner
     HOST = "HOST"  # Anfitrión (Cliente Final)
+    WORKER = "WORKER"  # MrM 24/12/2026: trabajador de recepción, solo la app de la puerta y el evento del día
     PLATFORM_OWNER = "PLATFORM_OWNER"  # DEC 06/11/2026: dueño de la plataforma, sin salón
 
 

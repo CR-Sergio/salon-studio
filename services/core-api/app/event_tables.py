@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app import modules
+from app import arrivals, modules
 from app.models import Event, EventLayout, EventTable, Guest, Module, RsvpStatus, Tenant
 
 
@@ -23,9 +23,9 @@ def table_id(db: Session, event_id: uuid.UUID, number: int) -> uuid.UUID:
 
 
 def seated_people(db: Session, event_id: uuid.UUID, besides: list[uuid.UUID] | None = None) -> dict[uuid.UUID, int]:
-    """Personas por mesa. Quien dijo que no asiste no ocupa lugar."""
+    """Personas por mesa. Quien dijo que no asiste no ocupa lugar, salvo que haya entrado."""
     rows = db.execute(select(Guest.table_id, func.sum(Guest.party_size)).where(
-        Guest.event_id == event_id, Guest.table_id.is_not(None), Guest.rsvp_status != RsvpStatus.DECLINED, Guest.id.not_in(besides or []))
+        Guest.event_id == event_id, Guest.table_id.is_not(None), arrivals.expected(), Guest.id.not_in(besides or []))
         .group_by(Guest.table_id))
     return {table: int(people) for table, people in rows}
 
@@ -33,7 +33,7 @@ def seated_people(db: Session, event_id: uuid.UUID, besides: list[uuid.UUID] | N
 def _missing_seats(db: Session, table: EventTable, guests: list[Guest]) -> tuple[int, int] | None:
     """(personas, lugares libres) si `guests` no caben con quienes ya están en la mesa. Solo tiene cupo la mesa que está en el croquis
     de un salón con el módulo: sin él nadie podría darle más lugares."""
-    coming = sum(g.party_size for g in guests if g.rsvp_status != RsvpStatus.DECLINED)
+    coming = sum(g.party_size for g in guests if g.rsvp_status != RsvpStatus.DECLINED or arrivals.has_entered(db, g.id))
     if table.seats is None or not coming:
         return None
     if Module.CROQUIS_2D.value not in modules.effective(db.scalar(select(Tenant).join(Event, Event.tenant_id == Tenant.id).where(Event.id == table.event_id))):

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
-import type { GuestRow, MenuOption } from "@/lib/api";
+import { type GuestRow, type MenuOption, rsvpNow } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { fitsRoom, keepInside, type Placement, type PlanElement, type PlanTable, type Room, round2 } from "@/lib/layout-geometry";
 
@@ -68,7 +68,7 @@ export function GuestLine({ guest: g, menu }: { guest: GuestRow; menu: MenuOptio
         {dishes.map((d) => <span key={d} className="rounded-control border border-outline bg-surface px-2 text-label">{d}</span>)}
         {g.allergies && <span className="rounded-control bg-error-bg px-2 text-label text-error">{g.allergies}</span>}
         {g.needs_high_chair && <span className="rounded-control border border-outline bg-surface px-2 text-label">Silla para bebé</span>}
-        {g.rsvp_status === "PENDING" && <span className="rounded-control bg-surface-high px-2 text-label">Sin confirmar</span>}
+        {rsvpNow(g) === "PENDING" && <span className="rounded-control bg-surface-high px-2 text-label">Sin confirmar</span>}
       </p>
     </div>
   );

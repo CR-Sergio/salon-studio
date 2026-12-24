@@ -47,7 +47,7 @@ const FIELD_LABEL: Record<string, string> = {
   party_size: "personas", table_number: "mesa", allergies: "alergias", host_names: "anfitriones", rsvp_deadline: "fecha límite para confirmar", text: "mensaje",
   description: "descripción", dish: "platillo", group_name: "grupo", dress_code: "código de vestimenta", parking: "estacionamiento", reception_time: "hora de recepción",
   coupon_code: "cupón", proposal_note: "nota de la propuesta", next_action: "próxima acción", ambiance_preferences: "preferencias de ambientación", assigned_user_id: "responsable",
-  min_guests: "mínimo de invitados", extra_guest_price: "precio por invitado extra", guest_tolerance_percentage: "tolerancia de invitados", holiday_surcharge_percentage: "recargo por festivo",
+  min_guests: "mínimo de invitados", extra_guest_price: "precio por invitado extra", guest_tolerance_percentage: "tolerancia de invitados", max_party_size: "máximo de pases por invitación", holiday_surcharge_percentage: "recargo por festivo",
   refund_percentage: "reembolso", min_days_before: "días de anticipación", second_payment_percentage: "segundo pago", second_payment_days_before: "días del segundo pago",
   final_payment_percentage: "liquidación", final_payment_days_before: "días de la liquidación", tagline: "lema", website: "sitio web", current_code: "código de verificación",
   max_users: "límite de usuarios", max_locations: "límite de recintos", max_renders_month: "límite de renders al mes", max_whatsapp_month: "límite de mensajes al mes",
@@ -92,7 +92,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 // Tipos del core-api (SRS §4 LEADS + DEC P-1)
 export type Stage = "NEW" | "CONTACTED" | "APPOINTMENT" | "PROPOSAL_SENT" | "QUALIFIED" | "WON" | "LOST";
-export type Role = "ADMIN" | "SALES" | "HOST" | "PLATFORM_OWNER";
+export type Role = "ADMIN" | "SALES" | "HOST" | "PLATFORM_OWNER" | "WORKER"; // WORKER: solo la app de recepción (MrM 24/12/2026)
 
 // DEC 06/11/2026: módulos contratables
 export type Module = "CORE" | "AMBIENTACION_IA" | "WHATSAPP_COMERCIAL" | "WHATSAPP_INVITADOS" | "CROQUIS_2D" | "CHECKIN_QR";
@@ -274,6 +274,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   SALES: "Ejecutivo de Ventas",
   HOST: "Anfitrión",
   PLATFORM_OWNER: "Dueño de la plataforma",
+  WORKER: "Trabajador",
 };
 
 // SRS §4 BUSINESS_RULES + DEC P-9 · Operativo §3.1
@@ -293,6 +294,8 @@ export interface BusinessRules {
   custom_holidays: string[]; // DEC: "MM-DD" cada año o "AAAA-MM-DD" una vez
   excluded_legal_holidays: string[];
   tax_percentage: string;
+  max_party_size: number; // pases por invitación, de 1 a 20
+  warn_over_capacity: boolean; // avisar si un Excel trae más gente que el aforo
   cancellation_policy_json: { min_days_before: number; refund_percentage: string | number }[];
   updated_at?: string;
 }
@@ -617,7 +620,13 @@ export interface GuestRow {
   invitation: { sent_at: string | null; delivered: boolean; confirmed_at: string | null; pass_sent: boolean } | null;
   /** Solo en la respuesta de confirmar a mano (Q25): por qué el pase no salió por WhatsApp. */
   pass_not_sent?: string | null;
+  /** Personas que ya registró la puerta. */
+  entered: number;
+  /** Cambió de mesa después de recibir su pase, y todavía no es el día del evento. */
+  pass_outdated: boolean;
 }
+/** MrM 24/12/2026: quien entró cuenta como confirmado aunque no haya contestado (`arrivals.attending`). */
+export const rsvpNow = (g: GuestRow): RsvpStatus => (g.entered > 0 ? "CONFIRMED" : g.rsvp_status);
 // Fase 4 · B02 croquis (FASE4_DISENO §4)
 type LayoutTableRow = { number: number; name: string | null; seated: number } & (
   | ({ placed: true } & Omit<PlanTable, "number" | "name">)
@@ -641,6 +650,8 @@ export interface RsvpSummary {
   late_attempts: { guest_id: string; first_name: string; tap: LateTap; at: string }[];
   /** Q25: filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o sin cupo). */
   without_pass: { guest_id: string; first_name: string; party_size: number; has_phone: boolean }[];
+  /** Pases que dicen otra mesa. Reenviarlos es opcional. */
+  outdated_passes: { guest_id: string; first_name: string; pass_table: number | null; table_number: number }[];
   /** Fase 4: lo que registró la puerta (Operativo §2.5). */
   arrivals: { people: number; latest: Arrival[]; over_party: Arrival[] };
 }
@@ -688,6 +699,7 @@ export interface EventClosure {
   tax_percentage: string;
   confirmed_persons: number;
   entered_persons: number; // Fase 4: personas que registró la puerta
+  door_used: boolean; // la puerta registró algo, aunque después se haya anulado
   total: string;
   paid_total: string;
   balance: string;
@@ -696,6 +708,7 @@ export interface EventClosure {
   can_cancel: boolean;
   cancellation: Cancellation | null;
   closure: ClosureResult | null;
+  previous_closure: ClosureResult | null; // de un evento reabierto: lo que decía el cierre
   closed_at: string | null;
   closed_by: string | null;
   survey_due_at: string | null;

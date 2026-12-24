@@ -404,6 +404,49 @@ def test_cerrar_concilia_aforo_y_extras_y_programa_la_encuesta(client, life, db,
     assert pay(client, life, "FINAL", "30000").status_code == 201  # el cobro del saldo sigue (P-16)
 
 
+def reopen(client, life, h=None):
+    return client.post(url(life, "reopen"), headers=h or life["h"])
+
+
+def test_reabrir_deja_corregir_el_cierre_sin_cambiar_los_precios_ya_cobrados(client, life, db, freeze):
+    """MrM 24/12/2026: alguien llegó después de cerrar."""
+    item = DecorationCatalog(tenant_id=life["tid"], sku="HX-1", item_name="Hora extra de salón", category="RENTA_RECINTO", unit_price=Decimal("8000"),
+                             charge_unit=ChargeUnit.POR_HORA)
+    db.add(item)
+    db.commit()
+    freeze(at(life["day"], 23))
+    assert reopen(client, life).json()["detail"]["code"] == "EVENT_NOT_CLOSED"
+    extras = [{"catalog_item_id": str(item.id), "quantity": "1.5"}]
+    first = close(client, life, 231, extras).json()["closure"]
+    assert reopen(client, life).json()["replayed"] is False
+    assert reopen(client, life).json()["replayed"] is True
+    now = client.get(url(life, "closure"), headers=life["h"]).json()
+    assert (now["event"]["status"], now["can_close"], now["closure"], now["closed_at"], now["previous_closure"]) == ("CONFIRMED", True, None, None, first)
+    item.unit_price, item.archived_at = Decimal("9999"), at(life["day"])
+    db.commit()
+    second = close(client, life, 233, extras).json()
+    assert (second["replayed"], second["closure"]["excess_guests"], second["closure"]["total"], second["previous_closure"]) == (False, 2, "16588.00", None)
+    log = [a["description"] for a in client.get(f"/api/v1/crm/leads/{life['lead_id']}/activity", headers=life["h"]).json()]
+    assert any("Reabrió el evento" in t and "231 asistentes" in t for t in log)
+
+
+def test_solo_el_admin_del_salon_reabre_y_nunca_un_cancelado(client, life, db, freeze, make_user):
+    freeze(at(life["day"], 23))
+    close(client, life)
+    sales = make_user(role=UserRole.SALES, tenant=db.get(Tenant, life["tid"]))[1]
+    other = make_user(role=UserRole.ADMIN)[1]
+    assert [reopen(client, life, h).status_code for h in (sales, life["host_h"], other)] == [403, 403, 404]
+    freeze(at(life["day"] + timedelta(days=90)))  # P-45 borra los datos ese día, y solo de eventos cerrados
+    assert reopen(client, life).json()["detail"]["code"] == "REOPEN_TOO_LATE"
+    freeze(at(life["day"] + timedelta(days=89)))
+    assert reopen(client, life).status_code == 200
+
+
+def test_un_evento_cancelado_no_se_reabre(client, life):
+    cancel(client, life)
+    assert reopen(client, life).json()["detail"]["code"] == "EVENT_NOT_CLOSED"
+
+
 def test_cerrar_rechaza_un_evento_cancelado_y_un_insumo_ajeno(client, life, db, freeze, make_user):
     other, _ = make_user(role=UserRole.ADMIN)
     foreign = DecorationCatalog(tenant_id=other.tenant_id, sku="AJ-1", item_name="Ajeno", category="RENTA_RECINTO", unit_price=Decimal("1"), charge_unit=ChargeUnit.POR_HORA)
@@ -470,6 +513,17 @@ def test_la_encuesta_sale_una_vez_por_destinatario_y_sus_respuestas_se_ven_en_a1
     got = client.get(url(closed, "survey"), headers=closed["h"]).json()
     assert (got["recipients"], got["sent"], got["answered"], got["averages"]) == (2, 1, 1, {"salon": 5.0, "banquet": 4.0, "service": 2.0})
     assert got["responses"] == [{"recipient": "Familia López", "is_host": False, "salon": 5, "banquet": 4, "service": 2, "comment": "Faltó hielo\ny el DJ llegó tarde"}]
+
+
+def test_reabrir_detiene_las_encuestas_por_salir_y_no_repite_ni_pierde_las_que_ya_salieron(client, closed, db, freeze):
+    host, guest = due(client)
+    assert authorize_survey(client, closed, guest["survey_id"]).status_code == 200
+    reopen(client, closed)
+    assert due(client) == [] and authorize_survey(client, closed, host["survey_id"]).status_code == 403
+    assert survey_tap(client, closed, LOPEZ, f"enc:{guest['survey_id']}:salon:5").status_code == 200  # ya la tenía en su chat
+    assert close(client, closed).json()["survey_due_at"] is not None
+    freeze(at(closed["day"] + timedelta(days=2), 10, 1))
+    assert [i["survey_id"] for i in due(client)] == [host["survey_id"]]
 
 
 def test_el_comentario_solo_entra_en_las_24_h(client, closed, freeze):

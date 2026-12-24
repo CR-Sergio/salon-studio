@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { Tiers } from "@/components/Tiers";
+import { Workers } from "@/components/Workers";
 import { usePortal } from "@/components/PortalContext";
 import {
   api, CATEGORY_LABEL, CHARGE_UNIT_LABEL,
@@ -19,11 +20,12 @@ const TABS = [
   { id: "descuentos", label: "Descuentos y cupones", icon: "loyalty" },
   { id: "aforo", label: "Aforo y extras", icon: "groups" },
   { id: "impuestos", label: "Impuestos y recargos", icon: "receipt_long" },
+  { id: "invitados", label: "Invitados y recepción", icon: "how_to_reg" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
 export default function RulesPage() {
-  const { isAdmin } = usePortal();
+  const { isAdmin, hasModule } = usePortal();
   const [saved, setSaved] = useState<BusinessRules | null>(null);
   const [rules, setRules] = useState<BusinessRules | null>(null);
   const [tab, setTab] = useState<Tab>("pagos");
@@ -233,6 +235,27 @@ export default function RulesPage() {
               onChange={(custom, excluded) => setRules({ ...rules, custom_holidays: custom, excluded_legal_holidays: excluded })}
             />
           </div>
+        )}
+
+        {tab === "invitados" && (
+          <>
+            <section className={card} aria-label="Listas de invitados">
+              <h2 className="text-xl font-bold">Listas de invitados</h2>
+              <p className="mb-4 text-on-surface-variant">Se revisan al subir el Excel y al editar una fila. Las filas que ya existen no cambian.</p>
+              <div className="max-w-xs">
+                <label className="block space-y-1">
+                  <span className="text-label text-on-surface-variant">Máximo de pases por invitación</span>
+                  <input type="number" min={1} max={20} value={rules.max_party_size || ""} onChange={(e) => set("max_party_size", Number(e.target.value))} aria-describedby="max-pases" className={`${inputCls} h-11 text-lg font-semibold`} />
+                  <span id="max-pases" className="block text-label font-normal text-on-surface-variant">De 1 a 20.</span>
+                </label>
+              </div>
+              <label className="mt-4 flex items-start gap-2">
+                <input type="checkbox" className="mt-0.5 h-5 w-5 accent-gold" checked={rules.warn_over_capacity} onChange={(e) => set("warn_over_capacity", e.target.checked)} />
+                Avisar al subir la lista si trae más personas que el aforo contratado
+              </label>
+            </section>
+            {isAdmin && hasModule("CHECKIN_QR") && <Workers />}
+          </>
         )}
       </fieldset>
 

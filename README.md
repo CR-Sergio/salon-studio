@@ -18,7 +18,7 @@ Esta página dice **qué hay que crear para que la app funcione al 100 % con cli
 | Vista previa con IA | Corre en la GPU local: unos 34 min por imagen en la GTX 1660. La mejora de calidad está en pausa | GPU con 24 GB o más, propia o rentada (§6) |
 | Cobros | El vendedor registra a mano los pagos recibidos | Pasarela de pago: falta decidir cuál y programarla (§9) |
 | Croquis 2D de mesas | Funciona completo en el portal, a la escala del recinto | Capturar el largo y ancho de cada recinto en Recintos |
-| Pase QR en la puerta | Funciona, también sin internet, en la app de recepción (`apps/mobile`). Se probó en el navegador, no en un teléfono | Generar la app para Android y iPhone, y publicarla (§9) |
+| Pase QR en la puerta | Funciona, también sin internet, en la app de recepción (`apps/mobile`). El administrador da de alta a los trabajadores de la puerta en Reglas de negocio. Se probó en el navegador, no en un teléfono | Generar la app para Android y iPhone, y publicarla (§9) |
 
 ## 2. Lista de cuentas por crear
 
