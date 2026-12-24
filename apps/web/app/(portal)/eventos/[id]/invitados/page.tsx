@@ -6,7 +6,7 @@ import { EventDetailsForm } from "@/components/EventDetailsForm";
 import { EventFinished } from "@/components/EventFinished";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, type EventDetails, type EventSummary, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
+import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, rsvpNow, type EventDetails, type EventSummary, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
 import { plural, shortDate } from "@/lib/format";
 
 // B03 · Lista de invitados y RSVP (Op §2.4; SPRINT11_DISENO §6.1). Importa el .xlsx (nombre, teléfono, grupo, mesa y pases;
@@ -14,7 +14,7 @@ import { plural, shortDate } from "@/lib/format";
 // Q6: sin plantilla para descargar, sin alta manual y sin borrado de invitados (no están en los documentos).
 const ERROR_LABEL: Record<string, string> = {
   REQUIRED: "falta el dato", BAD_PHONE: "teléfono no válido", DUPLICATE_IN_FILE: "teléfono repetido en el archivo",
-  DUPLICATE_IN_EVENT: "teléfono que ya está en el evento", BAD_TABLE: "mesa no válida", BAD_PARTY_SIZE: "pases de 1 a 20",
+  DUPLICATE_IN_EVENT: "teléfono que ya está en el evento", BAD_TABLE: "mesa no válida", BAD_PARTY_SIZE: "número de pases no válido",
   TOO_LONG: "texto demasiado largo", BAD_FILE: "no es un archivo .xlsx válido", EMPTY: "el archivo no trae invitados",
   FILE_TOO_LARGE: "el archivo es demasiado grande",
 };
@@ -32,6 +32,9 @@ export default function GuestsPage() {
   const [details, setDetails] = useState<EventDetails | null>(null);
   const [event, setEvent] = useState<EventSummary | null>(null);
   const [importErrors, setImportErrors] = useState<ImportErrorRow[]>([]);
+  const [maxParty, setMaxParty] = useState<number>();
+  const [overCapacity, setOverCapacity] = useState<{ people: number; limit: number } | null>(null);
+  const [moved, setMoved] = useState<GuestRow | null>(null); // cambió de mesa y su pase dice la anterior
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,12 +62,12 @@ export default function GuestsPage() {
   }
 
   const open = event?.status === "CONFIRMED";
-  const people = (s?: RsvpStatus) => guests.filter((g) => !s || g.rsvp_status === s).reduce((a, g) => a + g.party_size, 0);
+  const people = (s?: RsvpStatus) => guests.filter((g) => !s || rsvpNow(g) === s).reduce((a, g) => a + g.party_size, 0);
   const groups = useMemo(() => [...new Set(guests.map((g) => g.group_name).filter(Boolean))] as string[], [guests]);
   const menu = details?.menu_options ?? [];
   const dishTotals = menu.map((m) => ({ ...m, count: guests.filter((g) => g.rsvp_status === "CONFIRMED").reduce((a, g) => a + (g.menu_counts[m.code] ?? 0), 0) }));
   const shown = guests.filter((g) =>
-    (!status || g.rsvp_status === status) && (!group || g.group_name === group) &&
+    (!status || rsvpNow(g) === status) && (!group || g.group_name === group) &&
     (flag !== "allergies" || !!g.allergies) && (flag !== "chair" || g.needs_high_chair) && (flag !== "no_table" || needsTable(g)) &&
     (!q || `${g.first_name} ${g.phone} ${g.group_name ?? ""} ${g.table_number ?? ""}`.toLowerCase().includes(q.toLowerCase())));
 
@@ -72,16 +75,19 @@ export default function GuestsPage() {
     setBusy(true);
     setError("");
     setNotice("");
+    setOverCapacity(null);
     setImportErrors([]);
     const body = new FormData();
     body.append("file", file);
     try {
-      const r = await api<{ imported: number }>(`/events/${id}/guests/import`, { method: "POST", body });
+      const r = await api<{ imported: number; over_capacity: { people: number; limit: number } | null }>(`/events/${id}/guests/import`, { method: "POST", body });
       setNotice(`Se ${r.imported === 1 ? "importó" : "importaron"} ${plural(r.imported, "fila", "filas")}.`);
+      setOverCapacity(r.over_capacity);
       load();
     } catch (e) {
-      const errors = (e instanceof ApiError && (e.detail as { errors?: ImportErrorRow[] })?.errors) || [];
-      setImportErrors(errors);
+      const detail = (e instanceof ApiError ? e.detail : null) as { errors?: ImportErrorRow[]; max_party_size?: number } | null;
+      setImportErrors(detail?.errors ?? []);
+      setMaxParty(detail?.max_party_size);
       setError(e instanceof ApiError ? e.message : "No se pudo importar");
     } finally {
       setBusy(false);
@@ -98,6 +104,21 @@ export default function GuestsPage() {
       setTimeout(load, 2000);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudieron enviar las invitaciones");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendPass(g: GuestRow) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/events/${id}/guests/${g.id}/pass`, { method: "POST" });
+      setMoved(null);
+      setNotice(`El pase de ${g.first_name} salió con la mesa ${g.table_number}.`);
+      load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "No se pudo reenviar el pase");
     } finally {
       setBusy(false);
     }
@@ -133,12 +154,26 @@ export default function GuestsPage() {
 
       {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {overCapacity && (
+        <p role="alert" className="rounded-control bg-gold-soft px-3 py-2 text-gold-ink">
+          La lista suma {overCapacity.people} personas y el aforo contratado, con su tolerancia, es de {overCapacity.limit}. La lista se guardó completa.
+        </p>
+      )}
+      {moved && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-gold-soft px-3 py-2 text-gold-ink">
+          <p>{moved.first_name} ahora está en la mesa {moved.table_number}, pero su pase dice otra mesa. El pase sigue sirviendo para entrar; reenviarlo es opcional y usa un mensaje de WhatsApp.</p>
+          <span className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => resendPass(moved)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">Reenviar pase</button>
+            <button type="button" onClick={() => setMoved(null)} className="rounded-control border border-gold-ink px-3 py-1 font-semibold">Ahora no</button>
+          </span>
+        </div>
+      )}
       {importErrors.length > 0 && (
         <section aria-label="Errores del archivo" className="rounded-card border border-error/40 bg-surface p-4">
           <p className="font-semibold text-error">No se guardó nada. Corrige estas filas y vuelve a subir el archivo:</p>
           <ul className="mt-2 list-disc pl-6 text-on-surface">
             {importErrors.map((x, i) => (
-              <li key={i}>{x.row > 0 ? `Fila ${x.row}` : "Archivo"} · {x.field}: {ERROR_LABEL[x.code] ?? x.code}</li>
+              <li key={i}>{x.row > 0 ? `Fila ${x.row}` : "Archivo"} · {x.field}: {x.code === "BAD_PARTY_SIZE" && maxParty ? `pases de 1 a ${maxParty}` : ERROR_LABEL[x.code] ?? x.code}</li>
             ))}
           </ul>
         </section>
@@ -195,7 +230,7 @@ export default function GuestsPage() {
             <div role="group" aria-label="Estado RSVP" className="flex flex-wrap gap-1">
               {(["", "CONFIRMED", "PENDING", "DECLINED"] as const).map((s) => (
                 <button key={s || "todos"} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={chip(status === s)}>
-                  {s ? RSVP_LABEL[s] : "Todos"} ({guests.filter((g) => !s || g.rsvp_status === s).length})
+                  {s ? RSVP_LABEL[s] : "Todos"} ({guests.filter((g) => !s || rsvpNow(g) === s).length})
                 </button>
               ))}
             </div>
@@ -230,12 +265,12 @@ export default function GuestsPage() {
             {shown.map((g) => (
               <tr key={g.id} data-testid="guest-row">
                 <td className="min-w-40 py-3 pl-4 pr-3">
-                  <p className={`font-semibold ${g.rsvp_status === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
+                  <p className={`font-semibold ${rsvpNow(g) === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
                   <p className="text-label font-normal text-on-surface-variant">{g.phone}</p>
                 </td>
                 <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
                 <td className="px-3 py-3">{g.party_size}</td>
-                <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[g.rsvp_status]}`}>{RSVP_LABEL[g.rsvp_status]}</span></td>
+                <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[rsvpNow(g)]}`}>{rsvpNow(g) === g.rsvp_status ? RSVP_LABEL[g.rsvp_status] : "Confirmado en la puerta"}</span></td>
                 <td className="px-3 py-3">
                   {Object.keys(g.menu_counts).length ? (
                     menu.filter((m) => g.menu_counts[m.code]).map((m) => <p key={m.code}>{m.name} ×{g.menu_counts[m.code]}</p>)
@@ -266,7 +301,9 @@ export default function GuestsPage() {
 
       <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)} onStale={edit}
         onSaved={(g) => {
+          const before = guests.find((x) => x.id === g.id);
           setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
+          setMoved(g.pass_outdated && g.table_number !== before?.table_number ? g : null);
           // Q25: confirmar a mano manda el pase por WhatsApp; si no sale, B01 lo marca "sin pase enviado"
           if (g.pass_not_sent) setError(`${g.first_name} quedó confirmada, pero su pase no salió por WhatsApp: ${PASS_NOT_SENT_LABEL[g.pass_not_sent] ?? "inténtalo desde el panel"}. Reenvíalo desde el panel del evento.`);
           else if (g.pass_not_sent === null) setNotice(`${g.first_name} quedó confirmada y su pase salió por WhatsApp.`);

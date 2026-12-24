@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Brand } from "@/components/Brand";
-import { api, type User } from "@/lib/api";
+import { api, session, type User } from "@/lib/api";
 
 // Sin mockup de Stitch: se arma con los tokens de docs/IDENTIDAD_VISUAL.md
 export default function LoginPage() {
@@ -32,6 +32,12 @@ export default function LoginPage() {
         return;
       }
       const me = await api<User>("/auth/me");
+      if (me.role === "WORKER") {
+        await session.logout();
+        setError("Esta cuenta es para la app de recepción. Entra con ella en el iPad o teléfono de la puerta.");
+        setBusy(false);
+        return;
+      }
       router.replace(me.role === "PLATFORM_OWNER" ? "/plataforma" : me.role === "HOST" ? "/eventos" : "/dashboard"); // DEC: panel propio, separado del salón
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar sesión");

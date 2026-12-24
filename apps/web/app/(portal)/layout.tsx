@@ -51,6 +51,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     api<User>("/auth/me")
       .then((me) => {
         if (me.role === "PLATFORM_OWNER") return router.replace("/plataforma");
+        if (me.role === "WORKER") return session.logout().then(() => router.replace("/login")); // su lugar es la app de recepción
         show(me);
         if (me.role !== "HOST") reloadLocations(); // los recintos son del salón: al anfitrión le contesta 403
       })
