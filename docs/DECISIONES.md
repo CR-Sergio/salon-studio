@@ -563,15 +563,16 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 | Un usuario «trabajador» que lea los QR y solo haga cosas del evento de ese día | Rol `WORKER`. Lo crea el administrador del salón en Reglas de negocio, pestaña «Invitados y recepción». Solo entra a la app de recepción y solo ve el evento de hoy y el de la noche anterior, porque la fiesta pasa de medianoche. Todo lo demás le contesta 403 | `tests/test_trabajador_y_anular.py`, `apps/web/e2e/sprint12.spec.ts` |
 | Un botón para anular una entrada | En el resultado del escaneo y en la lista, con confirmación y también sin internet. La entrada no se borra: guarda quién la anuló y cuándo, y deja de contar en la puerta, B01, A10 y la encuesta | `app/arrivals.py` (`COUNTS`), `store.test.mts` |
 | Tiene que funcionar sin internet | Sigue Q19: con dos teléfonos sin red una fila puede entrar de más; se registra y B01 lo avisa | `tests/test_door.py` |
-| Si cambia la mesa después de mandar el pase: el día del evento se deja así; antes, cambia en el sistema y reenviarlo es opcional | B03 lo ofrece al guardar y B01 lista los pases con la mesa anterior, uno por uno o todos. Reenviar usa un mensaje del plan | `pass_outdated` en `app/routers/events.py` |
+| Si cambia la mesa después de mandar el pase: el día del evento se deja así; antes, cambia en el sistema y reenviarlo es opcional | B03 lo ofrece al guardar y B01 lista los pases con la mesa anterior, uno por uno o todos. Reenviar manda solo la imagen y usa un mensaje del plan | `pass_outdated` en `app/routers/events.py` |
 | Quien entra a mano sin haber confirmado cuenta como confirmado | Cuenta en B01, B03, A10, la encuesta y la app. Se calcula con las entradas, así que anularla lo regresa a su respuesta. No gana pase ni platillo | `arrivals.attending` |
 | Lo específico del negocio lo pone el administrador de ese salón | Q18: máximo de pases por invitación, de 1 a 20. Q23: aviso al importar si la lista pasa del aforo contratado más la tolerancia; se puede apagar y nunca bloquea | `max_party_size` y `warn_over_capacity` en `BUSINESS_RULES` |
 
 **Elegido al construir, para revisión de MrM:**
 - Los trabajadores no ocupan usuarios del plan. Hay un tope de 50 por salón.
 - Cambiar el correo o la contraseña de un trabajador saca a los iPads que usan esa cuenta. Cerrar sesión en uno no saca a los demás.
-- Un iPad que se quedó sin red puede entregar sus entradas hasta 7 días después, aunque el trabajador ya no vea ese evento.
-- Un trabajador puede anular también las entradas que registró otra puerta.
+- Un iPad que se quedó sin red puede entregar sus entradas hasta 7 días después. El trabajador ya no ve la lista de ese evento y solo puede anular lo que él registró.
+- Mientras ve el evento, un trabajador puede anular también las entradas que registró otra puerta.
+- Quien declinó y de todos modos entró vuelve a ocupar su lugar en la mesa: cuenta en el croquis y en «sin mesa».
 - Los módulos contratados los sigue cambiando el dueño de la plataforma, no el salón.
 
 ## Demo privada con túnel de Cloudflare (23/12/2026) · pedida por MrM

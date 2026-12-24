@@ -46,7 +46,7 @@ Todo lo que mueve mesas o personas toma los candados en el mismo orden: croquis,
 
 ## 5. Puerta (D01-D03)
 
-**Quién entra.** ADMIN, SALES y el trabajador (`WORKER`), que solo ve el evento de hoy y el de anoche (`events_visible_to`). El trabajador no entra al portal web. Sus entradas pendientes se reciben hasta 7 días después (`UPLOAD_DAYS`).
+**Quién entra.** ADMIN, SALES y el trabajador (`WORKER`), que solo ve el evento de hoy y el de anoche (`events_visible_to`). El trabajador no entra al portal web. Sus entradas pendientes se reciben hasta 7 días después (`UPLOAD_DAYS`), sin devolverle la lista (`door: null`) y sin dejarle anular lo que registraron otros.
 
 **Antes de abrir**, con red, el teléfono baja `GET /events/{id}/door`: la llave pública del salón, las filas con su mesa y platillo, el hash del pase de las confirmadas y las entradas que ya hubo.
 

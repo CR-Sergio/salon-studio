@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app import arrivals, clock, modules, passes
 from app.db import get_db
 from app.models import CheckIn, Event, EventDetails, EventStatus, EventTable, Guest, Invitation, Module, RsvpStatus, Tenant, User
-from app.routers.events import _event, _event_out
+from app.routers.events import _event, _event_out, events_visible_to
 from app.routers.guest_tools import counts_text, share_event
 from app.schemas import CheckInsIn
 from app.security import door_user
@@ -59,6 +59,8 @@ def get_door(event_id: uuid.UUID, user: User = Depends(door_user), db: Session =
 @router.post("/{event_id}/check-ins", summary="Registra y anula las entradas que el teléfono tenía en cola y regresa la lista al día")
 def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(door_user), db: Session = Depends(get_db)):
     event = share_event(db, _event(db, user, event_id, worker_days=UPLOAD_DAYS).id)
+    # quien solo entrega lo que su iPad guardó no vuelve a ver la lista ni anula lo que registraron otros
+    open_door = event.id in set(db.scalars(events_visible_to(db, user)))
     wanted = {e.guest_id for e in [*body.entries, *body.voids]}
     # FOR UPDATE, como apply_tap: un "No podré asistir" queda antes o después de la primera entrada, nunca en medio (Q20)
     guests = set(db.scalars(select(Guest.id).where(Guest.event_id == event.id, Guest.id.in_(wanted)).order_by(Guest.id).with_for_update(key_share=True)))
@@ -79,6 +81,6 @@ def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(d
         results.append({"id": str(e.id), "status": "REJECTED" if reason else "SAVED", "reason": reason})
     for v in body.voids:  # después de las entradas: una puede llegar anulada desde el teléfono. Los dos ids: el que se repitió se guardó con el derivado
         db.execute(update(CheckIn).where(CheckIn.id.in_((v.id, uuid.uuid5(v.id, str(v.guest_id)))), CheckIn.guest_id == v.guest_id,
-                                         CheckIn.event_id == event.id, arrivals.COUNTS).values(voided_at=now, voided_by=user.id))
+                                         CheckIn.event_id == event.id, arrivals.COUNTS, *(() if open_door else (CheckIn.user_id == user.id,))).values(voided_at=now, voided_by=user.id))
     db.commit()
-    return {"results": results, "voided": [str(v.id) for v in body.voids], "door": _door(db, event)}
+    return {"results": results, "voided": [str(v.id) for v in body.voids], "door": _door(db, event) if open_door else None}

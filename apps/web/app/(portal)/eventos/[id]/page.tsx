@@ -14,6 +14,9 @@ import { plural, dateTime, shortDate, time } from "@/lib/format";
 const POLL_MS = 5000;
 const BAR = ["bg-navy", "bg-gold", "bg-success", "bg-gold-soft", "bg-on-surface-variant"];
 
+// Motivos por los que tampoco saldrían los demás pases
+const STOPS_ALL = new Set(["QUOTA_EXCEEDED", "NO_CHANNEL", "MODULE_NOT_ENABLED", "BROKER_UNAVAILABLE"]);
+
 const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
 export default function EventPanelPage() {
@@ -37,16 +40,17 @@ export default function EventPanelPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  async function resend(guestId: string): Promise<boolean> {
+  /** null si salió; si no, el código del motivo. */
+  async function resend(guestId: string): Promise<string | null> {
     setResent((r) => ({ ...r, [guestId]: "Enviando…" }));
     try {
       await api(`/events/${id}/guests/${guestId}/pass`, { method: "POST" });
       setResent((r) => ({ ...r, [guestId]: "" }));
       load();
-      return true;
+      return null;
     } catch (e) {
       setResent((r) => ({ ...r, [guestId]: e instanceof ApiError ? e.message : "No se pudo reenviar el pase" }));
-      return false;
+      return (e instanceof ApiError && e.code) || "NOT_SENT";
     }
   }
 
@@ -54,7 +58,7 @@ export default function EventPanelPage() {
     const n = plural(passes.length, "pase", "pases");
     if (!(await confirm({ title: "Reenviar pases", message: `Se ${passes.length === 1 ? "manda" : "mandan"} ${n} por WhatsApp con la mesa nueva. Cada uno usa un mensaje de tu plan.`, confirmLabel: `Reenviar ${n}` }))) return;
     setResending(true);
-    for (const p of passes) if (!(await resend(p.guest_id))) break; // sin cupo o sin canal, los demás fallarían igual
+    for (const p of passes) if (STOPS_ALL.has((await resend(p.guest_id)) ?? "")) break;
     setResending(false);
   }
 
@@ -202,7 +206,7 @@ export default function EventPanelPage() {
             <ul className="mt-3 divide-y divide-outline/60">
               {s.outdated_passes.map((g) => (
                 <li key={g.guest_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-on-surface" data-testid="b01-mesa-anterior">
-                  <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice mesa {g.pass_table}, ahora es la {g.table_number}</span></span>
+                  <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice {g.pass_table ? `mesa ${g.pass_table}` : "«Mesa por asignar»"}, ahora es la {g.table_number}</span></span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
                     <button type="button" disabled={resending} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}

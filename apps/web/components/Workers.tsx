@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, ApiError } from "@/lib/api";
 import { useConfirm } from "./ConfirmDialog";
 import { inputCls } from "./LeadForm";
 
 type Worker = { id: string; full_name: string; email: string };
 const reason = (e: unknown) => (e instanceof Error ? e.message : "No se pudo guardar. Inténtalo de nuevo.");
+
+const focusOnOpen = (el: HTMLInputElement | null) => el?.focus();
 
 // MrM 24/12/2026: cuentas para el iPad de la puerta. Las administra el salón y se guardan al momento, como los cupones.
 export function Workers() {
@@ -30,11 +32,18 @@ export function Workers() {
       return true;
     } catch (e) {
       setError(reason(e));
+      if (e instanceof ApiError && e.status === 404) await load(); // otra persona ya lo quitó
       return false;
     } finally {
       setBusy(false);
     }
   }
+
+  const list = useRef<HTMLUListElement>(null);
+  const close = (w: Worker) => {
+    setEditing(null);
+    requestAnimationFrame(() => document.getElementById(`editar-${w.id}`)?.focus());
+  };
 
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -45,19 +54,22 @@ export function Workers() {
 
   async function update(e: React.FormEvent<HTMLFormElement>, w: Worker) {
     e.preventDefault();
-    const { password, ...rest } = Object.fromEntries(new FormData(e.currentTarget));
-    if (await run("PATCH", `/${w.id}`, "Trabajador guardado.", { ...rest, ...(password && { password }) })) setEditing(null);
+    const form = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
+    // solo lo que cambió: lo demás pudo cambiarlo otra persona mientras tanto
+    const body = Object.fromEntries(Object.entries(form).filter(([k, v]) => v.trim() && v !== w[k as keyof Worker]));
+    if (!Object.keys(body).length || (await run("PATCH", `/${w.id}`, "Trabajador guardado.", body))) close(w);
   }
 
   async function remove(w: Worker) {
     if (await confirm({ title: "Quitar trabajador", message: `${w.full_name} ya no podrá entrar a la app de recepción. Las entradas que registró se conservan.`, confirmLabel: "Quitar" }))
       await run("DELETE", `/${w.id}`, `${w.full_name} ya no tiene acceso.`);
+    list.current?.focus();
   }
 
   const fields = (w?: Worker) => (
     <>
       <label className="space-y-1"><span className="text-label text-on-surface-variant">Nombre</span>
-        <input name="full_name" required maxLength={200} defaultValue={w?.full_name} className={inputCls} /></label>
+        <input name="full_name" ref={w && focusOnOpen} required pattern=".*\S.*" title="Escribe un nombre" maxLength={200} defaultValue={w?.full_name} className={inputCls} /></label>
       <label className="space-y-1"><span className="text-label text-on-surface-variant">Correo para entrar</span>
         <input name="email" type="email" required maxLength={255} defaultValue={w?.email} autoComplete="off" className={inputCls} /></label>
       <label className="space-y-1"><span className="text-label text-on-surface-variant">{w ? "Contraseña nueva (opcional)" : "Contraseña (mínimo 8)"}</span>
@@ -72,7 +84,7 @@ export function Workers() {
       <p className="mb-4 text-on-surface-variant">Cuentas para el iPad o teléfono de la puerta. Solo ven el evento del día (y el de la noche anterior), leen los pases y registran o anulan entradas. No ocupan usuarios de tu plan.</p>
       {error && <p role="alert" className="mb-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {notice && <p role="status" className="mb-3 rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
-      <ul className="space-y-2">
+      <ul ref={list} tabIndex={-1} aria-label="Trabajadores" className="space-y-2 outline-none">
         {workers?.map((w) => (
           <li key={w.id} data-testid="trabajador" className="rounded-control border border-outline/70 p-3">
             {editing === w.id ? (
@@ -81,7 +93,7 @@ export function Workers() {
                 <p className="text-label font-normal text-on-surface-variant md:col-span-3">Si cambias el correo o la contraseña, hay que volver a entrar en los iPads que usan esta cuenta.</p>
                 <div className="flex gap-2 md:col-span-3">
                   <button type="submit" disabled={busy} className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">Guardar trabajador</button>
-                  <button type="button" onClick={() => setEditing(null)} className={button}>Cancelar</button>
+                  <button type="button" onClick={() => close(w)} className={button}>Cancelar</button>
                 </div>
               </form>
             ) : (
@@ -91,7 +103,7 @@ export function Workers() {
                   <p className="break-all text-label font-normal text-on-surface-variant">{w.email}</p>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setEditing(w.id)} aria-label={`Editar a ${w.full_name}`} className={button}>Editar</button>
+                  <button type="button" id={`editar-${w.id}`} onClick={() => setEditing(w.id)} aria-label={`Editar a ${w.full_name}`} className={button}>Editar</button>
                   <button type="button" disabled={busy} onClick={() => remove(w)} aria-label={`Quitar a ${w.full_name}`} className={`${button} text-error`}>Quitar</button>
                 </div>
               </div>

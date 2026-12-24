@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EventDetailsForm } from "@/components/EventDetailsForm";
 import { EventFinished } from "@/components/EventFinished";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
@@ -23,7 +23,7 @@ const STATUS_CLS: Record<RsvpStatus, string> = {
 };
 type Flag = "" | "allergies" | "chair" | "no_table";
 
-const needsTable = (g: GuestRow) => g.table_number === null && g.rsvp_status !== "DECLINED";
+const needsTable = (g: GuestRow) => g.table_number === null && rsvpNow(g) !== "DECLINED";
 
 export default function GuestsPage() {
   const { id } = useParams<{ id: string }>();
@@ -43,6 +43,11 @@ export default function GuestsPage() {
   const [status, setStatus] = useState<RsvpStatus | "">("");
   const [group, setGroup] = useState("");
   const [flag, setFlag] = useState<Flag>("");
+
+  const notices = useRef<HTMLDivElement>(null);
+  useEffect(() => { // salen arriba de la tabla: quien guardó una fila de más abajo no los vería
+    if (notice || error || moved || overCapacity || importErrors.length) notices.current?.scrollIntoView({ block: "nearest" });
+  }, [notice, error, moved, overCapacity, importErrors]);
 
   const load = useCallback(() => {
     api<GuestRow[]>(`/events/${id}/guests`, { cache: "no-store" }).then(setGuests).catch(() => setGuests([]));
@@ -152,6 +157,7 @@ export default function GuestsPage() {
       </div>
       {event && <EventFinished event={event} />}
 
+      <div ref={notices} className="scroll-mt-4 space-y-3 empty:hidden">
       {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {overCapacity && (
@@ -178,6 +184,7 @@ export default function GuestsPage() {
           </ul>
         </section>
       )}
+      </div>
 
       {details && open && (
         <details open={!details.configured} className="rounded-card border border-outline bg-surface p-5 shadow-card">
@@ -301,6 +308,8 @@ export default function GuestsPage() {
 
       <GuestEditDialog eventId={id} guest={editing} menu={menu} onClose={() => setEditing(null)} onStale={edit}
         onSaved={(g) => {
+          setNotice("");
+          setError("");
           const before = guests.find((x) => x.id === g.id);
           setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
           setMoved(g.pass_outdated && g.table_number !== before?.table_number ? g : null);

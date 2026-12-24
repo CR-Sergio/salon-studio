@@ -64,7 +64,7 @@ function Row({ a, zone, onManual }: { a: Arrival; zone: string; onManual: (a: Ar
       </View>
       {last && <T size={14} color={C.ok}>Última entrada {timeIn(zone, last.entered_at)} · {last.gate} · {last.method === "QR" ? "QR" : "manual"}{pending ? " · por sincronizar" : ""}</T>}
       {remaining > 0 && <Button label="Registrar entrada manual" name={`Registrar entrada manual de ${guest.name}`} icon="how-to-reg" onPress={() => onManual(a)} />}
-      {last && <VoidButton key={last.id} guest={guest} entry={last} label="Anular última entrada" tone="light" />}
+      {last && <VoidButton key={last.id} guest={guest} entry={last} zone={zone} label="Anular última entrada" tone="light" />}
     </View>
   );
 }

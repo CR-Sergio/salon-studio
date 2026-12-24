@@ -31,6 +31,7 @@ export interface State {
   rejected: Rejected[];
   connection: Connection;
   refusal: string;
+  voidFailed: boolean; // la última anulación no cupo en el teléfono
   stuck: string; // por qué el salón no recibe entradas de un evento que no está abierto
   lastSync: string | null;
 }
@@ -53,7 +54,7 @@ const KEEP_DAYS = 3;
 const FRESH_MS = 1_500; // lo que se espera al servidor antes de dejar pasar a alguien
 const MUTE_MS = 5_000; // y si no contestó, lo que se tarda en volver a esperarlo: la fila no paga la espera en cada toque
 const STALE: Reply = { status: -1, body: null }; // contestó a una sesión que ya no es la de este teléfono
-const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", stuck: "", lastSync: null };
+const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: false, stuck: "", lastSync: null };
 
 const parse = <T>(text: string | null, fallback: T): T => (text === null ? fallback : (JSON.parse(text) as T));
 const message = (body: unknown, fallback: string) => {
@@ -179,7 +180,7 @@ export function createStore(ports: Ports) {
       const refusal = reply.status >= 400 && reply.status < 500 && reply.status !== 401 && reply.status !== 429;
       if (refusal && eventId !== state.door?.event.id) { put({ stuck: message(reply.body, "El salón no las aceptó") }); return "REFUSED"; }
       if (!heard(reply)) return refusal ? "REFUSED" : "DOWN";
-      const { results, voided, door } = reply.body as { results: { id: string; status: "SAVED" | "REJECTED"; reason: string | null }[]; voided: string[]; door: Door };
+      const { results, voided, door } = reply.body as { results: { id: string; status: "SAVED" | "REJECTED"; reason: string | null }[]; voided: string[]; door: Door | null };
       const answered = new Map(results.map((r) => [r.id, r]));
       const done = new Set(voided);
       if (!batch.some((e) => answered.has(e.id)) && !voids.some((v) => done.has(v.id))) return "REFUSED";
@@ -188,7 +189,7 @@ export function createStore(ports: Ports) {
         entry, reason: answered.get(entry.id)!.reason ?? "", name: guests?.find((g) => g.id === entry.guest_id)?.name ?? "",
       }));
       if (session !== token) return "DOWN";
-      await received(door, askedAt); // primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
+      if (door) await received(door, askedAt); // null: ese evento ya no le toca a esta cuenta. Primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
       if (session !== token) return "DOWN";
       put({ queue: state.queue.filter((e) => !answered.has(e.id)), voids: state.voids.filter((v) => !(voids.includes(v) && done.has(v.id))), rejected: [...state.rejected, ...refused] });
       await write(queueRow);
@@ -323,14 +324,14 @@ export function createStore(ports: Ports) {
     async annul(guestId: string, entryId: string): Promise<boolean> {
       if (!state.door || state.voids.some((v) => v.id === entryId && v.guest_id === guestId)) return true;
       const gone: QueuedVoid = { id: entryId, event_id: state.door.event.id, guest_id: guestId };
-      put({ voids: [...state.voids, gone] });
+      put({ voids: [...state.voids, gone], voidFailed: false });
       try {
         await write(queueRow);
       } catch {
-        put({ voids: state.voids.filter((v) => v !== gone) });
+        put({ voids: state.voids.filter((v) => v !== gone), voidFailed: true });
         return false;
       }
-      void store.sync();
+      void (running ?? Promise.resolve()).then(() => store.sync()); // la que ya corría pudo salir sin ella
       return true;
     },
 
@@ -343,9 +344,10 @@ export function createStore(ports: Ports) {
     /** Un código leído por la cámara. null: la puerta se cerró mientras se revisaba. */
     async scanned(text: string): Promise<Outcome | null> {
       const look = () => state.door && scan(state.door, list(), text);
-      const first = look(); // quien acaba de confirmar todavía no está en la lista del teléfono
-      if (first?.kind === "VALID" || (first?.kind === "INVALID" && first.reason === "NOT_CONFIRMED")) await store.refresh();
+      const first = look(); // la otra puerta pudo registrar o anular, y quien acaba de confirmar no está en la lista del teléfono
+      if (first?.kind === "VALID" || first?.kind === "USED" || (first?.kind === "INVALID" && first.reason === "NOT_CONFIRMED")) await store.refresh();
       const seen = look();
+      if (seen?.kind === "INVALID" && seen.reason === "NOT_CONFIRMED" && state.door?.event.status === "CANCELLED") return { kind: "CLOSED" };
       if (!seen || seen.kind === "INVALID") return seen;
       const { guest } = seen.arrival;
       if (seen.kind === "USED") return { kind: "USED", guestId: guest.id };

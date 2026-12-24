@@ -74,17 +74,18 @@ class UserOut(BaseModel):
     role: UserRole
 
 
+WorkerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), AfterValidator(_no_nul)]
 WorkerPassword = Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]
 
 
 class WorkerIn(BaseModel):
-    full_name: PlainText = Field(min_length=1, max_length=200)
+    full_name: WorkerName
     email: EmailStr = Field(max_length=320)
     password: WorkerPassword
 
 
 class WorkerPatch(BaseModel):
-    full_name: PlainText | None = Field(default=None, min_length=1, max_length=200)
+    full_name: WorkerName | None = None
     email: EmailStr | None = Field(default=None, max_length=320)
     password: WorkerPassword | None = None
 

@@ -1,14 +1,19 @@
 """Respuestas de MrM del 24/12/2026: usuario trabajador, anular entradas, mesa del pase enviado, entrar cuenta como confirmado y reglas de invitados."""
+import threading
+import time
 import uuid
 from datetime import timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from app import clock
+from app import clock, event_tables
 from app.db import engine
-from app.models import CheckIn, Event, Guest, Invitation, User, UserRole
-from app.routers import guest_tools
+from app.main import app as api
+from app.models import CheckIn, Event, Guest, Invitation, Location, RsvpStatus, UserRole
+from app.routers import guest_tools, users
+from app.routers.survey_tools import _surveyed_guests
 from tests.test_door import DEVICE, gate, guest_of, statuses  # noqa: F401
 from tests.test_guest_import import xlsx
 from tests.test_migrations import _cfg, command
@@ -48,10 +53,15 @@ def test_el_trabajador_solo_ve_el_evento_de_hoy_y_el_de_anoche(client, gate, wor
     assert seen == [(gate["ev"].event_date + timedelta(days=d)).isoformat() for d in (-1, 0)]
 
 
-def test_lo_que_quedo_en_un_ipad_sin_red_se_entrega_dias_despues(client, gate, worker, monkeypatch):  # noqa: F811
+def test_lo_que_quedo_en_un_ipad_sin_red_se_entrega_dias_despues(client, gate, worker, monkeypatch, db):  # noqa: F811
     monkeypatch.setattr(clock, "now_utc", lambda: gate["now"] + timedelta(days=5))
     assert gate["door"](worker["h"]).status_code == 404
-    assert statuses(gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"])) == [("SAVED", None)]
+    mine, others = gate["entry"](gate["lopez"]), gate["entry"](gate["mateo"])
+    gate["sync"](others)
+    r = gate["sync"](mine, h=worker["h"])
+    assert statuses(r) == [("SAVED", None)] and r.json()["door"] is None  # entregar no vuelve a abrir la lista
+    void(client, gate, mine, others, h=worker["h"])  # ni deja anular lo que registraron otros
+    assert dict(db.execute(select(CheckIn.id, CheckIn.voided_at.is_not(None))).all()) == {uuid.UUID(mine["id"]): True, uuid.UUID(others["id"]): False}
     monkeypatch.setattr(clock, "now_utc", lambda: gate["now"] + timedelta(days=9))
     assert gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"]).status_code == 404
 
@@ -87,8 +97,11 @@ def test_solo_el_administrador_de_su_salon_administra_trabajadores(client, gate,
     url = f"{WORKERS}/{worker['id']}"
     assert client.get(WORKERS, headers=other).json() == []
     assert client.patch(url, json={"full_name": "X"}, headers=other).status_code == client.delete(url, headers=other).status_code == 404
+    body = {"full_name": "X", "email": "x@salon.example", "password": "puerta2026"}
     for h in (sales, gate["host_h"], worker["h"]):
-        assert client.get(WORKERS, headers=h).status_code == 403
+        got = client.get(WORKERS, headers=h), client.post(WORKERS, json=body, headers=h), client.patch(url, json=body, headers=h), client.delete(url, headers=h)
+        assert [r.status_code for r in got] == [403] * 4
+    assert client.patch(url, json={"full_name": "  "}, headers=gate["h"]).status_code == 422
     admin_id = client.get("/api/v1/me", headers=gate["h"]).json()["id"]
     assert client.delete(f"{WORKERS}/{admin_id}", headers=gate["h"]).status_code == 404  # solo trabajadores
     r = client.post(WORKERS, json={"full_name": "Otro", "email": "PUERTA@salon.example", "password": "puerta2026"}, headers=other)
@@ -105,6 +118,36 @@ def test_cambiar_la_contrasena_saca_a_los_ipads_y_quitar_al_trabajador_conserva_
     assert client.delete(url, headers=gate["h"]).status_code == 204
     entry = db.scalar(select(CheckIn))
     assert (entry.people, entry.user_id) == (2, None)
+
+
+def test_cambiar_el_correo_tambien_saca_a_los_ipads(client, gate, worker):  # noqa: F811
+    assert client.patch(f"{WORKERS}/{worker['id']}", json={"email": "nuevo@salon.example"}, headers=gate["h"]).status_code == 200
+    assert gate["door"](worker["h"]).status_code == 401
+
+
+def test_hay_un_tope_de_trabajadores(client, gate, worker, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(users, "MAX_WORKERS", 1)
+    assert client.post(WORKERS, json={"full_name": "Otro", "email": "otro@salon.example", "password": "puerta2026"}, headers=gate["h"]).status_code == 409
+
+
+def test_quitar_a_un_trabajador_mientras_anula_no_traba_a_nadie(client, gate, worker, monkeypatch):  # noqa: F811
+    e = gate["entry"](gate["lopez"], 1)
+    gate["sync"](e, h=worker["h"])
+    find, found, out = users._worker, threading.Event(), {}
+
+    def slow(*a):
+        row = find(*a)
+        found.set()
+        time.sleep(0.6)
+        return row
+    monkeypatch.setattr(users, "_worker", slow)
+    remove = threading.Thread(target=lambda: out.update(delete=TestClient(api).delete(f"{WORKERS}/{worker['id']}", headers=gate["h"]).status_code))
+    remove.start()
+    found.wait(5)
+    body = {"device_id": DEVICE, "entries": [], "voids": [{"id": e["id"], "guest_id": e["guest_id"]}]}
+    out["void"] = TestClient(api, raise_server_exceptions=False).post(gate["base"] + "/check-ins", json=body, headers=gate["h"]).status_code
+    remove.join()
+    assert out == {"delete": 204, "void": 200}
 
 
 def test_salir_en_un_ipad_no_cierra_los_demas(client, gate, worker):  # noqa: F811
@@ -153,9 +196,14 @@ def test_anular_un_id_repetido_solo_quita_al_invitado_correcto(client, gate):  #
 def test_no_se_anula_lo_de_otro_salon(client, gate, make_user, db):  # noqa: F811
     e = gate["entry"](gate["lopez"], 1)
     gate["sync"](e)
-    _, other = make_user(role=UserRole.ADMIN)
+    user, other = make_user(role=UserRole.ADMIN)
+    place = Location(tenant_id=user.tenant_id, name="Otro")
+    db.add(place)
+    db.commit()
+    theirs = make_event(db, user.tenant_id, str(place.id))  # su evento, con la entrada ajena
     voids = [{"id": e["id"], "guest_id": e["guest_id"]}]
     assert client.post(gate["base"] + "/check-ins", json={"device_id": DEVICE, "entries": [], "voids": voids}, headers=other).status_code == 404
+    assert client.post(f"/api/v1/events/{theirs.id}/check-ins", json={"device_id": DEVICE, "entries": [], "voids": voids}, headers=other).status_code == 200
     assert db.scalar(select(CheckIn.voided_at)) is None
 
 
@@ -183,10 +231,36 @@ def test_quien_entra_sin_haber_confirmado_cuenta_como_confirmado(client, gate, d
     assert counts() == before
 
 
+def test_quien_declino_y_entro_ocupa_su_lugar_en_la_mesa(client, gate, db):  # noqa: F811
+    guest = db.get(Guest, uuid.UUID(gate["mateo"]))
+    guest.rsvp_status = RsvpStatus.DECLINED
+    db.commit()
+    without = lambda: client.get(gate["base"] + "/rsvp-summary", headers=gate["h"]).json()["people"]["without_table"]  # noqa: E731
+    before = without()
+    gate["sync"](gate["entry"](gate["mateo"], 1, method="MANUAL"))
+    assert without() == before + guest.party_size
+    guest.table_id = db.get(Guest, uuid.UUID(gate["lopez"])).table_id
+    db.commit()
+    assert event_tables.seated_people(db, uuid.UUID(gate["eid"]))[guest.table_id] == 4 + guest.party_size
+
+
+def test_la_encuesta_tambien_le_llega_a_quien_entro_sin_confirmar(client, gate, db):  # noqa: F811
+    surveyed = lambda: uuid.UUID(gate["mateo"]) in _surveyed_guests(db, db.get(Event, uuid.UUID(gate["eid"])), None)  # noqa: E731
+    row = db.get(Guest, uuid.UUID(gate["mateo"]))
+    row.phone = row.phone or "+528115550099"
+    db.commit()
+    assert not surveyed()
+    e = gate["entry"](gate["mateo"], 1, method="MANUAL")
+    gate["sync"](e)
+    assert surveyed()
+    void(client, gate, e)
+    assert not surveyed()
+
+
 # ---------- mesa del pase enviado ----------
-def sent_pass(client, gate, db):  # noqa: F811
+def sent_pass(client, gate, db, **drawn):  # noqa: F811
     inv = db.scalar(select(Invitation).where(Invitation.guest_id == uuid.UUID(gate["lopez"])))
-    guest_tools.authorize_guest_message(db, gate["tid"], {"purpose": "PASS", "invitation_id": str(inv.id), "qr_code_hash": inv.qr_code_hash})
+    guest_tools.authorize_guest_message(db, gate["tid"], {"purpose": "PASS", "invitation_id": str(inv.id), "qr_code_hash": inv.qr_code_hash, **drawn})
     db.commit()
 
 
@@ -206,6 +280,28 @@ def test_mover_de_mesa_antes_del_evento_ofrece_reenviar_y_el_dia_del_evento_no(c
     monkeypatch.setattr(clock, "now_utc", lambda: today - timedelta(days=3))
     sent_pass(client, gate, db)  # reenviado
     assert outdated() == []
+
+
+def test_vale_la_mesa_que_se_dibujo_aunque_cambie_mientras_sale_el_pase(client, gate, db, monkeypatch):  # noqa: F811
+    today = gate["now"]
+    monkeypatch.setattr(clock, "now_utc", lambda: today - timedelta(days=3))
+    client.patch(f"{gate['base']}/guests/{gate['lopez']}", json={"table_number": 5}, headers=gate["h"])
+    sent_pass(client, gate, db, pass_table=8)
+    assert [p["pass_table"] for p in client.get(gate["base"] + "/rsvp-summary", headers=gate["h"]).json()["outdated_passes"]] == [8]
+
+
+def test_reenviar_por_cambio_de_mesa_cuesta_un_mensaje(client, gate, db):  # noqa: F811
+    send = lambda: client.post(f"{gate['base']}/guests/{gate['lopez']}/pass", headers=gate["h"])  # noqa: E731
+    place = db.get(Location, db.get(Event, uuid.UUID(gate["eid"])).location_id)
+    place.lat, place.lng = 25.67, -100.31
+    db.commit()
+    gate["jobs"].clear()
+    assert send().status_code == 200
+    first = gate["jobs"][-1]
+    assert (first["pass_table"], [list(m)[0] for m in first["messages"]]) == (8, ["image", "location"])
+    sent_pass(client, gate, db)
+    assert send().status_code == 200
+    assert [list(m)[0] for m in gate["jobs"][-1]["messages"]] == ["image"]
 
 
 # ---------- reglas del salón ----------
@@ -234,15 +330,18 @@ def test_importar_mas_gente_que_el_aforo_avisa_y_se_puede_apagar(client, gate, d
     assert load("8112340002")["over_capacity"] is None
 
 
-def test_0032_los_pases_enviados_conservan_su_mesa(client, gate, db):  # noqa: F811
+def test_0032_ida_y_vuelta_con_datos(client, gate, worker, db):  # noqa: F811
     sent_pass(client, gate, db)
-    gate["sync"](gate["entry"](gate["lopez"], 1))
+    good, wrong = gate["entry"](gate["lopez"], 1), gate["entry"](gate["lopez"], 2)
+    gate["sync"](good, wrong, h=worker["h"])
+    void(client, gate, wrong)
     db.close()
     try:
         command.downgrade(_cfg(), "0031")
         command.upgrade(_cfg(), "head")
         with engine.connect() as conn:
             assert conn.execute(text("SELECT i.pass_table_number, count(c.id) FROM invitations i JOIN guests g ON g.id = i.guest_id LEFT JOIN check_ins c "
-                                     "ON c.guest_id = g.id WHERE i.pass_sent_at IS NOT NULL GROUP BY 1")).all() == [(8, 1)]
+                                     "ON c.guest_id = g.id WHERE i.pass_sent_at IS NOT NULL GROUP BY 1")).all() == [(8, 1)]  # la anulada no revive
+            assert conn.scalar(text("SELECT count(*) FROM users WHERE role = 'WORKER'")) == 0
     finally:
         command.upgrade(_cfg(), "head")

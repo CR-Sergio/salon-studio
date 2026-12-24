@@ -40,7 +40,7 @@ def guest_core(core, monkeypatch, guest=True, table=8, cancelled=None):
                     {"text": "Más platillos:", "buttons": [{"id": f"rsvp:plato:{INV}:INFANTIL", "title": "Infantil"}]}]}
             else:
                 state["status"] = "CONFIRMED"
-                data = {"kind": "PASS", "reason": None, "invitation_id": INV, "qr_code_hash": "h" * 64, "messages": [
+                data = {"kind": "PASS", "reason": None, "invitation_id": INV, "qr_code_hash": "h" * 64, "pass_table": 8, "messages": [
                     {"image": {"url": "https://public.s3/get/passes/x.png", "caption": "Familia López · 4 pases · Res ×4 · Mesa 8"}},
                     {"location": {"latitude": 25.65, "longitude": -100.4, "name": "Salón Gran Imperial", "address": "Av. Roble 300"}},
                     {"text": "Si tienes alguna alergia o necesitas silla para bebé, escríbelo aquí."}]}
@@ -124,7 +124,8 @@ def test_r5_dos_toques_dan_botones_de_platillo_y_el_pase_con_ubicacion(client, c
     assert state["rsvp"] == [f"rsvp:si:{INV}", f"rsvp:plato:{INV}:RES"]
     purposes = [(g or {}).get("purpose") for k, g in state["authorize"] if k == "GUESTS"]
     assert purposes == ["DISHES", "DISHES", "PASS", "PASS", "ANSWER"]
-    assert next(g for k, g in state["authorize"] if (g or {}).get("purpose") == "PASS")["qr_code_hash"] == "h" * 64
+    assert next(g for k, g in state["authorize"] if (g or {}).get("purpose") == "PASS") == {
+        "invitation_id": INV, "purpose": "PASS", "qr_code_hash": "h" * 64, "pass_table": 8}
 
 
 def test_un_toque_rsvp_de_quien_no_es_invitado_no_llega_al_bot_comercial(client, channel, queue, core, monkeypatch):
@@ -281,7 +282,7 @@ PASS_MESSAGES = [{"image": {"url": "https://public.s3/get/passes/x.png", "captio
 
 def pass_job(channel) -> dict:
     return {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(channel["tenant_id"]), "event_id": EVENT, "phone": PHONE,
-            "invitation_id": INV, "qr_code_hash": "h" * 64, "messages": PASS_MESSAGES, "modules": ["WHATSAPP_INVITADOS"]}
+            "invitation_id": INV, "qr_code_hash": "h" * 64, "pass_table": 8, "messages": PASS_MESSAGES, "modules": ["WHATSAPP_INVITADOS"]}
 
 
 def out_bodies() -> list[dict]:
@@ -308,7 +309,7 @@ def test_q25_pase_fuera_de_la_ventana_sale_con_la_plantilla_pase_listo(channel, 
     assert tpl["name"] == "pase_listo"
     assert tpl["components"][0] == {"type": "header", "parameters": [{"type": "image", "image": {"link": "https://public.s3/get/passes/x.png"}}]}
     assert tpl["components"][1]["parameters"][0]["text"] == "Familia López · 4 pases · Res ×4 · Mesa 8"
-    assert state["authorize"] == [("GUESTS", {"invitation_id": INV, "purpose": "PASS", "qr_code_hash": "h" * 64})]
+    assert state["authorize"] == [("GUESTS", {"invitation_id": INV, "purpose": "PASS", "qr_code_hash": "h" * 64, "pass_table": 8})]
 
 
 def test_q25_pase_dentro_de_la_ventana_sale_como_con_el_toque(client, channel, queue, core, monkeypatch):

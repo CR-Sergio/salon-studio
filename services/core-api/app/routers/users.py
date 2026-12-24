@@ -1,13 +1,13 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import modules
 from app.db import get_db
-from app.models import Module, User, UserRole
+from app.models import CheckIn, Module, User, UserRole
 from app.schemas import UserOut, WorkerIn, WorkerPatch
 from app.security import admin_user, crm_user, hash_password
 
@@ -69,5 +69,7 @@ def update_worker(worker_id: uuid.UUID, body: WorkerPatch, user: User = Depends(
 
 @workers.delete("/{worker_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Quita a un trabajador; las entradas que registró se conservan (solo ADMIN)")
 def delete_worker(worker_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    # las entradas antes que la cuenta, como quien anula: si no, las dos se esperan entre sí
+    db.execute(select(CheckIn.id).where(or_(CheckIn.user_id == worker_id, CheckIn.voided_by == worker_id)).order_by(CheckIn.id).with_for_update())
     db.delete(_worker(db, user, worker_id))
     db.commit()

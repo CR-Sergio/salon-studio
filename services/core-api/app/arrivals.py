@@ -15,6 +15,11 @@ def attending():
     return or_(Guest.rsvp_status == RsvpStatus.CONFIRMED, exists().where(CheckIn.guest_id == Guest.id, COUNTS))
 
 
+def expected():
+    """Condición SQL: ocupa lugar en su mesa. Quien declinó y de todos modos entró, también."""
+    return or_(Guest.rsvp_status != RsvpStatus.DECLINED, exists().where(CheckIn.guest_id == Guest.id, COUNTS))
+
+
 def people_by_guest(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
     rows = db.execute(select(CheckIn.guest_id, func.sum(CheckIn.people)).where(CheckIn.event_id == event_id, COUNTS).group_by(CheckIn.guest_id))
     return {guest: int(people) for guest, people in rows}
@@ -27,6 +32,11 @@ def has_entered(db: Session, guest_id: uuid.UUID) -> bool:
 
 def people_entered(db: Session, event_id: uuid.UUID) -> int:
     return db.scalar(select(func.coalesce(func.sum(CheckIn.people), 0)).where(CheckIn.event_id == event_id, COUNTS))
+
+
+def door_used(db: Session, event_id: uuid.UUID) -> bool:
+    """La puerta registró algo, aunque después se haya anulado todo."""
+    return db.scalar(select(exists().where(CheckIn.event_id == event_id)))
 
 
 def summary(db: Session, event_id: uuid.UUID) -> dict:

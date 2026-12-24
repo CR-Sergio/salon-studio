@@ -568,7 +568,7 @@ test("si el teléfono no puede guardar la anulación, la entrada sigue contando"
   await store.enter("a", 2, "QR");
   const id = lastEntry(store);
   w.failWrites = true;
-  assert.deepEqual([await store.annul("a", id), entered("a")], [false, 2]);
+  assert.deepEqual([await store.annul("a", id), entered("a"), store.getState().voidFailed], [false, 2, true]);
 });
 
 test("cerrar sesión conserva la anulación pendiente y su lista", async () => {
@@ -591,4 +591,37 @@ test("al registrar, la respuesta trae la entrada que se puede anular", async () 
   assert.ok(out.kind === "IN");
   await store.annul("a", out.entryId);
   assert.equal(entered("a"), 0);
+});
+
+/** Otra puerta anula directo en el servidor. */
+const voidElsewhere = (x: { ports: Ports }, id: string, guest_id: string) => x.ports.request("POST", `/events/${EV}/check-ins`, "t", { entries: [], voids: [{ id, guest_id }] });
+
+test("con red, un pase cuya entrada anuló la otra puerta vuelve a abrir al primer escaneo", async () => {
+  const x = await atTheDoor([paid()]);
+  await x.store.admit(V.guest_id, 4, "QR");
+  await x.store.sync();
+  await voidElsewhere(x, [...x.saved.keys()][0]!, V.guest_id);
+  assert.equal((await x.store.scanned(PASS))?.kind, "ASK");
+});
+
+test("anular mientras ya corría otra sincronización se manda enseguida", async () => {
+  const x = await atTheDoor();
+  await x.store.enter("a", 1, "QR");
+  await x.store.sync();
+  const real = x.ports.request;
+  x.ports.request = async (...a) => { const r = await real(...a); await tick(15); return r; };
+  void x.store.sync();
+  await tick(5);
+  await x.store.annul("a", lastEntry(x.store));
+  await tick(80);
+  assert.deepEqual([x.w.voided.length, x.store.getState().voids.length], [1, 0]);
+});
+
+test("si ese evento ya no le toca a la cuenta, lo pendiente se entrega aunque no regrese la lista", async () => {
+  const x = await atTheDoor();
+  await x.store.enter("a", 1, "QR");
+  const real = x.ports.request;
+  x.ports.request = async (...a) => { const r = await real(...a); return a[0] === "POST" ? { ...r, body: { ...(r.body as object), door: null } } : r; };
+  await x.store.sync();
+  assert.deepEqual([x.saved.size, x.store.getState().queue.length, x.store.getState().connection], [1, 0, "ONLINE"]);
 });

@@ -164,10 +164,11 @@ def rsvp(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)
+    table = table_number(db, guest)
     db.commit()
-    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1)
+    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1) y dice qué mesa lleva dibujada
     return {"kind": out.kind, "reason": out.reason, "messages": list(out.messages), "invitation_id": str(tap.invitation_id),
-            "qr_code_hash": out.row.qr_code_hash}
+            "qr_code_hash": out.row.qr_code_hash, "pass_table": table}
 
 
 def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
@@ -329,7 +330,7 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
         if g.rsvp_status != RsvpStatus.CONFIRMED or not current or current != guest.get("qr_code_hash"):
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
         # Q25: con el cupo revisado después (check_quota), sin cupo no se guarda: B01 la sigue mostrando "sin pase enviado"
-        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc(), pass_table_number=table_number(db, g)))
+        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc(), pass_table_number=guest["pass_table"] if "pass_table" in guest else table_number(db, g)))
     if purpose == "INVITATION":
         invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
         if invitation.sent_at is not None:

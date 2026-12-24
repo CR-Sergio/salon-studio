@@ -152,7 +152,7 @@ export default function ClosurePage() {
                 <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-gold" aria-hidden>groups</span>
                 <div>
                   <h2 id="aforo-title" className="text-card text-on-surface">Resumen del Evento &amp; Control de Aforo</h2>
-                  <p className="text-on-surface-variant">{plural(data.confirmed_persons, "persona confirmó", "personas confirmaron")} por RSVP</p>
+                  <p className="text-on-surface-variant">{plural(data.confirmed_persons, "persona confirmada", "personas confirmadas")}</p>
                 </div>
               </div>
               <p className="text-right font-semibold text-on-surface">{event.location}<br /><span className="font-normal text-on-surface-variant">{shortDate(event.event_date)}</span></p>
@@ -175,7 +175,7 @@ export default function ClosurePage() {
                     <p className="text-label uppercase text-on-surface-variant">Asistentes reales</p>
                     <p className={`mt-1 text-2xl font-bold ${data.closure?.excess_guests ? "text-error" : "text-on-surface"}`}>{data.closure?.attendance ?? "—"}</p>
                     <p className="text-on-surface-variant">{data.closure ? "Capturados al cerrar" : "Se capturan al cerrar"}</p>
-                    {data.closure && data.entered_persons > 0 && data.entered_persons !== data.closure.attendance && <p className="text-error">La puerta registró {data.entered_persons}</p>}
+                    {data.closure && data.door_used && data.entered_persons !== data.closure.attendance && <p className="text-error">La puerta registró {data.entered_persons}</p>}
                   </>
                 )}
               </div>

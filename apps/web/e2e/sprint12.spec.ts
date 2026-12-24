@@ -417,10 +417,13 @@ test("Trabajador: el salón lo da de alta, solo entra a la app de recepción, ve
   await expect(door.getByText("ACCESO REGISTRADO · 4 DE 4")).toBeVisible();
   await show(null);
   await door.getByRole("button", { name: "Anular esta entrada de Familia López" }).click();
-  await expect(door.getByText("¿Anular la entrada de 4 personas?")).toBeVisible();
+  await expect(door.getByText(/¿Anular la entrada de 4 personas de las \d\d:\d\d\?/)).toBeVisible();
   await door.screenshot({ path: `${SHOTS}/D02-anular.png` });
+  const settle = () => door.waitForTimeout(500); // la app ignora el segundo toque de un doble toque
+  await settle();
   await door.getByRole("button", { name: "Sí, anular" }).click();
   await expect(door.getByTestId("resultado-VOIDED")).toContainText("Entrada anulada");
+  await settle();
   await door.getByRole("button", { name: "Siguiente invitado" }).click();
   await expect(door.getByTestId("conexion")).toContainText("1 entrada y 1 anulación por sincronizar");
   await expect(door.getByTestId("llegadas")).toHaveText("0 / 4 confirmados");
@@ -441,6 +444,7 @@ test("Trabajador: el salón lo da de alta, solo entra a la app de recepción, ve
   await enter();
   await mateo.getByRole("button", { name: /Anular última entrada/ }).click();
   await door.screenshot({ path: `${SHOTS}/D03-anular.png` });
+  await settle();
   await mateo.getByRole("button", { name: "Sí, anular" }).click();
   await expect(mateo).toContainText("Sin confirmar");
   await enter();

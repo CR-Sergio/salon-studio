@@ -9,6 +9,8 @@ import { C } from "./theme.ts";
 
 const REASON: Record<string, string> = { EVENT_CANCELLED: "el evento se canceló", UNKNOWN_GUEST: "ya no está en la lista", EVENT_NOT_TODAY: "es de antes del día del evento" };
 
+export const VOID_FAILED = "No se anuló la entrada: este teléfono no tiene espacio. Libera espacio y vuelve a intentar.";
+
 /** Red, sesión y entradas por mandar. Va en la puerta y en la lista de eventos: lo pendiente no depende de volver a abrir la puerta. */
 export function SyncStatus({ state }: { state: State }) {
   const [signing, setSigning] = useState(false);
@@ -30,6 +32,9 @@ export function SyncStatus({ state }: { state: State }) {
         </View>
         {state.connection === "SIGNED_OUT" && <Button label="Entrar" tone="dark" onPress={() => setSigning(true)} />}
       </View>
+      {state.voidFailed && (
+        <View accessibilityRole="alert" style={{ backgroundColor: C.badBg, borderRadius: 12, padding: 12 }}><T bold color={C.bad}>{VOID_FAILED}</T></View>
+      )}
       {state.rejected.length > 0 && (
         <View accessibilityRole="alert" style={{ backgroundColor: C.badBg, borderRadius: 12, padding: 12, gap: 8 }}>
           <T bold color={C.bad}>El salón no aceptó {state.rejected.length === 1 ? "una entrada" : `${state.rejected.length} entradas`}</T>

@@ -651,7 +651,7 @@ export interface RsvpSummary {
   /** Q25: filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o sin cupo). */
   without_pass: { guest_id: string; first_name: string; party_size: number; has_phone: boolean }[];
   /** Pases que dicen otra mesa. Reenviarlos es opcional. */
-  outdated_passes: { guest_id: string; first_name: string; pass_table: number; table_number: number }[];
+  outdated_passes: { guest_id: string; first_name: string; pass_table: number | null; table_number: number }[];
   /** Fase 4: lo que registró la puerta (Operativo §2.5). */
   arrivals: { people: number; latest: Arrival[]; over_party: Arrival[] };
 }
@@ -699,6 +699,7 @@ export interface EventClosure {
   tax_percentage: string;
   confirmed_persons: number;
   entered_persons: number; // Fase 4: personas que registró la puerta
+  door_used: boolean; // la puerta registró algo, aunque después se haya anulado
   total: string;
   paid_total: string;
   balance: string;

@@ -10,10 +10,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import modules, seating
+from app import arrivals, modules, seating
 from app.db import get_db
 from app.event_tables import check_seats, lock_layout, seated_people
-from app.models import Event, EventLayout, EventTable, Guest, Location, Module, RsvpStatus, TableShape, User
+from app.models import Event, EventLayout, EventTable, Guest, Location, Module, TableShape, User
 from app.routers.events import _event, _event_out, _reject_finished, portal_user
 from app.routers.guest_tools import share_event
 from app.schemas import LayoutElement, LayoutIn, LayoutTable, SeatingIn
@@ -141,7 +141,7 @@ def seat_guests(event_id: uuid.UUID, body: SeatingIn, user: User = Depends(porta
 def auto_seat(event_id: uuid.UUID, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     event, _ = _editing(db, user, event_id)
     tables = {t.id: t for t in db.scalars(select(EventTable).where(EventTable.event_id == event.id))}
-    guests = list(db.scalars(select(Guest).where(Guest.event_id == event.id, Guest.rsvp_status != RsvpStatus.DECLINED).order_by(Guest.id).with_for_update()))
+    guests = list(db.scalars(select(Guest).where(Guest.event_id == event.id, arrivals.expected()).order_by(Guest.id).with_for_update()))
     seated = seated_people(db, event.id)
     # la mesa de honor se llena a mano
     free = {t.number: max(0, t.seats - seated.get(t.id, 0)) for t in tables.values() if t.shape in (TableShape.ROUND, TableShape.RECTANGULAR)}

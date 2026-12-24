@@ -18,7 +18,7 @@ from app.event_tables import check_seats, lock_layout, table_id
 from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
                         UsageKind, User, UserRole)
 from app.routers.business_rules import get_rules
-from app.routers.guest_tools import _pass_messages, apply_and_save, lock_guest, row_of
+from app.routers.guest_tools import _pass_messages, apply_and_save, lock_guest, row_of, table_number
 from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
 from app.schemas import NO_NUL, EventDetailsIn, GuestPatch, ManualRsvpIn
@@ -159,7 +159,7 @@ def _guest_out(g: Guest, inv: Invitation | None, tables: dict, entered: int = 0,
 def _over_capacity(db: Session, event: Event) -> dict | None:
     """Q23: la lista pasa del aforo contratado más la tolerancia (Operativo §3.1). Avisa, no bloquea."""
     limit = terms(db.get(Quotation, event.quotation_id).breakdown_json, event.max_capacity).threshold
-    people = db.scalar(select(func.coalesce(func.sum(Guest.party_size), 0)).where(Guest.event_id == event.id, Guest.rsvp_status != RsvpStatus.DECLINED))
+    people = db.scalar(select(func.coalesce(func.sum(Guest.party_size), 0)).where(Guest.event_id == event.id, arrivals.expected()))
     return {"people": people, "limit": limit} if limit is not None and people > limit else None
 
 
@@ -276,10 +276,11 @@ def manual_rsvp(event_id: uuid.UUID, guest_id: uuid.UUID, body: ManualRsvpIn, us
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": out.reason, "message": out.messages[0]["text"]})
     verb = "Confirmó" if body.action == "CONFIRM" else "Declinó"
     _log(db, event, user, f"{verb} a mano a {guest.first_name} ({guest.party_size} {'pase' if guest.party_size == 1 else 'pases'}) en B03")
+    table = table_number(db, guest)  # la que se dibujó, todavía con la fila tomada
     db.commit()  # antes del broker: authorize-send toma la fila del invitado (FOR SHARE)
     not_sent = None
     if out.kind == "PASS":  # Q25 (MrM 22/11/2026): el pase sale por WhatsApp
-        not_sent = _send_pass(db, guest, event, [m for m in out.messages if "image" in m or "location" in m])
+        not_sent = _send_pass(db, guest, event, [m for m in out.messages if "image" in m or "location" in m], table)
     db.expire_all()
     return {**_guest_now(db, event, db.get(Guest, guest.id)), "pass_not_sent": not_sent}
 
@@ -291,7 +292,7 @@ def _log(db: Session, event: Event, user: User, text: str) -> None:
         activity.log(db, lead, user, "RSVP", text)
 
 
-def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict]) -> str | None:
+def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict], table: int | None) -> str | None:
     """Manda el pase vigente por el broker (imagen y ubicación; fuera de la ventana de 24 h, la plantilla pase_listo).
     Regresa por qué no salió (NO_PHONE, QUOTA_EXCEEDED, …) o None. Si no sale, B01 la muestra "sin pase enviado"."""
     if not guest.has_whatsapp:
@@ -299,7 +300,7 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict]) ->
     inv = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
     job = {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(event.tenant_id), "event_id": str(event.id),
            "modules": modules.effective(db.get(Tenant, event.tenant_id)), **guest.address, "invitation_id": str(inv.id),
-           "qr_code_hash": inv.qr_code_hash, "messages": messages}
+           "qr_code_hash": inv.qr_code_hash, "pass_table": table, "messages": messages}
     db.commit()  # suelta la conexión: el broker tarda y también le pregunta a core-api
     try:
         r = _signed_post("/internal/jobs", job)
@@ -317,7 +318,7 @@ PASS_NOT_SENT = {"NO_PHONE": (409, "La fila no tiene teléfono de WhatsApp"),
                  "MODULE_NOT_ENABLED": (409, "El WhatsApp de invitados no está activo en tu plan")}
 
 
-@router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): reenvía el pase de una fila confirmada que quedó sin pase enviado")
+@router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): manda el pase de una fila confirmada que quedó sin él, o el nuevo si cambió de mesa")
 def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
     _reject_finished(event)
@@ -326,8 +327,11 @@ def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(p
     if guest.rsvp_status != RsvpStatus.CONFIRMED or inv is None or not inv.qr_code_hash or details is None:
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": "NO_PASS", "message": "La fila no está confirmada: no tiene pase"})
     messages = _pass_messages(db, guest, event, details, passes.sign(passes.ensure_tenant_keys(db, event.tenant_id), event.id, guest.id))
+    if inv.pass_sent_at is not None:  # solo cambia la imagen: la ubicación ya la tiene, y así cuesta un mensaje
+        messages = messages[:1]
+    table = table_number(db, guest)
     db.commit()
-    reason = _send_pass(db, guest, event, messages)
+    reason = _send_pass(db, guest, event, messages, table)
     if reason:
         code, text = PASS_NOT_SENT.get(reason, (502, "El pase no salió por WhatsApp; inténtalo de nuevo"))
         raise HTTPException(code, {"code": reason, "message": text})
@@ -396,7 +400,7 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
     return {
         "event": {**_event_out(db, event), "days_left": (event.event_date - today).days},
         "people": {"confirmed": people[RsvpStatus.CONFIRMED], "declined": people[RsvpStatus.DECLINED], "pending": people[RsvpStatus.PENDING],
-                   "total": sum(people.values()), "without_table": sum(g.party_size for g, _ in rows if g.table_id is None and g.rsvp_status != RsvpStatus.DECLINED)},
+                   "total": sum(people.values()), "without_table": sum(g.party_size for g, _ in rows if g.table_id is None and (g.rsvp_status != RsvpStatus.DECLINED or g.id in entered))},
         "dishes": [{"code": m["code"], "name": m["name"], "count": dish_count.get(m["code"], 0)} for m in _menu(db, event)],
         "invitations": {"rows": len(rows), "sent": sent, "not_sent": len(rows) - sent},
         "rows_with_allergies": sum(1 for g, _ in rows if g.allergies), "rows_with_high_chair": sum(1 for g, _ in rows if g.needs_high_chair),

@@ -202,7 +202,7 @@ def get_closure(event_id: uuid.UUID, user: User = Depends(crm_user), db: Session
     return {"event": _event_out(db, event), "quotation_id": str(q.id), "quote_number": q.quote_number,
             "contracted": t.contracted, "tolerance_guests": t.tolerance_guests, "threshold": t.threshold,
             "extra_guest_price": str(t.extra_guest_price), "tax_percentage": str(t.tax_percentage), "confirmed_persons": _confirmed_persons(db, event),
-            "entered_persons": arrivals.people_entered(db, event.id),
+            "entered_persons": arrivals.people_entered(db, event.id), "door_used": arrivals.door_used(db, event.id),
             "total": str(q.total), "paid_total": str(paid), "balance": str(money(q.total - paid)), "refunded_total": str(payments.refunded_total(registered)),
             "sends_survey": not lifecycle.survey_too_late(event.closed_at or clock.now_utc(), event.event_date, clock.tenant_zone(db, event.tenant_id)),
             "can_close": confirmed and today >= event.event_date, "can_cancel": confirmed and today < event.event_date,
@@ -225,7 +225,7 @@ def close_event(event_id: uuid.UUID, body: CloseIn, user: User = Depends(crm_use
         raise _conflict("EVENT_NOT_HELD_YET", "El evento se cierra desde el día en que se celebra")
     entered = arrivals.people_entered(db, event.id)
     if body.entered_persons is not None and body.entered_persons != entered:  # el cierre no se deshace y el excedente sale de aquí
-        raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas entró más gente: la puerta registró {entered}. Revisa los asistentes y vuelve a cerrar")
+        raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas cambiaron las entradas: la puerta registra {entered}. Revisa los asistentes y vuelve a cerrar")
     result = _calculate(db, user, event, body)
     now = clock.now_utc()
     survey_due_at = lifecycle.survey_due_at(now, event.event_date, clock.tenant_zone(db, event.tenant_id))
