@@ -4,3 +4,4 @@ dist/
 ios/
 android/
 expo-env.d.ts
+build/

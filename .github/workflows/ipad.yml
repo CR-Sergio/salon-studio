@@ -1,0 +1,68 @@
+# App de recepción en un iPad simulado (MrM 24/12/2026). iOS solo se compila en Mac, así que corre aquí y no en check.sh.
+name: ipad
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["apps/mobile/**", ".github/workflows/ipad.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ipad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipad:
+    name: recepción en iPad simulado
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_API_URL: http://127.0.0.1:8099
+      EXPO_NO_TELEMETRY: "1"
+      MAESTRO_CLI_NO_ANALYTICS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - name: Enciende un iPad
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "^--|iPad"
+          IPAD=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPad"))] | last | .udid')
+          echo "IPAD=$IPAD" >> "$GITHUB_ENV"
+          xcrun simctl boot "$IPAD"
+      - name: Compila la app
+        run: |
+          # el identificador de verdad lo decide MrM antes de publicarla
+          jq '.expo.ios.bundleIdentifier = "com.salonstudio.prueba"' app.json > app.tmp && mv app.tmp app.json
+          npx expo prebuild --platform ios
+          set -o pipefail
+          xcodebuild -workspace ios/*.xcworkspace -scheme "$(basename ios/*.xcworkspace .xcworkspace)" -configuration Release \
+            -sdk iphonesimulator -destination "id=$IPAD" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO > "$RUNNER_TEMP/xcode.log" 2>&1 \
+            || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/xcode.log" | head -40; exit 1; }
+          xcrun simctl bootstatus "$IPAD"
+          xcrun simctl install "$IPAD" build/Build/Products/Release-iphonesimulator/*.app
+      - name: Recorre la puerta
+        run: |
+          curl -fsSL https://get.maestro.mobile.dev | MAESTRO_VERSION=2.13.0 bash > /dev/null
+          node e2e/servidor.mjs > "$RUNNER_TEMP/servidor.log" 2>&1 &
+          mkdir -p "$RUNNER_TEMP/ipad" && cd "$RUNNER_TEMP/ipad"
+          "$HOME/.maestro/bin/maestro" --device "$IPAD" test --debug-output "$RUNNER_TEMP/ipad/maestro" "$GITHUB_WORKSPACE/apps/mobile/e2e/ipad.yaml"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipad
+          path: |
+            ${{ runner.temp }}/ipad/
+            ${{ runner.temp }}/servidor.log
+            ${{ runner.temp }}/xcode.log
+          retention-days: 14

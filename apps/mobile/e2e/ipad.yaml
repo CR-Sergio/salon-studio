@@ -1,0 +1,60 @@
+# La app instalada en un iPad: entra un trabajador, registra y anula sin red, se cierra la app a medias y todo llega al volver la red.
+# El simulador no tiene cámara: leer un QR de verdad se prueba en un iPad físico.
+appId: com.salonstudio.prueba
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+    permissions: { camera: allow }
+- extendedWaitUntil: { visible: "Recepción", timeout: 60000 }
+- takeScreenshot: 1-entrar
+- tapOn: { text: "Correo", index: 1 }
+- inputText: ipad@salon.example
+- tapOn: { text: "Contraseña", index: 1 }
+- inputText: puerta-2026
+- pressKey: Enter
+- tapOn: { text: "Not Now|Ahora no", optional: true }
+- extendedWaitUntil: { visible: "¿Qué evento recibes.*", timeout: 30000 }
+- assertVisible: "Hoy"
+- takeScreenshot: 2-evento-de-hoy
+- tapOn: "Abrir la puerta"
+- extendedWaitUntil: { visible: "En línea", timeout: 20000 }
+- takeScreenshot: 3-escaner
+
+# Sin red: registra y anula
+- runScript: { file: red.js, env: { RED: apagada } }
+- tapOn: "Llegadas"
+- tapOn: "Registrar entrada manual de Mateo Aréchiga"
+- tapOn: "Registrar 1 persona"
+- extendedWaitUntil: { visible: "ACCESO REGISTRADO.*", timeout: 15000 }
+- takeScreenshot: 4-entro-sin-red
+- tapOn: "Anular esta entrada de Mateo Aréchiga"
+- waitForAnimationToEnd
+- tapOn: "Sí, anular"
+- assertVisible: "Entrada anulada"
+- takeScreenshot: 5-anulada-sin-red
+- waitForAnimationToEnd
+- tapOn: "Siguiente invitado"
+- tapOn: "Registrar entrada manual de Familia López"
+- tapOn: "Registrar 4 personas"
+- extendedWaitUntil: { visible: "ACCESO REGISTRADO.*", timeout: 15000 }
+- assertVisible: "MESA 8"
+- tapOn: "Siguiente invitado"
+- assertVisible: ".*por sincronizar"
+- takeScreenshot: 6-pendientes
+
+# Se apaga la app sin red: la sesión, la lista y lo pendiente siguen en el iPad
+- stopApp
+- launchApp: { stopApp: true }
+- extendedWaitUntil: { visible: "¿Qué evento recibes.*", timeout: 30000 }
+- assertVisible: ".*por sincronizar"
+- tapOn: "Abrir la puerta"
+- tapOn: "Llegadas"
+- assertVisible: ".*4 de 4"
+- takeScreenshot: 7-reabierta-sin-red
+
+- runScript: { file: red.js, env: { RED: encendida } }
+- extendedWaitUntil: { visible: "Última sincronización.*", timeout: 40000 }
+- takeScreenshot: 8-sincronizado
+- runScript: estado.js
+- assertTrue: ${output.estado == '{"entraron":4,"registradas":2,"anuladas":1}'}
