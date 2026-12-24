@@ -527,8 +527,9 @@ Se eligió C por claro: se ve qué falta, qué cambia y cómo se verá. De B se 
 
 **Revisión.** Se hicieron las 3 rondas del tope, cada una con seis cazadores y el revisor de zona roja. Todo lo alto y medio que causó este cambio se corrigió; el revisor final dio PASA. Los errores que ya existían quedan en issues `[R6·…]`.
 
+**Aprobado por MrM (24/12/2026):** el contenido de las plantillas por giro (`app/company_templates.py`): sus marcas, reglas, etapas y conceptos, que no salen de los documentos.
+
 **Pendientes de MrM (23/12/2026), hoy funcionan como se describe:**
-- Plantillas por giro: sus marcas, reglas, etapas y conceptos no salen de los documentos. ¿Los apruebas?
 - Lista de Excel: ¿«por evento» y «Banquete» son buenos valores para lo que llega sin unidad ni categoría?
 
 ## Fase 4 · Croquis 2D y puerta (23/12/2026) · lecturas del diseño, para revisión de MrM
