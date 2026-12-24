@@ -60,15 +60,15 @@ def get_door(event_id: uuid.UUID, user: User = Depends(door_user), db: Session =
 def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(door_user), db: Session = Depends(get_db)):
     event = share_event(db, _event(db, user, event_id, worker_days=UPLOAD_DAYS).id)
     # quien solo entrega lo que su iPad guardó no vuelve a ver la lista ni anula lo que registraron otros
-    open_door = event.id in set(db.scalars(events_visible_to(db, user)))
+    open_door = event.id in set(db.scalars(events_visible_to(db, user).where(Event.id == event.id)))
     wanted = {e.guest_id for e in [*body.entries, *body.voids]}
     # FOR UPDATE, como apply_tap: un "No podré asistir" queda antes o después de la primera entrada, nunca en medio (Q20)
     guests = set(db.scalars(select(Guest.id).where(Guest.event_id == event.id, Guest.id.in_(wanted)).order_by(Guest.id).with_for_update(key_share=True)))
     voids = [(v, (v.id, uuid.uuid5(v.id, str(v.guest_id)))) for v in body.voids]  # el que se repitió se guardó con el derivado
-    # antes de escribir y en el orden de delete_worker (entradas y después la cuenta): si no, las dos se esperan entre sí
-    db.execute(select(CheckIn.id).where(CheckIn.event_id == event.id, CheckIn.id.in_([i for _, ids in voids for i in ids])).order_by(CheckIn.id).with_for_update())
+    # la cuenta y después las entradas, en el orden de delete_worker: si no, las dos se esperan entre sí
     if db.scalar(select(User.id).where(User.id == user.id).with_for_update(read=True, key_share=True)) is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No autenticado")  # lo quitaron mientras tanto; el iPad conserva su cola
+    db.execute(select(CheckIn.id).where(CheckIn.event_id == event.id, CheckIn.id.in_([i for _, ids in voids for i in ids])).order_by(CheckIn.id).with_for_update())
     now, zone = clock.now_utc(), clock.tenant_zone(db, event.tenant_id)
     results = []
     for e in body.entries:

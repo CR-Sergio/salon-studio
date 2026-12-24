@@ -175,6 +175,19 @@ def test_quitar_a_un_trabajador_mientras_entrega_y_anula(gate, worker):  # noqa:
     assert race(gate, worker, body, "INSERT INTO check_ins", worker["h"]) == {"door": 200, "delete": 204}
 
 
+def test_quitar_a_un_trabajador_mientras_registra_una_entrada(gate, worker):  # noqa: F811
+    assert race(gate, worker, {"entries": [gate["entry"](gate["lopez"])], "voids": []}, "SELECT users.id \nFROM users", worker["h"]) == {"door": 200, "delete": 204}
+
+
+def test_quitar_a_un_trabajador_mientras_anulan_entradas_con_el_id_repetido(gate, worker):  # noqa: F811
+    """La segunda se guardó con el id derivado: la puerta la bloquea en el mismo orden que la baja."""
+    first = gate["entry"](gate["lopez"], id="ffffffff-ffff-4fff-bfff-ffffffffffff")
+    second = gate["entry"](gate["mateo"], id=first["id"])
+    gate["sync"](first, second, h=worker["h"])
+    body = {"entries": [], "voids": [{"id": e["id"], "guest_id": e["guest_id"]} for e in (first, second)]}
+    assert race(gate, worker, body, "UPDATE check_ins", gate["h"]) == {"door": 200, "delete": 204}
+
+
 def test_quitar_a_un_trabajador_ajeno_no_espera_candados_de_otro_salon(gate, worker, make_user):  # noqa: F811
     gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"])
     _, other = make_user(role=UserRole.ADMIN)
