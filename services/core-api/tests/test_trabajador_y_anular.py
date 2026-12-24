@@ -6,18 +6,19 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event as sa_event
 from sqlalchemy import select, text
 
 from app import clock, event_tables
 from app.db import engine
 from app.main import app as api
-from app.models import CheckIn, Event, Guest, Invitation, Location, RsvpStatus, UserRole
+from app.models import CheckIn, Event, EventTable, Guest, Invitation, Location, RsvpStatus, TableShape, UserRole
 from app.routers import guest_tools, users
 from app.routers.survey_tools import _surveyed_guests
 from tests.test_door import DEVICE, gate, guest_of, statuses  # noqa: F401
 from tests.test_guest_import import xlsx
 from tests.test_migrations import _cfg, command
-from tests.test_sprint11 import env, make_event  # noqa: F401
+from tests.test_sprint11 import env, make_event, tap  # noqa: F401
 
 WORKERS = "/api/v1/users/workers"
 
@@ -60,7 +61,8 @@ def test_lo_que_quedo_en_un_ipad_sin_red_se_entrega_dias_despues(client, gate, w
     gate["sync"](others)
     r = gate["sync"](mine, h=worker["h"])
     assert statuses(r) == [("SAVED", None)] and r.json()["door"] is None  # entregar no vuelve a abrir la lista
-    void(client, gate, mine, others, h=worker["h"])  # ni deja anular lo que registraron otros
+    out = void(client, gate, mine, others, h=worker["h"])  # ni deja anular lo que registraron otros, y lo dice
+    assert (out["voided"], out["not_voided"]) == ([mine["id"]], [others["id"]])
     assert dict(db.execute(select(CheckIn.id, CheckIn.voided_at.is_not(None))).all()) == {uuid.UUID(mine["id"]): True, uuid.UUID(others["id"]): False}
     monkeypatch.setattr(clock, "now_utc", lambda: gate["now"] + timedelta(days=9))
     assert gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"]).status_code == 404
@@ -130,24 +132,61 @@ def test_hay_un_tope_de_trabajadores(client, gate, worker, monkeypatch):  # noqa
     assert client.post(WORKERS, json={"full_name": "Otro", "email": "otro@salon.example", "password": "puerta2026"}, headers=gate["h"]).status_code == 409
 
 
-def test_quitar_a_un_trabajador_mientras_anula_no_traba_a_nadie(client, gate, worker, monkeypatch):  # noqa: F811
-    e = gate["entry"](gate["lopez"], 1)
-    gate["sync"](e, h=worker["h"])
-    find, found, out = users._worker, threading.Event(), {}
+def race(gate, worker, body, pause_after, h):  # noqa: F811
+    """Detiene la petición de la puerta en `pause_after` y quita al trabajador en ese momento."""
+    out, paused = {}, threading.Event()
 
-    def slow(*a):
-        row = find(*a)
-        found.set()
-        time.sleep(0.6)
-        return row
-    monkeypatch.setattr(users, "_worker", slow)
-    remove = threading.Thread(target=lambda: out.update(delete=TestClient(api).delete(f"{WORKERS}/{worker['id']}", headers=gate["h"]).status_code))
-    remove.start()
-    found.wait(5)
-    body = {"device_id": DEVICE, "entries": [], "voids": [{"id": e["id"], "guest_id": e["guest_id"]}]}
-    out["void"] = TestClient(api, raise_server_exceptions=False).post(gate["base"] + "/check-ins", json=body, headers=gate["h"]).status_code
-    remove.join()
-    assert out == {"delete": 204, "void": 200}
+    def pause(_conn, _cur, statement, *_):
+        if statement.startswith(pause_after) and not paused.is_set():
+            paused.set()
+            time.sleep(0.5)
+
+    calls = {"door": lambda c: c.post(gate["base"] + "/check-ins", json={"device_id": DEVICE, **body}, headers=h),
+             "delete": lambda c: c.delete(f"{WORKERS}/{worker['id']}", headers=gate["h"])}
+    run = lambda name: out.update({name: calls[name](TestClient(api, raise_server_exceptions=False)).status_code})  # noqa: E731
+    threads = [threading.Thread(target=run, args=(name,)) for name in calls]
+    sa_event.listen(engine, "after_cursor_execute", pause)
+    try:
+        threads[0].start()
+        assert paused.wait(5)
+        threads[1].start()
+        for t in threads:
+            t.join(20)
+    finally:
+        sa_event.remove(engine, "after_cursor_execute", pause)
+    return out
+
+
+@pytest.mark.parametrize("who", ["admin", "worker"])
+@pytest.mark.parametrize("pause_after", ["UPDATE check_ins", "SELECT check_ins.id", "SELECT guests.id"])
+def test_quitar_a_un_trabajador_mientras_se_anula_no_traba_a_nadie(gate, worker, who, pause_after):  # noqa: F811
+    entries = sorted((gate["entry"](gate["lopez"], 1) for _ in range(2)), key=lambda e: e["id"], reverse=True)
+    gate["sync"](*entries, h=worker["h"])
+    body = {"entries": [], "voids": [{"id": e["id"], "guest_id": e["guest_id"]} for e in entries]}
+    # si la cuenta se fue antes de que la puerta llegara a sus entradas, el iPad conserva la cola y pide volver a entrar
+    door = 401 if (who, pause_after) == ("worker", "SELECT guests.id") else 200
+    assert race(gate, worker, body, pause_after, gate["h"] if who == "admin" else worker["h"]) == {"door": door, "delete": 204}
+
+
+def test_quitar_a_un_trabajador_mientras_entrega_y_anula(gate, worker):  # noqa: F811
+    old, new = gate["entry"](gate["lopez"], 1), gate["entry"](gate["lopez"], 1)
+    gate["sync"](old, h=worker["h"])
+    body = {"entries": [new], "voids": [{"id": old["id"], "guest_id": old["guest_id"]}]}
+    assert race(gate, worker, body, "INSERT INTO check_ins", worker["h"]) == {"door": 200, "delete": 204}
+
+
+def test_quitar_a_un_trabajador_ajeno_no_espera_candados_de_otro_salon(gate, worker, make_user):  # noqa: F811
+    gate["sync"](gate["entry"](gate["lopez"]), h=worker["h"])
+    _, other = make_user(role=UserRole.ADMIN)
+    out = {}
+    with engine.connect() as conn:
+        conn.exec_driver_sql("SELECT id FROM check_ins FOR UPDATE")
+        t = threading.Thread(target=lambda: out.update(status=TestClient(api).delete(f"{WORKERS}/{worker['id']}", headers=other).status_code))
+        t.start()
+        t.join(2)
+        conn.rollback()
+        assert out == {"status": 404}
+    t.join()
 
 
 def test_salir_en_un_ipad_no_cierra_los_demas(client, gate, worker):  # noqa: F811
@@ -244,6 +283,24 @@ def test_quien_declino_y_entro_ocupa_su_lugar_en_la_mesa(client, gate, db):  # n
     assert event_tables.seated_people(db, uuid.UUID(gate["eid"]))[guest.table_id] == 4 + guest.party_size
 
 
+def test_el_croquis_cuenta_a_quien_declino_y_entro(client, gate, db):  # noqa: F811
+    """B02 · cupo de la mesa y acomodo automático; al anular su entrada deja de ocupar lugar."""
+    guest = db.get(Guest, uuid.UUID(gate["mateo"]))
+    guest.rsvp_status, guest.table_id = RsvpStatus.DECLINED, None
+    full = db.get(EventTable, db.get(Guest, uuid.UUID(gate["lopez"])).table_id)
+    full.seats, full.shape, full.rotation_deg = 4, TableShape.ROUND, 0
+    full.x_m = full.y_m = full.length_m = full.width_m = 1
+    db.commit()
+    seat = lambda: client.post(gate["base"] + "/layout/seating", json={"guest_ids": [gate["mateo"]], "table_number": full.number}, headers=gate["h"])  # noqa: E731
+    e = gate["entry"](gate["mateo"], method="MANUAL")
+    gate["sync"](e)
+    r = seat()
+    assert (r.status_code, r.json()["detail"]["code"]) == (409, "TABLE_FULL")
+    assert client.post(gate["base"] + "/layout/auto-seat", headers=gate["h"]).json()["unassigned_people"] >= guest.party_size
+    void(client, gate, e)
+    assert seat().status_code == 200
+
+
 def test_la_encuesta_tambien_le_llega_a_quien_entro_sin_confirmar(client, gate, db):  # noqa: F811
     surveyed = lambda: uuid.UUID(gate["mateo"]) in _surveyed_guests(db, db.get(Event, uuid.UUID(gate["eid"])), None)  # noqa: E731
     row = db.get(Guest, uuid.UUID(gate["mateo"]))
@@ -288,6 +345,12 @@ def test_vale_la_mesa_que_se_dibujo_aunque_cambie_mientras_sale_el_pase(client, 
     client.patch(f"{gate['base']}/guests/{gate['lopez']}", json={"table_number": 5}, headers=gate["h"])
     sent_pass(client, gate, db, pass_table=8)
     assert [p["pass_table"] for p in client.get(gate["base"] + "/rsvp-summary", headers=gate["h"]).json()["outdated_passes"]] == [8]
+
+
+def test_al_confirmar_por_whatsapp_el_broker_sabe_que_mesa_lleva_el_pase(client, gate, db):  # noqa: F811
+    inv = db.scalar(select(Invitation).where(Invitation.guest_id == uuid.UUID(gate["lopez"])))
+    out = tap(client, {"tid": gate["tid"]}, db.get(Guest, inv.guest_id).phone, f"rsvp:si:{inv.id}").json()
+    assert (out["qr_code_hash"], out["pass_table"]) == (inv.qr_code_hash, 8)
 
 
 def test_reenviar_por_cambio_de_mesa_cuesta_un_mensaje(client, gate, db):  # noqa: F811

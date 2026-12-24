@@ -8,8 +8,8 @@ import { C } from "./theme.ts";
 // Al anular, los botones cambian bajo el dedo: el segundo toque de un doble toque no debe contestar otra pregunta
 const SETTLE_MS = 400;
 let changedAt = -Infinity;
-const changed = () => { changedAt = Date.now(); };
-export const settled = () => Date.now() - changedAt > SETTLE_MS;
+const changed = () => { changedAt = performance.now(); };
+export const settled = () => performance.now() - changedAt > SETTLE_MS;
 
 /** Anula una entrada, preguntando antes: en la puerta un dedo mal puesto no debe quitar a nadie. */
 export function VoidButton({ guest, entry, zone, label, tone, onDone }: {

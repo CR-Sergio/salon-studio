@@ -39,6 +39,8 @@ export function Workers() {
     }
   }
 
+  const notices = useRef<HTMLDivElement>(null); // el formulario de alta va debajo de la lista
+  useEffect(() => { if (error || notice) notices.current?.scrollIntoView({ block: "nearest" }); }, [error, notice]);
   const list = useRef<HTMLUListElement>(null);
   const close = (w: Worker) => {
     setEditing(null);
@@ -82,8 +84,10 @@ export function Workers() {
     <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Trabajadores de recepción">
       <h2 className="text-xl font-bold">Trabajadores de recepción</h2>
       <p className="mb-4 text-on-surface-variant">Cuentas para el iPad o teléfono de la puerta. Solo ven el evento del día (y el de la noche anterior), leen los pases y registran o anulan entradas. No ocupan usuarios de tu plan.</p>
+      <div ref={notices} className="scroll-mt-4">
       {error && <p role="alert" className="mb-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {notice && <p role="status" className="mb-3 rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
+      </div>
       <ul ref={list} tabIndex={-1} aria-label="Trabajadores" className="space-y-2 outline-none">
         {workers?.map((w) => (
           <li key={w.id} data-testid="trabajador" className="rounded-control border border-outline/70 p-3">

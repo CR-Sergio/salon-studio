@@ -34,10 +34,10 @@ export function Result({ outcome: decided, busy, state, list, onEnter, onVoided,
           {good && arrival ? <Admitted key={outcome.kind} arrival={arrival} outcome={outcome} busy={busy} onEnter={onEnter} /> : <Denied outcome={outcome} arrival={arrival} state={state} />}
           <View style={{ flex: 1 }} />
           {outcome.kind === "ASK" ? <Button label="Cancelar" tone="outline" disabled={busy} onPress={onNext} /> : <Button label="Siguiente invitado" icon="qr-code-scanner" tone="white" onPress={() => { if (settled()) onNext(); }} />}
-          {state.voidFailed && entry && <Alert title={VOID_FAILED} text="La entrada sigue contando." />}
+          {entry && state.voidFailed === entry.id && <Alert title={VOID_FAILED} text="La entrada sigue contando." />}
           {arrival && entry && <VoidButton guest={arrival.guest} entry={entry} zone={door.timezone} label="Anular esta entrada" tone="outline" onDone={() => onVoided(arrival.guest.id, entry.people)} />}
-          {!good && <Button label="Buscar por nombre" icon="person-search" tone="outline" onPress={onSearch} />}
-          {!good && door.contact_phone && <Button label="Llamar al salón" icon="call" tone="outline" onPress={() => void Linking.openURL(`tel:${door.contact_phone}`)} />}
+          {!good && <Button label="Buscar por nombre" icon="person-search" tone="outline" onPress={() => { if (settled()) onSearch(); }} />}
+          {!good && door.contact_phone && <Button label="Llamar al salón" icon="call" tone="outline" onPress={() => { if (settled()) void Linking.openURL(`tel:${door.contact_phone}`); }} />}
         </ScrollView>
       </SafeAreaView>
     </Modal>

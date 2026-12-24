@@ -54,7 +54,7 @@ function world(guests = [row("a"), row("b")]) {
       });
       for (const v of voids) { w.voided.push(v.id); if (saved.has(v.id)) dead.add(v.id); }
       w.serverClock += 1;
-      return w.lose ? { status: 0, body: null } : { status: 200, body: { results, voided: voids.map((v) => v.id), door: door() } };
+      return w.lose ? { status: 0, body: null } : { status: 200, body: { results, voided: voids.map((v) => v.id), not_voided: [], door: door() } };
     },
   };
   return { w, ports, saved };
@@ -568,7 +568,10 @@ test("si el teléfono no puede guardar la anulación, la entrada sigue contando"
   await store.enter("a", 2, "QR");
   const id = lastEntry(store);
   w.failWrites = true;
-  assert.deepEqual([await store.annul("a", id), entered("a"), store.getState().voidFailed], [false, 2, true]);
+  assert.deepEqual([await store.annul("a", id), entered("a"), store.getState().voidFailed], [false, 2, id]);
+  w.failWrites = false;
+  await store.enter("b", 1, "QR");
+  assert.equal(store.getState().voidFailed, ""); // el aviso es de esa entrada, no de la siguiente
 });
 
 test("cerrar sesión conserva la anulación pendiente y su lista", async () => {
@@ -624,4 +627,17 @@ test("si ese evento ya no le toca a la cuenta, lo pendiente se entrega aunque no
   x.ports.request = async (...a) => { const r = await real(...a); return a[0] === "POST" ? { ...r, body: { ...(r.body as object), door: null } } : r; };
   await x.store.sync();
   assert.deepEqual([x.saved.size, x.store.getState().queue.length, x.store.getState().connection], [1, 0, "ONLINE"]);
+  assert.deepEqual([x.store.getState().door, x.store.getState().ended], [null, true]); // sin la cola, la lista vieja diría que no entró nadie
+});
+
+test("una anulación que el salón no aplicó sale de la cola y se avisa", async () => {
+  const x = await atTheDoor();
+  await x.store.enter("a", 1, "QR");
+  await x.store.sync();
+  const id = lastEntry(x.store);
+  const real = x.ports.request;
+  x.ports.request = async (...a) => (a[0] === "POST" ? { status: 200, body: { results: [], voided: [], not_voided: [id], door: null } } : real(...a));
+  await x.store.annul("a", id);
+  await x.store.sync();
+  assert.deepEqual([x.store.getState().voids.length, x.store.getState().rejected.map((r) => [r.name, r.reason])], [0, [["Fila a", "VOID"]]]);
 });

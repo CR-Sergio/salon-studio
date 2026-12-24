@@ -492,9 +492,12 @@ test("Mesa cambiada antes del evento: reenviar el pase es opcional, y el salón 
   await expect(row).toContainText("su pase dice mesa 8, ahora es la 5");
   await page.screenshot({ path: `${SHOTS}/B01-mesa-anterior.png` });
   before = await passes(page, headers, PHONE);
-  await row.getByRole("button", { name: "Reenviar pase a Familia López" }).click();
+  let sends = 0;
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/pass")) sends++; });
+  await row.getByRole("button", { name: "Reenviar pase a Familia López" }).dblclick(); // un doble toque cobra un solo mensaje
   await expect(row).toHaveCount(0);
   await passImage(page, headers, PHONE, before);
+  expect(sends).toBe(1);
 
   // Reglas del salón
   const limit = async (max: string, warn: boolean) => {

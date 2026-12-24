@@ -570,7 +570,7 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 **Elegido al construir, para revisión de MrM:**
 - Los trabajadores no ocupan usuarios del plan. Hay un tope de 50 por salón.
 - Cambiar el correo o la contraseña de un trabajador saca a los iPads que usan esa cuenta. Cerrar sesión en uno no saca a los demás.
-- Un iPad que se quedó sin red puede entregar sus entradas hasta 7 días después. El trabajador ya no ve la lista de ese evento y solo puede anular lo que él registró.
+- Un iPad que se quedó sin red puede entregar sus entradas hasta 7 días después. El trabajador ya no ve la lista de ese evento y solo puede anular lo que él registró. Si anuló una entrada de otra puerta y la entrega ya pasada esa ventana, no se aplica y la app se lo dice.
 - Mientras ve el evento, un trabajador puede anular también las entradas que registró otra puerta.
 - Quien declinó y de todos modos entró vuelve a ocupar su lugar en la mesa: cuenta en el croquis y en «sin mesa».
 - Los módulos contratados los sigue cambiando el dueño de la plataforma, no el salón.

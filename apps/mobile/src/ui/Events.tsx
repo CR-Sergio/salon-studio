@@ -41,6 +41,7 @@ export function Events({ state }: { state: State }) {
           <Button label="Quedarme" tone="light" onPress={() => setLeaving(false)} />
         </View>
       )}
+      {state.ended && <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 12, padding: 12 }}><T color={C.goldInk}>Lo pendiente ya se entregó al salón. La puerta se cerró porque ese evento ya pasó.</T></View>}
       {(state.connection !== "ONLINE" || !!waiting || state.rejected.length > 0) && <SyncStatus state={state} />}
       {events.length === 0 && <T color={C.soft}>{state.connection === "OFFLINE" ? "Sin conexión: conéctate una vez para bajar tus eventos." : state.user?.role === "WORKER" ? "Hoy no hay evento. Aquí aparece el del día." : "No hay eventos confirmados."}</T>}
       <View accessibilityRole="radiogroup" accessibilityLabel="Evento" style={{ gap: 10 }}>

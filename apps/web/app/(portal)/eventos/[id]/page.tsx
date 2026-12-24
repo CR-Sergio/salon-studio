@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EventFinished } from "@/components/EventFinished";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
@@ -14,6 +14,7 @@ import { plural, dateTime, shortDate, time } from "@/lib/format";
 const POLL_MS = 5000;
 const BAR = ["bg-navy", "bg-gold", "bg-success", "bg-gold-soft", "bg-on-surface-variant"];
 
+const SENDING = "Enviando…";
 // Motivos por los que tampoco saldrían los demás pases
 const STOPS_ALL = new Set(["QUOTA_EXCEEDED", "NO_CHANNEL", "MODULE_NOT_ENABLED", "BROKER_UNAVAILABLE"]);
 
@@ -25,6 +26,7 @@ export default function EventPanelPage() {
   const [s, setS] = useState<RsvpSummary | null>(null);
   const [error, setError] = useState("");
   const [resent, setResent] = useState<Record<string, string>>({}); // Q25: resultado de "Reenviar pase" por fila
+  const sending = useRef(new Set<string>()); // un doble toque no debe mandar (ni cobrar) dos mensajes
   const [resending, setResending] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
 
@@ -42,7 +44,9 @@ export default function EventPanelPage() {
 
   /** null si salió; si no, el código del motivo. */
   async function resend(guestId: string): Promise<string | null> {
-    setResent((r) => ({ ...r, [guestId]: "Enviando…" }));
+    if (sending.current.has(guestId)) return null;
+    sending.current.add(guestId);
+    setResent((r) => ({ ...r, [guestId]: SENDING }));
     try {
       await api(`/events/${id}/guests/${guestId}/pass`, { method: "POST" });
       setResent((r) => ({ ...r, [guestId]: "" }));
@@ -51,6 +55,8 @@ export default function EventPanelPage() {
     } catch (e) {
       setResent((r) => ({ ...r, [guestId]: e instanceof ApiError ? e.message : "No se pudo reenviar el pase" }));
       return (e instanceof ApiError && e.code) || "NOT_SENT";
+    } finally {
+      sending.current.delete(guestId);
     }
   }
 
@@ -181,8 +187,8 @@ export default function EventPanelPage() {
                   </span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
-                    <button type="button" onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
-                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low">
+                    <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
+                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low disabled:opacity-60">
                       Reenviar pase
                     </button>
                   </span>
@@ -209,7 +215,7 @@ export default function EventPanelPage() {
                   <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice {g.pass_table ? `mesa ${g.pass_table}` : "«Mesa por asignar»"}, ahora es la {g.table_number}</span></span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
-                    <button type="button" disabled={resending} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
+                    <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
                       className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low disabled:opacity-60">
                       Reenviar pase
                     </button>

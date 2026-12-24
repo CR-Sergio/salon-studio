@@ -7,7 +7,7 @@ exceso se muestra (Q19). El `id` de cada entrada lo pone el teléfono: reenviar 
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -64,6 +64,11 @@ def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(d
     wanted = {e.guest_id for e in [*body.entries, *body.voids]}
     # FOR UPDATE, como apply_tap: un "No podré asistir" queda antes o después de la primera entrada, nunca en medio (Q20)
     guests = set(db.scalars(select(Guest.id).where(Guest.event_id == event.id, Guest.id.in_(wanted)).order_by(Guest.id).with_for_update(key_share=True)))
+    voids = [(v, (v.id, uuid.uuid5(v.id, str(v.guest_id)))) for v in body.voids]  # el que se repitió se guardó con el derivado
+    # antes de escribir y en el orden de delete_worker (entradas y después la cuenta): si no, las dos se esperan entre sí
+    db.execute(select(CheckIn.id).where(CheckIn.event_id == event.id, CheckIn.id.in_([i for _, ids in voids for i in ids])).order_by(CheckIn.id).with_for_update())
+    if db.scalar(select(User.id).where(User.id == user.id).with_for_update(read=True, key_share=True)) is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No autenticado")  # lo quitaron mientras tanto; el iPad conserva su cola
     now, zone = clock.now_utc(), clock.tenant_zone(db, event.tenant_id)
     results = []
     for e in body.entries:
@@ -79,8 +84,10 @@ def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(d
                 # el teléfono repitió el id de otra entrada: esta también pasó por la puerta. El id nuevo sale de los dos y reenviarla no duplica
                 db.execute(row.values(id=uuid.uuid5(e.id, str(e.guest_id)), **values))
         results.append({"id": str(e.id), "status": "REJECTED" if reason else "SAVED", "reason": reason})
-    for v in body.voids:  # después de las entradas: una puede llegar anulada desde el teléfono. Los dos ids: el que se repitió se guardó con el derivado
-        db.execute(update(CheckIn).where(CheckIn.id.in_((v.id, uuid.uuid5(v.id, str(v.guest_id)))), CheckIn.guest_id == v.guest_id,
-                                         CheckIn.event_id == event.id, arrivals.COUNTS, *(() if open_door else (CheckIn.user_id == user.id,))).values(voided_at=now, voided_by=user.id))
+    voided: dict[bool, list[str]] = {True: [], False: []}
+    for v, ids in voids:  # después de las entradas: una puede llegar anulada desde el teléfono
+        entry = (CheckIn.id.in_(ids), CheckIn.guest_id == v.guest_id, CheckIn.event_id == event.id, arrivals.COUNTS)
+        db.execute(update(CheckIn).where(*entry, *(() if open_door else (CheckIn.user_id == user.id,))).values(voided_at=now, voided_by=user.id))
+        voided[open_door or db.scalar(select(CheckIn.id).where(*entry).limit(1)) is None].append(str(v.id))
     db.commit()
-    return {"results": results, "voided": [str(v.id) for v in body.voids], "door": _door(db, event) if open_door else None}
+    return {"results": results, "voided": voided[True], "not_voided": voided[False], "door": _door(db, event) if open_door else None}

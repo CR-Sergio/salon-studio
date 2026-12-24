@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CancelEventDialog } from "@/components/CancelEventDialog";
 import { ClosureCharges, type ExtraLine } from "@/components/ClosureCharges";
 import { EventSurveyCard } from "@/components/EventSurveyCard";
@@ -37,6 +37,8 @@ export default function ClosurePage() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
+  const notices = useRef<HTMLDivElement>(null); // «Cerrar evento» queda al final de la pantalla
+  useEffect(() => { if (error || notice) notices.current?.scrollIntoView({ block: "nearest" }); }, [error, notice]);
 
   const fetchClosure = useCallback(() => api<EventClosure>(`/events/${id}/closure`, { cache: "no-store" }).then(setData), [id]);
   const load = useCallback(() => {
@@ -122,8 +124,10 @@ export default function ClosurePage() {
         </p>
       </header>
 
+      <div ref={notices} className="scroll-mt-4">
       {notice && <p role="status" className="mt-4 rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {[error, previewError].filter(Boolean).map((text) => <p key={text} role="alert" className="mt-4 rounded-control bg-error-bg px-3 py-2 text-error">{text}</p>)}
+      </div>
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">

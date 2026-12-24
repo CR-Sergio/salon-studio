@@ -19,7 +19,7 @@ export interface Ports {
 }
 
 export type Connection = "ONLINE" | "OFFLINE" | "SIGNED_OUT" | "REFUSED";
-export interface Rejected { entry: QueuedEntry; name: string; reason: string }
+export interface Rejected { entry: QueuedVoid; name: string; reason: string } // una entrada que el salón no aceptó, o una anulación (reason VOID)
 export interface State {
   ready: boolean;
   user: { email: string; name: string; role?: string } | null;
@@ -31,7 +31,8 @@ export interface State {
   rejected: Rejected[];
   connection: Connection;
   refusal: string;
-  voidFailed: boolean; // la última anulación no cupo en el teléfono
+  voidFailed: string; // id de la entrada cuya anulación no cupo en el teléfono
+  ended: boolean; // la puerta se cerró sola: esa cuenta ya no ve ese evento
   stuck: string; // por qué el salón no recibe entradas de un evento que no está abierto
   lastSync: string | null;
 }
@@ -54,7 +55,7 @@ const KEEP_DAYS = 3;
 const FRESH_MS = 1_500; // lo que se espera al servidor antes de dejar pasar a alguien
 const MUTE_MS = 5_000; // y si no contestó, lo que se tarda en volver a esperarlo: la fila no paga la espera en cada toque
 const STALE: Reply = { status: -1, body: null }; // contestó a una sesión que ya no es la de este teléfono
-const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: false, stuck: "", lastSync: null };
+const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: "", ended: false, stuck: "", lastSync: null };
 
 const parse = <T>(text: string | null, fallback: T): T => (text === null ? fallback : (JSON.parse(text) as T));
 const message = (body: unknown, fallback: string) => {
@@ -141,7 +142,7 @@ export function createStore(ports: Ports) {
 
   /** Lo que vio la cuenta anterior. La cola se queda: son entradas que el salón todavía no recibe. */
   async function forgetPeople() {
-    put({ events: [], door: null, gate: "", rejected: [], stuck: "", lastSync: null });
+    put({ events: [], door: null, gate: "", rejected: [], voidFailed: "", ended: false, stuck: "", lastSync: null });
     await writes;
     await forgetOldDoors(true); // primero borrar: con el teléfono lleno, escribir falla
     await ports.storage.remove([K.events, K.gate, K.rejected]);
@@ -180,19 +181,21 @@ export function createStore(ports: Ports) {
       const refusal = reply.status >= 400 && reply.status < 500 && reply.status !== 401 && reply.status !== 429;
       if (refusal && eventId !== state.door?.event.id) { put({ stuck: message(reply.body, "El salón no las aceptó") }); return "REFUSED"; }
       if (!heard(reply)) return refusal ? "REFUSED" : "DOWN";
-      const { results, voided, door } = reply.body as { results: { id: string; status: "SAVED" | "REJECTED"; reason: string | null }[]; voided: string[]; door: Door | null };
+      const { results, voided, not_voided, door } = reply.body as { results: { id: string; status: "SAVED" | "REJECTED"; reason: string | null }[]; voided: string[]; not_voided: string[]; door: Door | null };
       const answered = new Map(results.map((r) => [r.id, r]));
-      const done = new Set(voided);
+      const done = new Set([...voided, ...not_voided]);
       if (!batch.some((e) => answered.has(e.id)) && !voids.some((v) => done.has(v.id))) return "REFUSED";
       const guests = (known.get(eventId) ?? (await loadDoor(eventId)))?.guests;
+      const name = (guestId: string) => guests?.find((g) => g.id === guestId)?.name ?? "";
       const refused = batch.filter((e) => answered.get(e.id)?.status === "REJECTED" && !state.voids.some((v) => v.id === e.id)).map((entry): Rejected => ({
-        entry, reason: answered.get(entry.id)!.reason ?? "", name: guests?.find((g) => g.id === entry.guest_id)?.name ?? "",
-      }));
+        entry, reason: answered.get(entry.id)!.reason ?? "", name: name(entry.guest_id),
+      })).concat(voids.filter((v) => not_voided.includes(v.id)).map((entry) => ({ entry, reason: "VOID", name: name(entry.guest_id) })));
       if (session !== token) return "DOWN";
-      if (door) await received(door, askedAt); // null: ese evento ya no le toca a esta cuenta. Primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
+      if (door) await received(door, askedAt); // primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
       if (session !== token) return "DOWN";
       put({ queue: state.queue.filter((e) => !answered.has(e.id)), voids: state.voids.filter((v) => !(voids.includes(v) && done.has(v.id))), rejected: [...state.rejected, ...refused] });
       await write(queueRow);
+      if (!door && state.door?.event.id === eventId) put({ door: null, lastSync: null, ended: true }); // su lista ya no se puede actualizar: seguir mostrándola mentiría
     }
   }
 
@@ -295,7 +298,7 @@ export function createStore(ports: Ports) {
       const door = known.get(eventId) ?? (await loadDoor(eventId));
       if (session !== token) return "La sesión cambió. Vuelve a elegir el evento.";
       if (!door) return state.connection === "OFFLINE" ? "Sin conexión, y este teléfono todavía no baja la lista de este evento." : state.refusal || "Vuelve a entrar para bajar la lista.";
-      put({ door: known.get(eventId) ?? door, gate, lastSync: syncs[eventId] ?? null });
+      put({ door: known.get(eventId) ?? door, gate, ended: false, lastSync: syncs[eventId] ?? null });
       await write(() => [[K.gate, gate]]).catch(() => undefined);
       return null;
     },
@@ -310,7 +313,7 @@ export function createStore(ports: Ports) {
       const arrival: Arrival | undefined = list().find((a) => a.guest.id === guestId);
       if (!arrival || people < 1 || people > arrival.remaining) return "FULL";
       const entry: QueuedEntry = { id, event_id: door.event.id, guest_id: guestId, people, method, gate, entered_at: at.toISOString() };
-      put({ queue: [...state.queue, entry] }); // de una vez: un segundo toque ya la ve
+      put({ queue: [...state.queue, entry], voidFailed: "" }); // de una vez: un segundo toque ya la ve
       try {
         await write(queueRow);
       } catch {
@@ -324,11 +327,11 @@ export function createStore(ports: Ports) {
     async annul(guestId: string, entryId: string): Promise<boolean> {
       if (!state.door || state.voids.some((v) => v.id === entryId && v.guest_id === guestId)) return true;
       const gone: QueuedVoid = { id: entryId, event_id: state.door.event.id, guest_id: guestId };
-      put({ voids: [...state.voids, gone], voidFailed: false });
+      put({ voids: [...state.voids, gone], voidFailed: "" });
       try {
         await write(queueRow);
       } catch {
-        put({ voids: state.voids.filter((v) => v !== gone), voidFailed: true });
+        put({ voids: state.voids.filter((v) => v !== gone), voidFailed: entryId });
         return false;
       }
       void (running ?? Promise.resolve()).then(() => store.sync()); // la que ya corría pudo salir sin ella

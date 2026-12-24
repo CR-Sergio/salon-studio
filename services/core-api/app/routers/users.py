@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -69,7 +69,8 @@ def update_worker(worker_id: uuid.UUID, body: WorkerPatch, user: User = Depends(
 
 @workers.delete("/{worker_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Quita a un trabajador; las entradas que registró se conservan (solo ADMIN)")
 def delete_worker(worker_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    mine = User.id == worker_id, User.tenant_id == user.tenant_id, User.role == UserRole.WORKER
     # las entradas antes que la cuenta, como quien anula: si no, las dos se esperan entre sí
-    db.execute(select(CheckIn.id).where(or_(CheckIn.user_id == worker_id, CheckIn.voided_by == worker_id)).order_by(CheckIn.id).with_for_update())
+    db.execute(select(CheckIn.id).where(or_(CheckIn.user_id == worker_id, CheckIn.voided_by == worker_id), exists().where(*mine)).order_by(CheckIn.id).with_for_update())
     db.delete(_worker(db, user, worker_id))
     db.commit()
