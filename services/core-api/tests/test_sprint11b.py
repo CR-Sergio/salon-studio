@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from app import clock, event_lifecycle as lifecycle, guest_flow, outgoing, survey_flow
 from app.models import (CancelNotice, ChargeUnit, DateHold, DecorationCatalog, Event, EventStatus, EventType, Guest, HoldStatus, Invitation, Lead, LeadActivity, LeadStage,
@@ -436,9 +436,10 @@ def test_solo_el_admin_del_salon_reabre_y_nunca_un_cancelado(client, life, db, f
     sales = make_user(role=UserRole.SALES, tenant=db.get(Tenant, life["tid"]))[1]
     other = make_user(role=UserRole.ADMIN)[1]
     assert [reopen(client, life, h).status_code for h in (sales, life["host_h"], other)] == [403, 403, 404]
-    db.execute(update(Event).values(guest_data_purged_at=at(life["day"])))
-    db.commit()
-    assert reopen(client, life).json()["detail"]["code"] == "GUEST_DATA_PURGED"
+    freeze(at(life["day"] + timedelta(days=90)))  # P-45 borra los datos ese día, y solo de eventos cerrados
+    assert reopen(client, life).json()["detail"]["code"] == "REOPEN_TOO_LATE"
+    freeze(at(life["day"] + timedelta(days=89)))
+    assert reopen(client, life).status_code == 200
 
 
 def test_un_evento_cancelado_no_se_reabre(client, life):

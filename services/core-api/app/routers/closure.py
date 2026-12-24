@@ -5,6 +5,7 @@ final; un cierre lo reabre solo ADMIN (MrM 24/12/2026).
 Orden de candados: cotización y luego evento, el mismo que `register_payment`.
 """
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -248,8 +249,8 @@ def reopen_event(event_id: uuid.UUID, user: User = Depends(admin_user), db: Sess
         return {**_closed_out(db, event), "replayed": True}
     if event.status != EventStatus.CLOSED:
         raise _conflict("EVENT_NOT_CLOSED", "El evento no está cerrado")
-    if event.guest_data_purged_at:
-        raise _conflict("GUEST_DATA_PURGED", "Los datos de los invitados ya se borraron (90 días después del evento): este cierre ya no se puede reabrir")
+    if clock.tenant_today(db, event.tenant_id) >= event.event_date + timedelta(days=lifecycle.RETENTION_DAYS):  # P-45 no toca un evento abierto
+        raise _conflict("REOPEN_TOO_LATE", "Ya pasaron 90 días del evento y toca borrar los datos de sus invitados: el cierre ya no se puede reabrir")
     event.status, event.closed_at, event.closed_by, event.survey_due_at = EventStatus.CONFIRMED, None, None, None
     before = event.closure_json
     activity.log(db, db.get(Lead, q.lead_id), user, "EVENT",

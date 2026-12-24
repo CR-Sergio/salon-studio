@@ -53,7 +53,7 @@ export default function ClosurePage() {
   }, [canClose, fetchClosure]);
 
   const previous = data?.previous_closure; // reabierto: se parte de lo que decía el cierre anterior
-  const attendance = typed ?? String(data?.entered_persons || previous?.attendance || ""); // Q14: la llena la puerta hasta que alguien la corrige
+  const attendance = typed ?? String(previous?.attendance ?? (data?.entered_persons || "")); // Q14: la llena la puerta hasta que alguien la corrige; esa corrección no se pierde al reabrir
   const extras = typedExtras ?? previous?.lines.flatMap((l): ExtraLine[] =>
     (l.catalog_item_id ? [{ item: { id: l.catalog_item_id, item_name: l.name, charge_unit: l.charge_unit }, quantity: String(Number(l.quantity)) }] : [])) ?? [];
 
@@ -108,7 +108,7 @@ export default function ClosurePage() {
   async function reopen() {
     if (!(await confirm({
       title: "Reabrir evento", confirmLabel: "Reabrir evento",
-      message: "Podrás corregir los asistentes y los consumos, y tendrás que volver a cerrarlo. Los consumos ya capturados se conservan con su precio. La encuesta que no haya salido espera al nuevo cierre.",
+      message: "Podrás corregir los asistentes y los consumos, y tendrás que volver a cerrarlo. Los consumos ya capturados se conservan con su precio. La encuesta que no haya salido se programa al cerrarlo otra vez, si no han pasado 7 días del evento.",
     }))) return;
     setBusy(true);
     setError("");

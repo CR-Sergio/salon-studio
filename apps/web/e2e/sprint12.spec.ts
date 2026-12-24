@@ -237,6 +237,15 @@ test("Puerta con red: lo que ya entró por otra puerta no vuelve a entrar, lo pe
   await phone.setOffline(false);
   await expect(door.getByTestId("conexion")).toHaveCount(0, { timeout: 25_000 });
   await expect(page.getByLabel("Asistentes reales")).toHaveValue("5", { timeout: 15_000 });
+
+  // Al reabrir vale lo que el salón corrigió a mano, no el conteo de la puerta
+  await page.getByLabel("Asistentes reales").fill("7");
+  await page.getByRole("button", { name: "Cerrar evento" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cerrar evento" }).click();
+  await page.getByRole("button", { name: "Reabrir evento" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reabrir evento" }).click();
+  await expect(page.getByLabel("Asistentes reales")).toHaveValue("7");
+  await expect(page.getByText("La puerta registró 5")).toBeVisible();
   await phone.close();
 });
 
