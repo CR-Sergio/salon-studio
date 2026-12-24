@@ -28,6 +28,15 @@ E=$(cs api-post /quotations/$Q/payments --as mariana --json "{\"kind\":\"DEPOSIT
 
 Corrido el 22/12/2026 con esos números.
 
+### Reabrir (solo ADMIN)
+
+7. `cs api-post /events/$E/reopen --as carlos --json '{}'` → 403.
+8. `cs click --role button --name "Reabrir evento"` y `cs click --within "Reabrir evento" --role button --name "Reabrir evento" --exact` → `cs wait-text "El cierre anterior decía 108"`. El consumo sigue capturado.
+9. `cs fill --label "Asistentes reales" --value 112` → `cs wait-text "7 invitados sobre la tolerancia"`. Se cierra igual que en el paso 5.
+10. **Lado del dato.** `cs api-get /events/$E/closure --as mariana --expr "d => [d.closure.attendance, d.closure.total]"` → `[112, "20474.00"]`.
+
+Corrido el 24/12/2026 con esos números.
+
 ## Gotchas
 
 - "Cerrar evento" está deshabilitado hasta que el servidor regresa el cálculo.
