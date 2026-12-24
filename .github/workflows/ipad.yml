@@ -33,7 +33,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
       - id: app
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/app
           key: ipad-app-1-${{ hashFiles('apps/mobile/src/**', 'apps/mobile/*.json', 'apps/mobile/index.ts') }}
@@ -56,6 +56,11 @@ jobs:
             -sdk iphonesimulator -destination "id=$IPAD" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > "$RUNNER_TEMP/xcode.log" 2>&1 \
             || { grep -E "error:|BUILD FAILED" "$RUNNER_TEMP/xcode.log" | head -40; exit 1; }
           mkdir -p "$RUNNER_TEMP/app" && cp -R build/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/app/"
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4  # se guarda aunque el recorrido falle: compilar tarda 20 minutos
+        with:
+          path: ${{ runner.temp }}/app
+          key: ${{ steps.app.outputs.cache-primary-key }}
       - name: Recorre la puerta
         run: |
           curl -fsSL https://get.maestro.mobile.dev | MAESTRO_VERSION=2.13.0 bash > /dev/null
