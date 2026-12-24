@@ -4,6 +4,7 @@ import { type Arrival, type Filter, matches, search, timeIn, totals } from "../d
 import type { State } from "../door/store.ts";
 import { Button, Icon, S, T } from "./kit";
 import { C } from "./theme.ts";
+import { VoidButton } from "./VoidButton";
 
 const FILTERS: [Filter, string][] = [["ALL", "Todos"], ["ARRIVED", "Llegaron"], ["MISSING", "Por llegar"], ["UNCONFIRMED", "Sin confirmar"]];
 
@@ -25,8 +26,8 @@ export function Arrivals({ state, list, autoFocus, onManual }: { state: State; l
             {!!q && <Pressable accessibilityRole="button" accessibilityLabel="Borrar la búsqueda" onPress={() => setQ("")} style={{ position: "absolute", right: 0, width: 52, height: 52, alignItems: "center", justifyContent: "center" }}><Icon name="cancel" color={C.muted} /></Pressable>}
           </View>
           <View style={{ flexDirection: "row", backgroundColor: C.card, borderColor: C.outline, borderWidth: 1, borderRadius: 14, paddingVertical: 12 }}>
-            {([["Llegaron", t.confirmedIn, C.ok], ["Por llegar", t.missing, C.gold], ["Sin confirmar", t.unconfirmedIn, C.bad]] as const).map(([label, n, color]) => (
-              <View key={label} style={{ flex: 1, alignItems: "center" }}><T bold size={13} color={color} center>{label}</T><T testID={`total-${label}`} bold size={26} color={C.ink}>{n}</T><T size={12} color={C.muted}>{label === "Sin confirmar" ? "ya adentro" : "personas"}</T></View>
+            {([["Llegaron", t.entered, C.ok], ["Por llegar", t.missing, C.gold], ["Sin confirmar", t.unconfirmed, C.bad]] as const).map(([label, n, color]) => (
+              <View key={label} style={{ flex: 1, alignItems: "center" }}><T bold size={13} color={color} center>{label}</T><T testID={`total-${label}`} bold size={26} color={C.ink}>{n}</T><T size={12} color={C.muted}>personas</T></View>
             ))}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
@@ -63,6 +64,7 @@ function Row({ a, zone, onManual }: { a: Arrival; zone: string; onManual: (a: Ar
       </View>
       {last && <T size={14} color={C.ok}>Última entrada {timeIn(zone, last.entered_at)} · {last.gate} · {last.method === "QR" ? "QR" : "manual"}{pending ? " · por sincronizar" : ""}</T>}
       {remaining > 0 && <Button label="Registrar entrada manual" name={`Registrar entrada manual de ${guest.name}`} icon="how-to-reg" onPress={() => onManual(a)} />}
+      {last && <VoidButton key={last.id} guest={guest} entry={last} label="Anular última entrada" tone="light" />}
     </View>
   );
 }

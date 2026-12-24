@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { store } from "../device";
 import { timeIn } from "../door/door.ts";
 import type { State } from "../door/store.ts";
-import { Button, Icon, S, T } from "./kit";
+import { Button, Icon, owed, S, T } from "./kit";
 import { SignInSheet } from "./SignInSheet";
 import { C } from "./theme.ts";
 
@@ -12,11 +12,11 @@ const REASON: Record<string, string> = { EVENT_CANCELLED: "el evento se canceló
 /** Red, sesión y entradas por mandar. Va en la puerta y en la lista de eventos: lo pendiente no depende de volver a abrir la puerta. */
 export function SyncStatus({ state }: { state: State }) {
   const [signing, setSigning] = useState(false);
-  const waiting = state.queue.length;
+  const waiting = owed(state.queue.length, state.voids.length);
   const online = state.connection === "ONLINE";
   const list = state.door ? " · lista descargada" : "";
   const status = { ONLINE: "En línea", OFFLINE: `Sin conexión${list}`, SIGNED_OUT: `Sesión vencida${list}`, REFUSED: state.refusal }[state.connection];
-  const detail = waiting ? `${waiting === 1 ? "1 entrada" : `${waiting} entradas`} por sincronizar${state.stuck ? `: ${state.stuck}` : ""}`
+  const detail = waiting ? `${waiting} por sincronizar${state.stuck ? `: ${state.stuck}` : ""}`
     : state.door && state.lastSync ? `Última sincronización ${timeIn(state.door.timezone, state.lastSync)}` : "Funciona sin internet";
   return (
     <>

@@ -13,6 +13,8 @@ export type Method = "QR" | "MANUAL";
 export interface Entry { id: string; people: number; gate: string; method: Method; entered_at: string }
 /** Una entrada que todavía no llega al servidor. */
 export interface QueuedEntry extends Entry { event_id: string; guest_id: string }
+/** Una anulación que todavía no llega al servidor (MrM 24/12/2026: botón para anular una entrada). */
+export interface QueuedVoid { id: string; event_id: string; guest_id: string }
 export interface DoorGuest {
   id: string;
   qr_code_hash: string | null; // solo las filas confirmadas
@@ -38,16 +40,18 @@ export interface Door {
 }
 export interface Arrival { guest: DoorGuest; entries: Entry[]; entered: number; remaining: number; pending: boolean }
 
-/** La lista del servidor más lo que sigue en la cola del teléfono; una entrada que ya llegó no cuenta dos veces. */
-export function arrivals(door: Door, queue: QueuedEntry[]): Arrival[] {
+/** La lista del servidor más lo que sigue en la cola del teléfono, sin lo anulado; una entrada que ya llegó no cuenta dos veces. */
+export function arrivals(door: Door, queue: QueuedEntry[], voids: QueuedVoid[] = []): Arrival[] {
+  const key = (id: string, guest: string) => `${id} ${guest}`;
+  const voided = new Set(voids.map((v) => key(v.id, v.guest_id)));
   const waiting = new Map<string, QueuedEntry[]>();
   for (const e of queue) if (e.event_id === door.event.id) waiting.set(e.guest_id, [...(waiting.get(e.guest_id) ?? []), e]);
   return door.guests.map((guest) => {
     const known = new Set(guest.entries.map((e) => e.id));
     const local = (waiting.get(guest.id) ?? []).filter((e) => !known.has(e.id));
-    const entries = [...guest.entries, ...local].sort((a, b) => Date.parse(a.entered_at) - Date.parse(b.entered_at));
+    const entries = [...guest.entries, ...local].filter((e) => !voided.has(key(e.id, guest.id))).sort((a, b) => Date.parse(a.entered_at) - Date.parse(b.entered_at));
     const entered = entries.reduce((n, e) => n + e.people, 0);
-    return { guest, entries, entered, remaining: Math.max(0, guest.party_size - entered), pending: local.length > 0 };
+    return { guest, entries, entered, remaining: Math.max(0, guest.party_size - entered), pending: entries.some((e) => local.includes(e as QueuedEntry)) };
   });
 }
 
@@ -66,18 +70,20 @@ export function scan(door: Door, list: Arrival[], token: string): ScanResult {
   return { kind: arrival.remaining > 0 ? "VALID" : "USED", arrival };
 }
 
-export interface Totals { expected: number; confirmedIn: number; unconfirmedIn: number; missing: number; people: number }
+/** MrM 24/12/2026: quien ya entró cuenta como confirmado, como en el portal (`arrivals.attending`). */
+const attending = (a: Arrival) => a.guest.rsvp_status === "CONFIRMED" || a.entered > 0;
 
-/** Personas, no filas (Q5). Quien declinó no se espera. */
+export interface Totals { expected: number; entered: number; missing: number; unconfirmed: number }
+
+/** Personas, no filas (Q5). Quien declinó no se espera, salvo que haya llegado. */
 export function totals(list: Arrival[]): Totals {
-  const t: Totals = { expected: 0, confirmedIn: 0, unconfirmedIn: 0, missing: 0, people: 0 };
-  for (const { guest, entered, remaining } of list) {
-    if (guest.rsvp_status !== "DECLINED") t.people += guest.party_size;
-    if (guest.rsvp_status === "CONFIRMED") {
-      t.expected += guest.party_size;
-      t.confirmedIn += entered;
-      t.missing += remaining;
-    } else t.unconfirmedIn += entered;
+  const t: Totals = { expected: 0, entered: 0, missing: 0, unconfirmed: 0 };
+  for (const a of list) {
+    t.entered += a.entered;
+    if (attending(a)) {
+      t.expected += a.guest.party_size;
+      t.missing += a.remaining;
+    } else if (a.guest.rsvp_status === "PENDING") t.unconfirmed += a.guest.party_size;
   }
   return t;
 }
@@ -88,8 +94,8 @@ const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").
 export const matches: Record<Filter, (a: Arrival) => boolean> = {
   ALL: () => true,
   ARRIVED: (a) => a.entered > 0,
-  MISSING: (a) => a.guest.rsvp_status === "CONFIRMED" && a.remaining > 0,
-  UNCONFIRMED: (a) => a.guest.rsvp_status !== "CONFIRMED",
+  MISSING: (a) => attending(a) && a.remaining > 0,
+  UNCONFIRMED: (a) => !attending(a),
 };
 
 /** D03: busca por nombre, grupo o mesa sin importar acentos; primero quien falta por llegar. */

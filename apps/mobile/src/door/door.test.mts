@@ -53,9 +53,10 @@ test("si dos teléfonos sin red admitieron de más, no quedan pases negativos", 
   assert.deepEqual([a!.entered, a!.remaining], [8, 0]);
 });
 
-test("los totales cuentan personas y separan a quien entró sin confirmar", () => {
-  const list = arrivals(door([guest({ entries: [entry("a", 3)] }), guest({ id: "p", rsvp_status: "PENDING", party_size: 2, entries: [entry("b", 1)] }), guest({ id: "d", rsvp_status: "DECLINED", party_size: 5 })]), []);
-  assert.deepEqual(totals(list), { expected: 4, confirmedIn: 3, unconfirmedIn: 1, missing: 1, people: 6 });
+test("los totales cuentan personas, y quien entró sin confirmar cuenta como confirmado", () => {
+  const list = arrivals(door([guest({ entries: [entry("a", 3)] }), guest({ id: "p", rsvp_status: "PENDING", party_size: 2, entries: [entry("b", 1)] }), guest({ id: "d", rsvp_status: "DECLINED", party_size: 5 }), guest({ id: "s", rsvp_status: "PENDING", party_size: 3 })]), []);
+  assert.deepEqual(totals(list), { expected: 6, entered: 4, missing: 2, unconfirmed: 3 });
+  assert.deepEqual([search(list, "", "UNCONFIRMED").map((a) => a.guest.id), search(list, "", "MISSING").length], [["d", "s"], 2]);
 });
 
 test("se busca sin acentos, por nombre, grupo o mesa, y primero quien falta", () => {

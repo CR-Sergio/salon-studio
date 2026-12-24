@@ -20,7 +20,7 @@ export function Scanner({ list, paused, checking, onCode, onSearch }: { list: Ar
       <View style={[S.panel, S.between]}>
         <View>
           <T bold size={13} color={C.soft}>LLEGADAS REGISTRADAS</T>
-          <T testID="llegadas" bold size={30}>{t.confirmedIn + t.unconfirmedIn} <T size={16} color={C.soft}>/ {t.expected} confirmados</T></T>
+          <T testID="llegadas" bold size={30}>{t.entered} <T size={16} color={C.soft}>/ {t.expected} confirmados</T></T>
         </View>
         <T color={C.goldSoft} bold>{t.missing === 1 ? "Falta 1" : `Faltan ${t.missing}`}</T>
       </View>

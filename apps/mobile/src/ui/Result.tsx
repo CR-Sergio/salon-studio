@@ -5,6 +5,7 @@ import { type Arrival, showDate, timeIn } from "../door/door.ts";
 import type { Outcome, State } from "../door/store.ts";
 import { Button, Icon, passes, people, S, T } from "./kit";
 import { C } from "./theme.ts";
+import { VoidButton } from "./VoidButton";
 
 const WHY = {
   FORMAT: ["Código no reconocido", "Este código QR no es un pase de Salón Studio."],
@@ -14,11 +15,12 @@ const WHY = {
 } as const;
 
 // D02 · resultado del escaneo
-export function Result({ outcome, busy, state, list, onEnter, onNext, onSearch }: {
-  outcome: Outcome; busy: boolean; state: State; list: Arrival[]; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void; onNext: () => void; onSearch: () => void;
+export function Result({ outcome, busy, state, list, onEnter, onVoided, onNext, onSearch }: {
+  outcome: Outcome; busy: boolean; state: State; list: Arrival[]; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void; onVoided: (guestId: string, n: number) => void; onNext: () => void; onSearch: () => void;
 }) {
   const door = state.door!;
   const arrival = "guestId" in outcome ? list.find((a) => a.guest.id === outcome.guestId) : undefined;
+  const entry = outcome.kind === "IN" ? arrival?.entries.find((e) => e.id === outcome.entryId) : undefined;
   const good = outcome.kind === "ASK" || outcome.kind === "IN";
   return (
     <Modal animationType="fade" onRequestClose={() => { if (!busy) onNext(); }}>
@@ -28,6 +30,7 @@ export function Result({ outcome, busy, state, list, onEnter, onNext, onSearch }
           {good && arrival ? <Admitted key={outcome.kind} arrival={arrival} outcome={outcome} busy={busy} onEnter={onEnter} /> : <Denied outcome={outcome} arrival={arrival} state={state} />}
           <View style={{ flex: 1 }} />
           {outcome.kind === "ASK" ? <Button label="Cancelar" tone="outline" disabled={busy} onPress={onNext} /> : <Button label="Siguiente invitado" icon="qr-code-scanner" tone="white" onPress={onNext} />}
+          {arrival && entry && <VoidButton guest={arrival.guest} entry={entry} label="Anular esta entrada" tone="outline" onDone={() => onVoided(arrival.guest.id, entry.people)} />}
           {!good && <Button label="Buscar por nombre" icon="person-search" tone="outline" onPress={onSearch} />}
           {!good && door.contact_phone && <Button label="Llamar al salón" icon="call" tone="outline" onPress={() => void Linking.openURL(`tel:${door.contact_phone}`)} />}
         </ScrollView>
@@ -107,14 +110,15 @@ function Denied({ outcome, arrival, state }: { outcome: Outcome; arrival?: Arriv
         <T color={C.soft}>Si dice que tiene más pases o que hay un error, pide una identificación y llama al salón.</T>
       </>
     );
-  const [title, text] = outcome.kind === "INVALID" ? WHY[outcome.reason]
+  const [title, text] = outcome.kind === "VOIDED" ? ["Entrada anulada", `${arrival?.guest.name ?? "El invitado"}: ${people(outcome.people)} ya no ${outcome.people === 1 ? "cuenta" : "cuentan"}. Su pase vuelve a tener esos lugares.`]
+    : outcome.kind === "INVALID" ? WHY[outcome.reason]
     : outcome.kind === "NOT_STORED" ? ["No se guardó la entrada", "Este teléfono no tiene espacio. Libera espacio y vuelve a escanear."]
       : event.status === "CANCELLED" ? ["Evento cancelado", "Ningún pase de este evento da acceso."]
         : outcome.kind === "CLOSED" ? ["Todavía no es el evento", `La puerta registra entradas desde el ${showDate(event.event_date)}.`]
           : ["Pase completo", "Ya entraron todas las personas de este pase."];
   return (
     <>
-      <Badge icon="block" color={C.invalid} text={outcome.kind === "NOT_STORED" || outcome.kind === "CLOSED" ? "SIN REGISTRAR" : "ACCESO DENEGADO"} />
+      <Badge icon="block" color={C.invalid} text={["NOT_STORED", "CLOSED", "VOIDED"].includes(outcome.kind) ? "SIN REGISTRAR" : "ACCESO DENEGADO"} />
       <T bold size={28} center heading>{title}</T>
       <T center size={17}>{text}</T>
     </>

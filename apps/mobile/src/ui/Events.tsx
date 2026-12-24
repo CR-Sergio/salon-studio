@@ -3,7 +3,7 @@ import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { store } from "../device";
 import { isToday, nearest, showDate } from "../door/door.ts";
 import type { State } from "../door/store.ts";
-import { Button, Icon, S, T } from "./kit";
+import { Button, Icon, owed, S, T } from "./kit";
 import { SyncStatus } from "./SyncStatus";
 import { C } from "./theme.ts";
 
@@ -15,6 +15,7 @@ export function Events({ state }: { state: State }) {
   const [leaving, setLeaving] = useState(false);
   useEffect(() => { void store.sync(); }, []);
   const events = nearest(state.events, store.now());
+  const waiting = owed(state.queue.length, state.voids.length);
   const event = events.find((e) => e.id === chosen) ?? events[0];
 
   async function open() {
@@ -35,13 +36,13 @@ export function Events({ state }: { state: State }) {
         <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14, gap: 10 }}>
           <T bold color={C.goldInk}>¿Cerrar sesión?</T>
           <T color={C.goldInk}>Se borran las listas de este teléfono y, sin internet, no podrás volver a entrar.</T>
-          {state.queue.length > 0 && <T color={C.goldInk}>Hay {state.queue.length === 1 ? "1 entrada" : `${state.queue.length} entradas`} sin sincronizar. Se quedan aquí y se mandan cuando alguien del salón vuelva a entrar.</T>}
+          {!!waiting && <T color={C.goldInk}>Hay {waiting} sin sincronizar. Se quedan aquí y se mandan cuando alguien del salón vuelva a entrar.</T>}
           <Button label="Sí, cerrar sesión" tone="light" onPress={() => void store.signOut()} />
           <Button label="Quedarme" tone="light" onPress={() => setLeaving(false)} />
         </View>
       )}
-      {(state.connection !== "ONLINE" || state.queue.length > 0 || state.rejected.length > 0) && <SyncStatus state={state} />}
-      {events.length === 0 && <T color={C.soft}>{state.connection === "OFFLINE" ? "Sin conexión: conéctate una vez para bajar tus eventos." : "No hay eventos confirmados."}</T>}
+      {(state.connection !== "ONLINE" || !!waiting || state.rejected.length > 0) && <SyncStatus state={state} />}
+      {events.length === 0 && <T color={C.soft}>{state.connection === "OFFLINE" ? "Sin conexión: conéctate una vez para bajar tus eventos." : state.user?.role === "WORKER" ? "Hoy no hay evento. Aquí aparece el del día." : "No hay eventos confirmados."}</T>}
       <View accessibilityRole="radiogroup" accessibilityLabel="Evento" style={{ gap: 10 }}>
         {events.map((e) => {
           const on = e.id === event?.id;
