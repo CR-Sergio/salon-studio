@@ -53,7 +53,6 @@ def _plain(text: str) -> str:
 
 QUESTION = re.compile(r"^(?:¿|\s)*(?:que|donde|cuando|como|cual|cuales|a que hora)\b")
 HIGH_CHAIR = re.compile(r"\b(?:silla|bebe|periquera)\b")
-ALLERGY = re.compile(r"\b(?:alergic[oa]s?|alergias?|no puede comer)\b")
 _ALLERGIC = r"(?:alergic[oa]s?|celiac[oa]s?|intolerantes?)"
 _ALLERGIES = r"(?:alergias?|intolerancias?)"
 _TOPIC = re.compile(rf"\b(?:{_ALLERGIC}|{_ALLERGIES}|no (?:puedo|podemos|puede|pueden) comer)\b")

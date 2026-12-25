@@ -40,6 +40,8 @@ def test_la_cotizacion_anterior_del_mismo_cliente_no_culpa_a_otra_persona(client
     assert (a06["date_held_by_other"], a06["date_confirmed_elsewhere"]) == (False, True)
     r = client.post(f"{_link(v1)}/accept", json={"accept_terms": True})
     assert (r.status_code, r.json()["detail"]) == (409, YA_CONFIRMADA)
+    r = client.post(f"{Q}/{v1['id']}/accept", headers=h)  # una pantalla abierta desde antes, en el portal
+    assert (r.status_code, r.json()["detail"]) == (409, "La fecha ya está confirmada para este cliente con otra cotización")
     assert not db.scalars(select(LeadActivity).where(LeadActivity.description.ilike("%otro prospecto%"))).all()
     assert client.get(_link(v2)).json()["date_confirmed_elsewhere"] is False
 

@@ -136,7 +136,7 @@ def _parse(msg: dict) -> tuple[str, dict]:
     return kind[:20] or "unknown", {"unsupported": kind, **({"text": caption} if caption else {})}
 
 
-def _report_failed_guests(channel, payload: dict) -> None:
+def _report_failed_messages(channel, payload: dict) -> None:
     """Mensaje que Meta aceptó y luego no entregó (DECISIONES «Envío que Meta rechaza»). El core-api se entera
     antes de marcarlo FAILED: si no contesta, Meta reintenta el aviso; si se repite, el core-api no lo cuenta dos veces."""
     failed = [st.get("id") for entry in payload.get("entry", []) for change in entry.get("changes", [])
@@ -160,7 +160,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
         raise Rejected(401, "Firma inválida")
     _verify(channel, raw, signature)
     payload = _storable(payload)
-    _report_failed_guests(channel, payload)
+    _report_failed_messages(channel, payload)
     new_ids: list[str] = []
     now = datetime.now(timezone.utc)
     with engine.begin() as conn:

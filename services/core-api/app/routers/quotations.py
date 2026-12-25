@@ -369,6 +369,8 @@ def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Dep
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
     _reject_past_date(db, q.tenant_id, q.event_date)
+    if confirmed_elsewhere(db, q):
+        raise HTTPException(status.HTTP_409_CONFLICT, "La fecha ya está confirmada para este cliente con otra cotización")
     q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
     q.accepted_by_user_id = user.id  # None si fue el cliente en B04 (SystemActor)
     if request is not None:  # el seed acepta sin petición

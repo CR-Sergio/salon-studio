@@ -606,3 +606,70 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 - **Citas (#85):** ¿qué días y horas recibe visitas el salón y cuánto dura cada una? ¿Cuándo sale el recordatorio de la cita? Hoy el bot acepta cualquier hora que proponga el cliente y el asesor la confirma.
 - **Invitado que escribe con el módulo de invitados apagado (#88):** hoy pasa al bot comercial y queda como lead, por la decisión del centro de configuración. ¿Lo dejamos así o prefieres que no se cree el lead?
 - **Plantilla de centro de convenciones:** llama «Cena de empresa» al tipo ANIVERSARIO. Las plantillas se aprobaron el 24/12/2026; falta confirmar este nombre.
+
+## Ronda 7: 30 revisores por rol (25/12/2026) · cómo quedaron los arreglos, para revisión de MrM
+
+Los issues #99 a #138, y lo que encontraron después los revisores. Cada renglón es un comportamiento que cambió; las pruebas empiezan con `test_r7` o `r7-` salvo las que se nombran.
+
+**Ventas y dinero**
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Cancelar y cerrar con montos viejos (#99) | Si el reembolso, lo pagado o los extras cambiaron desde que se abrió la pantalla, responde 409, muestra lo nuevo y pide confirmar otra vez | `test_r7_cancelar.py` |
+| Edición de dos personas (#100) | Editar en A08 y A09 manda solo los campos que cambiaron; en el mismo campo gana el último | `apps/web/lib/changes.ts` |
+| Alertas del tablero (#101) | Una por cada parcialidad vencida o a 7 días, sin límite de antigüedad. Próximos eventos lista 8 y dice cuántos hay | `app/routers/dashboard.py` |
+| Anticipo repetido (#102) | Con el anticipo ya cubierto se rechaza otro pago tipo Anticipo; en partes sí se puede. Con anticipo de 0 %, el primero se registra | `test_anticipo_repetido.py` |
+| Archivar un lead (#103) | Libera sus apartados y lo anota en la bitácora. Si entra un anticipo al mismo tiempo, gana el anticipo y el lead queda en Ganado | `agenda.release_holds` |
+| Propuesta en línea sin salida (#104) | B04 y el portal no aceptan una propuesta de un lead archivado ni la de un cliente cuya fecha ya se confirmó con otra cotización, y dicen por qué | `test_r7_b04_propuesta.py` |
+| Calendario (#105) | Las citas sin recinto se ven. El apartado enlaza la cotización aceptada; si no hay, la enviada vigente; si no, la más nueva. Sin aceptación ofrece «Abrir la cotización», no el anticipo | `app/routers/calendar.py` |
+| Enviar sin número de invitados (#137, Operativo §3.1) | Se rechaza: sin ese número el cierre no puede calcular el excedente. La fecha tentativa es del año 2000 en adelante y todo texto libre rechaza el NUL (extiende #58) | `test_validacion_r7.py` |
+| CRM (#135) | Elegir en «Mover a:» no guarda; se confirma con Enter o «Mover». El buscador ignora acentos y, en teléfonos, los espacios | `r7-crm.spec.ts` |
+| «Espera asesor» (#115) | Marca en A01 y A02 las conversaciones en modo humano cuyo último mensaje es del cliente | `app/waiting.py` |
+| Lista de eventos (#136) | Primero hoy y lo próximo, después lo pasado, del más reciente al más viejo | `test_r7_eventos_lista.py` |
+| Sesión vencida (#138) | El inicio de sesión lo avisa y, si se estaba guardando, dice que no se guardó | `apps/web/lib/api.ts` |
+
+**IA y plataforma**
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Render sin respuesta (#108) | A las 6 h (`JOB_TTL_SECONDS`) se da por fallido y devuelve su cupo al mes en que se cobró. Dos peticiones iguales a la vez comparten un render y un cobro | `app/routers/renders.py` |
+| Proveedor de IA que falla (#109) | Una falla inesperada cuenta como falla del proveedor; la cola sigue con lo demás | `services/ai-pipeline` |
+| Credenciales (#110) | Cambiar la llave de RunPod regresa a LOCAL, también a las empresas con proveedor propio, hasta probarla. Una prueba fallida no apaga un número de WhatsApp activo. Si cambian mientras se prueban, el resultado se descarta con 409 | `test_r7b_accesos.py` |
+| Verificación en dos pasos (#112) | «Cambiar verificación» en /plataforma; el secreto anterior sirve hasta confirmar el nuevo | `r7-totp.spec.ts` |
+| Centro de configuración (#113, #114) | Un guardado rechazado nombra el renglón y el campo. Con Croquis 2D, un recinto sin largo y ancho queda pendiente; se capturan en Recintos | `app/routers/company_config.py` |
+
+**Bot e invitados**
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Audio o foto como primer mensaje (#116) | Crea el lead en NEW; de un invitado no. El pie de foto se lee como texto | `test_r7_audio.py` |
+| El «sí» del cliente (#117) | El bot recuerda qué ofreció: asesor, apartado o cambio de fecha. Al segundo «no sé» seguido pasa a un asesor, con la visita que haya pedido. Un botón «Apartar» de otra fecha no aparta: pide confirmar | `test_r7_bot_si.py` |
+| Alergias (#118, Operativo §2.4) | En la duda se guarda, aunque el mensaje traiga otra cosa. Puede quedar anotado un «no tengo alergias, …» con algo más; el salón lo lee tal cual | `test_r7b_bot.py` |
+| Almacén de imágenes caído (#119, Q25) | La confirmación se guarda y el invitado sabe que su pase no se generó. B01 lo lista sin pase. Subir la imagen espera 4 s, 2 intentos | `test_r7_rsvp_s3.py` |
+| Persona en dos eventos (Q9, #119) | Se atiende el evento más próximo que sí la invitó | `guest_tools.guest_of` |
+| Meta acepta y luego no entrega (#120) | La invitación o el pase vuelve a «sin enviar» y el cupo regresa una sola vez, también en mensajes comerciales, encuesta y avisos. Sin número activo o plantilla aprobada se dice antes de enviar | `test_r7_invitaciones.py` |
+| Envío masivo (#121) | Pide confirmar y dice cuántas invitaciones saldrán. Una lista que no carga se avisa, no se muestra vacía | `r7-b03.spec.ts` |
+| Columnas del Excel (#122) | Acepta nombres evidentes. Una columna parecida a pases o mesa que no se entiende detiene la importación y se nombra | `r7-excel.spec.ts` |
+| Reparto de mesas (#123) | Primero quien cabe completo en la mesa de su grupo, si el total no empeora | `test_seating_familia_sentada.py` |
+| Datos del evento (#124) | Si otra persona los cambió mientras tanto, responde 409 | `EVENT_DETAILS_CHANGED` |
+| Pase con otro número de personas (#126) | Igual que con la mesa (24/12/2026): B03 y B01 ofrecen reenviarlo, no sale solo. De los pases anteriores a la migración 0033 no se sabe cuántos decían y no se marcan | `invitations.pass_party_size` |
+| Quien ya entró (#125) | Su ficha dice lo mismo que la tabla y no ofrece cambiar la respuesta | `r7-ficha-invitado.spec.ts` |
+| Activación del anfitrión (#127, P-43) | Una contraseña de más de 72 bytes se rechaza sin gastar el enlace. Un enlace no válido ofrece entrar con la cuenta, sin decir si existió | `test_r7_acceso.py` |
+| Celular (#128) | B03 repite estado y mesa bajo el nombre por debajo de 1280 px. El croquis usa al menos 24 px por metro en pantallas táctiles o angostas y letra de 12 | `r7-movil-host.spec.ts` |
+
+**Puerta**
+
+| Tema | Cómo queda | Dónde |
+|---|---|---|
+| Horario (#133; precisa el renglón de la Fase 4) | Registra desde el día del evento hasta el final del día siguiente, en la zona del salón. La app y core-api usan el mismo límite | `test_r7_puerta_api.py` |
+| Cuenta quitada o trabajador con contraseña nueva (#129) | El iPad cierra la sesión, borra las listas de invitados y conserva las entradas por enviar. Una sesión vencida por tiempo sigue operando sin red | `r7-revocado.test.mts` |
+| Teléfono lleno o datos dañados (#130) | La puerta abre con la lista guardada. Lo que ya contestó el servidor no se pierde ni cuenta doble. Una cola dañada se copia aparte y se avisa | `r7-carreras.test.mts`, `r7-arranque.test.mts` |
+| Lista (#131) y pantallas chicas (#132) | Los filtros cuentan personas; «mesa 1» no trae la 10. Linterna y búsqueda siempre a la vista. La app solo pide la cámara | `r7-puerta-pantalla.spec.ts` |
+
+**Pendientes de MrM (25/12/2026), hoy funcionan como se describe:**
+- **Anfitrión que olvida su contraseña (#140):** no hay forma de restablecerla desde la pantalla; la de activación le dice que escriba a su salón.
+- **Cupón que pierde contra el descuento por volumen (#141):** se gasta aunque no haya descontado nada. ¿Debe contar como usado?
+- **Un solo turno para todos los mensajes del bot (#139):** el broker atiende uno a la vez. Repartirlo es un cambio de arquitectura y va aparte.
+- **iPad con cuenta de Ventas o Gerencia (#129):** al cambiar la contraseña de esa cuenta, el iPad sin red sigue abriendo la puerta con la lista que ya tenía. Con la de un trabajador sí se borra. Recomendación: usar cuentas de trabajador en la puerta.
+- **Quien declinó**, ¿debe salir en el filtro «Sin confirmar» de la app de recepción?
+- **Código de respaldo (#112):** se gasta al generar el QR nuevo, no al confirmarlo. ¿Lo dejamos así?
