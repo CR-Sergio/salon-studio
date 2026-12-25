@@ -86,7 +86,10 @@ export function createStore(ports: Ports) {
   async function ask(method: string, path: string, body?: unknown): Promise<Reply> {
     const session = token;
     const reply = await ports.request(method, path, session, body);
-    return session === token ? reply : STALE;
+    if (session !== token) return STALE;
+    if (reply.status !== 401 || (reply.body as { detail?: { code?: string } } | null)?.detail?.code !== "SESSION_REVOKED") return reply;
+    await store.signOut(); // la cuenta ya no vale: sus listas no se quedan en el teléfono; la cola sí
+    return STALE;
   }
   const queueRow = (): [string, string][] => [[K.queue, JSON.stringify(state.queue)], [K.voids, JSON.stringify(state.voids)], [K.rejected, JSON.stringify(state.rejected)]];
 
