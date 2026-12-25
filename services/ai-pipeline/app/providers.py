@@ -63,6 +63,8 @@ class RunPodProvider:
             raise ProviderUnavailable(f"RunPod respondió {exc.response.status_code}") from exc
         except httpx.HTTPError as exc:
             raise ProviderUnavailable(f"RunPod no responde: {exc.__class__.__name__}") from exc
+        except ValueError as exc:
+            raise ProviderUnavailable("RunPod contestó algo que no se puede leer") from exc
 
     def run(self, kind: str, payload: dict, progress=None) -> dict:
         job_id = self._call("POST", "/run", json={"input": {"kind": kind, "payload": payload}})["id"]
