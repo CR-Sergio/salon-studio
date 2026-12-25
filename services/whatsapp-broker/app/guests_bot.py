@@ -2,7 +2,8 @@
 
 El broker no sabe del RSVP: los toques `rsvp:*` van al core-api (dueño de GUESTS e INVITATIONS) y se envía lo que contesta.
 El texto libre pasa por `guest_notes.classify` (Q8): QUESTION va a las dudas (RAG del evento y su recinto, P-44);
-ALLERGY y HIGH_CHAIR se guardan con /guests/notes y el bot contesta lo que guardó; OTHER recibe la respuesta de Q27.
+ALLERGY y HIGH_CHAIR se guardan con /guests/notes y el bot contesta lo que guardó (`guest_notes.also`: una alergia se guarda
+aunque venga con otra cosa, y se contestan las dos); OTHER recibe la respuesta de Q27.
 Qué bot contesta (Q9): los toques rsvp:* siempre aquí; el texto, si el número es invitado de un evento vigente.
 """
 import logging
@@ -162,19 +163,39 @@ def on_media(reply: str, invitation_id: str) -> list[GuestOut]:
 
 def on_text(tenant_id: str, sender: dict, text: str, ctx: dict, answer=None) -> list[GuestOut]:
     inv = ctx["invitation_id"]
-    if OWN_TABLE.search(text):
+    allergy, chair = guest_notes.also(text)
+    own_table = bool(OWN_TABLE.search(text))
+    if own_table and not allergy:
         return [_text(table_answer(ctx), inv)]
     model = classifier_llm()
     c = guest_notes.classify(text, model, busy=model is not None and core_client.gpu_busy())
-    if c.kind == guest_notes.NoteKind.QUESTION:
-        scope = rag.Scope(event_id=ctx["event"]["id"], location_id=ctx["location"]["id"])
-        a = (answer or bot.answer)(tenant_id, text, scope=scope)
-        return [_text(NO_DATA if a.handoff else a.text, inv)]
-    if c.kind in (guest_notes.NoteKind.ALLERGY, guest_notes.NoteKind.HIGH_CHAIR):
-        r = core_client.guests("notes", tenant_id, **sender, kind=c.kind.value, detail=c.detail)
+    if c.kind == guest_notes.NoteKind.ALLERGY:
+        allergy = c.detail
+    notes = []  # la alergia al final: repetir la silla en un reintento no duplica nada
+    if chair or c.kind == guest_notes.NoteKind.HIGH_CHAIR:
+        notes.append((guest_notes.NoteKind.HIGH_CHAIR, "silla para bebé"))
+    if allergy:
+        notes.append((guest_notes.NoteKind.ALLERGY, allergy))
+    saved = []
+    for kind, detail in notes:
+        r = core_client.guests("notes", tenant_id, **sender, kind=kind.value, detail=detail)
         r.raise_for_status()
-        return [_text(guest_notes.reply(r.json()["saved"]), inv)]
-    return [_text(OTHER_TEXT, inv)]
+        saved.insert(0, r.json()["saved"])
+    outs = [_text(guest_notes.reply("; ".join(saved)), inv)] if saved else []
+    if own_table:
+        outs.append(_text(table_answer(ctx), inv))
+    elif c.kind == guest_notes.NoteKind.QUESTION or (saved and "?" in text):
+        scope = rag.Scope(event_id=ctx["event"]["id"], location_id=ctx["location"]["id"])
+        try:
+            a = (answer or bot.answer)(tenant_id, text, scope=scope)
+        except Exception as e:  # noqa: BLE001
+            if not saved:
+                raise
+            log.warning("la duda que venía con una nota no se pudo contestar (%s)", type(e).__name__)  # reintentar repetiría la alergia
+            outs.append(_text(NO_DATA, inv))
+        else:
+            outs.append(_text(NO_DATA if a.handoff else a.text, inv))
+    return outs or [_text(OTHER_TEXT, inv)]
 
 
 def is_network_error(e: Exception) -> bool:
