@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
 import { usePortal } from "@/components/PortalContext";
 import {
@@ -12,6 +12,7 @@ import { dateTime, money, shortDate, shortName, sinceLabel } from "@/lib/format"
 
 // Mockup A02 · CRM de Leads (Kanban) · SRS §3 pipeline Kanban · etapas de docs/DECISIONES.md
 const ACTIVE = (l: Lead) => l.stage !== "WON" && l.stage !== "LOST";
+const plain = (v: string) => v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
 export default function CrmPage() {
   const [leads, setLeads] = useState<Lead[] | null>(null);
@@ -24,6 +25,7 @@ export default function CrmPage() {
   const [source, setSource] = useState<LeadSource | "">("");
   const [q, setQ] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const [overStage, setOverStage] = useState<Stage | null>(null);
 
   const load = useCallback(() => {
@@ -57,17 +59,21 @@ export default function CrmPage() {
   const eventTypes = countBy("event_type");
   const sources = countBy("source");
 
-  const term = q.trim().toLowerCase();
+  const term = plain(q.trim());
+  // el teléfono se guarda en E.164 (sin espacios): un término que parece teléfono se compara solo por sus dígitos
+  const termDigits = /^[\d\s()+.-]+$/.test(term) ? term.replace(/\D/g, "") : "";
   const visible = all.filter(
     (l) =>
       (!eventType || l.event_type === eventType) &&
       (!seller || l.assigned_user_id === seller) &&
       (!source || l.source === source) &&
-      (!term || `${l.first_name} ${l.last_name ?? ""} ${l.phone ?? ""}`.toLowerCase().includes(term)),
+      (!term ||
+        plain(`${l.first_name} ${l.last_name ?? ""} ${l.phone ?? ""}`).includes(term) ||
+        (termDigits !== "" && (l.phone ?? "").replace(/\D/g, "").includes(termDigits))),
   );
   const pipeline = visible.filter(ACTIVE).reduce((s, l) => s + Number(l.budget ?? 0), 0);
 
-  async function move(lead: Lead, stage: Stage) {
+  async function move(lead: Lead, stage: Stage, keepFocus = false) {
     if (lead.stage === stage) return;
     if (stage === "WON") {
       // DEC P-6 · Operativo §2.3
@@ -75,11 +81,13 @@ export default function CrmPage() {
       return;
     }
     const previous = leads;
+    if (keepFocus) setFocusId(lead.id);
     setLeads((ls) => ls!.map((l) => (l.id === lead.id ? { ...l, stage, updated_at: new Date().toISOString() } : l)));
     try {
       await api(`/crm/leads/${lead.id}/stage`, { method: "PATCH", body: JSON.stringify({ stage }) });
     } catch (e) {
       setLeads(previous);
+      if (keepFocus) setFocusId(lead.id);
       setNotice(e instanceof Error ? e.message : "No se pudo mover el lead");
     }
   }
@@ -228,7 +236,9 @@ export default function CrmPage() {
                         setDragId(null);
                         setOverStage(null);
                       }}
-                      onMove={(s) => move(lead, s)}
+                      onMove={(s) => move(lead, s, true)}
+                      takeFocus={focusId === lead.id}
+                      onFocused={() => setFocusId(null)}
                     />
                   ))}
                 </div>
@@ -253,8 +263,22 @@ function LeadCard(props: {
   onDragStart: () => void;
   onDragEnd: () => void;
   onMove: (s: Stage) => void;
+  takeFocus: boolean;
+  onFocused: () => void;
 }) {
-  const { lead, owner } = props;
+  const { lead, owner, takeFocus, onFocused } = props;
+  // elegir no mueve: con teclado cada flecha cambia el valor del select (WCAG 3.2.2)
+  const [choice, setChoice] = useState<Stage>(lead.stage);
+  const stageSelect = useRef<HTMLSelectElement>(null);
+  const confirm = () => {
+    if (choice !== lead.stage) props.onMove(choice);
+  };
+  // al cambiar de columna la tarjeta se vuelve a montar: recupera el foco que tenía
+  useEffect(() => {
+    if (!takeFocus) return;
+    stageSelect.current?.focus();
+    onFocused();
+  }, [takeFocus, onFocused]);
   const name = leadName(lead);
   const meta = [lead.tentative_date && shortDate(lead.tentative_date), lead.guest_count != null && `${lead.guest_count} invitados`]
     .filter(Boolean)
@@ -340,18 +364,36 @@ function LeadCard(props: {
         )}
         {/* Alternativa al arrastre para teclado y lectores de pantalla; un lead Ganado no sale de Ganado */}
         {lead.stage !== "WON" && (
-          <select
-            aria-label={`Mover ${name} a otra etapa`}
-            value={lead.stage}
-            onChange={(e) => props.onMove(e.target.value as Stage)}
-            className="mt-1 h-8 rounded-control border border-outline bg-surface px-2 text-label text-on-surface-variant"
-          >
-            {STAGES.map((s) => (
-              <option key={s.id} value={s.id} disabled={s.id === "WON"}>
-                Mover a: {s.label}
-              </option>
-            ))}
-          </select>
+          <div className="mt-1 flex items-center gap-1">
+            <select
+              ref={stageSelect}
+              aria-label={`Mover ${name} a otra etapa`}
+              value={choice}
+              onChange={(e) => setChoice(e.target.value as Stage)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                confirm();
+              }}
+              className="h-8 min-w-0 flex-1 rounded-control border border-outline bg-surface px-2 text-label text-on-surface-variant"
+            >
+              {STAGES.map((s) => (
+                <option key={s.id} value={s.id} disabled={s.id === "WON"}>
+                  Mover a: {s.label}
+                </option>
+              ))}
+            </select>
+            {choice !== lead.stage && (
+              <button
+                type="button"
+                aria-label={`Mover ${name}`}
+                onClick={confirm}
+                className="h-8 rounded-control bg-navy px-3 text-label font-bold text-white"
+              >
+                Mover
+              </button>
+            )}
+          </div>
         )}
       </div>
     </article>
