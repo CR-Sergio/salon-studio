@@ -127,7 +127,7 @@ export default function WhatsAppPanelPage() {
     <div className="space-y-6">
       <h1 className="font-display text-3xl text-on-surface">WhatsApp</h1>
       <p className="max-w-3xl text-on-surface-variant">
-        Cada salón usa su propio número de la Meta Cloud API. La guía para probar sin pagar está en <code>docs/GUIA_WHATSAPP.md</code>.
+        Cada salón usa su propio número de la Meta Cloud API.
       </p>
       {tenantsError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{tenantsError}</p>}
       {tenants.map((t) => <TenantChannels key={t.id} tenant={t} focused={t.id === wanted} />)}

@@ -8,6 +8,8 @@ import type { PlanElement, PlanTable } from "@/lib/layout-geometry";
 const API_BASE = "/api/v1";
 const CSRF_COOKIE = "salon_csrf";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Por qué se mandó a /login: la sesión venció al consultar ("expired") o al guardar ("unsaved"). */
+export const EXPIRED_KEY = "salon_session_expired";
 
 function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -67,6 +69,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(0, "No se pudo conectar con el servidor. Inténtalo de nuevo.");
   });
   if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/totp")) {
+    // en sessionStorage y no en la dirección: el portal también manda a /login y la borraría
+    if (!SAFE_METHODS.has((init.method ?? "GET").toUpperCase())) sessionStorage.setItem(EXPIRED_KEY, "unsaved");
+    else if (!sessionStorage.getItem(EXPIRED_KEY)) sessionStorage.setItem(EXPIRED_KEY, "expired");
     window.location.href = "/login";
   }
   if (!res.ok) {

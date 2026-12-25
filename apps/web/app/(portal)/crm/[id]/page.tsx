@@ -53,7 +53,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
               </p>
               {q.acceptance && (
                 <p className="text-label text-on-surface-variant" data-testid="quotation-acceptance">
-                  {q.acceptance.by === "ONLINE" ? "Aceptó el cliente en línea (B04, sin sesión)" : `Aceptó ${userName(q.acceptance.user_id) ?? "un usuario del salón"} en el portal`}
+                  {q.acceptance.by === "ONLINE" ? "Aceptó el cliente en línea, desde su enlace" : `Aceptó ${userName(q.acceptance.user_id) ?? "un usuario del salón"} en el portal`}
                   {q.acceptance.ip ? ` · IP ${q.acceptance.ip}` : ""}
                   {q.acceptance.user_agent ? <span className="block truncate" title={q.acceptance.user_agent}>Navegador: {q.acceptance.user_agent}</span> : null}
                 </p>
@@ -166,12 +166,12 @@ export default function LeadPage() {
       <nav aria-label="Ruta" className="flex flex-wrap items-center gap-2 text-on-surface-variant">
         <Link href="/crm" className="hover:text-gold hover:underline">CRM de Leads</Link>
         <span aria-hidden>/</span>
-        <span className="rounded-control border border-outline bg-surface px-2 py-0.5 text-on-surface">{leadName(lead)}</span>
+        <span className="rounded-control border border-outline bg-surface px-2 py-0.5 text-on-surface [overflow-wrap:anywhere]">{leadName(lead)}</span>
       </nav>
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{leadName(lead)}</h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <h1 className="min-w-0 [overflow-wrap:anywhere] font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{leadName(lead)}</h1>
           {lead.score !== null && (
             <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 font-semibold text-gold-ink">
               <span className="material-symbols-outlined text-base" aria-hidden>star</span>

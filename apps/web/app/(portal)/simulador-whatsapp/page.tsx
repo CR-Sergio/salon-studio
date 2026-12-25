@@ -103,7 +103,7 @@ export default function SimulatorPage() {
       <main className="flex-1 bg-background px-4 pt-6 md:px-8">
         <section className="max-w-xl rounded-card border border-outline bg-surface p-6 shadow-card">
           <h1 className="font-display text-3xl text-on-surface">Simulador de WhatsApp</h1>
-          <p className="mt-2 text-on-surface-variant">El simulador solo existe en desarrollo (WHATSAPP_SIMULATOR=1). En producción el bot atiende el número real del salón.</p>
+          <p className="mt-2 text-on-surface-variant">El simulador es solo para pruebas y aquí está apagado. El bot atiende el número real del salón.</p>
         </section>
       </main>
     );

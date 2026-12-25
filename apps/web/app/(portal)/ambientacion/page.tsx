@@ -438,13 +438,15 @@ function Compare({ before, after }: { before: string; after: string | null }) {
       {after && (
         <img src={after} alt="Render IA decorado" className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 0 0 ${pos}%)` }} />
       )}
-      <div className="absolute left-4 top-4 flex flex-wrap gap-2">
+      <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap gap-2">
         <span className="flex items-center gap-2 rounded-full bg-navy/85 px-3 py-1 text-label text-white"><span className="h-2 w-2 rounded-full bg-white" aria-hidden />Foto real vacía (Espacio Base)</span>
         {after && <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink"><span className="material-symbols-outlined text-base" aria-hidden>auto_awesome</span>Render IA decorado (Venta)</span>}
       </div>
-      <button type="button" onClick={() => box.current?.requestFullscreen?.()} className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label text-navy hover:bg-white">
+      <button type="button" onClick={() => box.current?.requestFullscreen?.()} className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label text-navy hover:bg-white">
         <span className="material-symbols-outlined text-base" aria-hidden>fullscreen</span>Modo presentación
       </button>
+      </div>
       {after && (
         <>
           <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: `${pos}%` }} aria-hidden />

@@ -184,7 +184,7 @@ export default function DashboardPage() {
                       <span className={`whitespace-nowrap rounded-control px-2 py-1 text-label ${a.overdue ? "bg-surface text-error" : "bg-gold-soft text-gold-ink"}`}>
                         {a.overdue ? `Venció hace ${a.days} ${a.days === 1 ? "día" : "días"}` : a.days === 0 ? "Vence hoy" : `Vence en ${a.days} ${a.days === 1 ? "día" : "días"}`} ({shortDate(a.due_date)})
                       </span>
-                      <button type="button" disabled title="Los recordatorios se envían por WhatsApp en la Fase 3" className="cursor-not-allowed whitespace-nowrap rounded-control border border-outline px-2 py-1 text-label opacity-60">
+                      <button type="button" disabled title="Todavía no disponible" className="cursor-not-allowed whitespace-nowrap rounded-control border border-outline px-2 py-1 text-label opacity-60">
                         Enviar recordatorio
                       </button>
                     </div>

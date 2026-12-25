@@ -95,7 +95,7 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Acepta los términos y la política de cancelación")
     q = _quotation(db, token, request, lock=True)
     lead = db.get(Lead, q.lead_id)
-    actor = _actor(db, q.tenant_id, lead, label="Cliente en línea (B04)")
+    actor = _actor(db, q.tenant_id, lead, label="Cliente en línea")
     if q.status == QuotationStatus.SENT:
         if lead.archived_at is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, UNAVAILABLE)

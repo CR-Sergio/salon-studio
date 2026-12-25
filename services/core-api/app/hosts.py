@@ -63,7 +63,7 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
     # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
     # a la cuenta de otro (#22) la conserva solo mientras lleve ese correo
     if host and host.session_version and (own or (lead.email or host.email).lower() == host.email):
-        log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel (P-43)")
+        log(db, lead, None, "HOST", "El anfitrión ya tiene su cuenta: el evento nuevo aparece en su panel")
         return f"{WEB_PUBLIC_URL}/anfitrion"
     if own and not host.session_version and existing in (None, host):  # nunca abrió su enlace, que quizá ya venció
         if host.email != email:
@@ -80,14 +80,14 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
                     password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
         db.add(user)
         db.flush()
-        log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel (P-43)")
+        log(db, lead, None, "HOST", "Se creó el acceso del anfitrión a su panel")
         return new_invite(db, lead, user.id)
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id and not existing.session_version \
             and set(db.scalars(select(HostInvite.lead_id).where(HostInvite.user_id == existing.id))) == {lead.id}:
         return new_invite(db, lead, existing.id)  # la que se le creó antes de corregirle el correo dos veces: nadie más la usa
     if confirm and confirm != same_person_as:
         log(db, lead, None, "HOST", "El correo ya es de otro cliente con otro teléfono: no se ligó a su cuenta. Confirma en la ficha que es la "
-                                    "misma persona, o corrige el correo (P-43)")
+                                    "misma persona, o corrige el correo")
         return None
     if confirm:
         now = clock.now_utc()  # los enlaces que se mandaron al otro teléfono dejan de servir
@@ -98,7 +98,7 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
             return new_invite(db, lead, confirm.id)
         db.execute(links.where(HostInvite.used_at.is_(None)).values(used_at=now))
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
-        log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta (P-43)")
+        log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta")
         # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la
         # cuenta; si aún no la activa, la invitación pendiente del primer lead sigue sirviendo.
         now = clock.now_utc()
@@ -106,7 +106,7 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
                           token_hash=token_hash(secrets.token_urlsafe(32)), expires_at=now, used_at=now))
         return f"{WEB_PUBLIC_URL}/anfitrion"
     log(db, lead, None, "HOST", "El correo del lead ya pertenece a otro usuario: no se creó el acceso del anfitrión; "
-                                "pide otro correo al cliente (P-43)")
+                                "pide otro correo al cliente")
     return None
 
 
@@ -114,7 +114,7 @@ def _unlink_others(db: Session, lead: Lead, host: User) -> None:
     """La cuenta cambia al correo corregido de su dueño: quien se ligó a ella por llevar el correo anterior es otra persona."""
     linked = HostInvite.user_id == host.id, HostInvite.lead_id != lead.id
     for other in db.scalars(select(Lead).where(Lead.id.in_(select(HostInvite.lead_id).where(*linked)))).all():
-        log(db, other, None, "HOST", "La cuenta de anfitrión a la que estaba ligado cambió de correo: usa «Reenviar acceso» para darle la suya (P-43)")
+        log(db, other, None, "HOST", "La cuenta de anfitrión a la que estaba ligado cambió de correo: usa «Reenviar acceso» para darle la suya")
     db.execute(delete(HostInvite).where(*linked))
 
 
