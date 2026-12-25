@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { api, ApiError, type CancelResult, type CancellationQuote } from "@/lib/api";
 import { cents, plural } from "@/lib/format";
@@ -16,20 +16,24 @@ export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Prop
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const fetchQuote = useCallback(() => api<CancellationQuote>(`/events/${eventId}/cancellation`, { cache: "no-store" }).then(setQuote), [eventId]);
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
-    api<CancellationQuote>(`/events/${eventId}/cancellation`, { cache: "no-store" }).then(setQuote)
-      .catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo calcular el reembolso"));
-  }, [eventId]);
+    fetchQuote().catch((e) => setError(e instanceof ApiError ? e.message : "No se pudo calcular el reembolso"));
+  }, [fetchQuote]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!quote) return;
     setBusy(true);
     setError("");
     try {
-      const r = await api<CancelResult>(`/events/${eventId}/cancel`, { method: "POST", body: JSON.stringify({ reason, notify_guests: notify }) });
+      const r = await api<CancelResult>(`/events/${eventId}/cancel`, { method: "POST", body: JSON.stringify({
+        reason, notify_guests: notify, shown: { paid_total: quote.paid_total, refund_amount: quote.refund_amount },
+      }) });
       onCancelled(r);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "REFUND_CHANGED") await fetchQuote().catch(() => setQuote(null));
       setError(err instanceof ApiError ? err.message : "No se pudo cancelar el evento");
       setBusy(false);
     }

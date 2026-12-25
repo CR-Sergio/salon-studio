@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ADMIN, API, confirmedEvent, loginAs, salonDay } from "./helpers";
+import { ADMIN, API, confirmedEvent, loginAs, salonDay, uniq } from "./helpers";
 
 // Issue 99: lo que se confirma en A10 es lo que se guarda (Operativo §2.6, §3.1 · P-42)
 test("Cancelar: si entra un pago con el diálogo abierto, muestra el reembolso nuevo y pide confirmar otra vez", async ({ page }) => {
@@ -22,7 +22,9 @@ test("Cancelar: si entra un pago con el diálogo abierto, muestra el reembolso n
 
 test("Cerrar: si cambia un precio antes de confirmar, muestra el total nuevo y pide confirmar otra vez", async ({ page }) => {
   const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
-  const ev = await confirmedEvent(page, headers, salonDay());
+  const place = `Terraza ${uniq()}`; // los recintos del seed quedan libres hoy para sprint11b
+  expect((await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: place, banquet_capacity: 120 } })).status()).toBe(201);
+  const ev = await confirmedEvent(page, headers, salonDay(), place);
   const created = await page.request.post(`${API}/api/v1/catalog/items`, {
     headers, data: { category: "BEBIDAS", item_name: "Hora extra r7", sku: `R7-${Date.now()}`, charge_unit: "POR_HORA", unit_price: "1000" },
   });
