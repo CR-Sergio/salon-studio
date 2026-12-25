@@ -318,6 +318,10 @@ export default function GuestsPage() {
                 <td className="min-w-40 py-3 pl-4 pr-3">
                   <p className={`font-semibold ${rsvpNow(g) === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
                   <p className="text-label font-normal text-on-surface-variant">{g.phone}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-label xl:hidden">
+                    <span className={`rounded-full px-2 py-0.5 ${STATUS_CLS[rsvpNow(g)]}`}>{rsvpNowLabel(g)}</span>
+                    <span className="whitespace-nowrap text-on-surface">{g.table_number ? `Mesa ${g.table_number}` : "Sin mesa"}</span>
+                  </p>
                 </td>
                 <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
                 <td className="px-3 py-3">{g.party_size}</td>

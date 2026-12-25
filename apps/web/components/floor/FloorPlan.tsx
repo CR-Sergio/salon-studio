@@ -7,7 +7,10 @@ import { CHAIR_M, halfBox, keepInside, type Placement, type Plan, type PlanEleme
 
 // SRS §6 Fase 4: Konva.js. El lienzo dibuja en metros × escala; todo lo que hace el ratón también se puede con los campos del panel.
 export type Selection = { table: number } | { element: number } | null;
-const MIN_PX_PER_M = 14; // en el teléfono el plano se desplaza en vez de encogerse hasta no leerse
+const MIN_PX_PER_M = 14;
+const TOUCH_MIN_PX_PER_M = 24; // en el teléfono el plano se desplaza en vez de encogerse hasta no leerse ni poder tocarse
+const TOUCH_OR_NARROW = "(pointer: coarse), (max-width: 767px)";
+const MIN_FONT = 12; // IDENTIDAD_VISUAL
 const SNAP_M = 0.1;
 const MUTED = "#6B6E75";
 const OUTLINE = "#C5C6CC";
@@ -43,7 +46,8 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
     return () => observer.disconnect();
   }, []);
 
-  const px = Math.max(MIN_PX_PER_M, width / room.length_m) * zoom;
+  const minPx = window.matchMedia(TOUCH_OR_NARROW).matches ? TOUCH_MIN_PX_PER_M : MIN_PX_PER_M;
+  const px = Math.max(minPx, width / room.length_m) * zoom;
   const [w, h] = [room.length_m * px, room.width_m * px];
   const lines = (side: number) => Array.from({ length: Math.ceil(side) - 1 }, (_, i) => i + 1);
 
@@ -77,7 +81,7 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
     const stroke = selected ? t.gold : alert || over ? ERROR : p.shape === "VIP" ? t.gold : MUTED;
     const paint = { fill: selected ? "#FFFFFF" : "#F4F4F1", stroke, strokeWidth: selected ? 3 : 1.5 };
     const chairs = { stroke: alert ? ERROR : OUTLINE, strokeWidth: 1, dash: [4, 3], listening: false };
-    const size = Math.min(15, Math.max(9, px * 0.5));
+    const size = Math.min(15, Math.max(MIN_FONT, px * 0.5));
     const [halfX, halfY] = halfBox(p);
     const span = Math.max(halfX * 2 * px + chair, size * 7);
     const thin = halfY * 2 * px < size * 2.4;
@@ -94,7 +98,7 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
         )}
         {thin ? label(t, -size / 2, `${name} · ${taken}/${p.seats}`, size, over ? ERROR : t.navy, true, span) : <>
           {label(t, -size * 1.05, name, size, t.navy, true, span)}
-          {label(t, size * 0.1, `${taken}/${p.seats}`, size * 0.9, over ? ERROR : MUTED, over, span)}
+          {label(t, size * 0.1, `${taken}/${p.seats}`, Math.max(MIN_FONT, size * 0.9), over ? ERROR : MUTED, over, span)}
         </>}
       </Group>
     );
@@ -104,7 +108,7 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
     const selected = !!selection && "element" in selection && selection.element === i;
     const [lw, ww] = [p.length_m * px, p.width_m * px];
     const dark = p.kind === "STAGE";
-    const size = Math.min(16, Math.max(9, px * 0.55));
+    const size = Math.min(16, Math.max(MIN_FONT, px * 0.55));
     const upright = p.rotation_deg > 90 && p.rotation_deg <= 270 ? 180 : 0; // el nombre nunca queda de cabeza
     return (
       <Group key={`e${i}`} {...drag({ element: i }, p)}>
@@ -113,7 +117,7 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
             stroke={selected ? t.gold : p.kind === "DANCE_FLOOR" ? t.goldSoft : dark ? t.navy : OUTLINE} strokeWidth={selected ? 3 : 1.5} />
           <Group rotation={upright}>
             {label(t, ww > size * 3 ? -size : -size / 2, p.name, size, dark ? t.goldSoft : t.navy, true, lw)}
-            {ww > size * 3 && label(t, size * 0.3, `${p.length_m} × ${p.width_m} m`, size * 0.8, dark ? "#FFFFFF" : MUTED, false, lw)}
+            {ww > size * 3 && label(t, size * 0.3, `${p.length_m} × ${p.width_m} m`, Math.max(MIN_FONT, size * 0.8), dark ? "#FFFFFF" : MUTED, false, lw)}
           </Group>
         </Group>
       </Group>
@@ -127,8 +131,8 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
           <Layer listening={false}>
             {lines(room.length_m).map((m) => <Line key={`x${m}`} points={[m * px, 0, m * px, h]} stroke={m % 5 ? "#EFEFEB" : "#DADAD5"} strokeWidth={1} />)}
             {lines(room.width_m).map((m) => <Line key={`y${m}`} points={[0, m * px, w, m * px]} stroke={m % 5 ? "#EFEFEB" : "#DADAD5"} strokeWidth={1} />)}
-            {lines(room.length_m).filter((m) => m % 5 === 0).map((m) => <Text key={`tx${m}`} x={m * px + 3} y={3} text={`${m} m`} fontSize={10} fill={MUTED} fontFamily={theme.font} />)}
-            {lines(room.width_m).filter((m) => m % 5 === 0).map((m) => <Text key={`ty${m}`} x={3} y={m * px + 3} text={`${m} m`} fontSize={10} fill={MUTED} fontFamily={theme.font} />)}
+            {lines(room.length_m).filter((m) => m % 5 === 0).map((m) => <Text key={`tx${m}`} x={m * px + 3} y={3} text={`${m} m`} fontSize={MIN_FONT} fill={MUTED} fontFamily={theme.font} />)}
+            {lines(room.width_m).filter((m) => m % 5 === 0).map((m) => <Text key={`ty${m}`} x={3} y={m * px + 3} text={`${m} m`} fontSize={MIN_FONT} fill={MUTED} fontFamily={theme.font} />)}
           </Layer>
           <Layer>
             {plan.elements.map((e, i) => element(theme, e, i))}
