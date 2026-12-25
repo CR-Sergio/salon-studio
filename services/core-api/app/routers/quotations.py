@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app import clock, modules, payments, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
-from app.agenda import active_hold, confirmed_elsewhere, ensure_date_free, taken_by_other
+from app.agenda import active_hold, confirmed_elsewhere, ensure_date_free, lock_lead_holds, release_holds, taken_by_other
 from app.db import get_db
 from app.models import (
     AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, EventStatus, HoldStatus, Lead, LeadStage, Location, Module, Payment, PaymentKind, Quotation, QuotationItem,
@@ -384,17 +384,12 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto")
     _reject_past_date(db, q.tenant_id, q.event_date)
-    # Un apartado por lead (#19): sus cotizaciones apartan en fila. Va antes del candado de recinto y fecha, y no sobre la
-    # fila del lead: el pago la actualiza ya con ese candado tomado y se trabarían.
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"hold:{q.lead_id}", 0))))
+    lock_lead_holds(db, q.lead_id)
+    _reject_archived(db, q)  # una cotización creada mientras se archivaba no la detuvo el candado de `_get`
     existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
     with _commit_or_conflict(db):
         if existing is None:
-            stale = db.scalars(select(DateHold).where(DateHold.lead_id == q.lead_id, DateHold.status == HoldStatus.ACTIVE)
-                               .with_for_update()).all()
-            for old in stale:
-                old.status = HoldStatus.RELEASED
-                log(db, _lead(db, q), user, "HOLD", f"Liberó el apartado del {old.hold_date:%d/%m/%Y} al apartar otra fecha")
+            release_holds(db, _lead(db, q), user, "al apartar otra fecha")
             db.flush()
             hours = get_rules(db, q.tenant_id).tentative_hold_hours
             hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
