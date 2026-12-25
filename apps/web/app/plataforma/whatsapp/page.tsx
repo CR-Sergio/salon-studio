@@ -13,9 +13,14 @@ type Channel = {
 };
 type Dead = { id: string; tenant: string; phone: string; attempts: number; last_error: string | null; created_at: string };
 const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");
+// Mismos límites que MetaCredentials en el core-api, que además quita los espacios de las orillas
+const META_ID = { type: "text", pattern: "\\s*[0-9]{5,30}\\s*" };
 const FIELDS = [
-  ["phone_number_id", "Phone number ID"], ["waba_id", "WhatsApp Business Account ID"], ["access_token", "Token de acceso"],
-  ["app_secret", "App Secret"], ["verify_token", "Verify token"],
+  ["phone_number_id", "Phone number ID", "Solo números, de 5 a 30.", META_ID],
+  ["waba_id", "WhatsApp Business Account ID", "Solo números, de 5 a 30.", META_ID],
+  ["access_token", "Token de acceso", "20 caracteres o más.", { type: "password", minLength: 20, maxLength: 1000 }],
+  ["app_secret", "App Secret", "16 caracteres o más.", { type: "password", minLength: 16, maxLength: 200 }],
+  ["verify_token", "Verify token", "Lo inventas tú, de 16 caracteres o más. Usa el mismo en Meta.", { type: "password", minLength: 16, maxLength: 200 }],
 ] as const;
 
 function channelState({ enabled, last_test_ok }: Channel) {
@@ -95,11 +100,14 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
       ))}
       {editing && (
         <form onSubmit={save} className="grid gap-3 md:grid-cols-2" autoComplete="off">
-          {FIELDS.map(([name, label]) => (
-            <label key={name} className="block space-y-1.5">
-              <span className="text-label text-on-surface-variant">{label}</span>
-              <input name={name} required type={name === "phone_number_id" || name === "waba_id" ? "text" : "password"} className={inputCls} />
-            </label>
+          {FIELDS.map(([name, label, help, rules]) => (
+            <div key={name} className="space-y-1.5">
+              <label className="block space-y-1.5">
+                <span className="text-label text-on-surface-variant">{label}</span>
+                <input name={name} required {...rules} title={help} aria-describedby={`${tenant.id}-${name}`} className={inputCls} />
+              </label>
+              <p id={`${tenant.id}-${name}`} className="text-label font-normal text-on-surface-variant">{help}</p>
+            </div>
           ))}
           <p className="text-label text-on-surface-variant md:col-span-2">Se guardan cifradas; después solo se ven los últimos 4 caracteres. Al guardarlas, el número deja de atender mensajes hasta que pase la prueba.</p>
           <button disabled={busy} className="h-touch rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-60 md:col-span-2">Guardar credenciales</button>
@@ -127,7 +135,7 @@ export default function WhatsAppPanelPage() {
     <div className="space-y-6">
       <h1 className="font-display text-3xl text-on-surface">WhatsApp</h1>
       <p className="max-w-3xl text-on-surface-variant">
-        Cada salón usa su propio número de la Meta Cloud API. La guía para probar sin pagar está en <code>docs/GUIA_WHATSAPP.md</code>.
+        Cada salón usa su propio número de la Meta Cloud API.
       </p>
       {tenantsError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{tenantsError}</p>}
       {tenants.map((t) => <TenantChannels key={t.id} tenant={t} focused={t.id === wanted} />)}
