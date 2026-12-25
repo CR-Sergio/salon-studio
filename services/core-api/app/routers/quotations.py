@@ -383,6 +383,9 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto")
     _reject_past_date(db, q.tenant_id, q.event_date)
+    # Un apartado por lead (#19): sus cotizaciones apartan en fila. Va antes del candado de recinto y fecha, y no sobre la
+    # fila del lead: el pago la actualiza ya con ese candado tomado y se trabarían.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"hold:{q.lead_id}", 0))))
     existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
     with _commit_or_conflict(db):
         if existing is None:
@@ -426,6 +429,9 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     paid = payments.paid_total(registered)
     if paid + body.amount > q.total:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente (${q.total - paid:,.2f} MXN)")
+    deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
+    if body.kind == PaymentKind.DEPOSIT and paid >= deposit:  # un pago no se puede anular (P-16)
+        raise HTTPException(status.HTTP_409_CONFLICT, "El anticipo ya está registrado. Revisa los pagos antes de registrar otro.")
     lead = _lead(db, q)
     host_url = None
     with _commit_or_conflict(db):
@@ -433,7 +439,6 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
                        paid_at=body.paid_at or today, notes=body.notes, registered_by=user.id))
         log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
 
-        deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
         if event is None and paid + body.amount >= deposit:
             # Operativo §2.3: el anticipo bloquea la fecha en definitiva → EVENT, apartado CONVERTED, lead WON
             own_hold = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)

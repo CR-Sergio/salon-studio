@@ -212,6 +212,7 @@ export default function QuotationPage() {
       return true;
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "No se pudo guardar");
+      if (path === "/payments") load(); // otro pudo registrar un pago: la pantalla se pone al día
       return false;
     } finally {
       inFlight.current.delete(key);
