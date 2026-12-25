@@ -9,6 +9,7 @@ import { dateTime } from "@/lib/format";
 // credenciales de la nube enmascaradas, respaldo automático, estado, métricas, benchmark e historial.
 const KIND_LABEL: Record<string, string> = {
   PREPROCESS: "Pre-proceso de fotos", RENDER_PREVIEW: "Render vista previa", RENDER_HIGH: "Render alta calidad", TEST: "Prueba de conexión",
+  EMBED_ITEM: "Muestra de textura del catálogo",
 };
 const sec = (ms?: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(2)} s`);
 const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");

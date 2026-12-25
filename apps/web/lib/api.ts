@@ -53,6 +53,7 @@ const FIELD_LABEL: Record<string, string> = {
   final_payment_percentage: "liquidación", final_payment_days_before: "días de la liquidación", tagline: "lema", website: "sitio web", current_code: "código de verificación",
   max_users: "límite de usuarios", max_locations: "límite de recintos", max_renders_month: "límite de renders al mes", max_whatsapp_month: "límite de mensajes al mes",
   contact_phone: "teléfono de contacto", contact_email: "correo de contacto", primary_color: "color principal", dark_color: "color oscuro", brand_name: "nombre comercial",
+  phone_number_id: "Phone number ID", waba_id: "WhatsApp Business Account ID", access_token: "Token de acceso", app_secret: "App Secret", verify_token: "Verify token",
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
