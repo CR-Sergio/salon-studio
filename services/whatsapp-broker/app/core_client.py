@@ -81,9 +81,10 @@ def surveys(path: str, tenant_id: str, **body) -> httpx.Response:
     return _post(f"surveys/{path}", {"tenant_id": tenant_id, **body})
 
 
-def send_failed(tenant_id: str, guest: dict | None, charged_at: str | None = None) -> None:
+def send_failed(tenant_id: str, guest: dict | None, charged_at: str | None = None, provider_message_id: str | None = None) -> None:
     """El proveedor falló después de authorize-send: el core-api devuelve el mensaje al cupo del mes en que se cobró y borra su marca de enviado."""
-    _post("send-failed", {"tenant_id": tenant_id, "charged_at": charged_at, **({"guest": guest} if guest else {})}).raise_for_status()
+    _post("send-failed", {"tenant_id": tenant_id, "charged_at": charged_at, **({"guest": guest} if guest else {}),
+                          **({"provider_message_id": provider_message_id} if provider_message_id else {})}).raise_for_status()
 
 
 def guests(path: str, tenant_id: str, **body) -> httpx.Response:

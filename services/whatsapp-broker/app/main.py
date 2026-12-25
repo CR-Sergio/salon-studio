@@ -127,6 +127,7 @@ async def internal_job(request: Request, background: BackgroundTasks, x_signatur
     if module not in job.get("modules", []):
         raise HTTPException(403, {"code": "MODULE_NOT_ENABLED", "module": module, "message": f"El tenant no tiene el módulo {module}"})
     if job.get("action") == "SEND_GUEST_INVITATIONS":  # Sprint 11: lote de invitaciones, después de responder
+        await run_in_threadpool(outbound.check_invitations, job)
         background.add_task(outbound.send_guest_invitations, job)
         return JSONResponse({"ok": True, "queued": len(job.get("items", []))}, status_code=202)
     if job.get("action") == "SEND_CANCEL_NOTICE":  # P-42: el anfitrión ahora (el portal dice si no salió); los invitados, después

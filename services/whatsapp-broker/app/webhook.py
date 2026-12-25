@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import identity
+from app import core_client, identity
 from app.config import CONTACT_MESSAGES_PER_MINUTE, MAX_WEBHOOK_BYTES, WHATSAPP_SIMULATOR
 from app.crypto import decrypt
 from app.db import channels, engine, messages
@@ -136,6 +136,23 @@ def _parse(msg: dict) -> tuple[str, dict]:
     return kind[:20] or "unknown", {"unsupported": kind, **({"text": caption} if caption else {})}
 
 
+def _report_failed_guests(channel, payload: dict) -> None:
+    """Invitación o pase que Meta aceptó y luego no entregó (DECISIONES «Envío que Meta rechaza»). El core-api se entera
+    antes de marcarlo FAILED: si no contesta, Meta reintenta el aviso; si se repite, el core-api no lo cuenta dos veces."""
+    failed = [st.get("id") for entry in payload.get("entry", []) for change in entry.get("changes", [])
+              if change.get("value", {}).get("metadata", {}).get("phone_number_id") == channel.phone_number_id
+              for st in change["value"].get("statuses", []) if st.get("status") == "failed"]
+    for pmid in failed:
+        mine = (messages.c.channel_id == channel.id, messages.c.direction == "OUT", messages.c.provider_message_id == pmid,
+                messages.c.status == "SENT")
+        with engine.connect() as conn:
+            body = conn.scalar(select(messages.c.body).where(*mine))
+        if body and "cupo_cobrado" in body:
+            core_client.send_failed(str(channel.tenant_id), body["cupo_cobrado"]["guest"], body["cupo_cobrado"]["charged_at"], pmid)
+            with engine.begin() as conn:
+                conn.execute(update(messages).where(*mine).values(status="FAILED"))
+
+
 def receive(raw: bytes, signature: str | None) -> list[str]:
     """Valida y guarda. Devuelve los ids de mensajes NUEVOS para encolar (los repetidos no vuelven a entrar)."""
     if len(raw) > MAX_WEBHOOK_BYTES:
@@ -149,6 +166,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
         raise Rejected(401, "Firma inválida")
     _verify(channel, raw, signature)
     payload = _storable(payload)
+    _report_failed_guests(channel, payload)
     new_ids: list[str] = []
     now = datetime.now(timezone.utc)
     with engine.begin() as conn:
