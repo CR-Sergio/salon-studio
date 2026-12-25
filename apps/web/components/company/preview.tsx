@@ -18,7 +18,7 @@ const MENU: [string, string, Module?][] = [
 function Logo({ draft, logoUrl, c, dark }: { draft: Draft; logoUrl: string | null; c: Palette; dark?: boolean }) {
   const name = draft.brand.brand_name || draft.company.name;
   return (
-    <div className={dark && logoUrl ? "space-y-1" : "flex items-center gap-2"}>
+    <div className={`min-w-0 ${dark && logoUrl ? "space-y-1" : "flex items-center gap-2"}`}>
       {logoUrl ? <img src={logoUrl} alt="" className="h-8 max-w-20 rounded bg-white object-contain p-0.5" /> : (
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-base" style={{ background: dark ? c.soft : c.dark, color: dark ? c.dark : "#fff" }}>{[...name][0]}</span>
       )}

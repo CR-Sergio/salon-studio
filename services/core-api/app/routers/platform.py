@@ -34,6 +34,9 @@ def _tz(value: str) -> str:
     return value
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$")]
+
+
 class Limits(BaseModel):
     max_renders_month: Limit = Field(default=None, ge=0, le=INT4_MAX)
     max_users: Limit = Field(default=None, ge=1, le=INT4_MAX)
@@ -43,7 +46,7 @@ class Limits(BaseModel):
 
 class UserIn(BaseModel):
     email: EmailStr
-    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    full_name: Name
     password: Annotated[str, Field(min_length=8, max_length=200), AfterValidator(check_password_length)]  # bcrypt: hasta 72 bytes
     role: UserRole = UserRole.ADMIN
 
@@ -56,7 +59,7 @@ class UserIn(BaseModel):
 
 
 class TenantCreate(Limits):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$")]
+    name: Name
     timezone: str = "America/Mexico_City"
     modules: list[Module] = []
     template: str | None = None  # DEC 23/12/2026: plantilla por giro (company_templates); manda en los módulos
@@ -66,7 +69,7 @@ class TenantCreate(Limits):
 
 
 class TenantUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: Name | None = None
     timezone: str | None = None
     modules: list[Module] | None = None
     max_renders_month: Limit = Field(default=None, ge=0, le=INT4_MAX)
