@@ -478,6 +478,7 @@ class PaymentOut(BaseModel):
 
 
 class QuotationOut(QuotationSummary):
+    date_confirmed_elsewhere: bool = False  # el evento de esa fecha es de otra cotización del mismo lead
     """Cotización completa con su desglose (A06)."""
     coupon_code: str | None
     surcharge_amount: Decimal

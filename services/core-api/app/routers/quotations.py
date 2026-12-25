@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app import clock, modules, payments, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
-from app.agenda import active_hold, ensure_date_free, taken_by_other
+from app.agenda import active_hold, confirmed_elsewhere, ensure_date_free, taken_by_other
 from app.db import get_db
 from app.models import (
     AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, EventStatus, HoldStatus, Lead, LeadStage, Location, Module, Payment, PaymentKind, Quotation, QuotationItem,
@@ -107,6 +107,7 @@ def _out(db: Session, q: Quotation, breakdown: dict) -> QuotationOut:
         refunded_total=payments.refunded_total(paid), refund_amount=event.refund_amount if event else None,
         hold_expires_at=hold.expires_at if hold and hold.lead_id == q.lead_id else None,
         date_held_by_other=not event and taken_by_other(db, q),
+        date_confirmed_elsewhere=not event and confirmed_elsewhere(db, q),
     )
 
 

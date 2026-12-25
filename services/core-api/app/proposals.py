@@ -49,7 +49,7 @@ class PaymentProvider(Protocol):
 
     code: str
 
-    def instructions(self, tenant_name: str) -> dict: ...
+    def instructions(self, tenant_name: str, whatsapp: bool) -> dict: ...
 
 
 class ManualPayment:
@@ -57,10 +57,11 @@ class ManualPayment:
 
     code = "MANUAL"
 
-    def instructions(self, tenant_name: str) -> dict:
+    def instructions(self, tenant_name: str, whatsapp: bool) -> dict:
+        access = "recibes por WhatsApp el acceso a tu panel" if whatsapp else "tu asesor te entrega el acceso a tu panel"
         return {"provider": self.code, "title": "Pago del anticipo con tu asesor",
                 "text": f"Tu asesor de {tenant_name} te comparte los datos para transferencia o pago en el salón. "
-                        "Al registrar tu anticipo, la fecha queda confirmada y recibes por WhatsApp el acceso a tu panel."}
+                        f"Al registrar tu anticipo, la fecha queda confirmada y {access}."}
 
 
 PAYMENT_PROVIDER: PaymentProvider = ManualPayment()

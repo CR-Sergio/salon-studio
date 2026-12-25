@@ -64,9 +64,18 @@ def has_current_event(db: Session, lead: Lead) -> bool:
 
 
 def taken_by_other(db: Session, q: Quotation) -> bool:
-    """La fecha y el recinto de la cotización ya son de otro: un apartado vigente de otro lead o el evento de otra cotización.
+    """La fecha y el recinto de la cotización ya son de otro: un apartado vigente o el evento de otro lead.
     Lo leen igual A06, A03 (`date_held_by_other`) y B04, que con esto no aparta y avisa que la fecha ya no está disponible."""
     if not q.location_id or not q.event_date:
         return False
     hold = active_hold(db, q.location_id, q.event_date)
-    return bool(hold and hold.lead_id != q.lead_id) or event_on(db, q.location_id, q.event_date, Event.quotation_id != q.id)
+    others = select(Quotation.id).where(Quotation.lead_id != q.lead_id)
+    return bool(hold and hold.lead_id != q.lead_id) or event_on(db, q.location_id, q.event_date, Event.quotation_id.in_(others))
+
+
+def confirmed_elsewhere(db: Session, q: Quotation) -> bool:
+    """El mismo lead ya tiene el evento de esa fecha y recinto con otra cotización."""
+    if not q.location_id or not q.event_date:
+        return False
+    own = select(Quotation.id).where(Quotation.lead_id == q.lead_id, Quotation.id != q.id)
+    return event_on(db, q.location_id, q.event_date, Event.quotation_id.in_(own))

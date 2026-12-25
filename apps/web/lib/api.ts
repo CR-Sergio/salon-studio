@@ -359,6 +359,7 @@ export interface Payment {
 }
 
 export interface Quotation extends QuotationSummary {
+  date_confirmed_elsewhere?: boolean; // el evento de esa fecha es de otra cotización del mismo lead
   coupon_code: string | null;
   surcharge_amount: string;
   tax_amount: string;
