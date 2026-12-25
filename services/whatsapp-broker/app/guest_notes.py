@@ -54,6 +54,34 @@ def _plain(text: str) -> str:
 QUESTION = re.compile(r"^(?:¿|\s)*(?:que|donde|cuando|como|cual|cuales|a que hora)\b")
 HIGH_CHAIR = re.compile(r"\b(?:silla|bebe|periquera)\b")
 ALLERGY = re.compile(r"\b(?:alergic[oa]s?|alergias?|no puede comer)\b")
+# Para `also`: es salud, así que en la duda se guarda. Lo afirmado de sí o de los suyos cuenta aunque vaya en una pregunta
+_OWN_ALLERGY = re.compile(r"\b(?:soy|somos)(?: \w+)? (?:alergic[oa]s?|celiac[oa]s?|intolerantes?)\b|\b(?:tengo|tenemos)(?: \w+)? alergias?\b"
+                          r"|\bmis? \w+(?: \w+)? (?:es|son|tiene|tienen) (?:alergi|celiac)\w*|\bno (?:puedo|podemos|puede|pueden) comer\b")
+_NO_ALLERGY = re.compile(r"\b(?:sin|ninguna|no (?:tengo|tenemos|hay)) alergias?\b(?! a )|\bno (?:soy|somos) alergic\w+ a nada\b")
+_ASKS = re.compile(r"^(?:que|donde|cuando|como|cual(?:es)?|a que hora|tienen|tienes|manejan|ofrecen|hay (?:opcion|menu|algo|platillos?))\b")
+_ASKS_CHAIR = re.compile(r"\bperiquera|\bsilla (?:alta|(?:(?:para|de) )?(?:(?:el|la|mi|un|una) )?bebe)")
+_NO_CHAIR = re.compile(r"\b(?:no|sin)\b.*(?:silla|periquera)")
+
+
+def _affirms(pattern: re.Pattern, plain: str) -> bool:
+    return bool(pattern.search(_NO_ALLERGY.sub("", plain)))
+
+
+def also(text: str) -> tuple[str | None, bool]:
+    """(alergia avisada, pide silla) aunque el mensaje traiga además otra cosa y `classify` solo dé una clase (#118).
+    Una pregunta que solo menciona alergias no avisa ninguna."""
+    clauses = re.findall(r"[^.,;!?\n]+\??", re.sub(r"¿[^?]*\?", ".", text))
+    said = [(c, p) for c in clauses if not (p := _plain(c)).endswith("?") and not _ASKS.match(p)]
+    found = next((c for c, p in said if _affirms(ALLERGY, p) or _affirms(_OWN_ALLERGY, p)), None)
+    if found is None:
+        found = next((c for c in re.split(r"[.;!\n]", text) if _affirms(_OWN_ALLERGY, _plain(c))), None)
+    if found is None:
+        return None, False
+    whole = text.strip()
+    at = max(0, whole.find(found.strip()))
+    word = re.search(r"al[eé]rg|cel[ií]ac|intoleran|comer", whole[at:], re.IGNORECASE)
+    start = max(0, min(at + (word.start() if word else 0) - 30, len(whole) - 120))  # que el recorte a 120 no la deje fuera
+    return whole[start:start + 120], any(_ASKS_CHAIR.search(p) and not _NO_CHAIR.search(p) for _, p in said)
 
 
 def keywords(text: str) -> NoteClassification:
@@ -65,6 +93,8 @@ def keywords(text: str) -> NoteClassification:
     if HIGH_CHAIR.search(plain):
         return NoteClassification(NoteKind.HIGH_CHAIR, "silla para bebé", "KEYWORDS")
     if ALLERGY.search(plain):
+        if _ASKS.match(plain):  # «tienen menú para alérgicos», sin signos
+            return NoteClassification(NoteKind.QUESTION, None, "KEYWORDS")
         return NoteClassification(NoteKind.ALLERGY, text.strip()[:120], "KEYWORDS")
     return NoteClassification(NoteKind.OTHER, None, "KEYWORDS")
 
