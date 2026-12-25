@@ -102,3 +102,17 @@ def test_anticipo_mientras_se_marca_perdido_deja_al_lead_ganado(client, env, mon
     assert codigos == (200, 201)
     final = client.get(f"{L}/{lead['id']}", headers=env["h"]).json()
     assert (final["stage"], final["event"]["status"]) == ("WON", "CONFIRMED")
+
+
+def test_apartar_una_cotizacion_nueva_mientras_se_archiva_recibe_409(client, env, db, monkeypatch):  # noqa: F811
+    lead, _ = env["quotation"]("Ana")
+
+    def cotizar_y_apartar(c):
+        nueva = c.post(Q, json={"lead_id": lead["id"]}, headers=env["h"]).json()
+        c.patch(f"{Q}/{nueva['id']}", json={"event_date": "2028-03-04", "location_id": env["loc"]["id"]}, headers=env["h"])
+        return c.post(f"{Q}/{nueva['id']}/hold", headers=env["h"])
+
+    codigos = cruzar(monkeypatch, leads_router, "release_holds",
+                     lambda c: c.delete(f"{L}/{lead['id']}", headers=env["h_admin"]), cotizar_y_apartar)
+    assert codigos == (204, 409)
+    assert apartados(db, lead) == []

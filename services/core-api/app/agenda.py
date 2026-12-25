@@ -14,7 +14,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.models import DateHold, Event, EventStatus, HoldStatus, Lead, LeadStage, Quotation
+from app.activity import SystemActor, log
+from app.models import DateHold, Event, EventStatus, HoldStatus, Lead, LeadStage, Quotation, User
 
 
 def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
@@ -29,6 +30,18 @@ def expire_stale_holds(db: Session, location_id: uuid.UUID, day: date) -> None:
 def active_hold(db: Session, location_id: uuid.UUID, day: date) -> DateHold | None:
     return db.scalar(select(DateHold).where(DateHold.location_id == location_id, DateHold.hold_date == day,
                                             DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc()))
+
+
+def lock_lead_holds(db: Session, lead_id: uuid.UUID) -> None:
+    """Un apartado por lead (#19): apartar y archivar van en fila. Va después de las cotizaciones y antes del candado de recinto
+    y fecha, y no sobre la fila del lead: el pago la actualiza ya con ese candado tomado y se trabarían."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(f"hold:{lead_id}", 0))))
+
+
+def release_holds(db: Session, lead: Lead, user: User | SystemActor, reason: str) -> None:
+    for hold in db.scalars(select(DateHold).where(DateHold.lead_id == lead.id, DateHold.status == HoldStatus.ACTIVE).with_for_update()):
+        hold.status = HoldStatus.RELEASED
+        log(db, lead, user, "HOLD", f"Liberó el apartado del {hold.hold_date:%d/%m/%Y} {reason}")
 
 
 def hours_left(expires_at: datetime) -> int:
