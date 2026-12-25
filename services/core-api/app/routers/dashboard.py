@@ -59,7 +59,8 @@ class DashboardOut(BaseModel):
     events_month_by_type: dict[str, int]
     deposits_month: Decimal
     deposits_prev_month: Decimal
-    upcoming_events: list[UpcomingEvent]
+    upcoming_events: list[UpcomingEvent]  # los 8 más cercanos
+    upcoming_total: int
     payment_alerts: list[PaymentAlert]
     events_to_close: list[EventToClose]
 
@@ -72,15 +73,16 @@ def _month_range(month: str) -> tuple[date, date]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Usa el mes como AAAA-MM")
 
 
-def _schedule(q: Quotation, paid: Decimal, today: date):
-    """Siguiente parcialidad pendiente según el esquema congelado al enviar (Operativo §3.1)."""
-    cumulative = Decimal(0)
+def _pending(q: Quotation, paid: Decimal):
+    """Parcialidades sin cubrir, en orden, según el esquema congelado al enviar (Operativo §3.1).
+    Lo que falte del anticipo se suma a la primera."""
+    cumulative, billed = Decimal(0), paid
     for p in q.breakdown_json["payments"]:
         cumulative += Decimal(p["amount"])
-        if paid < cumulative and p["kind"] != "DEPOSIT":
+        if p["kind"] != "DEPOSIT" and billed < cumulative:
             due = date.fromisoformat(p["due_date"]) if p["due_date"] else None
-            return p["kind"], cumulative - paid, due
-    return None, Decimal(0), None
+            yield p["kind"], cumulative - billed, due
+            billed = cumulative
 
 
 @router.get("/summary", response_model=DashboardOut, summary="Resumen del dashboard (A01); location_id = el recinto activo de la barra")
@@ -110,23 +112,28 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), l
         Quotation, Quotation.id == Payment.quotation_id).where(
         Payment.tenant_id == t, Payment.kind == PaymentKind.DEPOSIT, Payment.paid_at.between(a, b), *at(Quotation.location_id)))
 
-    paid_by_quote = payments.paid_by_quotation(db, Payment.tenant_id == t)
-    rows = db.execute(
-        select(Event, Quotation, Location.name).join(Quotation, Quotation.id == Event.quotation_id).join(Location, Location.id == Event.location_id)
-        .where(Event.tenant_id == t, NOT_CANCELLED, Event.event_date >= today - timedelta(days=60), *at(Event.location_id)).order_by(Event.event_date)
-    ).all()
-    upcoming, alerts = [], []
-    for event, q, location in rows:
-        paid = Decimal(paid_by_quote.get(q.id, 0))
-        kind, due_amount, due_date = _schedule(q, paid, today)
-        if event.event_date >= today and event.status == EventStatus.CONFIRMED and len(upcoming) < 8:
-            label = "Liquidado" if paid >= q.total else ("2.º pago recibido" if kind == "FINAL" else "Anticipo recibido")
-            upcoming.append(UpcomingEvent(id=event.id, title=event.title, event_type=event.event_type, event_date=event.event_date,
-                                          location=location, guests=event.max_capacity, quotation_id=q.id, quote_number=q.quote_number,
-                                          payment_status=label))
-        if kind and due_date and due_date <= today + timedelta(days=7):
-            alerts.append(PaymentAlert(event_title=event.title, quotation_id=q.id, quote_number=q.quote_number, installment=LABEL[kind],
-                                       amount_due=due_amount, due_date=due_date, overdue=due_date < today, days=abs((due_date - today).days)))
+    paid_sums = select(Payment.quotation_id, func.sum(Payment.amount).label("paid")).where(
+        payments.RECEIVED, Payment.tenant_id == t).group_by(Payment.quotation_id).subquery()
+    paid_col = func.coalesce(paid_sums.c.paid, 0)
+    events = (select(Event, Quotation, Location.name, paid_col).join(Quotation, Quotation.id == Event.quotation_id)
+              .join(Location, Location.id == Event.location_id).outerjoin(paid_sums, paid_sums.c.quotation_id == Quotation.id)
+              .where(Event.tenant_id == t, NOT_CANCELLED, *at(Event.location_id)).order_by(Event.event_date))
+    is_upcoming = (Event.status == EventStatus.CONFIRMED, Event.event_date >= today)
+
+    upcoming = []
+    for event, q, location, paid in db.execute(events.where(*is_upcoming).limit(8)):
+        kind = next((k for k, _, _ in _pending(q, paid)), None)
+        label = "Liquidado" if paid >= q.total else ("2.º pago recibido" if kind == "FINAL" else "Anticipo recibido")
+        upcoming.append(UpcomingEvent(id=event.id, title=event.title, event_type=event.event_type, event_date=event.event_date,
+                                      location=location, guests=event.max_capacity, quotation_id=q.id, quote_number=q.quote_number,
+                                      payment_status=label))
+
+    alerts = []  # sin límite de antigüedad: una deuda sigue hasta que se pague
+    for event, q, _, paid in db.execute(events.where(paid_col < Quotation.total)):
+        for kind, amount, due_date in _pending(q, paid):
+            if due_date and due_date <= today + timedelta(days=7):
+                alerts.append(PaymentAlert(event_title=event.title, quotation_id=q.id, quote_number=q.quote_number, installment=LABEL[kind],
+                                           amount_due=amount, due_date=due_date, overdue=due_date < today, days=abs((due_date - today).days)))
 
     return DashboardOut(
         month=month,
@@ -140,6 +147,7 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), l
         deposits_month=deposits(start, end),
         deposits_prev_month=deposits(prev_start, prev_end),
         upcoming_events=upcoming,
+        upcoming_total=db.scalar(select(func.count()).select_from(Event).where(Event.tenant_id == t, *is_upcoming, *at(Event.location_id))),
         payment_alerts=sorted(alerts, key=lambda a: a.due_date),
         events_to_close=[EventToClose(id=e.id, title=e.title, event_date=e.event_date) for e in db.scalars(
             select(Event).where(Event.tenant_id == t, Event.status == EventStatus.CONFIRMED, Event.event_date < today, *at(Event.location_id))

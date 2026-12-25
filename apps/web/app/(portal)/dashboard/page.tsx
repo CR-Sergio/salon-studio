@@ -118,8 +118,10 @@ export default function DashboardPage() {
           <div className="mt-6 grid grid-cols-12 gap-6">
             <section className="col-span-12 overflow-hidden rounded-card border border-outline bg-surface shadow-card xl:col-span-8" aria-label="Próximos eventos">
               <div className="border-b border-outline/60 px-6 py-4">
-                <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-bold">Próximos eventos <span className="whitespace-nowrap rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_events.length} confirmados</span></h2>
-                <p className="text-on-surface-variant">Eventos con anticipo cubierto.</p>
+                <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-bold">Próximos eventos <span className="whitespace-nowrap rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_total} confirmados</span></h2>
+                <p className="text-on-surface-variant">
+                  Eventos con anticipo cubierto.{data.upcoming_total > data.upcoming_events.length && ` Se muestran los siguientes ${data.upcoming_events.length}.`}
+                </p>
               </div>
               <ul className="divide-y divide-outline/60">
                 {data.upcoming_events.map((e) => {
