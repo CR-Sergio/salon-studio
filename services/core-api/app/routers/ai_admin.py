@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app import ai, clock
 from app.db import get_db
 from app.models import AiJob, AiJobKind, AiJobStatus, AiProvider, AiProviderChange, Tenant, User
+from app.schemas import PlainText
 from app.security import platform_owner
 
 router = APIRouter(prefix="/api/v1/platform/ai", tags=["Plataforma · Procesamiento IA"])
@@ -89,7 +90,7 @@ class LlmCloudIn(BaseModel):
 
     url: str = Field(max_length=300, pattern=r"^https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$")  # solo https
     model: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:/@-]+$")
-    api_key: str = Field(min_length=20, max_length=300)
+    api_key: PlainText = Field(min_length=20, max_length=300)
 
 
 @router.put("/llm/cloud", summary="Guarda (cifrada) la conexión a un modelo en la nube compatible con OpenAI; hay que volver a probar")
@@ -172,7 +173,7 @@ def set_fallback(body: FallbackIn, user: User = Depends(platform_owner), db: Ses
 class RunPodCredentials(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    api_key: str = Field(min_length=10, max_length=200)
+    api_key: PlainText = Field(min_length=10, max_length=200)
     endpoint_id: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
 

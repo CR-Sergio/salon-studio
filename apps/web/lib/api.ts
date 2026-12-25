@@ -10,6 +10,7 @@ const CSRF_COOKIE = "salon_csrf";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** Por qué se mandó a /login: la sesión venció al consultar ("expired") o al guardar ("unsaved"). */
 export const EXPIRED_KEY = "salon_session_expired";
+let loggedOut = false; // salida a propósito: los 401 que lleguen después no son una sesión vencida
 
 function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -26,7 +27,11 @@ export const session = {
   /** Pista para la interfaz (la cookie legible existe); quien decide es el core-api con /auth/me. */
   exists: () => readCookie(CSRF_COOKIE) !== null,
   // con CSRF: así el core-api también invalida el JWT (session_version), no solo borra las cookies
-  logout: () => fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: csrfHeader("POST") }).catch(() => undefined),
+  logout: () => {
+    loggedOut = true;
+    sessionStorage.removeItem(EXPIRED_KEY);
+    return fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: csrfHeader("POST") }).catch(() => undefined);
+  },
 };
 
 export class ApiError extends Error {
@@ -71,9 +76,15 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/totp")) {
     // en sessionStorage y no en la dirección: el portal también manda a /login y la borraría
-    if (!SAFE_METHODS.has((init.method ?? "GET").toUpperCase())) sessionStorage.setItem(EXPIRED_KEY, "unsaved");
-    else if (!sessionStorage.getItem(EXPIRED_KEY)) sessionStorage.setItem(EXPIRED_KEY, "expired");
+    if (!loggedOut) {
+      if (!SAFE_METHODS.has((init.method ?? "GET").toUpperCase())) sessionStorage.setItem(EXPIRED_KEY, "unsaved");
+      else if (!sessionStorage.getItem(EXPIRED_KEY)) sessionStorage.setItem(EXPIRED_KEY, "expired");
+    }
     window.location.href = "/login";
+  }
+  if (res.ok && path === "/auth/me") {
+    loggedOut = false;
+    sessionStorage.removeItem(EXPIRED_KEY);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

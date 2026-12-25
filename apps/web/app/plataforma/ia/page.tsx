@@ -23,10 +23,16 @@ const valueLabel = (v: string | null) => (v === null ? "—" : VALUE_LABEL[v] ??
 const sec = (ms?: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(2)} s`);
 const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");
 
-async function waitJob(id: string): Promise<AiJob> {
+const TEST_LIMIT_MS = 3 * 60_000;
+const TEST_TIMEOUT =
+  "La prueba lleva 3 minutos sin respuesta. Revisa que el servicio de IA esté encendido. Si termina después, verás el resultado en «Última prueba» al recargar la página.";
+
+async function waitJob(id: string, limitMs = Infinity): Promise<AiJob> {
+  const deadline = Date.now() + limitMs;
   for (;;) {
     const job = await api<AiJob>(`/platform/ai/jobs/${id}`);
     if (job.status === "DONE" || job.status === "FAILED") return job;
+    if (Date.now() >= deadline) return { ...job, status: "FAILED", error: TEST_TIMEOUT };
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
@@ -116,7 +122,7 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
     setResult(null);
     try {
       const job = await api<AiJob>(`/platform/ai/providers/${p.name}/test`, { method: "POST" });
-      setResult(await waitJob(job.id));
+      setResult(await waitJob(job.id, TEST_LIMIT_MS));
     } catch (e) {
       setResult({ status: "FAILED", error: e instanceof Error ? e.message : "Error" } as AiJob);
     }

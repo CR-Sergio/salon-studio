@@ -327,9 +327,9 @@ class MetaCredentials(BaseModel):
 
     phone_number_id: str = Field(pattern=r"^\d{5,30}$")
     waba_id: str = Field(pattern=r"^\d{5,30}$")
-    access_token: str = Field(min_length=20, max_length=1000)
-    app_secret: str = Field(min_length=16, max_length=200)
-    verify_token: str = Field(min_length=16, max_length=200)
+    access_token: PlainText = Field(min_length=20, max_length=1000)
+    app_secret: PlainText = Field(min_length=16, max_length=200)
+    verify_token: PlainText = Field(min_length=16, max_length=200)
 
 
 def _channel_out(c: WaChannel) -> dict:
@@ -375,7 +375,11 @@ def test_channel(tenant_id: uuid.UUID, channel_id: uuid.UUID, _: User = Depends(
     channel = db.get(WaChannel, channel_id)
     if channel is None or channel.tenant_id != tenant_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Canal no encontrado")
+    tested = channel.credentials_encrypted
     r = _signed_post(f"/internal/channels/{channel_id}/test", {"channel_id": str(channel_id)})  # la firma cubre el canal
+    db.refresh(channel, with_for_update=True)
+    if channel.credentials_encrypted != tested:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Las credenciales cambiaron mientras se probaban. Vuelve a probar la conexión.")
     result = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     channel.last_test_at, channel.last_test_ok = clock.now_utc(), r.status_code == 200 and bool(result.get("ok"))
     channel.last_test_detail = str(result.get("detail", "Sin respuesta del broker"))[:300]
