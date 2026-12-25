@@ -84,6 +84,7 @@ export default function LeadPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [failed, setFailed] = useState({ appointments: false, activity: false });
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [editing, setEditing] = useState<Lead | null>(null); // el lead como estaba al abrir «Editar datos»
   const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
@@ -92,8 +93,9 @@ export default function LeadPage() {
 
   const load = useCallback(() => {
     api<Lead>(`/crm/leads/${id}`).then(setLead).catch((e) => setError(e.message));
-    api<Appointment[]>(`/crm/leads/${id}/appointments`).then(setAppointments).catch(() => {});
-    api<Activity[]>(`/crm/leads/${id}/activity`).then(setActivity).catch(() => {});
+    const mark = (list: "appointments" | "activity", value: boolean) => setFailed((f) => ({ ...f, [list]: value }));
+    api<Appointment[]>(`/crm/leads/${id}/appointments`).then((x) => (setAppointments(x), mark("appointments", false))).catch(() => mark("appointments", true));
+    api<Activity[]>(`/crm/leads/${id}/activity`).then((x) => (setActivity(x), mark("activity", false))).catch(() => mark("activity", true));
   }, [id]);
 
   useEffect(() => {
@@ -300,7 +302,7 @@ export default function LeadPage() {
             )}
           </section>
 
-          <Appointments leadId={id} appointments={appointments} readOnly={archived} onChanged={refresh} onError={setNotice} />
+          <Appointments leadId={id} appointments={appointments} failed={failed.appointments} onRetry={load} readOnly={archived} onChanged={refresh} onError={setNotice} />
 
           <LinkedQuotations leadId={id} readOnly={archived} onError={setNotice} userName={userName} />
 
@@ -321,6 +323,7 @@ export default function LeadPage() {
 
           <section className={`${card} p-5`} aria-label="Bitácora de actividad">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>history</span>Bitácora de actividad</h2>
+            {failed.activity && <LoadFailed message="No se pudo cargar la bitácora." onRetry={load} />}
             <ol className="mt-3 space-y-3 border-l-2 border-outline pl-4">
               {activity.map((a) => (
                 <li key={a.id}>
@@ -328,7 +331,7 @@ export default function LeadPage() {
                   <p className="text-label text-on-surface-variant">{dateTime(a.created_at)}</p>
                 </li>
               ))}
-              {activity.length === 0 && <li className="text-on-surface-variant">Sin actividad registrada.</li>}
+              {!failed.activity && activity.length === 0 && <li className="text-on-surface-variant">Sin actividad registrada.</li>}
             </ol>
           </section>
         </div>
@@ -347,8 +350,16 @@ export default function LeadPage() {
   );
 }
 
+function LoadFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">
+      {message} <button type="button" onClick={onRetry} className="font-semibold underline">Reintentar</button>
+    </p>
+  );
+}
+
 // Citas y degustaciones · Operativo §2.1 · DEC APPOINTMENTS
-function Appointments(props: { leadId: string; appointments: Appointment[]; readOnly: boolean; onChanged: () => void; onError: (m: string) => void }) {
+function Appointments(props: { leadId: string; appointments: Appointment[]; failed: boolean; onRetry: () => void; readOnly: boolean; onChanged: () => void; onError: (m: string) => void }) {
   const { locations } = usePortal();
   const [adding, setAdding] = useState(false);
   const [rescheduling, setRescheduling] = useState<string | null>(null);
@@ -407,6 +418,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
         </form>
       )}
 
+      {props.failed && <LoadFailed message="No se pudieron cargar las citas." onRetry={props.onRetry} />}
       <ul className="mt-3 space-y-3">
         {props.appointments.map((a) => (
           <li key={a.id} className="rounded-card border border-outline/70 bg-surface-low p-4">
@@ -449,7 +461,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
             )}
           </li>
         ))}
-        {props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
+        {!props.failed && props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
       </ul>
     </section>
   );
