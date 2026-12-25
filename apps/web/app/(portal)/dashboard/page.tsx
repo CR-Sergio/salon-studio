@@ -44,7 +44,7 @@ export default function DashboardPage() {
         <h2 className="text-on-surface-variant">{label}</h2>
         <span className="flex h-10 w-10 items-center justify-center rounded-control bg-surface-low text-gold"><span className="material-symbols-outlined" aria-hidden>{icon}</span></span>
       </div>
-      <p className="mt-4 whitespace-nowrap font-display text-3xl text-on-surface md:text-2xl lg:text-3xl 2xl:text-4xl">{value}</p>
+      <p className="mt-4 font-display text-3xl text-on-surface md:text-2xl 2xl:text-4xl">{value}</p>
       <div className="mt-2 flex-1 text-label">{sub}</div>
       {href && <Link href={href} className="mt-4 border-t border-outline/60 pt-3 font-semibold text-gold hover:underline">Ver desglose →</Link>}
     </section>

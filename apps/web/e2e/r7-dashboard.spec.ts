@@ -13,3 +13,18 @@ test("el Dashboard cuenta todos los eventos confirmados y avisa que solo lista l
   await expect(section.getByRole("heading")).toContainText("12 confirmados");
   await expect(section).toContainText("Se muestran los siguientes");
 });
+
+test("los ingresos por anticipos caben en su tarjeta en una laptop, aunque pasen del millón", async ({ page }) => {
+  await loginAs(page, ADMIN);
+  await page.route("**/api/v1/dashboard/summary*", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), deposits_month: "1290984.00" } });
+  });
+  for (const width of [768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/dashboard");
+    const amount = page.getByRole("region", { name: "Ingresos por anticipos" }).getByText("$1,290,984");
+    await expect(amount).toBeVisible();
+    expect(await amount.evaluate((e) => e.scrollWidth - e.clientWidth), `a ${width} px`).toBeLessThanOrEqual(0);
+  }
+});
