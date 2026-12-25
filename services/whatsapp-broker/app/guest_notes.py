@@ -54,34 +54,85 @@ def _plain(text: str) -> str:
 QUESTION = re.compile(r"^(?:¿|\s)*(?:que|donde|cuando|como|cual|cuales|a que hora)\b")
 HIGH_CHAIR = re.compile(r"\b(?:silla|bebe|periquera)\b")
 ALLERGY = re.compile(r"\b(?:alergic[oa]s?|alergias?|no puede comer)\b")
-# Para `also`: es salud, así que en la duda se guarda. Lo afirmado de sí o de los suyos cuenta aunque vaya en una pregunta
-_OWN_ALLERGY = re.compile(r"\b(?:soy|somos)(?: \w+)? (?:alergic[oa]s?|celiac[oa]s?|intolerantes?)\b|\b(?:tengo|tenemos)(?: \w+)? alergias?\b"
-                          r"|\bmis? \w+(?: \w+)? (?:es|son|tiene|tienen) (?:alergi|celiac)\w*|\bno (?:puedo|podemos|puede|pueden) comer\b")
-_NO_ALLERGY = re.compile(r"\b(?:sin|ninguna|no (?:tengo|tenemos|hay)) alergias?\b(?! a (?!nada))|\bno (?:soy|somos) alergic\w+\b(?! al? (?!nada))")
-_ASKS = re.compile(r"^(?:que|donde|cuando|como|cual(?:es)?|a que hora|tienen|tienes|manejan|ofrecen|hay (?:opcion|menu|algo|platillos?))\b")
-_ASKS_CHAIR = re.compile(r"\bperiquera|\bsilla (?:alta|(?:(?:para|de) )?(?:(?:el|la|mi|un|una) )?bebe)")
+_ALLERGIC = r"(?:alergic[oa]s?|celiac[oa]s?|intolerantes?)"
+_ALLERGIES = r"(?:alergias?|intolerancias?)"
+_TOPIC = re.compile(rf"\b(?:{_ALLERGIC}|{_ALLERGIES}|no (?:puedo|podemos|puede|pueden) comer)\b")
+# Es salud: en la duda se guarda. Un mensaje que habla de alergias solo se descarta si, sin la frase que las niega o la pregunta general, no
+# queda ni una palabra fuera de estas listas cerradas. Agregar aquí «solo», «sí», «él», un familiar o un alimento vuelve a perder alergias
+_NOBODY = r"(?:nadie|ningun[oa])(?: (?:de nosotros|(?:de|en) (?:mi|la|nuestra) (?:familia|casa|mesa)))?"
+_DENIES = re.compile(
+    rf"\b(?:(?:(?:yo|nosotros|en (?:mi|la|nuestra) familia) )?no (?:(?:tengo|tenemos|tiene|tienen|hay|padezco|padecemos) (?:(?:ninguna|alguna|ningun tipo de) )?{_ALLERGIES}"
+    rf"|(?:soy|somos|es|son) {_ALLERGIC})|{_NOBODY} (?:(?:tiene|tenemos) (?:ninguna )?{_ALLERGIES}|(?:es|somos) {_ALLERGIC})|(?:sin|ninguna|nada de) {_ALLERGIES})\b"
+    rf"(?: (?:alimentari|alimentici|conocid)as?\b|,? ni (?:a )?(?:{_ALLERGIC}|{_ALLERGIES}|restricciones)\b| a nada\b(?! de\b)| (?:a|de) ningun (?:alimento|tipo)\b| que (?:yo )?sepa(?:mos)?\b)*")
+_CHAIR = r"(?:periqueras?|silla (?:alta|(?:(?:para|de) )?(?:(?:el|la|mi|un|una) )?bebe))"
+_ASKS_CHAIR = re.compile(rf"\b{_CHAIR}\b")
+_WANTS_CHAIR = re.compile(rf"\b(?:pero )?(?:si )?(?:necesit(?:o|amos)|ocup(?:o|amos)|quier(?:o|emos)) (?:una? )?{_CHAIR}\b")
 _NO_CHAIR = re.compile(r"\b(?:no|sin)\b.*(?:silla|periquera)")
+_POLITE = set("hola buen buena buenas buenos dia dias tarde tardes noche noches gracias muchas muchisimas mil por favor porfa ok okay vale va perfecto excelente listo claro "
+              "entendido bueno todo bien y no nada saludos felicidades abrazo un nos vemos ahi alla confirmo confirmamos confirmado confirmada mi nuestra asistencia "
+              "asistire asistiremos".split())
+_GENERAL = _POLITE | set("que como cual cuales cuando donde a hora de del el la los las un una unos unas en con para o e es son se si hay habra tiene tienen tienes manejan ofrecen dan "
+                         "sirven hacen pasa incluye incluyen existe existen pueden puede menu menus opcion opciones algo alguna alguno algun platillo platillos plato platos comida "
+                         "cena banquete alternativa alternativas especial especiales aparte apto apta aptos aptas disponible disponibles evento fiesta boda misa ceremonia recepcion "
+                         "salon lugar direccion estacionamiento codigo vestimenta empieza inicia termina llegar personas gente invitados quien quienes alimentarias "
+                         "alergico alergica alergicos alergicas alergia alergias celiaco celiaca celiacos celiacas intolerante intolerantes intolerancia intolerancias".split())
+_SEGMENT = re.compile(r"¿[^?]*\??|[^.,;:!?\n¿]+\??")
+_ASKS = re.compile(r"^(?:(?:hola|buenas|oigan?|disculpen?|una pregunta) )*(?:(?:quisiera|quiero) saber si |saben si )?"
+                   r"(?:que|donde|cuando|como|cual(?:es)?|a que hora|(?:tienen|tienes|manejan|ofrecen|hay|habra) (?:una? |algun )?(?:opcion(?:es)?|menus?|algo|platillos?))\b")
+_FOR_OTHERS = re.compile(r"\b(?:quien(?:es)?|personas que|gente que) (?:es|son|tienen?)\b")
+_STATES = re.compile(rf"\b(?:hay|es|son|tienen?) (?:una? |alguna )?(?:{_ALLERGIC}|{_ALLERGIES})\b|\b(?:un|una|el|la) {_ALLERGIC}\b")  # «es alérgico hay menú?»
 
 
-def _affirms(pattern: re.Pattern, plain: str) -> bool:
-    return bool(pattern.search(_NO_ALLERGY.sub("", plain)))
+def _aligned(text: str) -> str:
+    """Minúsculas y sin acentos, con cada letra en su lugar del original; lo que no es ASCII (un emoji) corta la frase."""
+    return "".join(c if c == "¿" else (unicodedata.normalize("NFKD", c.lower()).encode("ascii", "ignore").decode() or ".")[0] for c in text)
+
+
+def _words(plain: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", plain))
+
+
+def _is_question(segment: str) -> bool:
+    segment = segment.strip()
+    return segment.endswith("?") or segment.startswith("¿") or bool(_ASKS.match(segment))
+
+
+def _general(segment: str) -> bool:
+    """Una pregunta que no habla de nadie en particular: «¿tienen menú para alérgicos?»."""
+    if not _is_question(segment) or _STATES.search(_FOR_OTHERS.sub(".", segment)):
+        return False
+    asked = segment.strip()
+    if start := _ASKS.match(asked):
+        asked = asked[start.end():]
+    return _words(asked) <= _GENERAL
+
+
+def _allergy_at(plain: str) -> int | None:
+    """Dónde habla de la alergia que avisa, sobre el texto de `_aligned`. None si no avisa ninguna."""
+    first = _TOPIC.search(plain)
+    if first is None:
+        return None
+
+    def cut(m: re.Match) -> str:
+        return "." * len(m[0])
+
+    left = _SEGMENT.sub(lambda m: cut(m) if _general(m[0]) else m[0], plain)
+    left = re.sub(r"^\W*si\b", cut, _WANTS_CHAIR.sub(cut, _DENIES.sub(cut, left)))
+    if told := _TOPIC.search(left):
+        return told.start()
+    return None if _words(left) <= _POLITE else first.start()
 
 
 def also(text: str) -> tuple[str | None, bool]:
-    """(alergia avisada, pide silla) aunque el mensaje traiga además otra cosa y `classify` solo dé una clase (#118).
-    Una pregunta que solo menciona alergias no avisa ninguna."""
-    clauses = re.findall(r"[^.,;!?\n]+\??", re.sub(r"¿[^?]*\?", ".", text))
-    said = [(c, p) for c in clauses if not (p := _plain(c)).endswith("?") and not _ASKS.match(p)]
-    found = next((c for c, p in said if _affirms(ALLERGY, p) or _affirms(_OWN_ALLERGY, p)), None)
-    if found is None:
-        found = next((c for c in re.split(r"[.;!\n]", text) if _affirms(_OWN_ALLERGY, _plain(c))), None)
-    if found is None:
+    """(alergia avisada, pide silla) aunque el mensaje traiga además otra cosa y `classify` solo dé una clase (#118)."""
+    whole = unicodedata.normalize("NFC", text).strip()
+    plain = _aligned(whole)
+    at = _allergy_at(plain)
+    if at is None:
         return None, False
-    whole = text.strip()
-    at = max(0, whole.find(found.strip()))
-    word = re.search(r"al[eé]rg|cel[ií]ac|intoleran|comer", whole[at:], re.IGNORECASE)
-    start = max(0, min(at + (word.start() if word else 0) - 30, len(whole) - 120))  # que el recorte a 120 no la deje fuera
-    return whole[start:start + 120], any(_ASKS_CHAIR.search(p) and not _NO_CHAIR.search(p) for _, p in said)
+    start = max(0, min(at - 30, len(whole) - 120))  # que el recorte a 120 no la deje fuera
+    said = [s for s in _SEGMENT.findall(plain) if not _is_question(s)]
+    return whole[start:start + 120], any(_ASKS_CHAIR.search(s) and not _NO_CHAIR.search(s) for s in said)
 
 
 def keywords(text: str) -> NoteClassification:
@@ -92,10 +143,11 @@ def keywords(text: str) -> NoteClassification:
         return NoteClassification(NoteKind.QUESTION, None, "KEYWORDS")
     if HIGH_CHAIR.search(plain):
         return NoteClassification(NoteKind.HIGH_CHAIR, "silla para bebé", "KEYWORDS")
-    if _affirms(ALLERGY, plain):
-        if _ASKS.match(plain):  # «tienen menú para alérgicos», sin signos
-            return NoteClassification(NoteKind.QUESTION, None, "KEYWORDS")
-        return NoteClassification(NoteKind.ALLERGY, text.strip()[:120], "KEYWORDS")
+    allergy, _ = also(text)
+    if allergy:
+        return NoteClassification(NoteKind.ALLERGY, allergy, "KEYWORDS")
+    if _ASKS.match(plain) and _TOPIC.search(plain):  # «tienen menú para alérgicos», sin signos
+        return NoteClassification(NoteKind.QUESTION, None, "KEYWORDS")
     return NoteClassification(NoteKind.OTHER, None, "KEYWORDS")
 
 

@@ -7,10 +7,11 @@ import json
 import logging
 import re
 import uuid
+from collections import deque
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import and_, insert, select
+from sqlalchemy import and_, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import core_client, identity
@@ -142,6 +143,20 @@ def require_template(channel, name: str, lang: str) -> None:
         raise TemplateNotApproved(name)
 
 
+EARLY_FAILED: deque = deque(maxlen=500)  # shortcut: en memoria del proceso; con varias réplicas del broker, pasarlo a Redis
+
+
+def report_failed(channel, provider_id: str) -> None:
+    """Un mensaje que Meta aceptó y luego no entregó: el core-api devuelve su cupo y su marca, y queda FAILED. Repetirlo no cambia nada."""
+    mine = (messages.c.channel_id == channel.id, messages.c.direction == "OUT", messages.c.provider_message_id == provider_id, messages.c.status == "SENT")
+    with engine.connect() as conn:
+        body = conn.scalar(select(messages.c.body).where(*mine))
+    if body and "cupo_cobrado" in body:
+        core_client.send_failed(str(channel.tenant_id), body["cupo_cobrado"]["guest"], body["cupo_cobrado"]["charged_at"], provider_id)
+        with engine.begin() as conn:
+            conn.execute(update(messages).where(*mine).values(status="FAILED"))
+
+
 def send(channel, contact, payload: dict, kind: str = "text", module: str = "COMMERCIAL",
          agent_user_id: str | None = None, guest: dict | None = None) -> uuid.UUID:
     """Envía y registra. Lanza WindowClosed, TemplateNotApproved o core_client.SendBlocked antes de gastar cupo."""
@@ -173,4 +188,9 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
         conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=owner.id, direction="OUT",
                                              provider_message_id=provider_id, kind=kind, body={**redact(payload), **survey, **charged}, status="SENT",
                                              sender="AGENT" if agent_user_id else "BOT", agent_user_id=agent_user_id))
+    if (channel.id, provider_id) in list(EARLY_FAILED):  # Meta avisó antes de que se guardara
+        try:
+            report_failed(channel, provider_id)
+        except Exception as e:  # noqa: BLE001 · el mensaje ya salió: lanzar aquí lo mandaría otra vez
+            log.warning("no se pudo avisar al core-api de un mensaje no entregado: %s", type(e).__name__)
     return mid
