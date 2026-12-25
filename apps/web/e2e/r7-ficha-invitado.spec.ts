@@ -4,11 +4,13 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { ADMIN, API, confirmedEvent, loginAs, salonDay } from "./helpers";
+import { ADMIN, API, confirmedEvent, loginAs, salonDay, uniq } from "./helpers";
 
 test("B03: la ficha deja reescribir los pases y muestra como confirmado en la puerta a quien ya entró", async ({ page }) => {
   const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
-  const ev = await confirmedEvent(page, headers, salonDay(0));
+  const place = `Terraza ${uniq()}`; // hoy, el Jardín Principal es de sprint11b.spec.ts
+  expect((await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: place, banquet_capacity: 120 } })).status()).toBe(201);
+  const ev = await confirmedEvent(page, headers, salonDay(), place);
   const file = { name: "invitados.xlsx", mimeType: "application/octet-stream", buffer: fs.readFileSync(path.join(__dirname, "fixtures", "invitados-rsvp.xlsx")) };
   expect((await page.request.post(`${API}/api/v1/events/${ev.id}/guests/import`, { headers, multipart: { file } })).status()).toBe(201);
   const guests: { id: string; first_name: string }[] = await (await page.request.get(`${API}/api/v1/events/${ev.id}/guests`, { headers })).json();

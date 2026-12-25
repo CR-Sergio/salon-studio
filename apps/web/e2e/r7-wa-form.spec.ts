@@ -1,11 +1,7 @@
 // Issue #111: el panel de la plataforma dice qué dato de Meta está mal y no muestra textos de programador (DEC P-39).
-import { execFileSync } from "node:child_process";
-import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { PLATFORM, enableTotp, loginAs, platformAuth } from "./helpers";
+import { PLATFORM, enableTotp, loginAs, platformAuth, resetTotp } from "./helpers";
 
-const CORE_API = path.resolve(__dirname, "../../../services/core-api");
-const PYTHON = path.join(CORE_API, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 let activatedHere = false;
 
 test.beforeEach(async ({ page }) => {
@@ -19,12 +15,7 @@ test.beforeEach(async ({ page }) => {
 // plataforma.spec.ts activa el TOTP desde la pantalla: si lo activamos aquí, se quita
 test.afterAll(() => {
   if (!activatedHere) return;
-  execFileSync(PYTHON, ["-c", `
-import sys, sqlalchemy as sa
-with sa.create_engine("postgresql+psycopg://salon:salon@127.0.0.1:5433/salon_e2e").begin() as c:
-    c.execute(sa.text("UPDATE users SET totp_enabled = false, totp_secret_enc = NULL, totp_backup_hashes = '[]', totp_last_step = NULL WHERE email = :e"), {"e": sys.argv[1]})
-`, PLATFORM]);
-  platformAuth.backup = [];
+  resetTotp();
 });
 
 test("el formulario de Meta dice qué pide cada dato y cuál está mal", async ({ page }) => {

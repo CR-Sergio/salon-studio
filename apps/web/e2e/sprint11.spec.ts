@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, API, loginAs, owner } from "./helpers";
+import { ADMIN, API, confirmedEvent, loginAs, owner, salonDay, uniq } from "./helpers";
 
 const FIXTURES = path.resolve(__dirname, "fixtures");
 const SHOTS = path.resolve(__dirname, "../../../docs/capturas/sprint11");
@@ -15,9 +15,17 @@ const MENU = [
 ];
 type Ev = { id: string; title: string; event_date: string; status: string };
 
+/** Dos eventos propios y vacíos: los de otras pruebas pueden traer ya sus invitados. */
+let own: Ev[] = [];
 async function events(page: Page, headers: Record<string, string>): Promise<Ev[]> {
-  const all: Ev[] = await (await page.request.get(`${API}/api/v1/events`, { headers })).json();
-  return all.filter((e) => e.status === "CONFIRMED"); // otras pruebas cancelan y cierran los suyos
+  if (!own.length) {
+    const place = `Quinta ${uniq()}`;
+    expect((await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: place, banquet_capacity: 250 } })).status()).toBe(201);
+    const ids = [(await confirmedEvent(page, headers, salonDay(5), place)).id, (await confirmedEvent(page, headers, salonDay(6), place)).id];
+    const all: Ev[] = await (await page.request.get(`${API}/api/v1/events`, { headers })).json();
+    own = ids.map((id) => all.find((e) => e.id === id)!);
+  }
+  return own;
 }
 
 async function details(page: Page, headers: Record<string, string>, ev: Ev) {

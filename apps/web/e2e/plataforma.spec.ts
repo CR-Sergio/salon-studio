@@ -76,7 +76,7 @@ test("Procesamiento IA: no se activa la nube sin prueba y la llave nunca se mues
   await expect(cloud).toContainText("llave …6789 · endpoint e2eendpoint");
   await expect(page.locator("body")).not.toContainText(key);
   await expect(cloud.getByRole("button", { name: "Activar" })).toBeDisabled();
-  await expect(page.getByRole("row", { name: /CREDENTIALS:CLOUD_RUNPOD/ })).toBeVisible(); // historial
+  await expect(page.getByRole("row", { name: /Credenciales de RunPod/ })).toBeVisible(); // historial
 });
 
 // Un mensaje que el bot no pudo procesar tras 5 intentos (lo que deja el worker del broker), directo en la base E2E:

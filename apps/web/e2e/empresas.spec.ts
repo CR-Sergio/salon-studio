@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { API, PLATFORM, enableTotp, loginAs, platformAuth, uniq } from "./helpers";
+import { API, PLATFORM, enableTotp, loginAs, platformAuth, resetTotp, uniq } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -25,12 +25,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(() => {
   if (!activatedHere) return;
-  execFileSync(PYTHON, ["-c", `
-import sys, sqlalchemy as sa
-with sa.create_engine("postgresql+psycopg://salon:salon@127.0.0.1:5433/salon_e2e").begin() as c:
-    c.execute(sa.text("UPDATE users SET totp_enabled = false, totp_secret_enc = NULL, totp_backup_hashes = '[]', totp_last_step = NULL WHERE email = :e"), {"e": sys.argv[1]})
-`, PLATFORM]);
-  platformAuth.backup = [];
+  resetTotp();
 });
 
 const section = (page: Page, name: string) => page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: new RegExp(name) }).click();
