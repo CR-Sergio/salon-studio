@@ -11,6 +11,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { store } from "./device";
 import { DoorScreen } from "./ui/DoorScreen";
 import { Events } from "./ui/Events";
+import { Button, T } from "./ui/kit";
 import { SignIn } from "./ui/SignIn";
 import { C } from "./ui/theme.ts";
 
@@ -31,6 +32,12 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+        {!!state.damaged && (
+          <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, padding: 14, gap: 10 }}>
+            <T color={C.goldInk}>{state.damaged}</T>
+            <Button label="Entendido" tone="light" onPress={store.dismissDamaged} />
+          </View>
+        )}
         {state.door ? <DoorScreen state={state} /> : state.user ? <Events state={state} /> : <SignIn notice={state.closedWhy} onDone={() => void store.sync()} />}
       </SafeAreaView>
     </SafeAreaProvider>

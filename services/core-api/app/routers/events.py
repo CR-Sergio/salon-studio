@@ -168,7 +168,7 @@ def _guest_out(g: Guest, inv: Invitation | None, tables: dict, entered: int = 0,
             "late_rsvp_at": g.late_rsvp_at.isoformat() if g.late_rsvp_at else None,
             "late_rsvp_tap": g.late_rsvp_tap.value if g.late_rsvp_tap else None,
             "invitation": None if inv is None else {"sent_at": inv.sent_at.isoformat() if inv.sent_at else None,
-                                                    "delivered": inv.whatsapp_msg_id is not None,
+                                                    "delivered": inv.sent_at is not None and inv.whatsapp_msg_id is not None,
                                                     "confirmed_at": inv.confirmed_at.isoformat() if inv.confirmed_at else None,
                                                     "pass_sent": inv.pass_sent_at is not None}}
 
