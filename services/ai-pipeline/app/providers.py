@@ -47,8 +47,11 @@ class RunPodProvider:
     def __init__(self, config: dict, transport: httpx.BaseTransport | None = None, poll_seconds: float = 1.0, timeout_seconds: float = 900):
         if not config.get("api_key") or not config.get("endpoint_id"):
             raise ProviderUnavailable("Faltan las credenciales de RunPod (API key y endpoint id)")
-        self.client = httpx.Client(base_url=f"{self.base_url}/{config['endpoint_id']}", transport=transport, timeout=30,
-                                   headers={"Authorization": f"Bearer {config['api_key']}"})
+        try:
+            self.client = httpx.Client(base_url=f"{self.base_url}/{config['endpoint_id']}", transport=transport, timeout=30,
+                                       headers={"Authorization": f"Bearer {config['api_key']}"})
+        except (ValueError, httpx.InvalidURL):
+            raise ProviderUnavailable("La API key o el endpoint id de RunPod tienen caracteres no válidos") from None
         self.poll_seconds, self.timeout_seconds = poll_seconds, timeout_seconds
 
     def _call(self, method: str, path: str, **kw) -> dict:
