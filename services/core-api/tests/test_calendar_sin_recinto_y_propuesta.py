@@ -40,3 +40,15 @@ def test_la_cita_sin_recinto_aparece_en_el_calendario(client, env, db):  # noqa:
     cal = _calendar(client, env["h"], when.strftime("%Y-%m"))
     assert [(e["kind"], e["title"]) for e in cal.get("unassigned", [])] == [("APPOINTMENT", "Degustación")]
     assert all(not loc["entries"] for loc in cal["locations"])
+
+
+def test_el_apartado_ignora_la_propuesta_de_un_evento_cancelado(client, env):  # noqa: F811
+    lead, q = env["quotation"]("Ana")
+    accepted = client.post(f"{Q}/{q['id']}/accept", headers=env["h"]).json()
+    deposit = {"kind": "DEPOSIT", "amount": accepted["breakdown"]["payments"][0]["amount"]}
+    event_id = client.post(f"{Q}/{q['id']}/payments", json=deposit, headers=env["h"]).json()["event_id"]
+    assert client.post(f"/api/v1/events/{event_id}/cancel", json={"reason": "x"}, headers=env["h_admin"]).status_code == 200
+    again = client.post(Q, json={"lead_id": lead["id"]}, headers=env["h"]).json()
+    assert client.post(f"{Q}/{again['id']}/hold", headers=env["h"]).status_code == 200
+    [hold] = [e for loc in _calendar(client, env["h"], DAY[:7])["locations"] for e in loc["entries"] if e["kind"] == "HOLD"]
+    assert hold["quotation_id"] == again["id"]
