@@ -68,6 +68,7 @@ export default function CalendarPage() {
     setSelected(date);
   };
 
+  const inFlight = useRef(false);
   const request = useRef(0); // al pasar meses rápido, la respuesta de un mes anterior puede llegar al final
   const load = useCallback(() => {
     const mine = ++request.current;
@@ -88,6 +89,8 @@ export default function CalendarPage() {
 
   // A04 sin cotización (MrM 14/11/2026): "Cotizar" abre A06 con el lead, la fecha y el recinto del apartado
   async function quote(hold: Entry, locationId: string) {
+    if (inFlight.current) return;
+    inFlight.current = true; // si sale bien se queda puesto: la pantalla ya va a la cotización
     try {
       const id = hold.quotation_id ?? (await api<{ id: string }>("/quotations", { method: "POST", body: JSON.stringify({ lead_id: hold.lead_id }) })).id;
       if (!hold.quotation_id) {
@@ -95,6 +98,7 @@ export default function CalendarPage() {
       }
       router.push(`/cotizador/${id}`);
     } catch (e) {
+      inFlight.current = false;
       setError(e instanceof Error ? e.message : "No se pudo abrir el cotizador");
     }
   }
