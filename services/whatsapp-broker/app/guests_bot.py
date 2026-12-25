@@ -107,6 +107,12 @@ def on_survey_comment(contact, text: str) -> list[GuestOut] | None:
     return _survey_out(r.json())
 
 
+def on_survey_media(contact, reply: str) -> list[GuestOut] | None:
+    """Quien contesta la encuesta con un audio o una foto sigue en ella. None si no hay encuesta abierta."""
+    survey = _open_survey(contact.id)
+    return survey and [GuestOut(*_payload({"text": reply}), {"survey_id": survey[0], "purpose": "ANSWER", "phase": survey[1]})]
+
+
 def _other_number(r: httpx.Response) -> dict | None:
     """La invitación existe, pero se volvió a importar con otro número: se le explica a quien toca la anterior."""
     detail = r.json().get("detail") if r.status_code == 404 else None
@@ -148,6 +154,10 @@ def table_answer(ctx: dict) -> str:
 
 def _text(text: str, invitation_id: str | None) -> GuestOut:
     return GuestOut({"type": "text", "text": {"body": text}}, "text", {"invitation_id": invitation_id, "purpose": "ANSWER"})
+
+
+def on_media(reply: str, invitation_id: str) -> list[GuestOut]:
+    return [_text(reply, invitation_id)]
 
 
 def on_text(tenant_id: str, sender: dict, text: str, ctx: dict, answer=None) -> list[GuestOut]:

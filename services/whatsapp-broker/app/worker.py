@@ -72,14 +72,19 @@ def _decide(row, contact, body: dict, answer) -> Turn | None:
         return _guest_turn(comment, in_human=True)
     if row.mode == "HUMAN":  # guardarrail 5: el vendedor tomó la conversación
         return None
-    ctx, cancelled = guests_bot.lookup(contact) if text else (None, None)
-    if ctx:  # Q9: el texto de un invitado de un evento vigente va al bot de invitados
-        return _guest_turn(guests_bot.on_text(tenant_id, identity.address(contact), text, ctx), in_human=False)
-    notice = guests_bot.on_cancelled(text, cancelled) if cancelled and not reply_id else None
+    ctx, cancelled = guests_bot.lookup(contact)
+    if ctx:  # Q9: lo que escribe o manda un invitado de un evento vigente va al bot de invitados
+        outs = (guests_bot.on_text(tenant_id, identity.address(contact), text, ctx) if text
+                else guests_bot.on_media(UNSUPPORTED, ctx["invitation_id"]))
+        return _guest_turn(outs, in_human=False)
+    notice = guests_bot.on_cancelled(text or "", cancelled) if cancelled and not reply_id else None
     if notice:
         return _guest_turn(notice, in_human=False)
-    if not text:
-        outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), contact.lead_id, False
+    if not text and (survey := guests_bot.on_survey_media(contact, UNSUPPORTED)):
+        return _guest_turn(survey, in_human=False)
+    if not text:  # Op §2.1: quien empieza con un audio o una foto también es un prospecto
+        lead = tools.find_or_create_lead(tenant_id, contact.phone, str(contact.id), first_name=contact.name)
+        outs, state, lead_id, handoff = [commercial.Out(UNSUPPORTED)], dict(contact.state or {}), lead["lead_id"], False
     else:  # Sprint 10: bot comercial (Op §2.1-§2.3) sobre las herramientas del core-api; dudas con el RAG
         outs, state, lead_id, handoff = commercial.respond(tenant_id, contact.phone, contact.name, text, reply_id, dict(contact.state or {}),
                                                            date.today(), answer=answer, contact_id=str(contact.id))
