@@ -99,6 +99,22 @@ export default function DashboardPage() {
               "/cotizador")}
           </div>
 
+          {data.waiting_advisor.length > 0 && (
+            <section aria-label="Clientes que esperan asesor" className="mt-6 rounded-card border border-error/40 bg-error-bg/40 p-5">
+              <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-error" aria-hidden>support_agent</span>Clientes que esperan asesor</h2>
+              <p className="text-on-surface-variant">Te escribieron por WhatsApp y el asistente ya no les contesta. Entra a la ficha y respóndeles.</p>
+              <ul className="mt-3 flex flex-wrap gap-3">
+                {data.waiting_advisor.map((l) => (
+                  <li key={l.lead_id}>
+                    <Link href={`/crm/${l.lead_id}`} className="block rounded-control border border-outline bg-surface px-3 py-2 font-semibold hover:bg-surface-low">
+                      {l.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {data.events_to_close.length > 0 && (
             <section aria-label="Eventos por cerrar" className="mt-6 rounded-card border border-gold-soft bg-gold-soft/30 p-5">
               <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>lock_clock</span>Eventos por cerrar</h2>

@@ -289,6 +289,11 @@ function LeadCard(props: {
       <h3 className="font-bold leading-snug text-on-surface">
         <Link href={`/crm/${lead.id}`} draggable={false} className="hover:text-gold hover:underline">{name}</Link>
       </h3>
+      {lead.waiting_advisor && (
+        <p className="mt-1.5 inline-flex items-center gap-1 rounded bg-error-bg px-2 py-0.5 text-label font-bold text-error">
+          <span className="material-symbols-outlined text-sm" aria-hidden>support_agent</span>Espera asesor
+        </p>
+      )}
 
       <div className="mt-2 space-y-1 text-on-surface-variant">
         {meta && (

@@ -13,6 +13,7 @@ from app import clock, payments
 from app.db import get_db
 from app.models import Event, EventStatus, EventType, Lead, LeadStage, Location, Payment, PaymentKind, Quotation, User
 from app.security import crm_user
+from app.waiting import waiting_leads
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["Dashboard"])
 NOT_CANCELLED = Event.status != EventStatus.CANCELLED  # Q12: un evento cancelado no cuenta
@@ -48,6 +49,11 @@ class EventToClose(BaseModel):  # Q30: ya pasó su día y nadie lo cerró (sin c
     event_date: date
 
 
+class WaitingLead(BaseModel):  # #115: pidió una persona (o ya la atiende una) y nadie le ha contestado
+    lead_id: uuid.UUID
+    name: str
+
+
 class DashboardOut(BaseModel):
     month: str
     leads_active: int
@@ -62,6 +68,7 @@ class DashboardOut(BaseModel):
     upcoming_events: list[UpcomingEvent]
     payment_alerts: list[PaymentAlert]
     events_to_close: list[EventToClose]
+    waiting_advisor: list[WaitingLead]
 
 
 def _month_range(month: str) -> tuple[date, date]:
@@ -128,8 +135,14 @@ def summary(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"), l
             alerts.append(PaymentAlert(event_title=event.title, quotation_id=q.id, quote_number=q.quote_number, installment=LABEL[kind],
                                        amount_due=due_amount, due_date=due_date, overdue=due_date < today, days=abs((due_date - today).days)))
 
+    waiting = waiting_leads(db, t)
+    # sin recinto preferido (lo normal al llegar por WhatsApp) se avisa en cualquier recinto: nadie más lo vería
+    here = [(Lead.preferred_location_id == location_id) | Lead.preferred_location_id.is_(None)] if location_id else []
+    waiting = [] if waiting is None else db.scalars(select(Lead).where(Lead.id.in_(waiting), *here).order_by(Lead.updated_at)).all()
+
     return DashboardOut(
         month=month,
+        waiting_advisor=[WaitingLead(lead_id=x.id, name=" ".join(filter(None, [x.first_name, x.last_name]))) for x in waiting],
         leads_active=db.scalar(leads.where(Lead.stage.notin_([LeadStage.WON, LeadStage.LOST]))),
         leads_new_7d=db.scalar(leads.where(Lead.created_at >= clock.now_utc() - timedelta(days=7))),
         won=won,
