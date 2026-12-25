@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { SOURCE_LABEL, leadName, type Lead, type LeadRef, type User } from "@/lib/api";
 import { eventTypeOptions } from "@/lib/company-labels";
+import { changedFields } from "@/lib/changes";
 import { usePortal } from "./PortalContext";
 
 export const inputCls =
@@ -79,11 +80,7 @@ export function leadPayload(form: HTMLFormElement) {
   ]);
 }
 
-// Solo lo que se cambió desde que se abrió el formulario (`lead`): mientras estaba abierto, el bot pudo capturar otros datos del mismo lead
-export function leadChanges(form: HTMLFormElement, lead: Lead) {
-  const before = lead as unknown as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(leadPayload(form)).filter(([k, v]) => String(v ?? "") !== String(before[k] ?? "")));
-}
+export const leadChanges = (form: HTMLFormElement, lead: Lead) => changedFields(leadPayload(form), lead);
 
 // DEC: aviso (no bloqueo) de posibles duplicados por teléfono
 export function DuplicatesWarning({ duplicates }: { duplicates: LeadRef[] }) {
