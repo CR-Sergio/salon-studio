@@ -149,7 +149,7 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-outline/60 pt-3 text-on-surface-variant">
-        <div><dt className="text-label">Última prueba</dt><dd className="text-on-surface">{last.at ? `${when(last.at)} · ${last.ok ? "OK" : "Falló"}` : "Nunca"}</dd></div>
+        <div><dt className="text-label">Última prueba</dt><dd className="text-on-surface">{last.at && (p.tested || !last.ok) ? `${when(last.at)} · ${last.ok ? "OK" : "Falló"}` : "Sin probar"}</dd></div>
         <div><dt className="text-label">Resultado</dt><dd className="text-on-surface">{last.detail?.error ?? (last.detail?.gpu ? `${last.detail.gpu} · ${sec(last.detail.duration_ms)}` : "—")}</dd></div>
         {p.requires_credentials && <div className="col-span-2"><dt className="text-label">Credenciales</dt><dd className="text-on-surface">{p.credentials_hint ?? "Sin capturar"}</dd></div>}
       </dl>
@@ -160,7 +160,7 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
             <input name="api_key" type="password" required minLength={10} autoComplete="off" className={inputCls} /></label>
           <label className="space-y-1"><span className="text-label text-on-surface-variant">Endpoint ID</span>
             <input name="endpoint_id" required autoComplete="off" className={inputCls} /></label>
-          <p className="text-label font-normal text-on-surface-variant sm:col-span-2">Se guardan cifradas y nunca se vuelven a mostrar completas. Cambiarlas obliga a probar de nuevo.</p>
+          <p className="text-label font-normal text-on-surface-variant sm:col-span-2">Se guardan cifradas y nunca se vuelven a mostrar completas. Al cambiarlas, los renders vuelven a Local hasta que pases la prueba y lo actives otra vez.</p>
           {credError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error sm:col-span-2">{credError}</p>}
           <button className="h-9 sm:col-span-2 rounded-control border border-outline font-semibold hover:bg-surface-low">Guardar credenciales</button>
         </form>
