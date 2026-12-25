@@ -43,11 +43,18 @@ class ClosureIn(BaseModel):
 
 class CloseIn(ClosureIn):
     entered_persons: int | None = Field(default=None, ge=0)  # las entradas que mostraba A10 al confirmar
+    total: Decimal | None = None  # el total de extras que mostraba A10 al confirmar
+
+
+class CancelShown(BaseModel):
+    paid_total: Decimal
+    refund_amount: Decimal
 
 
 class CancelIn(BaseModel):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     notify_guests: bool = False
+    shown: CancelShown | None = None  # los montos que mostraba el diálogo al confirmar
 
 
 def _conflict(code: str, message: str) -> HTTPException:
@@ -118,6 +125,9 @@ def cancel_event(event_id: uuid.UUID, body: CancelIn, user: User = Depends(admin
     if event.status == EventStatus.CANCELLED:
         return {**_cancellation_out(db, event), "replayed": True, "host_notice": None}
     quote = _quote_cancellation(db, event)
+    if body.shown and (body.shown.paid_total, body.shown.refund_amount) != (quote.paid_total, quote.refund_amount):
+        raise _conflict("REFUND_CHANGED", f"El reembolso cambió mientras confirmabas: ahora son ${quote.refund_amount:,.2f} MXN de "
+                                          f"${quote.paid_total:,.2f} pagados. No se canceló nada: revisa los montos y vuelve a confirmar")
     event.status, event.cancelled_at, event.cancelled_by = EventStatus.CANCELLED, clock.now_utc(), user.id
     event.cancel_reason, event.notify_guests, event.cancel_days_before = body.reason, body.notify_guests, quote.days_before
     event.refund_percentage, event.paid_total_at_cancel, event.refund_amount = quote.refund_percentage, quote.paid_total, quote.refund_amount
@@ -232,6 +242,9 @@ def close_event(event_id: uuid.UUID, body: CloseIn, user: User = Depends(crm_use
     if body.entered_persons is not None and body.entered_persons != entered:  # el excedente sale de aquí
         raise _conflict("ARRIVALS_CHANGED", f"Mientras cerrabas cambiaron las entradas: la puerta registra {entered}. Revisa los asistentes y vuelve a cerrar")
     result = _calculate(db, user, event, body)
+    if body.total is not None and body.total != result.total:
+        raise _conflict("TOTAL_CHANGED", f"El total de consumos extraordinarios cambió mientras confirmabas: ahora es ${result.total:,.2f} MXN. "
+                                         "El evento no se cerró: revisa los cargos y vuelve a cerrar")
     now = clock.now_utc()
     survey_due_at = lifecycle.survey_due_at(now, event.event_date, clock.tenant_zone(db, event.tenant_id))
     event.status, event.closed_at, event.closed_by = EventStatus.CLOSED, now, user.id
