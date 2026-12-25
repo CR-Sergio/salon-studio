@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, ScrollView, TextInput, View } from "react-native";
-import { type Arrival, type Filter, matches, search, timeIn, totals } from "../door/door.ts";
+import { type Arrival, type Filter, filterPeople, search, timeIn, totals } from "../door/door.ts";
 import type { State } from "../door/store.ts";
 import { Button, Icon, S, T } from "./kit";
 import { C } from "./theme.ts";
@@ -13,6 +13,7 @@ export function Arrivals({ state, list, autoFocus, onManual }: { state: State; l
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
   const t = totals(list);
+  const counts = filterPeople(list);
   const shown = useMemo(() => search(list, q, filter), [list, q, filter]);
   const zone = state.door!.timezone;
   return (
@@ -32,7 +33,7 @@ export function Arrivals({ state, list, autoFocus, onManual }: { state: State; l
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {FILTERS.map(([f, label]) => (
-              <Button key={f} label={`${label} ${list.filter(matches[f]).length}`} selected={filter === f} tone={filter === f ? "dark" : "light"} onPress={() => setFilter(f)} />
+              <Button key={f} label={`${label} ${counts[f]}`} selected={filter === f} tone={filter === f ? "dark" : "light"} onPress={() => setFilter(f)} />
             ))}
           </ScrollView>
         </View>
