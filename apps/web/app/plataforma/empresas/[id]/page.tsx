@@ -39,7 +39,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const [warning, setWarning] = useState("");
   const [showChanges, setShowChanges] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
-  const [jump, setJump] = useState<{ setting: string } | null>(null);
+  const [jump, setJump] = useState<{ setting: string; row?: string; field?: string } | null>(null);
   const jumped = useRef<object | null>(null);
   const [confirm, confirmDialog] = useConfirm();
   const main = useRef<HTMLDivElement>(null);
@@ -75,9 +75,10 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   useEffect(() => {
     if (!jump || busy || jumped.current === jump) return; // mientras guarda, el formulario no recibe el foco
     jumped.current = jump;
-    const el = main.current?.querySelector<HTMLElement>(`[data-setting="${jump.setting}"]`);
+    const el = main.current?.querySelector<HTMLElement>(jump.row ? `[data-row="${jump.row}"]` : `[data-setting="${jump.setting}"]`);
     if (!el) return;
-    const field = el.matches("input,select,textarea") ? el : el.querySelector<HTMLElement>("input,select,textarea,a");
+    const field = el.matches("input,select,textarea") ? el
+      : el.querySelector<HTMLElement>(`[data-field="${jump.field}"]`) ?? el.querySelector<HTMLElement>("input,select,textarea,a");
     // una lista larga centrada deja su primer campo, el que recibe el foco, fuera de la vista
     (el.offsetHeight > window.innerHeight / 2 ? field ?? el : el).scrollIntoView({ block: "center" });
     field?.focus({ preventScroll: true });
@@ -126,11 +127,11 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
   const next = SECTIONS[SECTIONS.indexOf(current) + 1];
   const ruleScreens = SECTIONS.filter((s) => s.rules).map((s) => s.label).join(", ");
 
-  function show(target: SectionId, setting: string) {
-    go(target);
-    setJump({ setting });
+  function showTarget({ section, ...to }: Target) {
+    go(section);
+    setJump(to);
   }
-  const showTarget = (t: Target) => show(t.section, t.setting);
+  const show = (section: SectionId, setting: string) => showTarget({ section, setting });
 
   async function run(fn: () => Promise<void>, sent: ConfigPatch = {}) {
     setBusy(true);
@@ -138,8 +139,8 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
     try {
       await fn();
     } catch (e) {
-      const at = errorTarget(e, sent);
-      setError(errorText(e, at));
+      const at = errorTarget(e, sent, draft!, base!);
+      setError(errorText(e, at, draft!));
       if (at) showTarget(at);
     } finally {
       setBusy(false);
@@ -272,7 +273,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
           {section === "crm" && <CrmSection draft={draft} set={set} />}
           {current.rules && <RulesSection section={section} draft={draft} set={set} holidays={config.legal_holidays} />}
           {section === "recintos" && <LocationsSection draft={draft} set={set} />}
-          {section === "catalogo" && <CatalogSection draft={draft} base={base} set={set} />}
+          {section === "catalogo" && <CatalogSection draft={draft} base={base} set={set} jump={jump} />}
           {section === "usuarios" && <UsersSection draft={draft} set={set} />}
           {section === "whatsapp" && <WhatsappSection tenantId={id} contracted={whatsappContracted} />}
           {next && (

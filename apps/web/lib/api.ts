@@ -30,7 +30,8 @@ export const session = {
 export class ApiError extends Error {
   // code: MODULE_NOT_ENABLED, QUOTA_EXCEEDED, LIMIT_REACHED, PROVIDER_NOT_TESTED… (DEC módulos contratables)
   // detail: el cuerpo completo del error (B03: errors[] por fila al importar)
-  constructor(public status: number, message: string, public code?: string, public detail?: unknown) {
+  // body: el cuerpo entero, cuando trae algo además de `detail`
+  constructor(public status: number, message: string, public code?: string, public detail?: unknown, public body?: unknown) {
     super(message);
   }
 }
@@ -85,7 +86,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
           : typeof body.detail?.message === "string"
             ? body.detail.message // {code, message}: módulos, límites del plan, proveedor sin probar
             : "Revisa los datos e inténtalo de nuevo.";
-    throw new ApiError(res.status, detail, body.detail?.code, body.detail);
+    throw new ApiError(res.status, detail, body.detail?.code, body.detail, body);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }

@@ -18,11 +18,11 @@ export function LocationsSection({ draft, set }: Props) {
     <div data-setting="locations" className="space-y-3">
       {rows.length === 0 && <p className={`${card} text-on-surface-variant`}>Todavía no hay recintos. Agrega el primero.</p>}
       {rows.map((l) => (
-        <fieldset key={l.key} aria-label={l.name || "Recinto nuevo"} className={`${card} grid gap-3 sm:grid-cols-[2fr_1fr_1fr]`}>
+        <fieldset key={l.key} data-row={l.key} aria-label={l.name || "Recinto nuevo"} className={`${card} grid gap-3 sm:grid-cols-[2fr_1fr_1fr]`}>
           <Field label="Nombre del recinto" value={l.name} onChange={(v) => up(l.key, { name: v })} data-field="name" />
-          <Field label="Sentados" type="number" min={0} suffix="pers." value={l.banquet_capacity} onChange={(v) => up(l.key, { banquet_capacity: v })} data-field="banquet" />
-          <Field label="De pie (cóctel)" type="number" min={0} suffix="pers." value={l.cocktail_capacity} onChange={(v) => up(l.key, { cocktail_capacity: v })} data-field="cocktail" />
-          <Field label="Dirección (opcional)" value={l.address} onChange={(v) => up(l.key, { address: v })} span="sm:col-span-3" />
+          <Field label="Sentados" type="number" min={0} suffix="pers." value={l.banquet_capacity} onChange={(v) => up(l.key, { banquet_capacity: v })} data-field="banquet_capacity" />
+          <Field label="De pie (cóctel)" type="number" min={0} suffix="pers." value={l.cocktail_capacity} onChange={(v) => up(l.key, { cocktail_capacity: v })} data-field="cocktail_capacity" />
+          <Field label="Dirección (opcional)" value={l.address} onChange={(v) => up(l.key, { address: v })} span="sm:col-span-3" data-field="address" />
           {!l.id && <button type="button" onClick={() => set("locations", rows.filter((x) => x.key !== l.key))} className="justify-self-start font-semibold text-error hover:underline">Quitar</button>}
         </fieldset>
       ))}
@@ -34,8 +34,14 @@ export function LocationsSection({ draft, set }: Props) {
   );
 }
 
-export function CatalogSection({ draft, base, set }: Props & { base: Draft }) {
-  const [mode, setMode] = useState<"prices" | "items">("prices");
+export function CatalogSection({ draft, base, set, jump }: Props & { base: Draft; jump: { row?: string } | null }) {
+  const [mode, setMode] = useState<"prices" | "items">(jump?.row ? "items" : "prices");
+  // un aviso que señala un renglón abre la vista que tiene todos sus campos
+  const [seen, setSeen] = useState(jump);
+  if (seen !== jump) {
+    setSeen(jump);
+    if (jump?.row) setMode("items");
+  }
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const rows = draft.catalog;
@@ -81,7 +87,7 @@ export function CatalogSection({ draft, base, set }: Props & { base: Draft }) {
             <h3 className="border-b border-outline/60 pb-1 text-label uppercase tracking-wider text-on-surface-variant">{CATEGORY_LABEL[c]}</h3>
             <ul className="divide-y divide-outline/40">
               {live.filter((i) => i.category === c).map((i) => (
-                <li key={i.key} data-sku={i.sku} className="py-2">
+                <li key={i.key} data-row={i.key} data-sku={i.sku} className="py-2">
                   {mode === "prices" ? (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="min-w-40 flex-1">
@@ -99,9 +105,9 @@ export function CatalogSection({ draft, base, set }: Props & { base: Draft }) {
                     </div>
                   ) : (
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                      <Field label="Concepto" value={i.item_name} onChange={(v) => up(i.key, { item_name: v })} span="lg:col-span-2" />
-                      <Field label="Clave" value={i.sku} onChange={(v) => up(i.key, { sku: v })} />
-                      <Field label="Precio (MXN)" type="number" min={0} step="0.01" value={i.unit_price} onChange={(v) => price(i.key, v)} />
+                      <Field label="Concepto" data-field="item_name" value={i.item_name} onChange={(v) => up(i.key, { item_name: v })} span="lg:col-span-2" />
+                      <Field label="Clave" data-field="sku" value={i.sku} onChange={(v) => up(i.key, { sku: v })} />
+                      <Field label="Precio (MXN)" data-field="unit_price" type="number" min={0} step="0.01" value={i.unit_price} onChange={(v) => price(i.key, v)} />
                       <label className="space-y-1 lg:col-span-2">
                         <span className="block text-label text-on-surface-variant">Categoría</span>
                         <select value={i.category} onChange={(e) => up(i.key, { category: e.target.value as CatalogCategory })} className={inputCls}>
@@ -193,7 +199,7 @@ export function UsersSection({ draft, set }: Props) {
   return (
     <div data-setting="users" className="space-y-3">
       {rows.map((u) => (
-        <fieldset key={u.key} aria-label={u.full_name || "Usuario nuevo"} className={`${card} grid gap-3 sm:grid-cols-2`}>
+        <fieldset key={u.key} data-row={u.key} aria-label={u.full_name || "Usuario nuevo"} className={`${card} grid gap-3 sm:grid-cols-2`}>
           <Field label="Nombre completo" value={u.full_name} onChange={(v) => up(u.key, { full_name: v })} data-field="full_name" autoComplete="off" />
           <Field label="Correo" type="email" value={u.email} onChange={(v) => up(u.key, { email: v })} data-field="email" autoComplete="off" />
           <label className="space-y-1">
