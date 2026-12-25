@@ -34,6 +34,7 @@ test("B02: coloca a escala, arrastra, avisa del pasillo, sienta por grupo y se g
 
   await page.goto(`/eventos/${ev.id}`);
   await page.getByRole("link", { name: /Croquis de mesas/ }).click();
+  await expect(page).toHaveURL(/croquis$/, { timeout: 30_000 }); // la primera vez next dev compila la pantalla (9 s en 4 núcleos)
   await expect(page.getByText("Una mesa de tu lista todavía no está en el plano: 8.")).toBeVisible(); // la mesa que venía en el Excel
   await page.getByRole("button", { name: "Colocarla" }).click();
   for (const name of ["Agregar: Escenario", "Agregar: Pista de baile", "Agregar mesa: Redonda", "Agregar mesa: Mesa de honor VIP"]) await page.getByRole("button", { name }).click();

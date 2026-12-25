@@ -1,6 +1,6 @@
 // Issue #112 · DEC 12/11/2026 (Paso 0): cambiar la verificación en dos pasos desde el panel y salir de un paso vencido.
 import { expect, test } from "@playwright/test";
-import { PASSWORD, PLATFORM, enableTotp, loginAs, platformAuth, totpCode } from "./helpers";
+import { PASSWORD, PLATFORM, enableTotp, loginAs, platformAuth, resetTotp, totpCode } from "./helpers";
 
 test("si la verificación venció, «Volver» regresa a correo y contraseña", async ({ page }) => {
   // el primer paso se simula; el rechazo del token vencido es del core-api
@@ -18,6 +18,7 @@ test("si la verificación venció, «Volver» regresa a correo y contraseña", a
 });
 
 test("el dueño cambia de teléfono desde el panel con un código de respaldo", async ({ page }) => {
+  resetTotp(); // códigos nuevos: otras pruebas ya gastaron los suyos
   const token = await loginAs(page, PLATFORM);
   await enableTotp(page, { Authorization: `Bearer ${token}` });
   await loginAs(page, PLATFORM); // activar invalida la sesión anterior
@@ -32,4 +33,5 @@ test("el dueño cambia de teléfono desde el panel con un código de respaldo", 
   await expect(page.getByRole("list", { name: "Códigos de respaldo" }).getByRole("listitem")).toHaveCount(10);
   await page.getByRole("button", { name: "Ya los guardé, continuar" }).click();
   await expect(page.getByRole("heading", { name: "Empresas" })).toBeVisible();
+  resetTotp(); // los códigos de la pantalla nueva no quedan en platformAuth
 });
