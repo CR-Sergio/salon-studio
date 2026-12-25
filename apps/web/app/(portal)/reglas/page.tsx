@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { Tiers } from "@/components/Tiers";
 import { Workers } from "@/components/Workers";
@@ -408,9 +408,12 @@ function Coupons({ isAdmin, onError }: { isAdmin: boolean; onError: (m: string) 
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const load = useCallback(() => { api<Coupon[]>("/coupons").then(setCoupons).catch(() => {}); }, []);
   useEffect(load, [load]);
+  const inFlight = useRef(false);
 
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     const form = e.currentTarget;
     const f = new FormData(form);
     try {
@@ -427,6 +430,8 @@ function Coupons({ isAdmin, onError }: { isAdmin: boolean; onError: (m: string) 
       load();
     } catch (err) {
       onError(err instanceof Error ? err.message : "No se pudo crear el cupón");
+    } finally {
+      inFlight.current = false;
     }
   }
 

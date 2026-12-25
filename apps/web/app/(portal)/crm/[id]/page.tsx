@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DuplicatesWarning, inputCls, leadChanges, LeadFormFields } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
@@ -24,15 +24,19 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
 }) {
   const router = useRouter();
   const [quotes, setQuotes] = useState<QuotationSummary[]>([]);
+  const inFlight = useRef(false);
   useEffect(() => {
     api<QuotationSummary[]>(`/quotations?lead_id=${leadId}`).then(setQuotes).catch(() => {});
   }, [leadId]);
 
   async function create() {
+    if (inFlight.current) return;
+    inFlight.current = true; // si sale bien se queda puesto: la pantalla ya va a la cotización
     try {
       const q = await api<QuotationSummary>("/quotations", { method: "POST", body: JSON.stringify({ lead_id: leadId }) });
       router.push(`/cotizador/${q.id}`);
     } catch (e) {
+      inFlight.current = false;
       onError(e instanceof Error ? e.message : "No se pudo crear la cotización");
     }
   }
@@ -353,6 +357,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
   const [adding, setAdding] = useState(false);
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const base = `/crm/leads/${props.leadId}/appointments`;
+  const inFlight = useRef(false);
 
   async function send(path: string, method: string, body: object) {
     try {
@@ -367,12 +372,15 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
 
   async function onAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     const f = new FormData(e.currentTarget);
     const ok = await send(base, "POST", {
       title: String(f.get("title")).trim(),
       scheduled_at: salonLocalToIso(String(f.get("scheduled_at"))),
       location_id: String(f.get("location_id")) || null,
     });
+    inFlight.current = false;
     if (ok) setAdding(false);
   }
 
