@@ -132,7 +132,8 @@ def _parse(msg: dict) -> tuple[str, dict]:
         button = msg.get("button", {})
         return "interactive", {"reply": {"id": str(button.get("payload", ""))[:200], "title": str(button.get("text", ""))[:100]},
                                "text": str(button.get("text", ""))[:100]}
-    return kind[:20] or "unknown", {"unsupported": kind}
+    caption = str(msg[kind].get("caption") or "")[:4096] if kind in ("image", "video", "document") else ""
+    return kind[:20] or "unknown", {"unsupported": kind, **({"text": caption} if caption else {})}
 
 
 def receive(raw: bytes, signature: str | None) -> list[str]:
@@ -161,7 +162,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                     identity.rename(conn, channel, previous, current)
                 profiles = _profiles(value)
                 for msg in value.get("messages", []):
-                    if msg.get("type") == "system":  # aviso de Meta, no lo escribió el cliente
+                    if msg.get("type") in ("system", "reaction"):  # un aviso de Meta o un pulgar: nada que contestar
                         continue
                     sender = _sender(msg, profiles.get(msg.get("from") or msg.get("from_user_id"), {}))
                     pmid = str(msg.get("id", ""))[:200] or None

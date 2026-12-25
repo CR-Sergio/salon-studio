@@ -14,8 +14,15 @@ interface Conversation { mode: "BOT" | "HUMAN" | null; contact_name: string | nu
 
 const POLL_MS = 5000;
 
+const RECEIVED: Record<string, string> = {
+  image: "Foto recibida", audio: "Audio recibido", document: "Documento recibido", video: "Video recibido",
+  sticker: "Sticker recibido", location: "Ubicación recibida", contacts: "Contacto recibido",
+};
+
 function messageText(m: WaMsg): string {
   const b = m.body;
+  const received = RECEIVED[b.unsupported];
+  if (received) return b.text ? `${received}: ${b.text}` : received;
   if (typeof b.text === "string") return b.text; // entradas
   if (b.text?.body) return b.text.body;
   if (b.interactive?.body?.text) return b.interactive.body.text;
