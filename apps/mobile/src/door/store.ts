@@ -36,6 +36,7 @@ export interface State {
   stuck: string; // por qué el salón no recibe entradas de un evento que no está abierto
   lastSync: string | null;
   closedWhy: string; // el salón cerró la sesión: lo dice la pantalla de entrada
+  damaged: string; // algo guardado en el teléfono no se pudo leer al abrir la app
 }
 export type EnterResult = "SAVED" | "FULL" | "CLOSED" | "NOT_STORED";
 /** Lo que la puerta contesta a un escaneo o a un toque (D02). */
@@ -56,13 +57,14 @@ const KEEP_DAYS = 3;
 const FRESH_MS = 1_500; // lo que se espera al servidor antes de dejar pasar a alguien
 const MUTE_MS = 5_000; // y si no contestó, lo que se tarda en volver a esperarlo: la fila no paga la espera en cada toque
 const STALE: Reply = { status: -1, body: null }; // contestó a una sesión que ya no es la de este teléfono
-const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: "", ended: false, stuck: "", lastSync: null, closedWhy: "" };
+const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: "", ended: false, stuck: "", lastSync: null, closedWhy: "", damaged: "" };
+const LOST_ENTRIES = "Se dañaron las entradas que este teléfono tenía por mandar. No se borraron: quedó una copia guardada aquí. Avisa al encargado y revisen en la web quién ya entró.";
+const LOST_SESSION = "Se dañó la sesión guardada en este teléfono. Vuelve a entrar.";
 const REVOKED = "Se cerró tu sesión: la cuenta se quitó, cambió su contraseña o se salió desde la web. Si no puedes entrar, pregunta al encargado.";
 
-const parse = <T>(text: string | null, fallback: T): T => (text === null ? fallback : (JSON.parse(text) as T));
-/** null si no hay nada o está dañado: una lista se puede volver a bajar. */
+/** null si no hay nada o está dañado. */
 const salvage = <T>(text: string | null): T | null => {
-  try { return parse<T | null>(text, null); } catch { return null; }
+  try { return text === null ? null : (JSON.parse(text) as T); } catch { return null; }
 };
 const message = (body: unknown, fallback: string) => {
   const detail = (body as { detail?: string | { message?: string } } | null)?.detail;
@@ -83,6 +85,7 @@ export function createStore(ports: Ports) {
   // ya contestadas, pero la lista que las trae no cupo: en el teléfono siguen en la cola, y reenviarlas no duplica (mismo id)
   let held: { queue: QueuedEntry[]; voids: QueuedVoid[] } = { queue: [], voids: [] };
   const behind = new Set<string>(); // eventos cuya lista más nueva no está guardada
+  let rescued: [string, string][] = []; // va en la misma escritura que la cola: el texto dañado nunca se pisa sin copia
 
   const put = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
   const now = () => new Date(ports.now() + skew);
@@ -101,7 +104,7 @@ export function createStore(ports: Ports) {
     await store.signOut(); // la cuenta ya no vale: sus listas no se quedan en el teléfono; la cola sí
     return STALE;
   }
-  const queueRow = (): [string, string][] => [[K.queue, JSON.stringify([...held.queue, ...state.queue])], [K.voids, JSON.stringify([...held.voids, ...state.voids])], [K.rejected, JSON.stringify(state.rejected)]];
+  const queueRow = (): [string, string][] => [[K.queue, JSON.stringify([...held.queue, ...state.queue])], [K.voids, JSON.stringify([...held.voids, ...state.voids])], [K.rejected, JSON.stringify(state.rejected)], ...rescued];
 
   const list = () => (state.door ? arrivals(state.door, state.queue, state.voids) : []);
   /** Los eventos a los que el teléfono todavía les debe una entrada o una anulación. */
@@ -259,7 +262,7 @@ export function createStore(ports: Ports) {
     const session = token;
     const events = (reply.body as EventInfo[]).filter((e) => e.status === "CONFIRMED").sort((a, b) => a.event_date.localeCompare(b.event_date));
     put({ events });
-    await write(() => [[K.events, JSON.stringify(events)]]);
+    await write(() => [[K.events, JSON.stringify(events)]]).catch(() => undefined); // teléfono lleno: el salón sí contestó
     if (session === token) await forgetOldDoors();
   }
 
@@ -283,11 +286,16 @@ export function createStore(ports: Ports) {
       const [user, events, queue, voids, rejected, saved, gate, offset, times] = await Promise.all([get(K.user), get(K.events), get(K.queue), get(K.voids), get(K.rejected), get(K.device), get(K.gate), get(K.skew), get(K.syncs)]);
       token = await ports.secret.get(K.token).catch(() => null);
       skew = Number(offset ?? 0);
-      syncs = parse(times, {});
+      syncs = salvage(times) ?? {};
+      const unread = (text: string | null) => text !== null && salvage(text) === null;
+      rescued = ([[K.queue, queue], [K.voids, voids]] as const).filter(([, text]) => unread(text))
+        .map(([key, text]): [string, string] => [`damaged:${key}:${ports.now()}`, text!]);
       device = saved ?? ports.uuid();
       if (!saved) await ports.storage.set([[K.device, device]]);
-      put({ ready: true, user: parse(user, null), events: parse(events, []), queue: parse(queue, []), voids: parse(voids, []), rejected: parse(rejected, []), gate: gate ?? "", connection: token ? "ONLINE" : "SIGNED_OUT" });
-      await forgetOldDoors();
+      put({ ready: true, user: salvage(user), events: salvage(events) ?? [], queue: salvage(queue) ?? [], voids: salvage(voids) ?? [], rejected: salvage(rejected) ?? [], gate: gate ?? "", connection: token ? "ONLINE" : "SIGNED_OUT", damaged: rescued.length ? LOST_ENTRIES : unread(user) ? LOST_SESSION : "" });
+      if (rescued.length) await write(queueRow).catch(() => undefined);
+      if (unread(user)) await store.signOut().catch(() => undefined); // sin saber de quién son, sus listas no se quedan
+      else await forgetOldDoors();
     },
 
     /** Devuelve el motivo si no se pudo entrar. La cola no se toca: volver a entrar es lo que la manda. */
@@ -342,6 +350,7 @@ export function createStore(ports: Ports) {
       return null;
     },
 
+    dismissDamaged: () => put({ damaged: "" }),
     closeDoor: () => put({ door: null, lastSync: null }),
     dismissRejected: () => { put({ rejected: [] }); return write(queueRow); },
 

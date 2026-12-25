@@ -355,4 +355,4 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
         invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
         if invitation.sent_at is not None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "ALREADY_SENT", "message": "La invitación ya salió"})
-        invitation.sent_at = clock.now_utc()
+        invitation.sent_at, invitation.whatsapp_msg_id = clock.now_utc(), None  # este envío aún no está entregado
