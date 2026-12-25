@@ -162,6 +162,8 @@ export function createStore(ports: Ports) {
     put({ events: [], door: null, gate: "", rejected: [], voidFailed: "", ended: false, stuck: "", lastSync: null });
     await writes;
     await forgetOldDoors(true); // primero borrar: con el teléfono lleno, escribir falla
+    held = { queue: [], voids: [] }; // el salón ya las confirmó: a la siguiente cuenta no se le dejan por mandar
+    await write(queueRow).catch(() => undefined);
     await ports.storage.remove([K.events, K.gate, K.rejected]);
   }
 
@@ -186,13 +188,14 @@ export function createStore(ports: Ports) {
     known.set(id, door);
     skew = Date.parse(door.generated_at) - Math.round((askedAt + ports.now()) / 2);
     const savedAt = syncs[id];
+    behind.add(id); // desde ahora: una respuesta más vieja puede llegar mientras se guarda
     try {
       await saveDoor(door);
     } catch {
       syncs = { ...syncs, [id]: savedAt! }; // la hora es la de la lista que sí está guardada
-      behind.add(id);
       return false;
     }
+    if (known.get(id) !== door) return !behind.has(id); // llegó otra más nueva: guardar esta no la guarda
     behind.delete(id);
     if (holds(id)) {
       held = { queue: held.queue.filter((e) => e.event_id !== id), voids: held.voids.filter((v) => v.event_id !== id) };
@@ -340,7 +343,7 @@ export function createStore(ports: Ports) {
       const askedAt = ports.now();
       const reply = await ask("GET", `/events/${eventId}/door`);
       const unsaved = heard(reply) && !(await received(reply.body as Door, askedAt));
-      if (unsaved && !holds(eventId)) known.delete(eventId); // con entradas retenidas, la guardada ya no alcanza
+      if (unsaved && !holds(eventId) && known.get(eventId) === reply.body) known.delete(eventId); // con entradas retenidas o una lista más nueva en memoria, la guardada ya no alcanza
       const door = known.get(eventId) ?? (await loadDoor(eventId));
       if (session !== token) return "La sesión cambió. Vuelve a elegir el evento.";
       if (!door && unsaved) return "Este teléfono no tiene espacio para guardar la lista. Libera espacio y vuelve a intentar.";
