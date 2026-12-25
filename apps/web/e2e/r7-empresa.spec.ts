@@ -34,10 +34,28 @@ test("un guardado rechazado nombra el renglón y lleva a su campo", async ({ pag
   await page.getByLabel("Clave").last().fill(before);
   await page.getByRole("button", { name: "+ Agregar concepto" }).click();
   const mine = page.locator('li[data-sku="NVO-1"]');
-  await mine.getByLabel("Concepto").fill("Mi concepto");
+  await mine.getByRole("textbox", { name: "Concepto" }).fill("Mi concepto");
   const other = { category: "BANQUETE", item_name: "El de otra persona", sku: "NVO-1", charge_unit: "POR_EVENTO", unit_price: "0", available_in_quoter: false };
   expect((await page.request.patch(`${API}/api/v1/platform/tenants/${id}/config`, { headers, data: { catalog: [other] } })).ok()).toBeTruthy();
   await save.click();
   await expect(alert).toHaveText("Concepto «Mi concepto»: la clave «NVO-1» ya la usa «El de otra persona». Ponle otra clave.");
   await expect(mine.getByLabel("Clave")).toBeFocused();
+
+  await page.getByRole("button", { name: "Descartar" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Descartar" }).click();
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: /Recintos/ }).click();
+  for (const place of ["Jardín", "Terraza"]) {
+    await page.getByRole("button", { name: "+ Agregar recinto" }).click();
+    await page.getByLabel("Nombre del recinto").last().fill(place);
+  }
+  await page.getByLabel("Sentados").last().fill("-5");
+  await save.click();
+  await expect(alert).toHaveText("Recinto «Terraza», Sentados: el mínimo es 0.");
+  await expect(page.getByRole("group", { name: "Terraza" }).getByLabel("Sentados")).toBeFocused();
+
+  await page.getByLabel("Sentados").last().fill("50");
+  await page.getByRole("navigation", { name: "Secciones" }).getByRole("button", { name: /Módulos y plan/ }).click();
+  await page.getByLabel("Usuarios", { exact: true }).fill("0");
+  await save.click();
+  await expect(alert).toHaveText("Límite de usuarios: el mínimo es 1.");
 });

@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -332,8 +333,15 @@ def _save_locations(db: Session, t: Tenant, rows: list[LocationRow]) -> None:
 
 def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
     found = _own_rows(db, DecorationCatalog, t.id, rows, "Catálogo")
-    for row in rows:  # dos conceptos pueden intercambiar su SKU: primero lo sueltan los dos
-        if (item := found.get(row.id)) and item.archived_at is None and row.values().get("sku", item.sku) != item.sku:
+    # primero se sueltan las claves (los que se quitan y los que cambian la suya): el índice único no es diferible
+    for row in rows:
+        if (item := found.get(row.id)) is None:
+            continue
+        if item.archived_at is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Alguien más quitó el concepto «{item.item_name}» del catálogo. Descarta ese cambio o recarga la página")
+        if row.archived:
+            item.archived_at = clock.now_utc()  # se archiva, no se borra: las cotizaciones lo referencian (DEC)
+        elif row.values().get("sku", item.sku) != item.sku:
             item.sku = f"~{item.id}"
     db.flush()
     for row in rows:
@@ -347,12 +355,8 @@ def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
             if not row.archived:
                 db.add(DecorationCatalog(tenant_id=t.id, **data))
             continue
-        if item.archived_at is not None:
-            raise HTTPException(status.HTTP_409_CONFLICT, f"Alguien más quitó el concepto «{item.item_name}» del catálogo. Descarta ese cambio o recarga la página")
         for key, value in data.items():
             setattr(item, key, value)
-        if row.archived:
-            item.archived_at = clock.now_utc()  # se archiva, no se borra: las cotizaciones lo referencian (DEC)
 
 
 def _save_users(db: Session, t: Tenant, rows: list[UserRow]) -> None:
@@ -517,15 +521,41 @@ def save_config(tenant_id: uuid.UUID, body: ConfigIn, user: User = Depends(platf
             _log(db, t, user, sections)
         db.flush()
     except IntegrityError as e:
-        _conflict(db, e)
+        return _conflict(db, tenant_id, body, e)
     db.commit()
     return _config_out(db, t)
 
 
-def _conflict(db: Session, e: IntegrityError) -> None:
+def _conflict(db: Session, tenant_id: uuid.UUID, body: ConfigIn, e: IntegrityError) -> JSONResponse:
+    """`loc` señala el renglón de lo que se mandó, como en un 422; la pantalla pone su nombre y lleva a él."""
     db.rollback()
     name = str(getattr(getattr(e.orig, "diag", None), "constraint_name", "") or "")
-    raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe un concepto con ese SKU" if "sku" in name else "Ya existe un usuario con ese correo")
+    if "sku" in name:
+        return JSONResponse({"detail": "Ya existe un concepto con ese SKU", **_sku_clash(db, tenant_id, body.catalog or [])}, status.HTTP_409_CONFLICT)
+    return JSONResponse({"detail": "Ya existe un usuario con ese correo", **_email_clash(db, body.users or [])}, status.HTTP_409_CONFLICT)
+
+
+def _sku_clash(db: Session, tenant_id: uuid.UUID, rows: list[CatalogRow]) -> dict:
+    live = {i.id: i for i in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None)))}
+    released = {r.id for r in rows if r.id and (r.archived or r.sku is not None)}
+    taken = {i.sku: i.item_name for i in live.values() if i.id not in released}
+    for index, row in enumerate(rows):
+        if row.archived or row.sku is None:
+            continue
+        if row.sku in taken:
+            return {"loc": ["body", "catalog", index, "sku"], "used_by": taken[row.sku]}
+        taken[row.sku] = row.item_name or live[row.id].item_name
+    return {}
+
+
+def _email_clash(db: Session, rows: list[UserRow]) -> dict:
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        if email := (row.email or "").lower():
+            if email in seen or db.scalar(select(User.id).where(User.email == email, User.id.is_distinct_from(row.id))):
+                return {"loc": ["body", "users", index, "email"]}
+            seen.add(email)
+    return {}
 
 
 @router.post("/tenants/{tenant_id}/config/apply", response_model=ConfigOut, summary="Aplica una plantilla o copia la forma de trabajar de otra empresa")
