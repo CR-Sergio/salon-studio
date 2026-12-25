@@ -420,6 +420,7 @@ export interface Dashboard {
     id: string; title: string; event_type: EventType | null; event_date: string; location: string; guests: number | null;
     quotation_id: string; quote_number: string; payment_status: string;
   }[];
+  upcoming_total: number;
   payment_alerts: {
     event_title: string; quotation_id: string; quote_number: string; installment: string; amount_due: string;
     due_date: string; overdue: boolean; days: number;
