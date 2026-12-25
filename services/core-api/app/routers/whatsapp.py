@@ -13,6 +13,7 @@ import secrets
 import time
 import uuid
 from datetime import datetime, timedelta
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -27,7 +28,7 @@ from app.db import get_db
 from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageKind, User,
                         WaChannel, WaContact, WaMessage, WaTemplate)
 from app.phones import to_e164
-from app.schemas import Phone
+from app.schemas import Phone, PlainText
 from app.routers.business_rules import get_rules
 from app.security import crm_user, platform_owner
 
@@ -235,14 +236,14 @@ def simulator_channel(db: Session, tenant_id: uuid.UUID) -> WaChannel:
 
 
 class SimReply(BaseModel):
-    id: str = Field(min_length=1, max_length=200)
-    title: str = Field(min_length=1, max_length=100)
+    id: PlainText = Field(min_length=1, max_length=200)
+    title: PlainText = Field(min_length=1, max_length=100)
 
 
 class SimInbound(BaseModel):
     phone: Phone  # E.164 validado
-    name: str | None = Field(default=None, max_length=100)
-    text: str | None = Field(default=None, min_length=1, max_length=4096)
+    name: PlainText | None = Field(default=None, max_length=100)
+    text: PlainText | None = Field(default=None, min_length=1, max_length=4096)
     reply: SimReply | None = None
 
 
@@ -279,7 +280,7 @@ def simulator_send(body: SimInbound, user: User = Depends(crm_user), db: Session
 
 
 @router.get("/simulator/messages", summary="Simulador: conversación de un teléfono (solo desarrollo)")
-def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: User = Depends(crm_user), db: Session = Depends(get_db),
+def simulator_messages(phone: Annotated[PlainText, Query(min_length=7, max_length=40)], user: User = Depends(crm_user), db: Session = Depends(get_db),
                        _: User = Depends(modules.require_module(Module.WHATSAPP_COMERCIAL))):
     _require_simulator()
     try:

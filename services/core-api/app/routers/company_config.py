@@ -30,7 +30,7 @@ from app.models import (BusinessRules, CatalogCategory, ChargeUnit, DecorationCa
 from app.pricing import LEGAL_HOLIDAYS, default_rules
 from app.routers.business_rules import get_rules
 from app.routers.platform import Limits, TenantAdminOut, _out, _staff_count, _tenant, _tz
-from app.schemas import INT4_MAX, BusinessRulesIn, BusinessRulesOut, Money
+from app.schemas import INT4_MAX, BusinessRulesIn, BusinessRulesOut, Money, PlainText
 from app.security import check_password_length, hash_password, platform_owner
 from app.tenant_settings import brand_of, event_types_of, settings_of, stage_labels_of
 
@@ -240,7 +240,7 @@ class TemplateOut(BaseModel):
 class ApplyIn(BaseModel):
     """Una plantilla de giro o la configuración de otra empresa. Solo una de las dos."""
     model_config = ConfigDict(extra="forbid")
-    template: str | None = None
+    template: PlainText | None = None
     from_tenant_id: uuid.UUID | None = None
 
     @model_validator(mode="after")

@@ -43,7 +43,7 @@ class TokenOut(BaseModel):
 
 class TotpLoginIn(BaseModel):
     mfa_token: str = Field(max_length=2000)
-    code: str = Field(min_length=6, max_length=16)
+    code: PlainText = Field(min_length=6, max_length=16)
 
 
 class TotpCodeIn(BaseModel):
@@ -154,12 +154,23 @@ class LeadFields(BaseModel):
     ambiance_preferences: AmbiancePreferences | None = None
 
 
-class LeadCreate(LeadFields):
+def _not_too_old(day: date) -> date:
+    if day.year < 2000:  # con años remotos las fechas de pago se salen del calendario
+        raise ValueError("La fecha tentativa debe ser del año 2000 en adelante")
+    return day
+
+
+class LeadInput(LeadFields):
+    """Lo que se recibe: el mínimo de la fecha no aplica a LeadOut, para no dejar de leer filas ya guardadas."""
+    tentative_date: Annotated[date, AfterValidator(_not_too_old)] | None = None
+
+
+class LeadCreate(LeadInput):
     first_name: PlainText = Field(min_length=1, max_length=200)
     phone: Phone
 
 
-class LeadUpdate(LeadFields):
+class LeadUpdate(LeadInput):
     """Sin `stage`: la etapa solo cambia por PATCH /stage (DEC P-6)."""
     first_name: PlainText | None = Field(default=None, min_length=1, max_length=200)
     phone: Phone | None = None
@@ -208,7 +219,7 @@ class LeadWriteOut(LeadOut):
 class RenderDecorationIn(BaseModel):
     # SRS §5: contrato exacto
     location_photo_id: uuid.UUID
-    selected_decoration_ids: list[str]
+    selected_decoration_ids: list[PlainText]
     lighting_preset: LightingPreset
     # campos extra aprobados (DEC P-25, P-26): opcionales, el contrato del SRS sigue funcionando tal cual
     level: RenderLevel = RenderLevel.PREVIEW
@@ -217,25 +228,25 @@ class RenderDecorationIn(BaseModel):
 
 # ---------- Sprint 2 ----------
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]  # NUMERIC(12,2)
-Url = Annotated[str, Field(max_length=2000, pattern=r"^https?://")]
+Url = Annotated[str, Field(max_length=2000, pattern=r"^https?://[^\x00]*$")]
 
 
 class CatalogItemUpdate(BaseModel):
     """SRS §4 DECORATION_CATALOG (category, item_name, texture_sample_url, unit_price) + DEC P-8."""
     category: CatalogCategory | None = None
-    item_name: str | None = Field(default=None, min_length=1, max_length=200)
+    item_name: PlainText | None = Field(default=None, min_length=1, max_length=200)
     texture_sample_url: Url | None = None
     unit_price: Money | None = None
-    sku: str | None = Field(default=None, min_length=1, max_length=50)
+    sku: PlainText | None = Field(default=None, min_length=1, max_length=50)
     charge_unit: ChargeUnit | None = None
     available_in_quoter: bool | None = None
 
 
 class CatalogItemIn(CatalogItemUpdate):
     category: CatalogCategory
-    item_name: str = Field(min_length=1, max_length=200)
+    item_name: PlainText = Field(min_length=1, max_length=200)
     unit_price: Money
-    sku: str = Field(min_length=1, max_length=50)
+    sku: PlainText = Field(min_length=1, max_length=50)
     charge_unit: ChargeUnit
     available_in_quoter: bool = True
 
@@ -248,8 +259,8 @@ class CatalogItemOut(CatalogItemIn):
 
 class LocationUpdate(BaseModel):
     """SRS §4 LOCATIONS (name, address, geo_coordinates PostGIS) · lat/lng se guardan como POINT 4326."""
-    name: str | None = Field(default=None, min_length=1, max_length=200)
-    address: str | None = None
+    name: PlainText | None = Field(default=None, min_length=1, max_length=200)
+    address: PlainText | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
     # DEC: aforos (Operativo §1.1, §3.1) y medidas métricas (Operativo §2.4)
@@ -261,7 +272,7 @@ class LocationUpdate(BaseModel):
 
 
 class LocationIn(LocationUpdate):
-    name: str = Field(min_length=1, max_length=200)
+    name: PlainText = Field(min_length=1, max_length=200)
 
 
 class LocationOut(LocationIn):
@@ -270,15 +281,15 @@ class LocationOut(LocationIn):
 
 
 class AppointmentUpdate(BaseModel):
-    title: str | None = Field(default=None, min_length=1, max_length=200)
+    title: PlainText | None = Field(default=None, min_length=1, max_length=200)
     scheduled_at: datetime | None = None
     status: AppointmentStatus | None = None
     location_id: uuid.UUID | None = None
-    notes: str | None = None
+    notes: PlainText | None = None
 
 
 class AppointmentIn(AppointmentUpdate):
-    title: str = Field(min_length=1, max_length=200)
+    title: PlainText = Field(min_length=1, max_length=200)
     scheduled_at: datetime
 
 
@@ -412,7 +423,7 @@ class QuotationUpdate(BaseModel):
     event_date: date | None = None
     guest_count: int | None = Field(default=None, ge=0, le=INT4_MAX)
     location_id: uuid.UUID | None = None
-    coupon_code: str | None = Field(default=None, max_length=40)  # null o "" lo quita
+    coupon_code: PlainText | None = Field(default=None, max_length=40)  # null o "" lo quita
 
 
 class QuotationItemIn(BaseModel):
@@ -466,7 +477,7 @@ class PaymentIn(BaseModel):
     kind: PaymentKind
     amount: Decimal = Field(ge=Decimal("0.01"), max_digits=12, decimal_places=2)
     paid_at: date | None = None  # hoy si no se indica
-    notes: str | None = Field(default=None, max_length=500)
+    notes: PlainText | None = Field(default=None, max_length=500)
 
 
 class PaymentOut(BaseModel):

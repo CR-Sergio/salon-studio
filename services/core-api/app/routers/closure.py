@@ -26,6 +26,7 @@ from app.routers.guest_tools import event_phrase
 from app.routers.survey_tools import expected_recipients, survey_phase
 from app.routers.whatsapp import _signed_post
 from app.routers.whatsapp_portal import dial
+from app.schemas import NO_NUL
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/events", tags=["Cierre y cancelación"])
@@ -52,7 +53,7 @@ class CancelShown(BaseModel):
 
 
 class CancelIn(BaseModel):
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500, pattern=NO_NUL)]
     notify_guests: bool = False
     shown: CancelShown | None = None  # los montos que mostraba el diálogo al confirmar
 
