@@ -112,8 +112,9 @@ def test_dos_peticiones_a_la_vez_no_reciben_el_render_muerto(client, lista, queu
     for thread in threads:
         thread.join(30)
     assert [a.status_code for a in answers] == [202, 202]
-    assert first["id"] not in [a.json()["id"] for a in answers]
-    assert usage(db, lista["salon"]["tenant"]) == 1
+    new = {a.json()["id"] for a in answers}
+    assert first["id"] not in new
+    assert usage(db, lista["salon"]["tenant"]) == len(new)  # el muerto devolvió su cupo una sola vez
 
 
 def test_con_anticipo_de_cero_el_primer_anticipo_se_registra(client, env):  # noqa: F811

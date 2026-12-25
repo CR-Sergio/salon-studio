@@ -179,12 +179,10 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
             "code": "NOTHING_TO_RENDER", "message": "Ninguno de los insumos elegidos se puede representar en esta foto.", "warnings": warnings})
 
     key = cache_key(photo, [i for i, _ in renderable], body.lighting_preset.value, body.level.value)
+    _expire_dead(db, user.tenant_id)  # antes de la caché y de la cuota: un render muerto no se reparte ni retiene cupo
     cached = (select(AIRenderCache).where(AIRenderCache.tenant_id == user.tenant_id, AIRenderCache.cache_key == key,
                                           AIRenderCache.status != AiJobStatus.FAILED).order_by(AIRenderCache.created_at.desc()).limit(1))
-    while ((hit := db.scalar(cached)) is not None and hit.status != AiJobStatus.DONE
-           and (lost := ai.expire(db, hit.id, AiJobKind.RENDER_PREVIEW, AiJobKind.RENDER_HIGH))):
-        _fail(db, hit, lost.error)
-        db.commit()
+    hit = db.scalar(cached)
     if hit is not None:  # caché: la misma combinación no vuelve a la GPU ni consume cuota
         if hit.status != AiJobStatus.DONE:
             response.status_code = status.HTTP_202_ACCEPTED
@@ -246,6 +244,9 @@ def get_render(render_id: uuid.UUID, user: User = Depends(crm_user), db: Session
     render = db.scalar(select(AIRenderCache).where(AIRenderCache.id == render_id, AIRenderCache.tenant_id == user.tenant_id))
     if render is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Render no encontrado")
+    if render.status in (AiJobStatus.QUEUED, AiJobStatus.RUNNING):
+        _expire_dead(db, user.tenant_id)
+        db.refresh(render)
     progress = None
     if render.status in (AiJobStatus.QUEUED, AiJobStatus.RUNNING):
         job = db.scalar(select(AiJob).where(AiJob.ref_id == render.id, AiJob.kind.in_([AiJobKind.RENDER_PREVIEW, AiJobKind.RENDER_HIGH]))
@@ -268,6 +269,18 @@ def _fail(db: Session, render: AIRenderCache, error: str | None) -> None:
     """Un render fallido no cuenta en la cuota del mes."""
     render.status, render.error, render.finished_at = AiJobStatus.FAILED, error, clock.now_utc()
     db.execute(delete(UsageEvent).where(UsageEvent.ref_id == render.id, UsageEvent.kind == UsageKind.RENDER))
+
+
+def _expire_dead(db: Session, tenant_id: uuid.UUID) -> None:
+    """Da por fallidos los renders del salón que pasaron su vigencia sin resultado. Si otra petición ya está venciendo uno,
+    `ai.expire` espera a que confirme: lo que se consulte después lo ve fallido."""
+    overdue = select(AIRenderCache).where(
+        AIRenderCache.tenant_id == tenant_id, AIRenderCache.status.in_([AiJobStatus.QUEUED, AiJobStatus.RUNNING]),
+        AIRenderCache.created_at < clock.now_utc() - timedelta(seconds=ai.JOB_TTL_SECONDS)).order_by(AIRenderCache.id)
+    for render in db.scalars(overdue).all():
+        if lost := ai.expire(db, render.id, AiJobKind.RENDER_PREVIEW, AiJobKind.RENDER_HIGH):
+            _fail(db, render, lost.error)
+    db.commit()
 
 
 def submit_embedding(db: Session, item: DecorationCatalog) -> None:
