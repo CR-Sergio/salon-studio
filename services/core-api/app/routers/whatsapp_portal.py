@@ -23,6 +23,7 @@ from app.routers.business_rules import expire_due_quotations
 from app.routers.leads import _editable, latest_events
 from app.routers.quotations import _reject_past_date, quotation_pdf
 from app.routers.whatsapp import _signed_post, _tenant, mask_phone, signed_body
+from app.schemas import PlainText
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/whatsapp", tags=["WhatsApp"])
@@ -168,7 +169,7 @@ def set_mode(lead_id: uuid.UUID, body: ModeIn, user: User = Depends(crm_user), d
 
 
 class AgentMessageIn(BaseModel):
-    text: str = Field(min_length=1, max_length=4096)
+    text: PlainText = Field(min_length=1, max_length=4096)
 
 
 @router.post("/leads/{lead_id}/conversation/messages", summary="A03: el vendedor escribe (con la conversación tomada; ventana de 24 h)")

@@ -341,6 +341,8 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto antes de enviar")
+    if not q.guest_count:  # Operativo §3.1: sin aforo contratado el cierre no puede cobrar el excedente
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define el número de invitados antes de enviar")
     _reject_past_date(db, q.tenant_id, q.event_date)
     if q.coupon_id:
         _check_coupon(db, q, db.get(Coupon, q.coupon_id))

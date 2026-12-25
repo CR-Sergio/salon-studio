@@ -18,7 +18,7 @@ from app import modules
 from app.db import get_db
 from app.models import AiProvider, Location, Module, Tenant, UsageKind, User, UserRole
 from app.routers.ai_admin import tenant_override
-from app.schemas import INT4_MAX
+from app.schemas import INT4_MAX, PlainText
 from app.security import check_password_length, hash_password, platform_owner
 
 router = APIRouter(prefix="/api/v1/platform", tags=["Plataforma (super admin)"])
@@ -62,7 +62,7 @@ class TenantCreate(Limits):
     name: Name
     timezone: str = "America/Mexico_City"
     modules: list[Module] = []
-    template: str | None = None  # DEC 23/12/2026: plantilla por giro (company_templates); manda en los módulos
+    template: PlainText | None = None  # DEC 23/12/2026: plantilla por giro (company_templates); manda en los módulos
     admin: UserIn
 
     _check_tz = field_validator("timezone")(lambda cls, v: _tz(v))

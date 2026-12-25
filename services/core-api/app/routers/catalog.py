@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import CatalogCategory, DecorationCatalog, User
-from app.schemas import CatalogItemIn, CatalogItemOut, CatalogItemUpdate
+from app.schemas import CatalogItemIn, CatalogItemOut, CatalogItemUpdate, PlainText
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/catalog/items", tags=["Catálogo"])
@@ -37,7 +37,7 @@ def _commit(db: Session) -> None:
 def list_items(
     category: CatalogCategory | None = None,
     available_in_quoter: bool | None = None,
-    q: str | None = None,
+    q: PlainText | None = None,
     user: User = Depends(crm_user),
     db: Session = Depends(get_db),
 ):
