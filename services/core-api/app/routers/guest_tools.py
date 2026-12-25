@@ -112,6 +112,11 @@ def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetail
     return out
 
 
+def drawn_on_pass(db: Session, guest: Guest) -> dict:
+    """Lo que la imagen lleva dibujado y puede cambiar después. Se lee con la fila tomada y viaja hasta authorize-send."""
+    return {"pass_table": table_number(db, guest), "pass_party_size": guest.party_size}
+
+
 def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.RsvpTap, *, deadline_applies: bool = True) -> guest_flow.RsvpOutcome:
     """La transacción del RSVP: candados ya tomados por quien llama; aquí solo se decide (apply_tap) y se guarda."""
     details = db.get(EventDetails, event.id)
@@ -172,11 +177,11 @@ def rsvp(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)
-    table = table_number(db, guest)
+    drawn = drawn_on_pass(db, guest)
     db.commit()
-    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1) y dice qué mesa lleva dibujada
+    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1) y dice qué lleva dibujado
     return {"kind": out.kind, "reason": out.reason, "messages": list(out.messages), "invitation_id": str(tap.invitation_id),
-            "qr_code_hash": out.row.qr_code_hash, "pass_table": table}
+            "qr_code_hash": out.row.qr_code_hash, **drawn}
 
 
 def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
@@ -343,7 +348,9 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
     if purpose == "PASS" and guest.get("part") != "MAP":  # la marca es de la imagen: la ubicación no la renueva
         # Q25: con el cupo revisado después (check_quota), sin cupo no se guarda: B01 la sigue mostrando "sin pase enviado"
-        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc(), pass_table_number=guest["pass_table"] if "pass_table" in guest else table_number(db, g)))
+        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(
+            pass_sent_at=clock.now_utc(), pass_table_number=guest["pass_table"] if "pass_table" in guest else table_number(db, g),
+            pass_party_size=guest["pass_party_size"] if "pass_party_size" in guest else g.party_size))
     if purpose == "INVITATION":
         invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
         if invitation.sent_at is not None:

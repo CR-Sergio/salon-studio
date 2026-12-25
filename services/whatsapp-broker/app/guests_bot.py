@@ -30,8 +30,8 @@ OWN_TABLE = re.compile(r"\b(?:mi mesa|(?:qu[eé]|cu[aá]l(?:es)?) mesa|mesa (?:m
 
 
 def pass_of(data: dict) -> dict:
-    """Lo que dice de su pase el core-api: el hash vigente y la mesa que lleva dibujada."""
-    return {k: data[k] for k in ("qr_code_hash", "pass_table") if k in data}
+    """Lo que dice de su pase el core-api: el hash vigente y la mesa y los pases que lleva dibujados."""
+    return {k: data[k] for k in ("qr_code_hash", "pass_table", "pass_party_size") if k in data}
 
 
 class GuestOut(NamedTuple):

@@ -159,6 +159,7 @@ class Invitation(Base):  # SRS §4 INVITATIONS
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pass_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Q25: el pase vigente ya salió
     pass_table_number: Mapped[int | None] = mapped_column(Integer)  # la mesa que dice el último pase enviado; None: "Mesa por asignar"
+    pass_party_size: Mapped[int | None] = mapped_column(Integer)  # los pases que dice el último pase enviado; None: no se sabe
 
 
 class CheckIn(Base):  # Fase 4 · Operativo §2.5 · un renglón por cada vez que entran personas de una fila (Q5: N por pase)
