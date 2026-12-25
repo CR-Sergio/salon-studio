@@ -6,7 +6,7 @@ import { EventDetailsForm } from "@/components/EventDetailsForm";
 import { EventFinished } from "@/components/EventFinished";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
 import { usePortal } from "@/components/PortalContext";
-import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, rsvpNow, type EventDetails, type EventSummary, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
+import { api, ApiError, PASS_NOT_SENT_LABEL, RSVP_LABEL, rsvpNow, rsvpNowLabel, type EventDetails, type EventSummary, type GuestRow, type ImportErrorRow, type RsvpStatus } from "@/lib/api";
 import { plural, shortDate } from "@/lib/format";
 
 // B03 · Lista de invitados y RSVP (Op §2.4; SPRINT11_DISENO §6.1). Importa el .xlsx (nombre, teléfono, grupo, mesa y pases;
@@ -279,7 +279,7 @@ export default function GuestsPage() {
                 </td>
                 <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
                 <td className="px-3 py-3">{g.party_size}</td>
-                <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[rsvpNow(g)]}`}>{rsvpNow(g) === g.rsvp_status ? RSVP_LABEL[g.rsvp_status] : "Confirmado en la puerta"}</span></td>
+                <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[rsvpNow(g)]}`}>{rsvpNowLabel(g)}</span></td>
                 <td className="px-3 py-3">
                   {Object.keys(g.menu_counts).length ? (
                     menu.filter((m) => g.menu_counts[m.code]).map((m) => <p key={m.code}>{m.name} ×{g.menu_counts[m.code]}</p>)

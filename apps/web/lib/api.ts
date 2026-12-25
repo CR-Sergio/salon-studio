@@ -632,6 +632,7 @@ export interface GuestRow {
 }
 /** MrM 24/12/2026: quien entró cuenta como confirmado aunque no haya contestado (`arrivals.attending`). */
 export const rsvpNow = (g: GuestRow): RsvpStatus => (g.entered > 0 ? "CONFIRMED" : g.rsvp_status);
+export const rsvpNowLabel = (g: GuestRow) => (rsvpNow(g) === g.rsvp_status ? RSVP_LABEL[g.rsvp_status] : "Confirmado en la puerta");
 // Fase 4 · B02 croquis (FASE4_DISENO §4)
 type LayoutTableRow = { number: number; name: string | null; seated: number } & (
   | ({ placed: true } & Omit<PlanTable, "number" | "name">)
