@@ -27,13 +27,13 @@ export async function loginAs(page: Page, email: string) {
   const body = await r.json();
   if (!body.mfa_required) return body.access_token as string;
   // PLATFORM_OWNER con TOTP: un código de respaldo de los que guardó la prueba que lo activó (de un solo uso)
-  const code = platformAuth.backup.shift();
-  if (!code) {
-    // se acabaron los códigos, o Playwright reinició el proceso tras una falla y se perdieron: se activa de nuevo
+  if (platformAuth.backup.length < 2) {
+    // siempre queda uno: así se sabe que está activo. Se acabaron, o Playwright reinició el proceso tras una falla y se perdieron: se activa de nuevo
     resetTotp();
     await enableTotp(page, { Authorization: `Bearer ${await loginAs(page, email)}` });
     return loginAs(page, email);
   }
+  const code = platformAuth.backup.shift();
   const r2 = await page.request.post("/api/v1/auth/login/totp", { data: { mfa_token: body.mfa_token, code }, headers: NATIVE });
   return (await r2.json()).access_token as string;
 }
