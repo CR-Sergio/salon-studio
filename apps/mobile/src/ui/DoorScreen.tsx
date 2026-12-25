@@ -58,7 +58,7 @@ export function DoorScreen({ state }: { state: State }) {
         <Scanner list={list} paused={outcome !== null || busy} checking={busy} onCode={(text) => void alone(() => store.scanned(text))} onSearch={toSearch}>
           <DoorHeader state={state} />
           {shut && <Notice text={doorIsOver(door, store.now()) ? `El evento fue el ${showDate(door.event.event_date)}. La puerta ya no registra entradas.` : `El evento es el ${showDate(door.event.event_date)}. Puedes probar los pases, pero no se registran entradas hasta ese día.`} />}
-          </Scanner>
+        </Scanner>
       ) : (
         <View style={{ flex: 1 }}>
           <View style={{ padding: 16 }}><DoorHeader state={state} /></View>

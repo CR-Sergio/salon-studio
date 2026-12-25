@@ -10,8 +10,8 @@ import uuid
 from datetime import date, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy.orm import Session, aliased
 
 from app import clock
 from app.activity import SystemActor, log
@@ -76,14 +76,19 @@ def has_current_event(db: Session, lead: Lead) -> bool:
     return EventStatus.CONFIRMED in statuses or (lead.stage == LeadStage.WON and not statuses)
 
 
-def taken_by_other(db: Session, q: Quotation) -> bool:
-    """La fecha y el recinto de la cotización ya son de otro: un apartado vigente o el evento de otro lead.
+def taken_by_others(db: Session, quotations: list[Quotation]) -> set[uuid.UUID]:
+    """Las cotizaciones cuya fecha y recinto ya son de otro: un apartado vigente o el evento de otro lead.
     Lo leen igual A06, A03 (`date_held_by_other`) y B04, que con esto no aparta y avisa que la fecha ya no está disponible."""
-    if not q.location_id or not q.event_date:
-        return False
-    hold = active_hold(db, q.location_id, q.event_date)
-    others = select(Quotation.id).where(Quotation.lead_id != q.lead_id)
-    return bool(hold and hold.lead_id != q.lead_id) or event_on(db, q.location_id, q.event_date, Event.quotation_id.in_(others))
+    other = aliased(Quotation)
+    held = exists().where(DateHold.location_id == Quotation.location_id, DateHold.hold_date == Quotation.event_date,
+                          DateHold.status == HoldStatus.ACTIVE, DateHold.expires_at >= clock.now_utc(), DateHold.lead_id != Quotation.lead_id)
+    sold = exists().where(Event.location_id == Quotation.location_id, Event.event_date == Quotation.event_date,
+                          Event.status != EventStatus.CANCELLED, Event.quotation_id == other.id, other.lead_id != Quotation.lead_id)
+    return set(db.scalars(select(Quotation.id).where(Quotation.id.in_([q.id for q in quotations]), or_(held, sold))))
+
+
+def taken_by_other(db: Session, q: Quotation) -> bool:
+    return q.id in taken_by_others(db, [q])
 
 
 def confirmed_elsewhere(db: Session, q: Quotation) -> bool:

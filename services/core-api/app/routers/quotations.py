@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app import clock, modules, payments, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
-from app.agenda import active_hold, confirmed_elsewhere, ensure_date_free, lock_lead_holds, release_holds, taken_by_other
+from app.agenda import active_hold, confirmed_elsewhere, ensure_date_free, lock_lead_holds, release_holds, taken_by_other, taken_by_others
 from app.db import get_db
 from app.models import (
     AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, EventStatus, HoldStatus, Lead, LeadStage, Location, Module, Payment, PaymentKind, Quotation, QuotationItem,
@@ -157,8 +157,10 @@ def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_u
     rows = db.scalars(query.order_by(Quotation.created_at.desc())).all()
     current = _current_totals(db, user.tenant_id, [q for q in rows if q.status == QuotationStatus.DRAFT])
     # A03 avisa en la cotización si su fecha ya es de otro (gap B04 "fecha tomada"); solo las que esperan anticipo
-    return [QuotationSummary.model_validate(q).model_copy(update={"date_held_by_other": q.status in (
-        QuotationStatus.SENT, QuotationStatus.ACCEPTED) and not _event(db, q) and taken_by_other(db, q), **current.get(q.id, {})}) for q in rows]
+    waiting = [q for q in rows if q.status in (QuotationStatus.SENT, QuotationStatus.ACCEPTED)]
+    own_event = set(db.scalars(select(Event.quotation_id).where(Event.quotation_id.in_([q.id for q in waiting]))))
+    taken = taken_by_others(db, waiting) - own_event
+    return [QuotationSummary.model_validate(q).model_copy(update={"date_held_by_other": q.id in taken, **current.get(q.id, {})}) for q in rows]
 
 
 def _current_totals(db: Session, tenant_id: uuid.UUID, drafts: list[Quotation]) -> dict[uuid.UUID, dict]:
@@ -168,9 +170,10 @@ def _current_totals(db: Session, tenant_id: uuid.UUID, drafts: list[Quotation]) 
     rules, today, lines = get_rules(db, tenant_id), clock.tenant_today(db, tenant_id), {}
     for i in db.scalars(select(QuotationItem).where(QuotationItem.quotation_id.in_([q.id for q in drafts]))):
         lines.setdefault(i.quotation_id, []).append(Line(i.category.value, i.quantity, i.unit_price))
+    coupons = {c.id: c for c in db.scalars(select(Coupon).where(Coupon.id.in_([q.coupon_id for q in drafts if q.coupon_id])))}
     out = {}
     for q in drafts:
-        coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
+        coupon = coupons.get(q.coupon_id)
         result = calculate(lines.get(q.id, []), rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None, today=today)
         out[q.id] = {k: result[k] for k in ("subtotal", "discount_amount", "total")}
     return out

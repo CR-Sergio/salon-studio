@@ -7,7 +7,7 @@ import uuid
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -75,7 +75,14 @@ def _event_out(db: Session, event: Event) -> dict:
 
 @router.get("", summary="Eventos del salón con su estado (ADMIN y SALES: todo el salón; HOST: los suyos; WORKER: el de hoy)")
 def list_events(user: User = Depends(require_roles(UserRole.ADMIN, UserRole.SALES, UserRole.HOST, UserRole.WORKER)), db: Session = Depends(get_db)):
-    events = db.scalars(select(Event).where(Event.id.in_(events_visible_to(db, user))).order_by(Event.event_date))
+    # Operativo §2.3 y §2.5: primero lo de hoy y lo próximo; abajo lo pasado, del más reciente al más viejo
+    # para el trabajador, el evento de anoche todavía está en curso
+    since = clock.tenant_today(db, user.tenant_id) - timedelta(days=1 if user.role == UserRole.WORKER else 0)
+    past = Event.event_date < since
+    events = db.scalars(select(Event).where(Event.id.in_(events_visible_to(db, user)))
+                        .order_by(past, case((~past, Event.event_date)), Event.event_date.desc()))
+    # el mapa de identidad es débil: mientras estas filas sigan referenciadas, _event_out no vuelve a la base por cada evento
+    loaded = db.get(Tenant, user.tenant_id), db.scalars(select(Location).where(Location.tenant_id == user.tenant_id)).all()
     return [_event_out(db, e) for e in events]
 
 
