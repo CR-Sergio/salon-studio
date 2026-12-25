@@ -431,7 +431,7 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     if paid + body.amount > q.total:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente (${q.total - paid:,.2f} MXN)")
     deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
-    if body.kind == PaymentKind.DEPOSIT and paid >= deposit:  # un pago no se puede anular (P-16)
+    if body.kind == PaymentKind.DEPOSIT and paid and paid >= deposit:  # un pago no se puede anular (P-16)
         raise HTTPException(status.HTTP_409_CONFLICT, "El anticipo ya está registrado. Revisa los pagos antes de registrar otro.")
     lead = _lead(db, q)
     host_url = None

@@ -36,15 +36,22 @@ def get_rules(db: Session, tenant_id: uuid.UUID, lock: bool = False) -> Business
     return rules
 
 
+def _overdue(db: Session, tenant_id: uuid.UUID):
+    return (Quotation.status == QuotationStatus.SENT) & (Quotation.valid_until < clock.tenant_today(db, tenant_id))
+
+
 def expire_due_quotations(db: Session, tenant_id: uuid.UUID) -> None:
-    """Operativo §2.2: las propuestas SENT fuera de vigencia pasan a EXPIRED antes de listarlas, contar cupones o mandarlas."""
-    db.execute(update(Quotation).where(Quotation.tenant_id == tenant_id, Quotation.status == QuotationStatus.SENT,
-                                       Quotation.valid_until < clock.tenant_today(db, tenant_id)).values(status=QuotationStatus.EXPIRED))
+    """Operativo §2.2: las propuestas SENT fuera de vigencia pasan a EXPIRED antes de listarlas, contar cupones o mandarlas.
+    No espera una fila que otra petición tenga bloqueada (se interbloquearía con archivar): la vence la siguiente."""
+    due = (select(Quotation.id).where(Quotation.tenant_id == tenant_id, _overdue(db, tenant_id))
+           .with_for_update(skip_locked=True, key_share=True))
+    db.execute(update(Quotation).where(Quotation.id.in_(due)).values(status=QuotationStatus.EXPIRED))
 
 
 def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID | None = None) -> int:
-    expire_due_quotations(db, db.scalar(select(Coupon.tenant_id).where(Coupon.id == coupon_id)))
-    query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(COUNTED_STATUSES))
+    tenant_id = db.scalar(select(Coupon.tenant_id).where(Coupon.id == coupon_id))
+    query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(COUNTED_STATUSES),
+                                                              ~_overdue(db, tenant_id))
     if exclude_quotation:
         query = query.where(Quotation.id != exclude_quotation)
     return db.scalar(query)

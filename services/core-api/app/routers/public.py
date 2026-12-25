@@ -113,7 +113,10 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
             except HTTPException as lost:  # otro lo tomó en este instante: la aceptación queda, como arriba
                 if lost.status_code != status.HTTP_409_CONFLICT:
                     raise
-                log(db, lead, actor, "HOLD", f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
+                db.refresh(lead)  # pudieron archivarlo después de aceptar
+                why = (f"No se apartó el {q.event_date:%d/%m/%Y}: el lead está archivado" if lead.archived_at
+                       else f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
+                log(db, lead, actor, "HOLD", why)
                 db.commit()
     db.refresh(q)
     return _proposal_out(db, q)
