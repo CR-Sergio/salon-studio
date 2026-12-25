@@ -586,6 +586,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             notice = f"{held['name']}, que tienes apartado, es para {held['banquet_capacity']} invitados y serían {size}."
             if bigger:
                 state["offer"] = {"date": day, "locations": bigger}
+                state["asked_hold"] = True
                 return done([Out(f"{notice} Ese día también tenemos libre {' y '.join(bigger.values())}: ¿lo cambiamos?", _hold_buttons(day, bigger))])
             state["wants"] = [*lead["missing"], "invitados"]
             return done([Out(f"{notice} Si ajustas tu lista, dime cuántos serían; o escribe *asesor* y vemos opciones contigo.")])
