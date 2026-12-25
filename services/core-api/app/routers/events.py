@@ -103,9 +103,14 @@ def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(
     # FOR UPDATE choca con el FOR SHARE de lock_guest: un toque de RSVP queda antes o después del cambio de menú
     event = db.scalar(select(Event).where(Event.id == event.id).with_for_update().execution_options(populate_existing=True))
     _reject_finished(event)
-    d = db.get(EventDetails, event.id) or EventDetails(event_id=event.id)
+    d = db.get(EventDetails, event.id)
+    now = _details_out(d)
+    if any(now[field] != value for field, value in (body.seen or {}).items()):
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_DETAILS_CHANGED", "message":
+            "Alguien más cambió los datos del evento mientras los editabas. Ya ves lo más reciente: revisa y vuelve a guardar"})
+    d = d or EventDetails(event_id=event.id)
     _reject_dropping_chosen_dishes(db, event, d.menu_options or [], {m.code for m in body.menu_options})
-    data = body.model_dump()
+    data = body.model_dump(exclude={"seen"})
     data["menu_options"] = [m.model_dump(exclude_none=True) for m in body.menu_options]
     for k, v in data.items():
         setattr(d, k, v)
