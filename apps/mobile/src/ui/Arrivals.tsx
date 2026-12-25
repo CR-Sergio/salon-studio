@@ -20,22 +20,23 @@ export function Arrivals({ state, list, autoFocus, onManual }: { state: State; l
     <FlatList data={shown} keyExtractor={(a) => a.guest.id} keyboardShouldPersistTaps="handled" style={{ backgroundColor: C.paper }} contentContainerStyle={{ padding: 16, gap: 12 }}
       ListHeaderComponent={
         <View style={{ gap: 14 }}>
-          <T display size={28} color={C.ink} heading>Lista de llegadas</T>
+          {/* Al buscar, el primer resultado tiene que caber sobre el teclado. Un filtro puesto no se esconde. */}
+          {!q && <T display size={28} color={C.ink} heading>Lista de llegadas</T>}
           <View>
             <TextInput accessibilityLabel="Buscar por nombre, grupo o mesa" placeholder="Buscar por nombre, grupo o mesa" placeholderTextColor={C.muted} value={q} onChangeText={setQ} autoFocus={autoFocus} autoCorrect={false}
               style={[S.input, { paddingRight: 56 }]} />
             {!!q && <Pressable accessibilityRole="button" accessibilityLabel="Borrar la búsqueda" onPress={() => setQ("")} style={{ position: "absolute", right: 0, width: 52, height: 52, alignItems: "center", justifyContent: "center" }}><Icon name="cancel" color={C.muted} /></Pressable>}
           </View>
-          <View style={{ flexDirection: "row", backgroundColor: C.card, borderColor: C.outline, borderWidth: 1, borderRadius: 14, paddingVertical: 12 }}>
+          {!q && <View style={{ flexDirection: "row", backgroundColor: C.card, borderColor: C.outline, borderWidth: 1, borderRadius: 14, paddingVertical: 12 }}>
             {([["Llegaron", t.entered, C.ok], ["Por llegar", t.missing, C.gold], ["Sin confirmar", t.unconfirmed, C.bad]] as const).map(([label, n, color]) => (
               <View key={label} style={{ flex: 1, alignItems: "center" }}><T bold size={13} color={color} center>{label}</T><T testID={`total-${label}`} bold size={26} color={C.ink}>{n}</T><T size={12} color={C.muted}>personas</T></View>
             ))}
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          </View>}
+          {(!q || filter !== "ALL") && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {FILTERS.map(([f, label]) => (
               <Button key={f} label={`${label} ${counts[f]}`} selected={filter === f} tone={filter === f ? "dark" : "light"} onPress={() => setFilter(f)} />
             ))}
-          </ScrollView>
+          </ScrollView>}
         </View>
       }
       ListEmptyComponent={<T color={C.muted}>{list.length ? "Nadie coincide con la búsqueda." : "Este evento todavía no tiene invitados."}</T>}
