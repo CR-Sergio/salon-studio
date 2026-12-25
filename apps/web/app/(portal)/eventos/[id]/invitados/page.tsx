@@ -17,6 +17,7 @@ const ERROR_LABEL: Record<string, string> = {
   DUPLICATE_IN_EVENT: "teléfono que ya está en el evento", BAD_TABLE: "mesa no válida", BAD_PARTY_SIZE: "número de pases no válido",
   TOO_LONG: "texto demasiado largo", BAD_FILE: "no es un archivo .xlsx válido", EMPTY: "el archivo no trae invitados",
   FILE_TOO_LARGE: "el archivo es demasiado grande",
+  UNKNOWN_COLUMN: "columna que no entiendo; si trae los pases o la mesa, llámala «Pases» o «Mesa», y si no, cámbiale el nombre",
 };
 const STATUS_CLS: Record<RsvpStatus, string> = {
   CONFIRMED: "bg-success-bg text-success", PENDING: "bg-gold-soft text-gold-ink", DECLINED: "bg-surface-high text-on-surface-variant",
@@ -155,6 +156,7 @@ export default function GuestsPage() {
           )}
         </div>}
       </div>
+      {open && <p className="text-label font-normal text-on-surface-variant">Columnas: Nombre, Teléfono, Grupo, Mesa y Pases. Solo Nombre y Teléfono son obligatorias.</p>}
       {event && <EventFinished event={event} />}
 
       <div ref={notices} className="scroll-mt-4 space-y-3 empty:hidden">
