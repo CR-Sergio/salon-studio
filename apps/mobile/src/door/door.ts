@@ -89,6 +89,15 @@ export function totals(list: Arrival[]): Totals {
 }
 
 export type Filter = "ALL" | "ARRIVED" | "MISSING" | "UNCONFIRMED";
+
+/** Los botones de D03 cuentan personas (Q5), lo mismo que el resumen. */
+export function filterPeople(list: Arrival[]): Record<Filter, number> {
+  const t = totals(list);
+  return { ALL: list.reduce((n, a) => n + a.guest.party_size, 0), ARRIVED: t.entered, MISSING: t.missing, UNCONFIRMED: t.unconfirmed };
+}
+
+export const greeting = (guest: DoorGuest) => `${guest.party_size === 1 ? "¡Te damos la bienvenida" : "¡Bienvenidos"}, ${guest.name}!`;
+
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export const matches: Record<Filter, (a: Arrival) => boolean> = {
@@ -100,10 +109,12 @@ export const matches: Record<Filter, (a: Arrival) => boolean> = {
 
 /** D03: busca por nombre, grupo o mesa sin importar acentos; primero quien falta por llegar. */
 export function search(list: Arrival[], text: string, filter: Filter): Arrival[] {
-  const words = plain(text).split(/\s+/).filter(Boolean);
+  const query = plain(text);
+  const asked = /\bmesa\s*(\d+)\b/.exec(query);
+  const words = query.replace(asked?.[0] ?? "", "").split(/\s+/).filter(Boolean);
   return list.filter((a) => {
-    const where = plain(`${a.guest.name} ${a.guest.group ?? ""} ${a.guest.table ? `mesa ${a.guest.table}` : ""}`);
-    return matches[filter](a) && words.every((w) => where.includes(w));
+    const where = plain(`${a.guest.name} ${a.guest.group ?? ""} ${a.guest.table ? `mesa ${a.guest.table}` : ""} ${a.guest.table_name ?? ""}`);
+    return matches[filter](a) && (!asked || a.guest.table === Number(asked[1])) && words.every((w) => where.includes(w));
   }).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || a.guest.name.localeCompare(b.guest.name, "es"));
 }
 

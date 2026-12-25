@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Linking, Modal, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type Arrival, showDate, timeIn } from "../door/door.ts";
+import { type Arrival, greeting, showDate, timeIn } from "../door/door.ts";
 import type { Outcome, State } from "../door/store.ts";
 import { Button, Icon, passes, people, S, T } from "./kit";
 import { C } from "./theme.ts";
@@ -64,7 +64,7 @@ function Admitted({ arrival, outcome, busy, onEnter }: { arrival: Arrival; busy:
     <>
       <Badge icon="check" color={C.valid} text={asking ? (outcome.method === "QR" ? "PASE VÁLIDO" : "ENTRADA MANUAL") : `ACCESO REGISTRADO · ${entered} DE ${guest.party_size}`} />
       <View>
-        <T bold size={28} center heading>{asking ? guest.name : `¡Bienvenidos, ${guest.name}!`}</T>
+        <T bold size={28} center heading>{asking ? guest.name : greeting(guest)}</T>
         <T center color={C.soft}>{[guest.group, passes(guest.party_size)].filter(Boolean).join(" · ")}</T>
       </View>
       {!asking && entered > guest.party_size && <Alert title="Entraron más personas que pases" text={`Este pase también se usó en otra puerta: van ${entered} de ${guest.party_size}. Llama al salón.`} />}
