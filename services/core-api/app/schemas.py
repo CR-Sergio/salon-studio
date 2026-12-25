@@ -187,6 +187,7 @@ class LeadOut(LeadFields):
     next_appointment: "AppointmentOut | None" = None
     event: LeadEvent | None = None  # el vigente o, si no hay, el más reciente (A03, Operativo §2.6)
     deposit_quotation_id: uuid.UUID | None = None  # aceptada y todavía sin evento: espera anticipo (P-16)
+    waiting_advisor: bool = False  # espera a una persona del salón (#115)
 
 
 class LeadRef(BaseModel):

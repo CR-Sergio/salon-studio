@@ -33,6 +33,7 @@ from app.schemas import (
 )
 from app.security import admin_user, crm_user
 from app.tenant_settings import settings_of, stage_labels_of
+from app.waiting import waiting_leads
 
 router = APIRouter(prefix="/api/v1/crm/leads", tags=["CRM"])
 
@@ -104,9 +105,12 @@ def _deposit_quotations(db: Session, leads: list[Lead]) -> dict[uuid.UUID, uuid.
 def _out(db: Session, leads: list[Lead], model=LeadOut) -> list:
     nxt = _next_appointments(db, leads)
     events, deposits = latest_events(db, leads), _deposit_quotations(db, leads)
+    query = waiting_leads(db, leads[0].tenant_id) if leads else None
+    waiting = set() if query is None else set(db.scalars(query.where(Lead.id.in_([lead.id for lead in leads]))))
     return [
         model.model_validate(lead).model_copy(update={
             "next_appointment": nxt.get(lead.id), "deposit_quotation_id": deposits.get(lead.id),
+            "waiting_advisor": lead.id in waiting,
             "event": LeadEvent.model_validate(events[lead.id]) if lead.id in events else None,
         })
         for lead in leads

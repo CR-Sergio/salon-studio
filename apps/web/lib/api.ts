@@ -187,6 +187,7 @@ export interface Lead {
   next_appointment: Appointment | null;
   event: { id: string; status: EventStatus } | null; // el vigente o el más reciente
   deposit_quotation_id: string | null; // aceptada sin evento: espera anticipo
+  waiting_advisor: boolean;
 }
 
 export interface LeadRef {
@@ -428,6 +429,7 @@ export interface Dashboard {
     due_date: string; overdue: boolean; days: number;
   }[];
   events_to_close: { id: string; title: string; event_date: string }[];
+  waiting_advisor: { lead_id: string; name: string }[];
 }
 
 // Fotos base por zona · SRS §4 LOCATION_PHOTOS + DEC P-27/P-28 · Plan Fase 2 Sprint 5 · A09
