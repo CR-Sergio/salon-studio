@@ -108,11 +108,13 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
         user = db.get(User, uuid.UUID(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized
-    # Cuenta quitada, o cerró sesión o cambió su contraseña o verificación: la app de recepción borra sus listas con este código
-    if user is None or payload.get("sv", 0) != (user.session_version or 0):
+    revoked = user is not None and payload.get("sv", 0) != (user.session_version or 0)
+    # La app de recepción borra sus listas con este código. En los demás roles session_version también sube al cerrar
+    # sesión en el portal, y eso no debe cerrar la puerta de un iPad a media fiesta.
+    if user is None or (revoked and user.role == UserRole.WORKER):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "SESSION_REVOKED", "message": "Tu sesión ya no es válida. Vuelve a entrar."}, headers=unauthorized.headers)
     # El tenant del token debe seguir siendo el del usuario
-    if expired or (str(user.tenant_id) if user.tenant_id else None) != payload.get("tenant_id"):
+    if expired or revoked or (str(user.tenant_id) if user.tenant_id else None) != payload.get("tenant_id"):
         raise unauthorized
     request.state.mfa = bool(payload.get("mfa"))
     return user
