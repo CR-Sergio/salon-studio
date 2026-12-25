@@ -10,6 +10,9 @@ import { applyBrand, type Brand } from "@/lib/brand";
 
 interface Invite { tenant: string; brand: Brand; name: string; needs_email: boolean }
 
+// bcrypt solo usa 72 bytes (el core-api rechaza más): se avisa en vez de recortar lo que se pega
+const tooLong = (password: string) => new TextEncoder().encode(password).length > 72;
+
 const enterCls = "mt-5 flex h-11 items-center justify-center rounded-control bg-gold font-semibold text-white hover:bg-gold-ink";
 
 export default function HostAccessPage({ params }: { params: Promise<{ token: string }> }) {
@@ -19,6 +22,7 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
   const [error, setError] = useState("");
   const [done, setDone] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [password, setPassword] = useState("");
 
   useEffect(() => {
     api<Invite>(path).then(setInvite).catch((e) => setError(e.message));
@@ -30,6 +34,7 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    if (tooLong(password)) return;
     if (f.get("password") !== f.get("confirm")) {
       setError("Las contraseñas no coinciden");
       return;
@@ -70,9 +75,15 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
                 <input name="email" type="email" required autoComplete="email" className={inputCls} /></label>
             )}
             <label className="block space-y-1"><span className="text-label text-on-surface-variant">Contraseña (mínimo 10 caracteres)</span>
-              <input name="password" type="password" required minLength={10} maxLength={72} autoComplete="new-password" className={inputCls} /></label>
+              <input name="password" type="password" required minLength={10} autoComplete="new-password" className={inputCls}
+                value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            {tooLong(password) && (
+              <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">
+                La contraseña es demasiado larga: usa máximo 72 caracteres (las letras con acento cuentan como dos).
+              </p>
+            )}
             <label className="block space-y-1"><span className="text-label text-on-surface-variant">Repite la contraseña</span>
-              <input name="confirm" type="password" required minLength={10} maxLength={72} autoComplete="new-password" className={inputCls} /></label>
+              <input name="confirm" type="password" required minLength={10} autoComplete="new-password" className={inputCls} /></label>
             {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
             <button disabled={sending} className="h-11 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-50">
               {sending ? "Guardando…" : "Crear mi acceso"}

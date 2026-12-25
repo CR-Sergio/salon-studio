@@ -91,7 +91,7 @@ function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boole
           </li>
         ))}
       </ul>
-      {(cancelled ? toRefund > 0 : q.status === "ACCEPTED" && balance > 0) && (
+      {(cancelled ? toRefund > 0 : q.status === "ACCEPTED" && balance > 0 && !q.date_confirmed_elsewhere) && (
         <form
           className="mt-4 space-y-2 rounded-card bg-surface-low p-3"
           aria-label={cancelled ? "Registrar reembolso" : "Registrar pago"}

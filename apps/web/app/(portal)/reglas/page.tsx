@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
-import { Tiers } from "@/components/Tiers";
+import { Tiers, whole } from "@/components/Tiers";
 import { Workers } from "@/components/Workers";
 import { usePortal } from "@/components/PortalContext";
 import {
@@ -23,9 +23,6 @@ const TABS = [
   { id: "invitados", label: "Invitados y recepción", icon: "how_to_reg" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
-
-// Un campo borrado se queda vacío: Number("") es 0 y luego se ve «072». Si se guarda así, el core-api lo rechaza.
-const whole = (v: string | number) => (v === "" ? "" : Number(v)) as number;
 
 export default function RulesPage() {
   const { isAdmin, hasModule } = usePortal();

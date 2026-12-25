@@ -11,6 +11,15 @@ const KIND_LABEL: Record<string, string> = {
   PREPROCESS: "Pre-proceso de fotos", RENDER_PREVIEW: "Render vista previa", RENDER_HIGH: "Render alta calidad", TEST: "Prueba de conexión",
   EMBED_ITEM: "Muestra de textura del catálogo",
 };
+const SCOPE_LABEL: Record<string, string> = {
+  GLOBAL: "Proveedor de IA de todos los salones", FALLBACK: "Respaldo automático", LLM: "Modelo del bot de WhatsApp",
+  "CREDENTIALS:CLOUD_RUNPOD": "Credenciales de RunPod", "CREDENTIALS:LLM_CLOUD": "Credenciales del modelo en la nube",
+};
+const VALUE_LABEL: Record<string, string> = {
+  ...PROVIDER_LABEL, LOCAL: "Local", CLOUD: "Nube", GLOBAL: "El de todos", True: "Activado", False: "Desactivado",
+};
+const scopeLabel = (scope: string) => (scope.startsWith("TENANT:") ? `Proveedor de IA de ${scope.slice(7)}` : SCOPE_LABEL[scope] ?? scope);
+const valueLabel = (v: string | null) => (v === null ? "—" : VALUE_LABEL[v] ?? v);
 const sec = (ms?: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(2)} s`);
 const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");
 
@@ -84,7 +93,7 @@ export default function AiPanelPage() {
             <tbody>
               {data.history.map((h, i) => (
                 <tr key={i} className="border-t border-outline/50">
-                  <td className="py-2">{when(h.at)}</td><td>{h.user ?? "—"}</td><td>{h.scope}</td><td>{h.from}</td><td>{h.to}</td>
+                  <td className="py-2">{when(h.at)}</td><td>{h.user ?? "—"}</td><td>{scopeLabel(h.scope)}</td><td>{valueLabel(h.from)}</td><td>{valueLabel(h.to)}</td>
                 </tr>
               ))}
             </tbody>
