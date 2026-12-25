@@ -58,6 +58,7 @@ function Ambiance() {
   const [session, setSession] = useState<{ render: Render; name: string; at: string }[]>([]);
   const [impact, setImpact] = useState<RenderImpact | null>(null);
   const [notice, setNotice] = useState("");
+  const [applying, setApplying] = useState(false);
   const [ask, confirmDialog] = useConfirm();
   const preloaded = useRef(false);
 
@@ -177,14 +178,22 @@ function Ambiance() {
   }
 
   async function applyToBudget() {
-    if (!impact || !quotationId) return;
+    if (!quotationId) return;
+    const url = `/quotations/${quotationId}`;
+    setApplying(true);
     try {
-      for (const a of impact.added) {
-        await api(`/quotations/${quotationId}/items`, { method: "POST", body: JSON.stringify({ catalog_item_id: a.catalog_item_id, quantity: a.quantity }) });
+      // lo que falta se le pregunta al servidor: el impacto en pantalla puede ser anterior a un envío que se cortó
+      const { added } = await api<RenderImpact>(`${url}/impact`, { method: "POST", body: JSON.stringify({ decoration_ids: ids }) });
+      for (const a of added) {
+        await api(`${url}/items`, { method: "POST", body: JSON.stringify({ catalog_item_id: a.catalog_item_id, quantity: a.quantity }) });
       }
-      setQuotation(await api<Quotation>(`/quotations/${quotationId}`));
       setNotice("Cambios aplicados al presupuesto.");
-    } catch (e) { setNotice((e as Error).message); }
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      await api<Quotation>(url).then((q) => setQuotation((cur) => (cur?.id === q.id ? q : cur))).catch(() => {});
+      setApplying(false);
+    }
   }
 
   const running = render && (render.status === "QUEUED" || render.status === "RUNNING");
@@ -407,7 +416,7 @@ function Ambiance() {
                   Total de la cotización: {cents(impact.current_total)} → {cents(impact.new_total)} (con reglas e IVA)
                   {impact.already_in_quotation.length > 0 && ` · ${impact.already_in_quotation.length} ya en la cotización`}
                 </p>
-                <button type="button" onClick={applyToBudget} disabled={!impact.added.length || quotation?.status !== "DRAFT"}
+                <button type="button" onClick={applyToBudget} disabled={applying || !impact.added.length || quotation?.status !== "DRAFT"}
                   className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-control bg-navy font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
                   <span className="material-symbols-outlined" aria-hidden>check_circle</span>Aplicar cambios al presupuesto
                 </button>
