@@ -9,6 +9,7 @@ import logging
 import os
 import threading
 import time
+import traceback
 
 import httpx
 
@@ -27,6 +28,11 @@ def report(callback_url: str, job_id: str, **body) -> None:
         log.error("No se pudo reportar el resultado a core-api: %s", exc)
 
 
+def log_crash(context: str, exc: Exception) -> None:
+    # Sin str(exc): el mensaje puede traer la llave (p. ej. un encabezado HTTP rechazado).
+    log.error("%s: %s\n%s", context, type(exc).__name__, "".join(traceback.format_tb(exc.__traceback__)))
+
+
 def execute(job: dict, progress=None) -> dict:
     """Corre el trabajo y devuelve el cuerpo del reporte (sin enviarlo)."""
     attempts = [job["provider"]] + ([job["fallback"]] if job.get("fallback") else [])
@@ -35,14 +41,19 @@ def execute(job: dict, progress=None) -> dict:
         start = time.perf_counter()
         try:
             result = providers.build(entry).run(job["kind"], job["payload"], progress)
+            result = {**result, "fallback_used": i > 0}
         except providers.ProviderUnavailable as exc:
             errors.append(f"{entry['name']}: {exc}")
             continue
         except NotImplementedError as exc:
             return {"status": "FAILED", "provider_used": entry["name"], "error": str(exc)}
+        except Exception as exc:
+            log_crash(f"El proveedor {entry['name']} falló con el trabajo {job['job_id']}", exc)
+            errors.append(f"{entry['name']}: falla inesperada ({type(exc).__name__})")
+            continue
         duration_ms = round((time.perf_counter() - start) * 1000)
         return {"status": "DONE", "provider_used": entry["name"], "duration_ms": duration_ms,
-                "result": {**result, "fallback_used": i > 0}}
+                "result": result}
     return {"status": "FAILED", "provider_used": attempts[-1]["name"], "error": " · ".join(errors)[:2000]}
 
 
@@ -82,4 +93,7 @@ def loop(stop: threading.Event) -> None:
             time.sleep(3)
             continue
         if item:
-            handle(item[1])
+            try:
+                handle(item[1])
+            except Exception as exc:  # el hilo ai-worker no se puede morir: atiende a todos los salones
+                log_crash("Un trabajo de la cola tronó", exc)
