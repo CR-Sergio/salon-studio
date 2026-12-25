@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import core_client, identity
+from app import identity, providers
 from app.config import CONTACT_MESSAGES_PER_MINUTE, MAX_WEBHOOK_BYTES, WHATSAPP_SIMULATOR
 from app.crypto import decrypt
 from app.db import channels, engine, messages
@@ -132,7 +132,7 @@ def _parse(msg: dict) -> tuple[str, dict]:
         button = msg.get("button", {})
         return "interactive", {"reply": {"id": str(button.get("payload", ""))[:200], "title": str(button.get("text", ""))[:100]},
                                "text": str(button.get("text", ""))[:100]}
-    caption = str(msg[kind].get("caption") or "")[:4096] if kind in ("image", "video", "document") else ""
+    caption = str((msg.get(kind) or {}).get("caption") or "")[:4096] if kind in ("image", "video", "document") else ""
     return kind[:20] or "unknown", {"unsupported": kind, **({"text": caption} if caption else {})}
 
 
@@ -143,14 +143,8 @@ def _report_failed_guests(channel, payload: dict) -> None:
               if change.get("value", {}).get("metadata", {}).get("phone_number_id") == channel.phone_number_id
               for st in change["value"].get("statuses", []) if st.get("status") == "failed"]
     for pmid in failed:
-        mine = (messages.c.channel_id == channel.id, messages.c.direction == "OUT", messages.c.provider_message_id == pmid,
-                messages.c.status == "SENT")
-        with engine.connect() as conn:
-            body = conn.scalar(select(messages.c.body).where(*mine))
-        if body and "cupo_cobrado" in body:
-            core_client.send_failed(str(channel.tenant_id), body["cupo_cobrado"]["guest"], body["cupo_cobrado"]["charged_at"], pmid)
-            with engine.begin() as conn:
-                conn.execute(update(messages).where(*mine).values(status="FAILED"))
+        providers.EARLY_FAILED.append((channel.id, pmid))  # antes de buscarlo: `send` lo guarda y luego revisa esta lista
+        providers.report_failed(channel, pmid)
 
 
 def receive(raw: bytes, signature: str | None) -> list[str]:

@@ -424,6 +424,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     wants, pending, asks_visit = state.get("wants", () if state.get("checked") else FIELD_Q), state.get("visit"), not reply_id and wants_visit(text)
     offered_visit, offered_dates, visit = state.pop("visit_offer", None), state.get("alternatives", []), Visit(None, None, text)
     asked_visit, offered_advisor = state.pop("asked_visit", ""), state.pop("offered_advisor", False)
+    asked_hold = state.pop("asked_hold", False)
     words = set() if reply_id or "?" in text else set(re.findall(r"\w+", _plain(text)))
     says_yes = bool(words & YES) and words <= YES | POLITE
     accepts = bool(offered_visit) and says_yes
@@ -472,13 +473,19 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         return outs, state, lead_id, handoff
 
     def to_advisor(reason: str):
+        note = ""
+        if (when := guess or slot) is not None:  # la visita que pidió en este mensaje la agenda el asesor
+            seen = "visitar el salón" + (f" el {long_date(when['day'])}" if when["day"] else "") + (f" a las {when['hour']}" if when["hour"] else "")
+            reason, note = f"{reason}; quiere {seen}", f" Ya le avisé que quieres {seen}, para que te lo confirme."
         tools.handoff(tenant_id, lead_id, reason)
         hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
-        return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
+        return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.{note}")], state, lead_id, True
 
     offered = (state.get("offer") or {}).get("locations", {})
-    if not reply_id and (chosen := typed_hold(text, offered)):
+    confirms = asked_hold and not offered_visit and bool(words & YES) and words <= YES | POLITE | HOLD_FILLER | {"que"}
+    if not reply_id and (chosen := typed_hold(text, offered) or (list(offered) if confirms else [])):
         if len(chosen) > 1:
+            state["asked_hold"] = True
             return done([Out("¿Cuál te aparto?", _hold_buttons(state["offer"]["date"], offered))])
         reply_id = f"hold:{chosen[0]}:{state['offer']['date']}"
     if reply_id and reply_id.startswith("hold:"):
@@ -490,6 +497,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             state.pop("offer", None)
             return done([Out("Tu fecha ya está confirmada. Si necesitas algo más de tu evento, escríbenos aquí y tu asesor te atiende.")])
         if dated != [offer["date"]]:
+            state["asked_hold"] = True
             return done([Out(f"Para no apartarte una fecha equivocada, confírmame: lo último que te ofrecí es el {long_date(offer['date'])}. "
                              "¿Te lo aparto?", _hold_buttons(offer["date"], offer["locations"]))])
         held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
