@@ -261,6 +261,21 @@ def _writable_settings(db: Session, tenant_id: uuid.UUID) -> TenantSettings:
 RESET_BY = {"template": {"brand", "plan", "crm", "rules"}, "copy": {"plan", "crm", "rules"}}
 
 
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _missing_measures(t: Tenant, locations: list) -> str:
+    """Sin largo y ancho no hay croquis (DEC «Recinto sin medidas»); se capturan en el portal de la empresa, no aquí."""
+    if Module.CROQUIS_2D.value not in modules.contracted(t):
+        return ""
+    names = [l.name for l in locations if not (l.length_m and l.width_m)]
+    if not names:
+        return ""
+    more = f" y {len(names) - 1} más" if len(names) > 1 else ""
+    return f"Falta el largo y ancho de «{names[0]}»{more} para el croquis: la empresa los captura en Recintos, desde su portal"
+
+
 def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catalog: list, users: list) -> list[CheckOut]:
     ready = sum(1 for i in catalog if i.available_in_quoter)
     touched: set[str] = set()
@@ -269,16 +284,17 @@ def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catal
         touched = touched - RESET_BY.get(sections[0], set()) if sections[0] in RESET_BY else touched | set(sections)
     channel = db.scalar(select(WaChannel.id).where(WaChannel.tenant_id == t.id, WaChannel.enabled.is_(True)).limit(1))
     wants_whatsapp = {Module.WHATSAPP_COMERCIAL.value, Module.WHATSAPP_INVITADOS.value} & set(modules.contracted(t))
+    unmeasured = _missing_measures(t, locations)
     rows = [
         ("company", bool(s.contact_phone or s.contact_email), "Nombre y contacto listos", "Falta el teléfono o el correo de contacto"),
         ("brand", bool(s.logo_version) or "brand" in touched, "Marca propia", "Falta el logo o revisar los colores"),
-        ("plan", True, f"{len(modules.contracted(t)) - 1} módulos además del núcleo", ""),
+        ("plan", True, f"{_count(len(modules.contracted(t)) - 1, 'módulo', 'módulos')} además del núcleo", ""),
         ("crm", True, "Tipos de evento y etapas listos", ""),
         ("rules", "rules" in touched, "Reglas revisadas", "Reglas iniciales sin revisar"),
-        ("locations", bool(locations), f"{len(locations)} recintos", "Falta dar de alta un recinto"),
-        ("catalog", ready > 0, f"{ready} de {len(catalog)} conceptos listos para cotizar",
+        ("locations", bool(locations) and not unmeasured, _count(len(locations), "recinto", "recintos"), unmeasured or "Falta dar de alta un recinto"),
+        ("catalog", ready > 0, f"{ready} de {_count(len(catalog), 'concepto listo', 'conceptos listos')} para cotizar",
          "Los conceptos con precio están ocultos del cotizador" if any(i.unit_price > 0 for i in catalog) else "Ningún concepto tiene precio: no se puede cotizar"),
-        ("users", any(u.role == UserRole.ADMIN for u in users), f"{len(users)} usuarios", "Falta un usuario de Gerencia General"),
+        ("users", any(u.role == UserRole.ADMIN for u in users), _count(len(users), "usuario", "usuarios"), "Falta un usuario de Gerencia General"),
     ]
     if wants_whatsapp:
         rows.append(("whatsapp", channel is not None, "Canal conectado", "Falta conectar el número de WhatsApp"))
