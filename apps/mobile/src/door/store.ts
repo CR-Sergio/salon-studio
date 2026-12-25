@@ -82,6 +82,7 @@ export function createStore(ports: Ports) {
   const known = new Map<string, Door>(); // la lista más nueva que contestó el servidor, por evento
   // ya contestadas, pero la lista que las trae no cupo: en el teléfono siguen en la cola, y reenviarlas no duplica (mismo id)
   let held: { queue: QueuedEntry[]; voids: QueuedVoid[] } = { queue: [], voids: [] };
+  const behind = new Set<string>(); // eventos cuya lista más nueva no está guardada
 
   const put = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
   const now = () => new Date(ports.now() + skew);
@@ -178,7 +179,7 @@ export function createStore(ports: Ports) {
   async function received(door: Door, askedAt: number): Promise<boolean> {
     const id = door.event.id;
     const have = known.get(id);
-    if (have && Date.parse(door.generated_at) < Date.parse(have.generated_at)) return true;
+    if (have && Date.parse(door.generated_at) < Date.parse(have.generated_at)) return !behind.has(id);
     known.set(id, door);
     skew = Date.parse(door.generated_at) - Math.round((askedAt + ports.now()) / 2);
     const savedAt = syncs[id];
@@ -186,8 +187,10 @@ export function createStore(ports: Ports) {
       await saveDoor(door);
     } catch {
       syncs = { ...syncs, [id]: savedAt! }; // la hora es la de la lista que sí está guardada
+      behind.add(id);
       return false;
     }
+    behind.delete(id);
     if (holds(id)) {
       held = { queue: held.queue.filter((e) => e.event_id !== id), voids: held.voids.filter((v) => v.event_id !== id) };
       await write(queueRow).catch(() => undefined);
