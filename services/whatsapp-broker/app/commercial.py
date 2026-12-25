@@ -332,8 +332,8 @@ def typed_hold(text: str, locations: dict[str, str]) -> list[str]:
     return list(names) if verb or named else []
 
 
-def _hold_buttons(locations: dict[str, str]) -> tuple:
-    return tuple({"id": f"hold:{id_}", "title": f"Apartar {name}"} for id_, name in locations.items()) + ({"id": "otra_fecha", "title": "Ver otra fecha"},)
+def _hold_buttons(day: str, locations: dict[str, str]) -> tuple:
+    return tuple({"id": f"hold:{id_}:{day}", "title": f"Apartar {name}"} for id_, name in locations.items()) + ({"id": "otra_fecha", "title": "Ver otra fecha"},)
 
 
 VISIT_WHEN = "¿Qué día y a qué hora te gustaría venir? (por ejemplo: el sábado a las 11)"
@@ -342,6 +342,7 @@ GOES = re.compile(r"\b(?:ir|voy|vamos|iria|iriamos|pasar|paso)\b(?!.*\b(?:por|co
 CAN = re.compile(r"\b(?:puedo|podemos)\b")
 YES = set("si sip claro va vale ok dale sale perfecto anotala anotame anota".split())
 POLITE = set("por favor porfa gracias esta bien".split())  # acompañan un sí; «gracias» solo no lo es
+DECLINES = set("no por favor porfa gracias".split())
 
 
 class Visit(NamedTuple):
@@ -422,8 +423,10 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
     state = dict(state)
     wants, pending, asks_visit = state.get("wants", () if state.get("checked") else FIELD_Q), state.get("visit"), not reply_id and wants_visit(text)
     offered_visit, offered_dates, visit = state.pop("visit_offer", None), state.get("alternatives", []), Visit(None, None, text)
-    asked_visit = state.pop("asked_visit", "")
-    accepts = bool(offered_visit) and not reply_id and "?" not in text and bool((words := set(re.findall(r"\w+", _plain(text)))) & YES) and words <= YES | POLITE
+    asked_visit, offered_advisor = state.pop("asked_visit", ""), state.pop("offered_advisor", False)
+    words = set() if reply_id or "?" in text else set(re.findall(r"\w+", _plain(text)))
+    says_yes = bool(words & YES) and words <= YES | POLITE
+    accepts = bool(offered_visit) and says_yes
     reads = not accepts and not reply_id and (asks_visit or pending is not None)
     if accepts:
         visit = Visit(offered_visit, None, "")
@@ -468,19 +471,27 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             outs = [Out(f"{hello}\n\n{outs[0].text}", outs[0].buttons)] + outs[1:]
         return outs, state, lead_id, handoff
 
+    def to_advisor(reason: str):
+        tools.handoff(tenant_id, lead_id, reason)
+        hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
+        return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
+
     offered = (state.get("offer") or {}).get("locations", {})
     if not reply_id and (chosen := typed_hold(text, offered)):
         if len(chosen) > 1:
-            return done([Out("¿Cuál te aparto?", _hold_buttons(offered))])
-        reply_id = f"hold:{chosen[0]}"
+            return done([Out("¿Cuál te aparto?", _hold_buttons(state["offer"]["date"], offered))])
+        reply_id = f"hold:{chosen[0]}:{state['offer']['date']}"
     if reply_id and reply_id.startswith("hold:"):
         offer = state.get("offer") or {}
-        location_id = reply_id.split(":", 1)[1]
+        _, location_id, *dated = reply_id.split(":")  # los botones enviados antes no traen fecha
         if not (offer.get("date") and location_id in offer.get("locations", {})):
             return done([Out("Esa opción ya no está vigente. Si quieres apartar una fecha, dime cuál te interesa (por ejemplo: 27 de marzo 2027).")])
         if current_event:
             state.pop("offer", None)
             return done([Out("Tu fecha ya está confirmada. Si necesitas algo más de tu evento, escríbenos aquí y tu asesor te atiende.")])
+        if dated != [offer["date"]]:
+            return done([Out(f"Para no apartarte una fecha equivocada, confírmame: lo último que te ofrecí es el {long_date(offer['date'])}. "
+                             "¿Te lo aparto?", _hold_buttons(offer["date"], offer["locations"]))])
         held = tools.hold_date(tenant_id, lead_id, offer["date"], location_id)
         state.pop("offer", None)
         if held is None:
@@ -494,9 +505,12 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         state.pop("held", None)
         return done([Out("Claro. ¿Qué otra fecha te interesa? (por ejemplo: 27 de marzo 2027)")])
     if ASESOR.search(text):  # también en el primer mensaje: sin el saludo comercial, que pide datos que ya no toca pedir
-        tools.handoff(tenant_id, lead_id, "el cliente pidió a una persona")
-        hi = f"¡Hola{', ' + name.split()[0] if name else ''}! " if hello else ""
-        return [Out(f"{hi}Te comunico con un asesor: te atiende una persona de {salon} y te escribe en breve por aquí.")], state, lead_id, True
+        return to_advisor("el cliente pidió a una persona")
+    if offered_advisor and not offered_visit:  # «sí» contesta a lo último que se preguntó
+        if says_yes:
+            return to_advisor("el cliente aceptó hablar con una persona")
+        if words & {"no", "gracias"} and words <= DECLINES:
+            return done([Out("Está bien. Si tienes otra duda, escríbela aquí.")])
 
     if args.get("event_type") and lead.get("event_type_offered") is False:
         tools.handoff(tenant_id, lead_id, "la empresa no ofrece ese tipo de evento")
@@ -564,7 +578,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             notice = f"{held['name']}, que tienes apartado, es para {held['banquet_capacity']} invitados y serían {size}."
             if bigger:
                 state["offer"] = {"date": day, "locations": bigger}
-                return done([Out(f"{notice} Ese día también tenemos libre {' y '.join(bigger.values())}: ¿lo cambiamos?", _hold_buttons(bigger))])
+                return done([Out(f"{notice} Ese día también tenemos libre {' y '.join(bigger.values())}: ¿lo cambiamos?", _hold_buttons(day, bigger))])
             state["wants"] = [*lead["missing"], "invitados"]
             return done([Out(f"{notice} Si ajustas tu lista, dime cuántos serían; o escribe *asesor* y vemos opciones contigo.")])
         if held and asks:
@@ -593,7 +607,7 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
             text_out = (f"{first}¡Buenas noticias! El {long_date(avail['date'])} {' y '.join(free.values())} {verb} para tu recepción de "
                         f"{size or 'tus'} invitados. Te lo aparto {avail.get('hold_hours', 48)} h sin costo mientras preparamos tu propuesta."
                         + (f" Si prefieres el {long_date(other_day)}, escríbeme esa fecha y la reviso." if other_day else ""))
-            return done([Out(text_out, _hold_buttons(free))])
+            return done([Out(text_out, _hold_buttons(avail["date"], free))])
         if avail.get("no_locations"):
             tools.handoff(tenant_id, lead_id, "la empresa no tiene recintos dados de alta")
             return done([Out(f"Un asesor de {salon} revisa la disponibilidad del {long_date(avail['date'])} y te escribe en breve por aquí.")], handoff=True)
@@ -606,4 +620,8 @@ def respond(tenant_id: str, phone: str | None, name: str | None, text: str, repl
         return done([Out(f"Esa fecha ya está ocupada. Fechas libres cercanas: {alts}. ¿Te interesa alguna?")])
 
     reply = answer(tenant_id, text)  # dudas: RAG con guardarrailes (Sprint 9)
+    if reply.text == bot.HANDOFF:
+        if offered_advisor:  # PLAN_FASE3 §3: no sabe por segunda vez seguida
+            return to_advisor("el bot no tuvo el dato dos veces seguidas")
+        state["offered_advisor"] = True
     return done([Out(reply.text)])

@@ -57,7 +57,7 @@ ALLERGY = re.compile(r"\b(?:alergic[oa]s?|alergias?|no puede comer)\b")
 # Para `also`: es salud, así que en la duda se guarda. Lo afirmado de sí o de los suyos cuenta aunque vaya en una pregunta
 _OWN_ALLERGY = re.compile(r"\b(?:soy|somos)(?: \w+)? (?:alergic[oa]s?|celiac[oa]s?|intolerantes?)\b|\b(?:tengo|tenemos)(?: \w+)? alergias?\b"
                           r"|\bmis? \w+(?: \w+)? (?:es|son|tiene|tienen) (?:alergi|celiac)\w*|\bno (?:puedo|podemos|puede|pueden) comer\b")
-_NO_ALLERGY = re.compile(r"\b(?:sin|ninguna|no (?:tengo|tenemos|hay)) alergias?\b(?! a )|\bno (?:soy|somos) alergic\w+ a nada\b")
+_NO_ALLERGY = re.compile(r"\b(?:sin|ninguna|no (?:tengo|tenemos|hay)) alergias?\b(?! a (?!nada))|\bno (?:soy|somos) alergic\w+\b(?! al? (?!nada))")
 _ASKS = re.compile(r"^(?:que|donde|cuando|como|cual(?:es)?|a que hora|tienen|tienes|manejan|ofrecen|hay (?:opcion|menu|algo|platillos?))\b")
 _ASKS_CHAIR = re.compile(r"\bperiquera|\bsilla (?:alta|(?:(?:para|de) )?(?:(?:el|la|mi|un|una) )?bebe)")
 _NO_CHAIR = re.compile(r"\b(?:no|sin)\b.*(?:silla|periquera)")
@@ -92,7 +92,7 @@ def keywords(text: str) -> NoteClassification:
         return NoteClassification(NoteKind.QUESTION, None, "KEYWORDS")
     if HIGH_CHAIR.search(plain):
         return NoteClassification(NoteKind.HIGH_CHAIR, "silla para bebé", "KEYWORDS")
-    if ALLERGY.search(plain):
+    if _affirms(ALLERGY, plain):
         if _ASKS.match(plain):  # «tienen menú para alérgicos», sin signos
             return NoteClassification(NoteKind.QUESTION, None, "KEYWORDS")
         return NoteClassification(NoteKind.ALLERGY, text.strip()[:120], "KEYWORDS")
