@@ -30,7 +30,7 @@ from app.models import (
     AiJob, AiJobKind, AiJobStatus, AIRenderCache, CatalogCategory, DecorationCatalog, Lead, LocationPhoto, Module, PhotoStatus,
     Quotation, QuotationStatus, RenderLevel, Tenant, UsageEvent, UsageKind, User,
 )
-from app.modules import check_quota, effective, record_usage, require_module
+from app.modules import check_quota, effective, lock_tenant, record_usage, require_module
 from app.routers.ai_admin import RESULT_HANDLERS
 from app.schemas import RenderDecorationIn
 from app.security import crm_user
@@ -183,6 +183,11 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
     cached = (select(AIRenderCache).where(AIRenderCache.tenant_id == user.tenant_id, AIRenderCache.cache_key == key,
                                           AIRenderCache.status != AiJobStatus.FAILED).order_by(AIRenderCache.created_at.desc()).limit(1))
     hit = db.scalar(cached)
+    if hit is None:  # la misma combinación pedida dos veces a la vez: la segunda espera aquí y recibe el render de la primera
+        lock_tenant(db, user.tenant_id)
+        hit = db.scalar(cached)
+        if hit is not None:
+            db.commit()  # suelta a la empresa: abajo se bloquea la cotización
     if hit is not None:  # caché: la misma combinación no vuelve a la GPU ni consume cuota
         if hit.status != AiJobStatus.DONE:
             response.status_code = status.HTTP_202_ACCEPTED
@@ -196,7 +201,7 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
         out.selected_decoration_ids = [str(i) for i in ids]
         return out
 
-    check_quota(db, user.tenant_id, UsageKind.RENDER)  # también bloquea al tenant: los conteos van en fila
+    check_quota(db, user.tenant_id, UsageKind.RENDER)
     recent = db.scalar(select(func.count()).select_from(AIRenderCache).where(
         AIRenderCache.tenant_id == user.tenant_id, AIRenderCache.created_at >= clock.now_utc() - timedelta(minutes=1)))
     if recent >= RENDERS_PER_MINUTE:

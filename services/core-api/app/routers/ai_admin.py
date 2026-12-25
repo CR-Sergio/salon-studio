@@ -118,12 +118,16 @@ def test_llm(body: LlmProviderIn, _: User = Depends(platform_owner), db: Session
     s = ai.get_settings(db)
     if body.provider == "CLOUD" and not s.llm_credentials_encrypted:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Primero guarda la conexión de la nube")
+    tested = s.llm_credentials_encrypted
     try:
         r = _signed_post("/internal/llm/test", {"provider": body.provider}, timeout=150)
         result = r.json() if r.status_code == 200 else {"ok": False, "detail": f"El broker respondió {r.status_code}"}
     except HTTPException as e:
         result = {"ok": False, "detail": str(e.detail)}
     if body.provider == "CLOUD":
+        db.refresh(s, with_for_update=True)
+        if s.llm_credentials_encrypted != tested:
+            raise HTTPException(status.HTTP_409_CONFLICT, "La conexión cambió mientras se probaba. Vuelve a probarla.")
         s.llm_last_test_ok, s.llm_last_test_detail = bool(result.get("ok")), str(result.get("detail", ""))[:300]
     db.commit()
     return {"provider": body.provider, "ok": bool(result.get("ok")), "detail": str(result.get("detail", ""))[:300]}
