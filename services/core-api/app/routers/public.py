@@ -19,7 +19,7 @@ from app.models import AIRenderCache, EventStatus, HostInvite, Lead, Location, M
 from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
-from app.security import check_password_length, hash_password
+from app.security import hash_password
 from app.tenant_settings import brand_of, event_label, public_name, settings_of
 
 router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
@@ -155,7 +155,11 @@ def use_invite(token: str, body: InviteIn, request: Request, db: Session = Depen
         if db.scalar(select(User.id).where(User.email == email, User.id != user.id)):
             raise HTTPException(status.HTTP_409_CONFLICT, "Ese correo ya tiene una cuenta; usa otro o pide ayuda a tu asesor")
         user.email = email
-    user.password_hash = hash_password(check_password_length(body.password))
+    try:
+        user.password_hash = hash_password(body.password)
+    except ValueError:  # InviteIn cuenta letras; bcrypt cuenta bytes
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            "La contraseña es demasiado larga. Usa una más corta: las letras con acento y la ñ ocupan el doble.") from None
     user.session_version = (user.session_version or 0) + 1
     inv.used_at = clock.now_utc()
     db.commit()

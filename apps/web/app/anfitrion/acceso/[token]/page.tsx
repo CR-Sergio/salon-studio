@@ -10,6 +10,8 @@ import { applyBrand, type Brand } from "@/lib/brand";
 
 interface Invite { tenant: string; brand: Brand; name: string; needs_email: boolean }
 
+const enterCls = "mt-5 flex h-11 items-center justify-center rounded-control bg-gold font-semibold text-white hover:bg-gold-ink";
+
 export default function HostAccessPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const path = `/public/host-invites/${encodeURIComponent(token)}`;
@@ -53,10 +55,13 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
         {done ? (
           <>
             <p className="mt-2 text-on-surface-variant">Listo. Entra con <b>{done}</b> y la contraseña que acabas de crear.</p>
-            <Link href="/login" className="mt-5 flex h-11 items-center justify-center rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">Entrar</Link>
+            <Link href="/login" className={enterCls}>Entrar</Link>
           </>
         ) : !invite ? (
-          <p role={error ? "alert" : undefined} className={`mt-2 ${error ? "text-error" : "text-on-surface-variant"}`}>{error || "Cargando…"}</p>
+          <>
+            <p role={error ? "alert" : undefined} className={`mt-2 ${error ? "text-error" : "text-on-surface-variant"}`}>{error || "Cargando…"}</p>
+            {error && <Link href="/login" className={enterCls}>Ya tengo mi cuenta: entrar</Link>}
+          </>
         ) : (
           <form onSubmit={submit} className="mt-3 space-y-3">
             <p className="break-words text-on-surface-variant">Hola, {invite.name}. {invite.tenant} confirmó tu fecha: crea tu acceso para preparar tu evento.</p>
