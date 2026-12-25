@@ -3,6 +3,7 @@
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EventDetailsForm } from "@/components/EventDetailsForm";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { EventFinished } from "@/components/EventFinished";
 import { GuestEditDialog } from "@/components/GuestEditDialog";
 import { usePortal } from "@/components/PortalContext";
@@ -24,12 +25,20 @@ const STATUS_CLS: Record<RsvpStatus, string> = {
 };
 type Flag = "" | "allergies" | "chair" | "no_table";
 
+// El lote sale después de responder: la lista se vuelve a pedir hasta que esté entregado, con tope
+const BATCH_POLL_MS = 3000;
+const BATCH_WAIT_MS = 10 * 60_000;
+
 const needsTable = (g: GuestRow) => g.table_number === null && rsvpNow(g) !== "DECLINED";
 
 export default function GuestsPage() {
   const { id } = useParams<{ id: string }>();
   const { hasModule } = usePortal();
   const [guests, setGuests] = useState<GuestRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [listError, setListError] = useState("");
+  const [batch, setBatch] = useState<{ ids: Set<string>; until: number } | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const [details, setDetails] = useState<EventDetails | null>(null);
   const [event, setEvent] = useState<EventSummary | null>(null);
   const [importErrors, setImportErrors] = useState<ImportErrorRow[]>([]);
@@ -47,12 +56,29 @@ export default function GuestsPage() {
 
   const notices = useRef<HTMLDivElement>(null);
   useEffect(() => { // salen arriba de la tabla: quien guardó una fila de más abajo no los vería
-    if (notice || error || moved || overCapacity || importErrors.length) notices.current?.scrollIntoView({ block: "nearest" });
-  }, [notice, error, moved, overCapacity, importErrors]);
+    if (notice || error || listError || moved || overCapacity || importErrors.length) notices.current?.scrollIntoView({ block: "nearest" });
+  }, [notice, error, listError, moved, overCapacity, importErrors]);
 
-  const load = useCallback(() => {
-    api<GuestRow[]>(`/events/${id}/guests`, { cache: "no-store" }).then(setGuests).catch(() => setGuests([]));
-  }, [id]);
+  const load = useCallback(() => api<GuestRow[]>(`/events/${id}/guests`, { cache: "no-store" })
+    .then((rows) => {
+      setGuests(rows);
+      setLoaded(true);
+      setListError("");
+      return rows;
+    })
+    .catch(() => {
+      setListError("No se pudo cargar la lista de invitados.");
+      return null;
+    }), [id]);
+
+  useEffect(() => {
+    if (!batch) return;
+    const t = setInterval(async () => {
+      const rows = await load();
+      if (rows?.every((g) => !batch.ids.has(g.id) || g.invitation?.delivered) || Date.now() > batch.until) setBatch(null);
+    }, BATCH_POLL_MS);
+    return () => clearInterval(t);
+  }, [batch, load]);
 
   useEffect(() => {
     load();
@@ -102,12 +128,18 @@ export default function GuestsPage() {
 
   async function sendInvitations() {
     setBusy(true);
+    const unsent = ((await load()) ?? guests).filter((g) => !g.invitation?.sent_at);
+    const n = plural(unsent.length, "invitación", "invitaciones");
+    if (unsent.length && !(await confirm({ title: "Enviar invitaciones", message: `Se ${unsent.length === 1 ? "manda" : "mandan"} ${n} por WhatsApp. Cada una usa un mensaje de tu plan y no se puede deshacer.`, confirmLabel: `Enviar ${n}` }))) {
+      setBusy(false);
+      return;
+    }
     setError("");
     setNotice("");
     try {
       const r = await api<{ queued: number }>(`/events/${id}/invitations/send`, { method: "POST" });
       setNotice(r.queued ? `Se ${r.queued === 1 ? "está" : "están"} enviando ${plural(r.queued, "invitación", "invitaciones")} por WhatsApp.` : "Todas las filas ya recibieron su invitación.");
-      setTimeout(load, 2000);
+      if (r.queued) setBatch({ ids: new Set(unsent.map((g) => g.id)), until: Date.now() + BATCH_WAIT_MS });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudieron enviar las invitaciones");
     } finally {
@@ -132,6 +164,15 @@ export default function GuestsPage() {
 
   const chip = (active: boolean) =>
     `whitespace-nowrap rounded-full border px-3 py-1 text-label ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
+
+  const listAlert = listError && (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-error-bg px-3 py-2 text-error">
+      <p>{listError}{loaded && " Lo que ves puede estar atrasado."}</p>
+      <button type="button" onClick={load} className="rounded-control border border-error px-3 py-1 font-semibold">Reintentar</button>
+    </div>
+  );
+  // sin la primera carga no hay cifras que mostrar: un cero se leería como "se borró la lista"
+  if (!loaded) return <main className="flex-1 px-4 pt-6 text-on-surface-variant md:px-8">{listAlert || "Cargando…"}</main>;
 
   return (
     <main className="flex-1 space-y-6 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
@@ -160,6 +201,7 @@ export default function GuestsPage() {
       {event && <EventFinished event={event} />}
 
       <div ref={notices} className="scroll-mt-4 space-y-3 empty:hidden">
+      {listAlert}
       {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {overCapacity && (
@@ -291,7 +333,7 @@ export default function GuestsPage() {
                 <td className="px-3 py-3">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
                 <td className="px-3 py-3">{g.needs_high_chair ? "Sí" : "—"}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-label">
-                  {g.invitation?.confirmed_at ? "Respondida" : g.invitation?.sent_at ? (g.invitation.delivered ? "Enviada" : "Enviando") : "Sin enviar"}
+                  {!g.invitation?.sent_at ? "Sin enviar" : g.invitation.confirmed_at ? "Respondida" : g.invitation.delivered ? "Enviada" : "Enviando"}
                   {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
                 </td>
                 <td className="sticky right-0 bg-surface px-2 py-3">
@@ -314,11 +356,13 @@ export default function GuestsPage() {
           setError("");
           const before = guests.find((x) => x.id === g.id);
           setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
-          setMoved(g.pass_outdated && g.table_number !== before?.table_number ? g : null);
+          setMoved(hasModule("WHATSAPP_INVITADOS") && g.pass_outdated && g.table_number !== before?.table_number ? g : null);
           // Q25: confirmar a mano manda el pase por WhatsApp; si no sale, B01 lo marca "sin pase enviado"
-          if (g.pass_not_sent) setError(`${g.first_name} quedó confirmada, pero su pase no salió por WhatsApp: ${PASS_NOT_SENT_LABEL[g.pass_not_sent] ?? "inténtalo desde el panel"}. Reenvíalo desde el panel del evento.`);
+          if (g.pass_not_sent === "MODULE_NOT_ENABLED") setNotice(`${g.first_name} quedó confirmada.`);
+          else if (g.pass_not_sent) setError(`${g.first_name} quedó confirmada, pero su pase no salió por WhatsApp: ${PASS_NOT_SENT_LABEL[g.pass_not_sent] ?? "inténtalo desde el panel"}. Reenvíalo desde el panel del evento.`);
           else if (g.pass_not_sent === null) setNotice(`${g.first_name} quedó confirmada y su pase salió por WhatsApp.`);
         }} />
+      {confirmDialog}
     </main>
   );
 }

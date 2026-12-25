@@ -76,6 +76,7 @@ export default function EventPanelPage() {
   return (
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="mx-auto max-w-2xl space-y-5">
+        {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">No se pudo actualizar el panel: los números pueden estar atrasados. Se vuelve a intentar solo.</p>}
         <EventFinished event={event} />
         <section className="overflow-hidden rounded-card bg-navy text-white shadow-card">
           <div className="px-6 pb-5 pt-6">
@@ -174,7 +175,7 @@ export default function EventPanelPage() {
           </dl>
         </section>
 
-        {open && s.without_pass.length > 0 && (
+        {open && hasModule("WHATSAPP_INVITADOS") && s.without_pass.length > 0 && (
           <section aria-labelledby="sin-pase-title" className="rounded-card border border-error/30 bg-error-bg p-5 shadow-card">
             <h2 id="sin-pase-title" className="text-card text-error">Sin pase enviado</h2>
             <p className="text-on-surface-variant">Estas filas están confirmadas, pero su pase no salió por WhatsApp (sin teléfono o sin cupo del plan).</p>
@@ -198,7 +199,7 @@ export default function EventPanelPage() {
           </section>
         )}
 
-        {open && s.outdated_passes.length > 0 && (
+        {open && hasModule("WHATSAPP_INVITADOS") && s.outdated_passes.length > 0 && (
           <section aria-labelledby="mesa-vieja-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="mesa-vieja-title" className="text-card text-gold-ink">Pases con la mesa anterior</h2>
