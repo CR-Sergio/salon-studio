@@ -38,8 +38,26 @@ class Party:
 
 def seat_by_group(parties: list[Party], free: dict[int, int]) -> dict[uuid.UUID, int]:
     """Operativo §2.4 "por grupos familiares o de amigos": mesa para cada fila que no la tiene, sin mover a nadie ni pasar el cupo.
-    Cada grupo sigue en la mesa donde ya hay alguien suyo; si no, en la más justa donde cabe entero; si no cabe, se reparte
-    empezando por la más libre. `free` son los lugares libres de cada mesa."""
+    Primero se guarda su lugar a quien cabe completo en la mesa donde ya está su grupo; si eso dejara a más gente sin mesa o
+    separara más grupos que ir solo de mayor a menor, se reparte de mayor a menor. `free` son los lugares libres de cada mesa."""
+    largest_first = _seat(parties, free, keep_room=False)
+    keeping_room = _seat(parties, free, keep_room=True)
+    no_worse = all(new <= old for new, old in zip(_cost(parties, keeping_room), _cost(parties, largest_first)))
+    return keeping_room if no_worse else largest_first
+
+
+def _cost(parties: list[Party], seated: dict[uuid.UUID, int]) -> tuple[int, int]:
+    """Personas sin mesa y grupos repartidos en más de un sitio ("sin mesa" cuenta como un sitio)."""
+    places = defaultdict(set)
+    for p in parties:
+        places[p.group or p.guest_id].add(p.table if p.table is not None else seated.get(p.guest_id))
+    unseated = sum(p.people for p in parties if p.table is None and p.guest_id not in seated)
+    return unseated, sum(len(where) > 1 for where in places.values())
+
+
+def _seat(parties: list[Party], free: dict[int, int], keep_room: bool) -> dict[uuid.UUID, int]:
+    """Cada grupo sigue en la mesa donde ya hay alguien suyo; si no, en la más justa donde cabe entero; si no cabe, se reparte
+    empezando por la más libre."""
     free, seated = dict(free), {}
     tables_of, waiting = defaultdict(set), defaultdict(list)
     for p in parties:
@@ -48,7 +66,14 @@ def seat_by_group(parties: list[Party], free: dict[int, int]) -> dict[uuid.UUID,
             tables_of[key].add(p.table)
         else:
             waiting[key].append(p)
-    for key, rows in sorted(waiting.items(), key=lambda kv: (-sum(p.people for p in kv[1]), str(kv[0]))):
+
+    def order(item):
+        key, rows = item
+        total = sum(p.people for p in rows)
+        fits_own_table = any(free.get(n, 0) >= total for n in tables_of.get(key, ()))
+        return not (keep_room and fits_own_table), -total, str(key)
+
+    for key, rows in sorted(waiting.items(), key=order):
         rows = sorted(rows, key=lambda p: (-p.people, str(p.guest_id)))
         while rows:
             total = sum(p.people for p in rows)
