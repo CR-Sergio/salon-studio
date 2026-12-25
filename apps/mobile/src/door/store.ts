@@ -35,6 +35,7 @@ export interface State {
   ended: boolean; // la puerta se cerró sola: esa cuenta ya no ve ese evento
   stuck: string; // por qué el salón no recibe entradas de un evento que no está abierto
   lastSync: string | null;
+  closedWhy: string; // el salón cerró la sesión: lo dice la pantalla de entrada
 }
 export type EnterResult = "SAVED" | "FULL" | "CLOSED" | "NOT_STORED";
 /** Lo que la puerta contesta a un escaneo o a un toque (D02). */
@@ -55,9 +56,14 @@ const KEEP_DAYS = 3;
 const FRESH_MS = 1_500; // lo que se espera al servidor antes de dejar pasar a alguien
 const MUTE_MS = 5_000; // y si no contestó, lo que se tarda en volver a esperarlo: la fila no paga la espera en cada toque
 const STALE: Reply = { status: -1, body: null }; // contestó a una sesión que ya no es la de este teléfono
-const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: "", ended: false, stuck: "", lastSync: null };
+const FIRST: State = { ready: false, user: null, events: [], door: null, gate: "", queue: [], voids: [], rejected: [], connection: "ONLINE", refusal: "", voidFailed: "", ended: false, stuck: "", lastSync: null, closedWhy: "" };
+const REVOKED = "Se cerró tu sesión: la cuenta se quitó, cambió su contraseña o se salió desde la web. Si no puedes entrar, pregunta al encargado.";
 
 const parse = <T>(text: string | null, fallback: T): T => (text === null ? fallback : (JSON.parse(text) as T));
+/** null si no hay nada o está dañado: una lista se puede volver a bajar. */
+const salvage = <T>(text: string | null): T | null => {
+  try { return parse<T | null>(text, null); } catch { return null; }
+};
 const message = (body: unknown, fallback: string) => {
   const detail = (body as { detail?: string | { message?: string } } | null)?.detail;
   return typeof detail === "string" ? detail : detail?.message ?? fallback;
@@ -74,6 +80,8 @@ export function createStore(ports: Ports) {
   let writes: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
   const known = new Map<string, Door>(); // la lista más nueva que contestó el servidor, por evento
+  // ya contestadas, pero la lista que las trae no cupo: en el teléfono siguen en la cola, y reenviarlas no duplica (mismo id)
+  let held: { queue: QueuedEntry[]; voids: QueuedVoid[] } = { queue: [], voids: [] };
 
   const put = (next: Partial<State>) => { state = { ...state, ...next }; listeners.forEach((l) => l()); };
   const now = () => new Date(ports.now() + skew);
@@ -88,10 +96,11 @@ export function createStore(ports: Ports) {
     const reply = await ports.request(method, path, session, body);
     if (session !== token) return STALE;
     if (reply.status !== 401 || (reply.body as { detail?: { code?: string } } | null)?.detail?.code !== "SESSION_REVOKED") return reply;
+    put({ closedWhy: REVOKED });
     await store.signOut(); // la cuenta ya no vale: sus listas no se quedan en el teléfono; la cola sí
     return STALE;
   }
-  const queueRow = (): [string, string][] => [[K.queue, JSON.stringify(state.queue)], [K.voids, JSON.stringify(state.voids)], [K.rejected, JSON.stringify(state.rejected)]];
+  const queueRow = (): [string, string][] => [[K.queue, JSON.stringify([...held.queue, ...state.queue])], [K.voids, JSON.stringify([...held.voids, ...state.voids])], [K.rejected, JSON.stringify(state.rejected)]];
 
   const list = () => (state.door ? arrivals(state.door, state.queue, state.voids) : []);
   /** Los eventos a los que el teléfono todavía les debe una entrada o una anulación. */
@@ -119,11 +128,12 @@ export function createStore(ports: Ports) {
   }
 
   async function loadDoor(eventId: string): Promise<Door | null> {
-    const meta = parse<(Omit<Door, "guests"> & { chunks: number }) | null>(await ports.storage.get(DOOR + eventId), null);
+    const meta = salvage<Omit<Door, "guests"> & { chunks: number }>(await ports.storage.get(DOOR + eventId));
     if (!meta) return null;
     const { chunks, ...rest } = meta;
     const parts = await Promise.all(Array.from({ length: chunks }, (_, i) => ports.storage.get(`${DOOR}${eventId}:${i}`)));
-    return { ...rest, guests: parts.flatMap((p) => parse<Door["guests"]>(p, [])) };
+    const guests = parts.map((p) => salvage<Door["guests"]>(p));
+    return guests.includes(null) ? null : { ...rest, guests: guests.flatMap((g) => g!) }; // media lista rechazaría a invitados buenos
   }
 
   /** Datos de invitados fuera del teléfono: listas de eventos que ya pasaron y no deben nada. */
@@ -134,7 +144,7 @@ export function createStore(ports: Ports) {
     const owed = owing();
     for (const key of keys.filter((k) => k.split(":").length === 2)) {
       const id = key.slice(DOOR.length);
-      const meta = parse<Door | null>(await ports.storage.get(key), null);
+      const meta = salvage<Door>(await ports.storage.get(key));
       if ((all || !meta || meta.event.event_date < limit) && !owed.has(id)) old.add(id);
     }
     const gone = keys.filter((k) => old.has(k.split(":")[1]!));
@@ -161,13 +171,28 @@ export function createStore(ports: Ports) {
     return false;
   }
 
-  /** Dos respuestas pueden llegar en desorden: la más vieja se tira, o quitaría entradas que ya se vieron. */
-  async function received(door: Door, askedAt: number) {
-    const have = known.get(door.event.id);
-    if (have && Date.parse(door.generated_at) < Date.parse(have.generated_at)) return;
-    known.set(door.event.id, door);
+  const holds = (eventId: string) => [...held.queue, ...held.voids].some((e) => e.event_id === eventId);
+
+  /** Dos respuestas pueden llegar en desorden: la más vieja se tira, o quitaría entradas que ya se vieron.
+   *  false: la lista no cupo en el teléfono; queda la de memoria. */
+  async function received(door: Door, askedAt: number): Promise<boolean> {
+    const id = door.event.id;
+    const have = known.get(id);
+    if (have && Date.parse(door.generated_at) < Date.parse(have.generated_at)) return true;
+    known.set(id, door);
     skew = Date.parse(door.generated_at) - Math.round((askedAt + ports.now()) / 2);
-    await saveDoor(door);
+    const savedAt = syncs[id];
+    try {
+      await saveDoor(door);
+    } catch {
+      syncs = { ...syncs, [id]: savedAt! }; // la hora es la de la lista que sí está guardada
+      return false;
+    }
+    if (holds(id)) {
+      held = { queue: held.queue.filter((e) => e.event_id !== id), voids: held.voids.filter((v) => v.event_id !== id) };
+      await write(queueRow).catch(() => undefined);
+    }
+    return true;
   }
 
   /** Manda la cola de un evento. DOWN: hoy no hay con quién hablar; REFUSED: el salón no la recibe, pero lo demás puede seguir. */
@@ -194,10 +219,14 @@ export function createStore(ports: Ports) {
         entry, reason: answered.get(entry.id)!.reason ?? "", name: name(entry.guest_id),
       })).concat(voids.filter((v) => not_voided.includes(v.id)).map((entry) => ({ entry, reason: "VOID", name: name(entry.guest_id) })));
       if (session !== token) return "DOWN";
-      if (door) await received(door, askedAt); // primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
+      const listSaved = !door || (await received(door, askedAt)); // primero la lista con las entradas y después la cola sin ellas: nadie desaparece a medias
       if (session !== token) return "DOWN";
+      if (!listSaved) {
+        held.queue.push(...batch.filter((e) => answered.get(e.id)?.status === "SAVED"));
+        held.voids.push(...voids.filter((v) => voided.includes(v.id)));
+      }
       put({ queue: state.queue.filter((e) => !answered.has(e.id)), voids: state.voids.filter((v) => !(voids.includes(v) && done.has(v.id))), rejected: [...state.rejected, ...refused] });
-      await write(queueRow);
+      await write(queueRow).catch(() => undefined); // si no cabe, se reenvían al reabrir la app
       if (!door && state.door?.event.id === eventId) put({ door: null, lastSync: null, ended: true }); // su lista ya no se puede actualizar: seguir mostrándola mentiría
     }
   }
@@ -282,7 +311,7 @@ export function createStore(ports: Ports) {
         await ports.secret.remove(K.token).catch(() => undefined);
         return "No se pudo entrar. Intenta de nuevo.";
       }
-      put({ user, connection: "ONLINE", refusal: "" });
+      put({ user, connection: "ONLINE", refusal: "", closedWhy: "" });
       return null;
     },
 
@@ -298,16 +327,9 @@ export function createStore(ports: Ports) {
     async openDoor(eventId: string, gate: string): Promise<string | null> {
       const session = token;
       const askedAt = ports.now();
-      const savedAt = syncs[eventId];
-      let unsaved = false;
       const reply = await ask("GET", `/events/${eventId}/door`);
-      try {
-        if (heard(reply)) await received(reply.body as Door, askedAt);
-      } catch {
-        known.delete(eventId);
-        syncs = { ...syncs, [eventId]: savedAt! }; // la lista nueva no quedó: la hora es la de la guardada
-        unsaved = true;
-      }
+      const unsaved = heard(reply) && !(await received(reply.body as Door, askedAt));
+      if (unsaved && !holds(eventId)) known.delete(eventId); // con entradas retenidas, la guardada ya no alcanza
       const door = known.get(eventId) ?? (await loadDoor(eventId));
       if (session !== token) return "La sesión cambió. Vuelve a elegir el evento.";
       if (!door && unsaved) return "Este teléfono no tiene espacio para guardar la lista. Libera espacio y vuelve a intentar.";

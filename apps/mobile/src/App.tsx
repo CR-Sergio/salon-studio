@@ -31,7 +31,7 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="light" />
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
-        {state.door ? <DoorScreen state={state} /> : state.user ? <Events state={state} /> : <SignIn onDone={() => void store.sync()} />}
+        {state.door ? <DoorScreen state={state} /> : state.user ? <Events state={state} /> : <SignIn notice={state.closedWhy} onDone={() => void store.sync()} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
