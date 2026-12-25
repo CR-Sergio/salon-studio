@@ -234,7 +234,7 @@ export function createStore(ports: Ports) {
   async function register(guestId: string, people: number, method: Method): Promise<Outcome> {
     const entryId = ports.uuid();
     const r = await store.enter(guestId, people, method, entryId);
-    void store.sync();
+    void (running ?? Promise.resolve()).then(() => store.sync()); // la que ya corría pudo salir sin ella
     if (r === "SAVED") return { kind: "IN", guestId, people, entryId };
     if (r !== "FULL") return { kind: r };
     const left = list().find((a) => a.guest.id === guestId)?.remaining ?? 0;
@@ -272,9 +272,16 @@ export function createStore(ports: Ports) {
       if (!tenant?.modules.includes("CHECKIN_QR")) return "El check-in con QR no está en el plan de tu salón";
       changeSession(session);
       const user = { email: email.trim().toLowerCase(), name: full_name, role };
-      if (state.user && state.user.email !== user.email) await forgetPeople(); // otra persona, quizá de otro salón
-      await ports.secret.set(K.token, session);
-      await ports.storage.set([[K.user, JSON.stringify(user)]]);
+      try {
+        if (state.user && state.user.email !== user.email) await forgetPeople(); // otra persona, quizá de otro salón
+        await ports.secret.set(K.token, session);
+        await ports.storage.set([[K.user, JSON.stringify(user)]]);
+      } catch {
+        changeSession(null);
+        put({ connection: "SIGNED_OUT" });
+        await ports.secret.remove(K.token).catch(() => undefined);
+        return "No se pudo entrar. Intenta de nuevo.";
+      }
       put({ user, connection: "ONLINE", refusal: "" });
       return null;
     },
@@ -291,15 +298,19 @@ export function createStore(ports: Ports) {
     async openDoor(eventId: string, gate: string): Promise<string | null> {
       const session = token;
       const askedAt = ports.now();
+      const savedAt = syncs[eventId];
+      let unsaved = false;
       const reply = await ask("GET", `/events/${eventId}/door`);
       try {
         if (heard(reply)) await received(reply.body as Door, askedAt);
       } catch {
         known.delete(eventId);
-        return "Este teléfono no tiene espacio para guardar la lista. Libera espacio y vuelve a intentar.";
+        syncs = { ...syncs, [eventId]: savedAt! }; // la lista nueva no quedó: la hora es la de la guardada
+        unsaved = true;
       }
       const door = known.get(eventId) ?? (await loadDoor(eventId));
       if (session !== token) return "La sesión cambió. Vuelve a elegir el evento.";
+      if (!door && unsaved) return "Este teléfono no tiene espacio para guardar la lista. Libera espacio y vuelve a intentar.";
       if (!door) return state.connection === "OFFLINE" ? "Sin conexión, y este teléfono todavía no baja la lista de este evento." : state.refusal || "Vuelve a entrar para bajar la lista.";
       put({ door: known.get(eventId) ?? door, gate, ended: false, lastSync: syncs[eventId] ?? null });
       await write(() => [[K.gate, gate]]).catch(() => undefined);
