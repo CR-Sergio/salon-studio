@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Linking, Modal, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type Arrival, greeting, showDate, timeIn } from "../door/door.ts";
+import { store } from "../device";
+import { type Arrival, doorIsOver, greeting, showDate, timeIn } from "../door/door.ts";
 import type { Outcome, State } from "../door/store.ts";
 import { Button, Icon, passes, people, S, T } from "./kit";
 import { C } from "./theme.ts";
@@ -120,6 +121,7 @@ function Denied({ outcome, arrival, state }: { outcome: Outcome; arrival?: Arriv
     : outcome.kind === "INVALID" ? WHY[outcome.reason]
     : outcome.kind === "NOT_STORED" ? ["No se guardó la entrada", "Este teléfono no tiene espacio. Libera espacio y vuelve a escanear."]
       : event.status === "CANCELLED" ? ["Evento cancelado", "Ningún pase de este evento da acceso."]
+        : outcome.kind === "CLOSED" && doorIsOver(state.door!, store.now()) ? ["El evento ya pasó", `El evento fue el ${showDate(event.event_date)}. La puerta ya no registra entradas.`]
         : outcome.kind === "CLOSED" ? ["Todavía no es el evento", `La puerta registra entradas desde el ${showDate(event.event_date)}.`]
           : ["Pase completo", "Ya entraron todas las personas de este pase."];
   return (

@@ -131,5 +131,7 @@ export function nearest(events: EventInfo[], now: Date): EventInfo[] {
   return [...events].sort((a, b) => away(a) - away(b));
 }
 
-/** Se registran entradas desde el día del evento (la fiesta puede pasar de medianoche). */
-export const doorIsOpen = (door: Door, now: Date) => door.event.status !== "CANCELLED" && dayIn(door.timezone, now) >= door.event.event_date;
+/** La fiesta puede pasar de medianoche: el último día es el siguiente al evento, igual que en core-api. */
+export const doorIsOver = (door: Door, now: Date) => Date.parse(dayIn(door.timezone, now)) > Date.parse(door.event.event_date) + 86_400_000;
+
+export const doorIsOpen = (door: Door, now: Date) => door.event.status !== "CANCELLED" && dayIn(door.timezone, now) >= door.event.event_date && !doorIsOver(door, now);
