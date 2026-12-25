@@ -10,17 +10,17 @@ const NOW = Date.parse("2026-12-25T02:00:00Z");
 function world() {
   const disk = new Map<string, string>();
   const secrets = new Map<string, string>();
-  const w = { online: true, full: false, revoked: false, saved: new Map<string, { id: string; guest_id: string; people: number; gate: string; method: "MANUAL"; entered_at: string }>() };
+  const w = { online: true, full: false, noRoomForList: false, revoked: false, tick: 0, slowPost: null as Promise<void> | null, saved: new Map<string, { id: string; guest_id: string; people: number; gate: string; method: "MANUAL"; entered_at: string }>() };
   const door = (): Door => ({
     event: { id: EV, title: "Boda", event_date: "2026-12-24", location: null, status: "CONFIRMED", timezone: "America/Monterrey" }, timezone: "America/Monterrey", public_key: "k", contact_phone: null,
-    generated_at: new Date(NOW).toISOString(),
+    generated_at: new Date(NOW + w.tick++).toISOString(),
     guests: [{ id: "a", qr_code_hash: "h", name: "Ana", group: null, rsvp_status: "CONFIRMED", party_size: 4, table: 1, table_name: null, menu: "", allergies: null, needs_high_chair: false,
       entries: [...w.saved.values()] }],
   });
   const ports: Ports = {
     storage: {
       get: async (k) => disk.get(k) ?? null,
-      set: async (pairs) => { if (w.full) throw new Error("disco lleno"); pairs.forEach(([k, v]) => disk.set(k, v)); },
+      set: async (pairs) => { if (w.full || (w.noRoomForList && pairs.some(([k]) => k.startsWith("door:")))) throw new Error("disco lleno"); pairs.forEach(([k, v]) => disk.set(k, v)); },
       remove: async (keys) => keys.forEach((k) => disk.delete(k)),
       keys: async () => [...disk.keys()],
     },
@@ -35,7 +35,9 @@ function world() {
       if (method === "GET") return { status: 200, body: path === "/events" ? [door().event] : door() };
       const { entries } = body as { entries: (typeof w.saved extends Map<string, infer E> ? E : never)[] };
       for (const e of entries) if (!w.saved.has(e.id)) w.saved.set(e.id, e); // como el core-api: reenviar el mismo id no duplica
-      return { status: 200, body: { results: entries.map((e) => ({ id: e.id, status: "SAVED", reason: null })), voided: [], not_voided: [], door: door() } };
+      const reply = { status: 200, body: { results: entries.map((e) => ({ id: e.id, status: "SAVED", reason: null })), voided: [], not_voided: [], door: door() } };
+      await w.slowPost;
+      return reply;
     },
   };
   return { w, ports, disk };
@@ -98,6 +100,21 @@ test("al liberar espacio se guarda la lista y la cola queda vacía también en e
   await store.sync();
   assert.equal(disk.get("queue"), "[]");
   assert.equal(entered(await reopenedOffline(ports, w)), 2);
+});
+
+test("teléfono lleno: una respuesta vieja que llega tarde no saca del teléfono a quien ya entró", async () => {
+  const { w, ports, store } = await syncedWithAFullPhone();
+  w.full = false;
+  w.online = false;
+  assert.equal(await store.enter("a", 1, "MANUAL"), "SAVED");
+  await store.sync();
+  let release!: () => void;
+  Object.assign(w, { online: true, noRoomForList: true, slowPost: new Promise<void>((done) => { release = done; }) });
+  const sending = store.sync();
+  assert.equal(await store.openDoor(EV, "Principal"), null); // una lista más nueva contesta antes, y tampoco cabe
+  release();
+  await sending;
+  assert.equal(entered(await reopenedOffline(ports, w)), 3);
 });
 
 for (const damaged of [`door:${EV}`, `door:${EV}:0`]) {
