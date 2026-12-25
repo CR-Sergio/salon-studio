@@ -48,7 +48,7 @@ def test_guion_c01_c01b_termina_calificado_y_con_apartado_de_48_h(client, channe
     lead = core["leads"][PHONE]
     assert lead["stage"] == "QUALIFIED"  # Kanban: datos completos → QUALIFIED; WON solo con el anticipo (P-16)
     assert (lead["event_type"], lead["guest_count"], lead["budget"]) == ("BODA", 250, 400000)
-    assert core["holds"] == [{"lead_id": lead["lead_id"], "date": "2027-03-20", "location_id": buttons[0]["id"][5:]}]
+    assert core["holds"] == [{"lead_id": lead["lead_id"], "date": "2027-03-20", "location_id": buttons[0]["id"].split(":")[1]}]
     with engine.connect() as conn:
         assert str(conn.execute(select(contacts.c.lead_id)).scalar()) == lead["lead_id"]
 

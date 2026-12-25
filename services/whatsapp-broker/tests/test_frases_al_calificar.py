@@ -151,7 +151,7 @@ def test_apartar_escribiendo(lead, monkeypatch, text, names, held):  # noqa: F81
     monkeypatch.setattr(tools, "hold_date", lambda t, lead_id, day, loc: calls.append(loc) or {"location": "X", "date": day})
     out, state, _ = turn(text, _offer(*names))
     if held == "cuál":
-        assert calls == [] and [b["id"] for b in out.buttons] == ["hold:L0", "hold:L1", "otra_fecha"] and state["offer"]
+        assert calls == [] and [b["id"] for b in out.buttons] == ["hold:L0:2027-03-20", "hold:L1:2027-03-20", "otra_fecha"] and state["offer"]
     else:
         assert calls == ([held] if held else [])
 

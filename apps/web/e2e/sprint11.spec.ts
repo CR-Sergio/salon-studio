@@ -86,6 +86,7 @@ test("RSVP en 2 toques en el simulador (filas de 4 y de 1 pase), pase QR y B01 s
   const b03 = await context.newPage();
   await b03.goto(`/eventos/${ev.id}/invitados`);
   await b03.getByRole("button", { name: "Enviar invitaciones por WhatsApp" }).click();
+  await b03.getByRole("alertdialog", { name: "Enviar invitaciones" }).getByRole("button", { name: "Enviar 2 invitaciones" }).click();
   await expect(b03.getByRole("status")).toContainText("Se están enviando 2 invitaciones");
 
   const sim = await context.newPage();

@@ -184,13 +184,14 @@ def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
 
 
 def guest_of(db: Session, tenant_id: uuid.UUID, sender: dict) -> Guest | None:
-    """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo."""
+    """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo al que lo invitaron.
+    Una fila en la lista de otro evento, sin invitación, no le quita el pase del evento que sí lo invitó."""
     if not _serves_guests(db, tenant_id):
         return None  # sin el módulo nadie le contestaría: lo atiende el bot comercial
     today = clock.tenant_today(db, tenant_id)
-    return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id)
+    return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id).outerjoin(Invitation, Invitation.guest_id == Guest.id)
                      .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Guest.writes(sender), Event.event_date >= today)
-                     .order_by(Event.event_date, Guest.id).limit(1))
+                     .order_by(Invitation.id.is_(None), Event.event_date, Guest.id).limit(1))
 
 
 def cancelled_invitation(db: Session, tenant_id: uuid.UUID, sender: dict) -> dict | None:

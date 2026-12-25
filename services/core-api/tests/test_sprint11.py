@@ -421,11 +421,16 @@ def test_contexto_da_la_mesa_y_el_evento_mas_proximo(client, env, db):
     assert internal(client, "guests/context", tenant_id=str(env["tid"]), phone=MATEO).json()["guest"]["table_number"] is None
     # Q9: invitado de dos eventos → el más próximo que todavía no pasa
     sooner = make_event(db, env["tid"], env["loc"]["id"], days=20, title="XV Sofía")
-    db.add(Guest(event_id=sooner.id, first_name="López en XV", phone=LOPEZ))
+    in_sooner = Guest(event_id=sooner.id, first_name="López en XV", phone=LOPEZ)
+    db.add(in_sooner)
     past = make_event(db, env["tid"], env["loc"]["id"], days=-1, title="Ya pasó")
     db.add(Guest(event_id=past.id, first_name="López antes", phone=LOPEZ))
     db.commit()
-    assert internal(client, "guests/context", tenant_id=str(env["tid"]), phone=LOPEZ).json()["event"]["id"] == str(sooner.id)
+    context = lambda: internal(client, "guests/context", tenant_id=str(env["tid"]), phone=LOPEZ).json()["event"]["id"]
+    assert context() == env["eid"], "#119: estar en otra lista sin invitación no le quita el evento que sí lo invitó"
+    db.add(Invitation(guest_id=in_sooner.id))
+    db.commit()
+    assert context() == str(sooner.id)
     assert internal(client, "guests/context", tenant_id=str(env["tid"]), phone="+528100000001").json() == {"guest": None}
 
 
