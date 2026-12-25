@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app import ai, clock, modules, outgoing
 from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
 from app.db import get_db
-from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageKind, User,
+from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageEvent, UsageKind, User,
                         WaChannel, WaContact, WaMessage, WaTemplate)
 from app.phones import to_e164
 from app.schemas import Phone
@@ -98,9 +98,14 @@ def send_failed(body: dict = Depends(signed_body), db: Session = Depends(get_db)
         outgoing.failed(db, tenant.id, guest)
     else:
         from app.routers.guest_tools import unmark_sent  # diferido, como arriba
-        unmark_sent(db, tenant.id, guest)
         charged_at = datetime.fromisoformat(body["charged_at"]) if body.get("charged_at") else None
-        modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=-1, at=charged_at)
+        # con id de Meta el aviso llegó después (webhook): puede repetirse y puede haber ya un reenvío
+        ref = uuid.uuid5(uuid.NAMESPACE_URL, str(body["provider_message_id"])) if body.get("provider_message_id") else None
+        unmark_sent(db, tenant.id, guest, not_after=charged_at if ref else None)
+        if ref:
+            modules.lock_tenant(db, tenant.id)  # después de la invitación, en el mismo orden que authorize-send
+        if not ref or not db.scalar(select(UsageEvent.id).where(UsageEvent.tenant_id == tenant.id, UsageEvent.ref_id == ref)):
+            modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, ref_id=ref, quantity=-1, at=charged_at)
     db.commit()
     return {"ok": True}
 

@@ -5,6 +5,7 @@ invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo
 """
 import logging
 import uuid
+from datetime import datetime
 from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -285,12 +286,15 @@ def _require_allowed(db: Session, event_id: uuid.UUID, purpose: guest_flow.Purpo
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento no acepta este mensaje"})
 
 
-def unmark_sent(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
-    """La invitación o el pase no salió: sin su marca, B03 la vuelve a enviar y B01 ofrece "Reenviar pase" (Q25)."""
+def unmark_sent(db: Session, tenant_id: uuid.UUID, guest: dict, not_after: datetime | None = None) -> None:
+    """La invitación o el pase no salió: sin su marca, B03 la vuelve a enviar y B01 ofrece "Reenviar pase" (Q25).
+    `not_after`: cuándo se cobró el mensaje que falló; una marca posterior es de un reenvío y se queda."""
     column = {"INVITATION": "sent_at", "PASS": "pass_sent_at"}.get(guest.get("purpose", ""))
     if column:
         own = select(Guest.id).join(Event, Event.id == Guest.event_id).where(Event.tenant_id == tenant_id)
-        db.execute(update(Invitation).where(Invitation.id == uuid.UUID(str(guest["invitation_id"])), Invitation.guest_id.in_(own)).values({column: None}))
+        newer = [getattr(Invitation, column) <= not_after] if not_after else []
+        db.execute(update(Invitation).where(Invitation.id == uuid.UUID(str(guest["invitation_id"])), Invitation.guest_id.in_(own), *newer)
+                   .values({column: None}))
 
 
 OUTGOING_PURPOSES = {"survey_id": ("SURVEY", "ANSWER"), "notice_id": ("CANCEL_NOTICE",)}
@@ -336,6 +340,7 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
         current = db.scalar(select(Invitation.qr_code_hash).where(Invitation.id == invitation_id))
         if g.rsvp_status != RsvpStatus.CONFIRMED or not current or current != guest.get("qr_code_hash"):
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
+    if purpose == "PASS" and guest.get("part") != "MAP":  # la marca es de la imagen: la ubicación no la renueva
         # Q25: con el cupo revisado después (check_quota), sin cupo no se guarda: B01 la sigue mostrando "sin pase enviado"
         db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc(), pass_table_number=guest["pass_table"] if "pass_table" in guest else table_number(db, g)))
     if purpose == "INVITATION":

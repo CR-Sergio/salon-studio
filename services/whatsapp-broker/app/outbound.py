@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import config, core_client, guests_bot, identity
 from app.db import channels, contacts, engine, messages
-from app.providers import PROVIDERS, TemplateNotApproved, WindowClosed, send, window_open
+from app.providers import PROVIDERS, TemplateNotApproved, WindowClosed, require_template, send, window_open
 
 CHANNEL_ORDER = {"META_CLOUD": 0, "SIMULATOR": 1}
 log = logging.getLogger("broker.outbound")
@@ -130,7 +130,7 @@ def send_guest_pass(job: dict) -> dict:
         for payload, kind in outs:
             try:
                 send(channel, contact, payload, kind=kind, module="GUESTS", guest=guest)
-            except httpx.HTTPError as e:
+            except (httpx.HTTPError, core_client.SendBlocked) as e:
                 if kind != "location":
                     raise
                 log.warning("el pase salió sin su ubicación: %s", type(e).__name__)
@@ -156,6 +156,13 @@ def invitation_template(item: dict) -> dict:
 
 def _delivery(tenant_id: str, invitation_id: str, status: str, provider_message_id: str | None = None) -> None:
     core_client.guests(f"invitations/{invitation_id}/delivery", tenant_id, status=status, provider_message_id=provider_message_id).raise_for_status()
+
+
+def check_invitations(job: dict) -> None:
+    """Antes del 202: sin número activo o sin la plantilla aprobada no sale ninguna, y el portal tiene que decirlo."""
+    channel = _channel(job["tenant_id"])
+    with _as_http():
+        require_template(channel, "invitacion_evento", "es_MX")
 
 
 def send_guest_invitations(job: dict) -> None:
