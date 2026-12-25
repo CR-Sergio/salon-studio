@@ -87,7 +87,8 @@ def verify(user: User, code: str, pending: bool = False) -> None:
     _check_lock(user, now)
     code = code.strip().replace(" ", "")
     enc = user.totp_pending_enc if pending else user.totp_secret_enc
-    step = _matching_step(enc, user.totp_last_step, code, now) if enc and code.isdigit() and len(code) == 6 else None
+    last_step = None if pending else user.totp_last_step  # el último paso aceptado es del secreto activo, no del nuevo
+    step = _matching_step(enc, last_step, code, now) if enc and code.isdigit() and len(code) == 6 else None
     if step is not None:
         user.totp_last_step = step
     ok = step is not None or (not pending and bool(enc) and not code.isdigit() and _matches_backup(user, code))

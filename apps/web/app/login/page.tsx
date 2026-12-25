@@ -100,6 +100,12 @@ export default function LoginPage() {
           >
             {busy ? "Entrando…" : mfaToken ? "Verificar" : "Entrar"}
           </button>
+          {mfaToken && (
+            <button type="button" onClick={() => { setMfaToken(null); setError(""); }} disabled={busy}
+              className="h-touch w-full rounded-control text-on-surface-variant hover:bg-surface-low">
+              Volver
+            </button>
+          )}
         </form>
       </section>
     </main>
