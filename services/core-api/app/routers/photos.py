@@ -168,6 +168,10 @@ def list_location_photos(id: uuid.UUID, user: User = Depends(crm_user), db: Sess
     get_location(db, user, id)
     photos = db.scalars(select(LocationPhoto).where(LocationPhoto.location_id == id, LocationPhoto.tenant_id == user.tenant_id,
                                                     LocationPhoto.archived_at.is_(None)).order_by(LocationPhoto.area_type, LocationPhoto.created_at)).all()
+    for photo in photos:
+        if photo.status == PhotoStatus.PROCESSING and ai.expire(db, photo.id, AiJobKind.PREPROCESS):
+            photo.status = PhotoStatus.FAILED
+            db.commit()
     jobs = _last_jobs(db, [p.id for p in photos])
     return [_out(p, jobs.get(p.id)) for p in photos]
 

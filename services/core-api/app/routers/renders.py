@@ -179,8 +179,12 @@ def render_decoration(body: RenderDecorationIn, response: Response, user: User =
             "code": "NOTHING_TO_RENDER", "message": "Ninguno de los insumos elegidos se puede representar en esta foto.", "warnings": warnings})
 
     key = cache_key(photo, [i for i, _ in renderable], body.lighting_preset.value, body.level.value)
-    hit = db.scalar(select(AIRenderCache).where(AIRenderCache.tenant_id == user.tenant_id, AIRenderCache.cache_key == key,
-                                                AIRenderCache.status != AiJobStatus.FAILED).order_by(AIRenderCache.created_at.desc()).limit(1))
+    cached = (select(AIRenderCache).where(AIRenderCache.tenant_id == user.tenant_id, AIRenderCache.cache_key == key,
+                                          AIRenderCache.status != AiJobStatus.FAILED).order_by(AIRenderCache.created_at.desc()).limit(1))
+    while ((hit := db.scalar(cached)) is not None and hit.status != AiJobStatus.DONE
+           and (lost := ai.expire(db, hit.id, AiJobKind.RENDER_PREVIEW, AiJobKind.RENDER_HIGH))):
+        _fail(db, hit, lost.error)
+        db.commit()
     if hit is not None:  # caché: la misma combinación no vuelve a la GPU ni consume cuota
         if hit.status != AiJobStatus.DONE:
             response.status_code = status.HTTP_202_ACCEPTED
