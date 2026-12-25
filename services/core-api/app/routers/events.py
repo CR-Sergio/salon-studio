@@ -285,7 +285,8 @@ def manual_rsvp(event_id: uuid.UUID, guest_id: uuid.UUID, body: ManualRsvpIn, us
     db.commit()  # antes del broker: authorize-send toma la fila del invitado (FOR SHARE)
     not_sent = None
     if out.kind == "PASS":  # Q25 (MrM 22/11/2026): el pase sale por WhatsApp
-        not_sent = _send_pass(db, guest, event, [m for m in out.messages if "image" in m or "location" in m], table)
+        messages = [m for m in out.messages if "image" in m or "location" in m]
+        not_sent = _send_pass(db, guest, event, messages, table) if messages else "PASS_NOT_GENERATED"
     db.expire_all()
     return {**_guest_now(db, event, db.get(Guest, guest.id)), "pass_not_sent": not_sent}
 
@@ -318,6 +319,7 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict], ta
 
 
 PASS_NOT_SENT = {"NO_PHONE": (409, "La fila no tiene teléfono de WhatsApp"),
+                 "PASS_NOT_GENERATED": (503, "El almacén de imágenes no responde y el pase no se generó; inténtalo de nuevo"),
                  "QUOTA_EXCEEDED": (429, "Llegaste al límite de mensajes de WhatsApp de tu plan"),
                  "NO_CHANNEL": (409, "El salón no tiene un número de WhatsApp activo"),
                  "MODULE_NOT_ENABLED": (409, "El WhatsApp de invitados no está activo en tu plan")}
@@ -336,7 +338,7 @@ def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(p
         messages = messages[:1]
     table = table_number(db, guest)
     db.commit()
-    reason = _send_pass(db, guest, event, messages, table)
+    reason = _send_pass(db, guest, event, messages, table) if messages else "PASS_NOT_GENERATED"
     if reason:
         code, text = PASS_NOT_SENT.get(reason, (502, "El pase no salió por WhatsApp; inténtalo de nuevo"))
         raise HTTPException(code, {"code": reason, "message": text})

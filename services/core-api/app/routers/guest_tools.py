@@ -3,6 +3,7 @@
 El broker no escribe en GUESTS ni en INVITATIONS (PLAN_FASE3 §1): solo llama aquí. El RSVP toma FOR UPDATE sobre el
 invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo que decide.
 """
+import logging
 import uuid
 from typing import get_args
 
@@ -18,6 +19,7 @@ from app.models import (Event, EventDetails, EventStatus, EventTable, EventType,
 from app.routers.whatsapp import signed_body
 from app.tenant_settings import brand_of, own_event_label, settings_of
 
+log = logging.getLogger("core.guest_tools")
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
 PASS_URL_SECONDS = 24 * 3600  # Meta baja la imagen al enviar; el enlace no tiene que vivir más
 
@@ -87,7 +89,8 @@ def counts_text(counts: dict, menu: list[dict]) -> str:
 
 
 def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetails, token: str) -> list[dict]:
-    """El marcador del pase → imagen (C03) + ubicación (Op §3.3 "mapa GPS de llegada", de locations.geo_coordinates)."""
+    """El marcador del pase → imagen (C03) + ubicación (Op §3.3 "mapa GPS de llegada", de locations.geo_coordinates).
+    Lista vacía si el almacén no guarda la imagen: sin ella no sale nada, porque autorizar la ubicación marcaría el pase como enviado."""
     table = table_number(db, guest)
     table_text = f"Mesa {table}" if table else "Mesa por asignar"
     pases = "1 pase" if guest.party_size == 1 else f"{guest.party_size} pases"
@@ -95,7 +98,11 @@ def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetail
     png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title,
                             colors=brand_of(db.get(Tenant, event.tenant_id), settings_of(db, event.tenant_id)).palette)
     key = f"passes/{event.tenant_id}/{guest.id}.png"
-    storage.put(key, png, "image/png")
+    try:
+        storage.put(key, png, "image/png")
+    except Exception:
+        log.exception("no se pudo guardar el pase %s", key)
+        return []
     out = [{"image": {"url": storage.presign(key, "public", "get", PASS_URL_SECONDS),
                       "caption": f"{guest.first_name} · {pases} · {dishes} · {table_text}"}}]
     loc = db.get(Location, event.location_id)
@@ -135,7 +142,7 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     db.flush()
     messages: list[dict] = []
     for m in out.messages:
-        messages += _pass_messages(db, guest, event, details, token) if m == guest_flow.PASS else [m]
+        messages += (_pass_messages(db, guest, event, details, token) or [{"text": guest_flow.PASS_FAILED_TEXT}]) if m == guest_flow.PASS else [m]
     return guest_flow.RsvpOutcome(out.kind, out.reason, out.late_tap, new, tuple(messages))
 
 

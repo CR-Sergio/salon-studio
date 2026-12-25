@@ -665,6 +665,7 @@ export interface Arrival { guest_id: string; first_name: string; party_size: num
 /** Q25: por qué no salió el pase. */
 export const PASS_NOT_SENT_LABEL: Record<string, string> = {
   NO_PHONE: "la fila no tiene teléfono", QUOTA_EXCEEDED: "se llegó al límite de mensajes del plan", NO_CHANNEL: "el salón no tiene WhatsApp activo",
+  PASS_NOT_GENERATED: "no se pudo generar la imagen porque el almacén no responde",
 };
 
 // Sprint 11b · A10 cierre, cancelación y encuesta (SPRINT11B_DISENO §5)
