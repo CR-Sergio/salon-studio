@@ -20,6 +20,8 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
       <p className="mt-3 flex items-center gap-2 rounded-control bg-gold-soft/40 p-3 font-semibold text-gold-ink">
         <span className="material-symbols-outlined" aria-hidden>event_available</span>Fecha apartada hasta el {dateTime(q.hold_expires_at)}
       </p>
+    ) : q.date_confirmed_elsewhere ? (
+      <p role="alert" className="mt-3 rounded-control bg-surface-low p-3">La fecha ya está confirmada para este cliente con otra cotización.</p>
     ) : q.date_held_by_other ? (
       <p role="alert" className="mt-3 rounded-control bg-error-bg p-3 text-error">La fecha está apartada para otro prospecto.</p>
     ) : (
@@ -46,12 +48,12 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
   }
   return (
     <>
-      {q.status === "SENT" && (
+      {q.status === "SENT" && !q.date_confirmed_elsewhere && (
         <button type="button" onClick={() => send("/accept", "POST")} className={`${btn} bg-gold text-white hover:bg-gold-ink`}>
           <span className="material-symbols-outlined" aria-hidden>handshake</span>Registrar aceptación del cliente
         </button>
       )}
-      {q.status === "ACCEPTED" && <p className="mt-3 rounded-control bg-surface-low p-3">Aceptada. Registra el anticipo en «Esquema de pagos» para bloquear la fecha.</p>}
+      {q.status === "ACCEPTED" && !q.date_confirmed_elsewhere && <p className="mt-3 rounded-control bg-surface-low p-3">Aceptada. Registra el anticipo en «Esquema de pagos» para bloquear la fecha.</p>}
       {q.status === "EXPIRED" && <p role="alert" className="mt-3 rounded-control bg-error-bg p-3 text-error">La propuesta venció. Crea una nueva desde la ficha del lead.</p>}
       {hold}
     </>
