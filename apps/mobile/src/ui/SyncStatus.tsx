@@ -7,7 +7,7 @@ import { Button, Icon, owed, S, T } from "./kit";
 import { SignInSheet } from "./SignInSheet";
 import { C } from "./theme.ts";
 
-const REASON: Record<string, string> = { EVENT_CANCELLED: "el evento se canceló", UNKNOWN_GUEST: "ya no está en la lista", EVENT_NOT_TODAY: "es de antes del día del evento", VOID: "la entrada no se anuló, porque el evento ya pasó y la registró otra persona. Avisa al salón" };
+const REASON: Record<string, string> = { EVENT_CANCELLED: "el evento se canceló", UNKNOWN_GUEST: "ya no está en la lista", EVENT_NOT_TODAY: "no es de la noche del evento", VOID: "la entrada no se anuló, porque el evento ya pasó y la registró otra persona. Avisa al salón" };
 
 export const VOID_FAILED = "No se anuló la entrada: este teléfono no tiene espacio. Libera espacio y vuelve a intentar.";
 
