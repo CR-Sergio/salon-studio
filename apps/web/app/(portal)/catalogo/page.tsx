@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
+import { changedFields } from "@/lib/changes";
 import { api, CATEGORY_LABEL, CHARGE_UNIT_LABEL, type CatalogCategory, type CatalogItem } from "@/lib/api";
 import { cents } from "@/lib/format";
 
@@ -321,7 +322,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
     try {
       const saved = await api<CatalogItem>(existing ? `/catalog/items/${existing.id}` : "/catalog/items", {
         method: existing ? "PATCH" : "POST",
-        body: JSON.stringify(body),
+        body: JSON.stringify(existing ? changedFields(body, existing) : body),
       });
       onSaved(saved.id);
     } catch (err) {
