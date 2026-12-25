@@ -515,6 +515,8 @@ class EventDetailsIn(BaseModel):  # P-44 · EVENT_DETAILS
     parking: str | None = Field(default=None, max_length=500, pattern=NO_NUL)
     menu_options: list[MenuOption] = Field(min_length=1, max_length=10)
     rsvp_deadline: date | None = None
+    # como GuestPatch.seen: lo que se veía al abrir el formulario
+    seen: dict[Literal["host_names", "reception_time", "dress_code", "parking", "menu_options", "rsvp_deadline"], Any] | None = None
 
     @model_validator(mode="after")
     def unique_codes(self):

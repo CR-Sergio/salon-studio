@@ -9,16 +9,37 @@ import { inputCls } from "./LeadForm";
 const MAX_DISHES = 10;
 const blankDish = (): MenuOption => ({ code: "", name: "", button: "" });
 
+// El código es interno (GUESTS.selected_menu): el que ya existe se conserva y el de un platillo nuevo sale de su nombre,
+// sin reusar el de uno que se acaba de quitar.
+function withCodes(dishes: MenuOption[], before: MenuOption[]): MenuOption[] {
+  const taken = new Set([...before, ...dishes].map((m) => m.code));
+  return dishes.map((m) => {
+    if (m.code) return m;
+    const base = m.name.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "PLATILLO";
+    let code = base.slice(0, 20);
+    for (let n = 2; taken.has(code); n++) code = `${base.slice(0, 19 - String(n).length)}_${n}`;
+    taken.add(code);
+    return { ...m, code };
+  });
+}
+
 type Props = { eventId: string; details: EventDetails; onSaved: (d: EventDetails) => void };
 
 export function EventDetailsForm({ eventId, details, onSaved }: Props) {
-  const [form, setForm] = useState<EventDetails>(details.configured ? details : { ...details, menu_options: [blankDish()] });
+  const editable = (d: EventDetails) => (d.configured ? d : { ...d, menu_options: [blankDish()] });
+  const [form, setForm] = useState<EventDetails>(() => editable(details));
+  const [seen, setSeen] = useState(details);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const setDish = (i: number, patch: Partial<MenuOption>) =>
     setForm((f) => ({ ...f, menu_options: f.menu_options.map((m, j) => (j === i ? { ...m, ...patch } : m)) }));
+
+  function show(d: EventDetails) {
+    setForm(editable(d));
+    setSeen(d);
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -29,12 +50,21 @@ export function EventDetailsForm({ eventId, details, onSaved }: Props) {
       const body = {
         host_names: form.host_names, reception_time: form.reception_time || null, dress_code: form.dress_code || null,
         parking: form.parking || null, rsvp_deadline: form.rsvp_deadline || null,
-        menu_options: form.menu_options.map((m) => ({ ...m, code: m.code.trim().toUpperCase(), name: m.name.trim(), button: m.button.trim() })),
+        menu_options: withCodes(form.menu_options.map((m) => ({ ...m, name: m.name.trim(), button: m.button.trim() })), seen.menu_options),
+        seen: { ...seen, configured: undefined },
       };
       const d = await api<EventDetails>(`/events/${eventId}/details`, { method: "PUT", body: JSON.stringify(body) });
+      show(d);
       setSaved(true);
       onSaved(d);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "EVENT_DETAILS_CHANGED") {
+        const fresh = await api<EventDetails>(`/events/${eventId}/details`, { cache: "no-store" }).catch(() => null);
+        if (fresh) {
+          show(fresh);
+          if (details.configured) onSaved(fresh); // sin configurar, avisar al padre cerraría el panel y escondería el aviso
+        }
+      }
       setError(err instanceof ApiError ? err.message : "No se pudieron guardar los datos");
     } finally {
       setBusy(false);
@@ -68,11 +98,9 @@ export function EventDetailsForm({ eventId, details, onSaved }: Props) {
       <fieldset className="space-y-2">
         <legend className="text-label text-on-surface-variant">Platillos del banquete (el botón de WhatsApp lleva hasta 20 caracteres)</legend>
         {form.menu_options.map((m, i) => (
-          <div key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[120px_1fr_180px_auto]">
-            <input aria-label={`Código del platillo ${i + 1}`} required pattern="[A-Za-z0-9_]{1,20}" placeholder="RES" value={m.code}
-              onChange={(e) => setDish(i, { code: e.target.value.toUpperCase() })} className={inputCls} />
+          <div key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 sm:grid-cols-[1fr_180px_auto]">
             <input aria-label={`Nombre del platillo ${i + 1}`} required maxLength={60} placeholder="Medallón de Res al Oporto" value={m.name}
-              onChange={(e) => setDish(i, { name: e.target.value })} className={`${inputCls} max-sm:col-span-2`} />
+              onChange={(e) => setDish(i, { name: e.target.value })} className={inputCls} />
             <input aria-label={`Botón del platillo ${i + 1}`} required maxLength={20} placeholder="Res" value={m.button}
               onChange={(e) => setDish(i, { button: e.target.value })} className={`${inputCls} max-sm:col-span-2`} />
             <button type="button" aria-label={`Quitar el platillo ${i + 1}`} disabled={form.menu_options.length === 1}
