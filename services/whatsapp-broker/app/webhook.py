@@ -137,7 +137,7 @@ def _parse(msg: dict) -> tuple[str, dict]:
 
 
 def _report_failed_guests(channel, payload: dict) -> None:
-    """Invitación o pase que Meta aceptó y luego no entregó (DECISIONES «Envío que Meta rechaza»). El core-api se entera
+    """Mensaje que Meta aceptó y luego no entregó (DECISIONES «Envío que Meta rechaza»). El core-api se entera
     antes de marcarlo FAILED: si no contesta, Meta reintenta el aviso; si se repite, el core-api no lo cuenta dos veces."""
     failed = [st.get("id") for entry in payload.get("entry", []) for change in entry.get("changes", [])
               if change.get("value", {}).get("metadata", {}).get("phone_number_id") == channel.phone_number_id

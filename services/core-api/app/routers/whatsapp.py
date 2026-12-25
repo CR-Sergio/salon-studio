@@ -95,11 +95,11 @@ def authorize_send(body: dict = Depends(signed_body), db: Session = Depends(get_
 def send_failed(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """El proveedor no aceptó un mensaje ya autorizado: se devuelve al cupo del plan y se borra su marca de enviado."""
     tenant, guest = _tenant(db, body["tenant_id"]), body.get("guest") or {}
+    charged_at = datetime.fromisoformat(body["charged_at"]) if body.get("charged_at") else None
     if outgoing.is_outgoing(guest):
-        outgoing.failed(db, tenant.id, guest)
+        outgoing.failed(db, tenant.id, guest, not_after=charged_at if body.get("provider_message_id") else None)
     else:
         from app.routers.guest_tools import unmark_sent  # diferido, como arriba
-        charged_at = datetime.fromisoformat(body["charged_at"]) if body.get("charged_at") else None
         # con id de Meta el aviso llegó después (webhook): puede repetirse y puede haber ya un reenvío
         ref = uuid.uuid5(uuid.NAMESPACE_URL, str(body["provider_message_id"])) if body.get("provider_message_id") else None
         unmark_sent(db, tenant.id, guest, not_after=charged_at if ref else None)

@@ -163,10 +163,10 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
         except Exception as e:  # noqa: BLE001 · el error que importa es el del proveedor
             log.warning("no se pudo avisar al core-api de un envío fallido: %s", type(e).__name__)
         raise
-    charged = {}
-    if guest and guest.get("purpose") in ("INVITATION", "PASS"):  # lo que se devuelve si Meta avisa después que no lo entregó
-        marked = None if kind == "location" else {k: guest[k] for k in ("invitation_id", "purpose")}
-        charged = {"cupo_cobrado": {"guest": marked, "charged_at": charged_at}}
+    marked = None  # lo que se devuelve si Meta avisa después que no lo entregó
+    if guest and kind != "location":
+        marked = {k: guest[k] for k in ("invitation_id", "survey_id", "notice_id", "purpose") if k in guest}
+    charged = {"cupo_cobrado": {"guest": marked, "charged_at": charged_at}}
     mid = uuid.uuid4()
     with engine.begin() as conn:
         owner = identity.current(conn, contact) or contact  # su conversación pudo juntarse con otra durante el envío
