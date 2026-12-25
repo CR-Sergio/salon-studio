@@ -31,6 +31,12 @@ const BATCH_WAIT_MS = 10 * 60_000;
 
 const needsTable = (g: GuestRow) => g.table_number === null && rsvpNow(g) !== "DECLINED";
 
+function movedText({ guest: g, tableChanged }: { guest: GuestRow; tableChanged: boolean }) {
+  if (!g.pass_party_outdated) return `${g.first_name} ahora está en la mesa ${g.table_number}, pero su pase dice otra mesa.`;
+  const size = `${g.first_name} ahora tiene ${plural(g.party_size, "pase", "pases")}`;
+  return tableChanged && g.table_number !== null ? `${size} y está en la mesa ${g.table_number}, pero su pase dice otros datos.` : `${size}, pero su pase dice otra cantidad.`;
+}
+
 export default function GuestsPage() {
   const { id } = useParams<{ id: string }>();
   const { hasModule } = usePortal();
@@ -44,7 +50,7 @@ export default function GuestsPage() {
   const [importErrors, setImportErrors] = useState<ImportErrorRow[]>([]);
   const [maxParty, setMaxParty] = useState<number>();
   const [overCapacity, setOverCapacity] = useState<{ people: number; limit: number } | null>(null);
-  const [moved, setMoved] = useState<GuestRow | null>(null); // cambió de mesa y su pase dice la anterior
+  const [moved, setMoved] = useState<{ guest: GuestRow; tableChanged: boolean } | null>(null); // cambió de mesa o de pases y su pase dice lo anterior
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -153,7 +159,7 @@ export default function GuestsPage() {
     try {
       await api(`/events/${id}/guests/${g.id}/pass`, { method: "POST" });
       setMoved(null);
-      setNotice(`El pase de ${g.first_name} salió con la mesa ${g.table_number}.`);
+      setNotice(g.pass_party_outdated ? `El pase de ${g.first_name} salió con ${plural(g.party_size, "pase", "pases")}.` : `El pase de ${g.first_name} salió con la mesa ${g.table_number}.`);
       load();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "No se pudo reenviar el pase");
@@ -211,9 +217,9 @@ export default function GuestsPage() {
       )}
       {moved && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-gold-soft px-3 py-2 text-gold-ink">
-          <p>{moved.first_name} ahora está en la mesa {moved.table_number}, pero su pase dice otra mesa. El pase sigue sirviendo para entrar; reenviarlo es opcional y usa un mensaje de WhatsApp.</p>
+          <p>{movedText(moved)} El pase sigue sirviendo para entrar; reenviarlo es opcional y usa un mensaje de WhatsApp.</p>
           <span className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => resendPass(moved)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">Reenviar pase</button>
+            <button type="button" disabled={busy} onClick={() => resendPass(moved.guest)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">Reenviar pase</button>
             <button type="button" onClick={() => setMoved(null)} className="rounded-control border border-gold-ink px-3 py-1 font-semibold">Ahora no</button>
           </span>
         </div>
@@ -356,7 +362,9 @@ export default function GuestsPage() {
           setError("");
           const before = guests.find((x) => x.id === g.id);
           setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
-          setMoved(hasModule("WHATSAPP_INVITADOS") && g.pass_outdated && g.table_number !== before?.table_number ? g : null);
+          const tableChanged = g.table_number !== before?.table_number;
+          const changed = tableChanged || g.party_size !== before?.party_size;
+          setMoved(hasModule("WHATSAPP_INVITADOS") && g.pass_outdated && changed ? { guest: g, tableChanged } : null);
           // Q25: confirmar a mano manda el pase por WhatsApp; si no sale, B01 lo marca "sin pase enviado"
           if (g.pass_not_sent === "MODULE_NOT_ENABLED") setNotice(`${g.first_name} quedó confirmada.`);
           else if (g.pass_not_sent) setError(`${g.first_name} quedó confirmada, pero su pase no salió por WhatsApp: ${PASS_NOT_SENT_LABEL[g.pass_not_sent] ?? "inténtalo desde el panel"}. Reenvíalo desde el panel del evento.`);

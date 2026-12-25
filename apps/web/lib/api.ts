@@ -633,8 +633,9 @@ export interface GuestRow {
   pass_not_sent?: string | null;
   /** Personas que ya registró la puerta. */
   entered: number;
-  /** Cambió de mesa después de recibir su pase, y todavía no es el día del evento. */
+  /** Cambió de mesa o de pases después de recibir su pase, y todavía no es el día del evento. */
   pass_outdated: boolean;
+  pass_party_outdated: boolean;
 }
 /** MrM 24/12/2026: quien entró cuenta como confirmado aunque no haya contestado (`arrivals.attending`). */
 export const rsvpNow = (g: GuestRow): RsvpStatus => (g.entered > 0 ? "CONFIRMED" : g.rsvp_status);
@@ -662,8 +663,8 @@ export interface RsvpSummary {
   late_attempts: { guest_id: string; first_name: string; tap: LateTap; at: string }[];
   /** Q25: filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o sin cupo). */
   without_pass: { guest_id: string; first_name: string; party_size: number; has_phone: boolean }[];
-  /** Pases que dicen otra mesa. Reenviarlos es opcional. */
-  outdated_passes: { guest_id: string; first_name: string; pass_table: number | null; table_number: number }[];
+  /** Pases que dicen otra mesa u otra cantidad. Reenviarlos es opcional. */
+  outdated_passes: { guest_id: string; first_name: string; pass_table: number | null; table_number: number | null; pass_party_size?: number; party_size?: number }[];
   /** Fase 4: lo que registró la puerta (Operativo §2.5). */
   arrivals: { people: number; latest: Arrival[]; over_party: Arrival[] };
 }
