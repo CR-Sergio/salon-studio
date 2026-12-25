@@ -18,6 +18,11 @@ const FIELDS = [
   ["app_secret", "App Secret"], ["verify_token", "Verify token"],
 ] as const;
 
+function channelState({ enabled, last_test_ok }: Channel) {
+  if (last_test_ok !== false) return enabled ? "Activo" : "Sin probar";
+  return enabled ? "Activo · la última prueba falló" : "Apagado · la prueba falló";
+}
+
 function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boolean }) {
   const card = useRef<HTMLElement>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -72,7 +77,7 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
           <span className="font-semibold">{c.provider === "META_CLOUD" ? "Meta Cloud API" : "Simulador"}</span>
           <span className="text-on-surface-variant">{c.credentials_hint}</span>
           <span className={`rounded-full px-2 py-0.5 text-label ${c.enabled ? "bg-success-bg text-success" : "bg-gold-soft text-gold-ink"}`}>
-            {c.enabled ? "Activo" : "Sin probar"}
+            {channelState(c)}
           </span>
           {c.provider === "META_CLOUD" && (
             <>
@@ -80,6 +85,11 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
               <button type="button" disabled={busy} onClick={() => run(() => api(`/platform/tenants/${tenant.id}/whatsapp/${c.id}/test`, { method: "POST" }))}
                 className="ml-auto rounded-control bg-gold px-3 py-1.5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">Probar conexión</button>
             </>
+          )}
+          {c.last_test_ok === false && (
+            <p className="w-full text-label text-error">
+              {c.enabled ? "El número sigue atendiendo. Si los mensajes no llegan, revisa las credenciales." : "No se reciben ni se mandan mensajes por este número."}
+            </p>
           )}
         </div>
       ))}
@@ -91,7 +101,7 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
               <input name={name} required type={name === "phone_number_id" || name === "waba_id" ? "text" : "password"} className={inputCls} />
             </label>
           ))}
-          <p className="text-label text-on-surface-variant md:col-span-2">Se guardan cifradas; después solo se ven los últimos 4 caracteres. El número se activa al pasar la prueba.</p>
+          <p className="text-label text-on-surface-variant md:col-span-2">Se guardan cifradas; después solo se ven los últimos 4 caracteres. Al guardarlas, el número deja de atender mensajes hasta que pase la prueba.</p>
           <button disabled={busy} className="h-touch rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-60 md:col-span-2">Guardar credenciales</button>
         </form>
       )}

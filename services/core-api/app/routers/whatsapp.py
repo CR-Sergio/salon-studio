@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -317,6 +317,8 @@ def simulator_status(user: User = Depends(crm_user)):
 
 # ---------- panel del dueño de la plataforma ----------
 class MetaCredentials(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     phone_number_id: str = Field(pattern=r"^\d{5,30}$")
     waba_id: str = Field(pattern=r"^\d{5,30}$")
     access_token: str = Field(min_length=20, max_length=1000)
@@ -371,7 +373,7 @@ def test_channel(tenant_id: uuid.UUID, channel_id: uuid.UUID, _: User = Depends(
     result = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     channel.last_test_at, channel.last_test_ok = clock.now_utc(), r.status_code == 200 and bool(result.get("ok"))
     channel.last_test_detail = str(result.get("detail", "Sin respuesta del broker"))[:300]
-    channel.enabled = channel.last_test_ok  # no se activa sin una prueba exitosa (como PROVIDER_NOT_TESTED)
+    channel.enabled = channel.enabled or channel.last_test_ok  # activar exige una prueba exitosa; fallar otra no apaga
     db.commit()
     return _channel_out(channel)
 
