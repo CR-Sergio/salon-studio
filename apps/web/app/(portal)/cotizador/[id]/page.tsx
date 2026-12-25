@@ -223,10 +223,10 @@ export default function QuotationPage() {
   }
 
   const chip = (icon: string, label: string, value: React.ReactNode) => (
-    <div className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-2">
+    <div className="flex min-w-0 items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-2">
       <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>{icon}</span>
       <span className="text-on-surface-variant">{label}:</span>
-      <span className="font-semibold">{value}</span>
+      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{value}</span>
     </div>
   );
 
@@ -235,7 +235,7 @@ export default function QuotationPage() {
       {/* Encabezado */}
       <section className="rounded-card border border-outline bg-surface p-4 shadow-card md:p-6" aria-label="Datos de la cotización">
         <div className="flex flex-wrap items-start justify-between gap-6">
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="rounded-full bg-gold-soft px-3 py-1 text-label uppercase tracking-wider text-gold-ink">{QUOTATION_STATUS_LABEL[q.status]}</span>
               <span className="text-on-surface-variant">Última actualización: {dateTime(q.updated_at)}</span>
@@ -245,7 +245,7 @@ export default function QuotationPage() {
               {chip("favorite", "Cliente", lead ? <Link href={`/crm/${lead.id}`} className="hover:text-gold hover:underline">{leadName(lead)}</Link> : "…")}
               {lead?.event_type && chip("celebration", "Tipo", EVENT_TYPE_LABEL[lead.event_type])}
             </div>
-            <fieldset disabled={!editable} className="flex flex-wrap gap-3">
+            <fieldset disabled={!editable} className="flex min-w-0 flex-wrap gap-3">
               <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
                 <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>event</span>
                 <span className="text-on-surface-variant">Fecha:</span>
@@ -279,7 +279,7 @@ export default function QuotationPage() {
               <span className="material-symbols-outlined" aria-hidden>download</span>Descargar PDF
             </button>
             {(q.status === "SENT" || q.status === "ACCEPTED") && (!q.event_status || q.event_status === "CONFIRMED") && (
-              <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea (B04)"
+              <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea"
                 onClick={sendByWhatsApp}
                 className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-surface hover:opacity-90">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp

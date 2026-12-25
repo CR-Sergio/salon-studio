@@ -128,7 +128,7 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/60 px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
-          <div>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-card">
               {leadName}
               {conv?.mode && <span className="whitespace-nowrap rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}

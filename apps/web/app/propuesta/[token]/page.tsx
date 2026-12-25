@@ -102,7 +102,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
               </span>
             )}
           </div>
-          <h1 className="mt-3 font-display text-[26px] leading-8">Propuesta para {p.client}</h1>
+          <h1 className="mt-3 font-display text-[26px] leading-8 [overflow-wrap:anywhere]">Propuesta para {p.client}</h1>
           <p className="mt-2 text-on-surface-variant">{subtitle}</p>
           <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-outline/60 pt-4">
             {facts.map(([icon, label, value]) => (

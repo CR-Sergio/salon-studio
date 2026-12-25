@@ -287,7 +287,7 @@ def manual_rsvp(event_id: uuid.UUID, guest_id: uuid.UUID, body: ManualRsvpIn, us
     if out.kind == "REFUSED":
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": out.reason, "message": out.messages[0]["text"]})
     verb = "Confirmó" if body.action == "CONFIRM" else "Declinó"
-    _log(db, event, user, f"{verb} a mano a {guest.first_name} ({guest.party_size} {'pase' if guest.party_size == 1 else 'pases'}) en B03")
+    _log(db, event, user, f"{verb} a mano a {guest.first_name} ({guest.party_size} {'pase' if guest.party_size == 1 else 'pases'}) desde la lista de invitados")
     table = table_number(db, guest)  # la que se dibujó, todavía con la fila tomada
     db.commit()  # antes del broker: authorize-send toma la fila del invitado (FOR SHARE)
     not_sent = None

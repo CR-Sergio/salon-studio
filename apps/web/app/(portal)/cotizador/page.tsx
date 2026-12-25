@@ -75,7 +75,7 @@ export default function QuotationsPage() {
               {quotes.map((q) => (
                 <tr key={q.id} className="border-t border-outline/60 hover:bg-surface-low">
                   <td className="px-4 py-3"><Link href={`/cotizador/${q.id}`} className="font-bold text-gold hover:underline">{q.quote_number}</Link></td>
-                  <td className="px-4 py-3">{name(q.lead_id)}</td>
+                  <td className="min-w-48 whitespace-normal px-4 py-3 [overflow-wrap:anywhere]">{name(q.lead_id)}</td>
                   <td className="px-4 py-3">{q.event_date ? shortDate(q.event_date) : "—"}</td>
                   <td className="px-4 py-3">{QUOTATION_STATUS_LABEL[q.status]}</td>
                   <td className="px-4 py-3">{q.valid_until ? shortDate(q.valid_until) : "—"}</td>

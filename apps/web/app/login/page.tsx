@@ -1,22 +1,32 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
-import { api, session, type User } from "@/lib/api";
+import { api, EXPIRED_KEY, session, type User } from "@/lib/api";
 
 // Sin mockup de Stitch: se arma con los tokens de docs/IDENTIDAD_VISUAL.md
+const EXPIRED_NOTICE: Record<string, string> = {
+  expired: "Tu sesión venció. Entra de nuevo para continuar.",
+  unsaved: "Tu sesión venció y lo último no se guardó. Entra de nuevo y vuelve a capturarlo.",
+};
+
 export default function LoginPage() {
   const router = useRouter();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mfaToken, setMfaToken] = useState<string | null>(null); // DEC 12/11/2026: segundo paso (TOTP)
 
+  const [expired, setExpired] = useState("");
+  useEffect(() => setExpired(EXPIRED_NOTICE[sessionStorage.getItem(EXPIRED_KEY) ?? ""] ?? ""), []);
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setBusy(true);
     setError("");
+    setExpired("");
+    sessionStorage.removeItem(EXPIRED_KEY);
     try {
       // la sesión llega como cookie httpOnly (DEC 12/11/2026); el token del cuerpo no se guarda
       type LoginOut = { mfa_required: boolean; mfa_token: string | null };
@@ -71,6 +81,7 @@ export default function LoginPage() {
               {mfaToken ? "Escribe el código de tu app de autenticación o uno de tus códigos de respaldo." : "Entra con el correo de tu salón."}
             </p>
           </div>
+          {expired && <p role="status" className="rounded-control bg-gold-soft px-3 py-2 text-gold-ink">{expired}</p>}
           {mfaToken ? (
             <label className="block space-y-1.5">
               <span className="text-label text-on-surface-variant">Código de verificación</span>
