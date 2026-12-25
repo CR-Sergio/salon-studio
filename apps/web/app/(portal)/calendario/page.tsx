@@ -15,7 +15,8 @@ type Entry = {
   deposit_required?: string | null; deposit_percentage?: string; expires_at?: string; executive?: string | null;
 };
 type Loc = { id: string; name: string; banquet_capacity: number | null; cocktail_capacity: number | null; entries: Entry[] };
-type Calendar = { month: string; today: string; hold_hours: number; locations: Loc[] };
+type Calendar = { month: string; today: string; hold_hours: number; locations: Loc[]; unassigned: Entry[] };
+const NO_LOCATION = "sin-recinto";
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -36,8 +37,8 @@ const longDate = (date: string) => {
 };
 const hoursLeft = (expires: string) => Math.max(0, Math.ceil((new Date(expires).getTime() - Date.now()) / 3_600_000));
 
-function Chip({ e, onClick }: { e: Entry; onClick: () => void }) {
-  const label = e.kind === "APPOINTMENT" ? `Cita ${e.time}` : e.kind === "EVENT" ? e.title : e.lead_name;
+function Chip({ e, place, onClick }: { e: Entry; place?: string; onClick: () => void }) {
+  const label = e.kind === "APPOINTMENT" ? [`Cita ${e.time}`, place].filter(Boolean).join(" · ") : e.kind === "EVENT" ? e.title : e.lead_name;
   const style = e.status === "CANCELLED" ? "border border-error/40 bg-surface text-error line-through" : e.kind === "EVENT" ? "bg-navy text-white" : e.kind === "HOLD" ? "bg-gold-soft text-gold-ink" : "border border-outline bg-surface text-on-surface";
   return (
     <button type="button" onClick={onClick} title={e.status === "CANCELLED" ? `Cancelado: ${label}` : (label ?? "")}
@@ -76,11 +77,14 @@ export default function CalendarPage() {
 
   const [y, m] = month.split("-").map(Number);
   const days = new Date(y, m, 0).getDate();
+  // las citas sin recinto van en su propio renglón, que solo existe cuando hay alguna
+  const rows = useMemo<Loc[]>(() => !data ? [] : data.unassigned.length === 0 ? data.locations
+    : [...data.locations, { id: NO_LOCATION, name: "Sin recinto", banquet_capacity: null, cocktail_capacity: null, entries: data.unassigned }], [data]);
   const byDay = useMemo(() => {
     const map: Record<string, { loc: Loc; e: Entry }[]> = {};
-    data?.locations.forEach((loc) => loc.entries.forEach((e) => (map[e.date] ??= []).push({ loc, e })));
+    rows.forEach((loc) => loc.entries.forEach((e) => (map[e.date] ??= []).push({ loc, e })));
     return map;
-  }, [data]);
+  }, [rows]);
 
   // A04 sin cotización (MrM 14/11/2026): "Cotizar" abre A06 con el lead, la fecha y el recinto del apartado
   async function quote(hold: Entry, locationId: string) {
@@ -144,7 +148,7 @@ export default function CalendarPage() {
         </header>
         {legend}
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
-        {!data ? <p className="text-on-surface-variant">Cargando…</p> : data.locations.length === 0 ? (
+        {!data ? <p className="text-on-surface-variant">Cargando…</p> : rows.length === 0 ? (
           <p className="rounded-card border border-outline bg-surface p-6 text-on-surface-variant">Registra tus recintos para ver su disponibilidad.</p>
         ) : view === "salones" ? (
           <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
@@ -164,7 +168,7 @@ export default function CalendarPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.locations.map((loc) => (
+                {rows.map((loc) => (
                   <tr key={loc.id} className="border-t border-outline">
                     <th scope="row" className="sticky left-0 z-10 bg-surface px-4 py-4 text-left align-top font-normal">
                       <p className="text-card text-on-surface">{loc.name}</p>
@@ -203,7 +207,7 @@ export default function CalendarPage() {
                     <button type="button" onClick={() => pick(date)} aria-label={longDate(date)}
                       className={`mb-1 rounded-full px-2 text-label ${date === data.today ? "bg-navy text-white" : "text-on-surface-variant"}`}>{i + 1}</button>
                     <div className="flex flex-col gap-1">
-                      {(byDay[date] ?? []).map(({ loc, e }) => <Chip key={e.id} e={{ ...e, title: `${loc.name} · ${e.title ?? e.lead_name}` }} onClick={() => pick(date)} />)}
+                      {(byDay[date] ?? []).map(({ loc, e }) => <Chip key={e.id} e={{ ...e, title: `${loc.name} · ${e.title ?? e.lead_name}` }} place={loc.id === NO_LOCATION ? loc.name : undefined} onClick={() => pick(date)} />)}
                     </div>
                   </div>
                 );
@@ -226,8 +230,10 @@ export default function CalendarPage() {
               <span className="material-symbols-outlined" aria-hidden>close</span>
             </button>
           </div>
-          {data.locations.map((loc) => {
+          {rows.map((loc) => {
             const entries = loc.entries.filter((e) => e.date === selected);
+            const unassigned = loc.id === NO_LOCATION; // no es un salón: ni "Disponible" ni se muestra vacío
+            if (unassigned && entries.length === 0) return null;
             const hold = entries.find((e) => e.kind === "HOLD");
             const event = entries.find((e) => e.kind === "EVENT" && e.status !== "CANCELLED");
             const status = event ? [event.status === "CLOSED" ? "Cerrado" : "Confirmado", "bg-navy text-white"] : hold ? ["Apartado tentativo", "bg-gold-soft text-gold-ink"] : ["Disponible", "bg-success-bg text-success"];
@@ -239,7 +245,7 @@ export default function CalendarPage() {
                     <h3 className="text-card text-on-surface">{loc.name}</h3>
                     {loc.banquet_capacity && <p className="text-on-surface-variant">Capacidad: {loc.banquet_capacity} pax</p>}
                   </div>
-                  <span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${status[1]}`}>{status[0]}</span>
+                  {!unassigned && <span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${status[1]}`}>{status[0]}</span>}
                 </div>
                 {main && (
                   <div className="space-y-3 border-t border-outline pt-3">
