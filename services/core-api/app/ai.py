@@ -13,13 +13,15 @@ import json
 import os
 import time
 import uuid
+from datetime import timedelta
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app import modules
+from app import clock, modules
 from app.models import AiJob, AiJobKind, AiJobStatus, AiProvider, AiProviderConfig, AiSettings, Tenant
 
 INTERNAL_SECRET = os.environ.get("INTERNAL_SECRET", "")
@@ -144,4 +146,16 @@ def submit(db: Session, kind: AiJobKind, payload: dict, tenant_id: uuid.UUID | N
         raise
     except Exception:  # Redis caído: el trabajo queda registrado como fallido, nada se pierde en silencio
         job.status, job.error = AiJobStatus.FAILED, "La cola de IA no está disponible"
+    return job
+
+
+def expire(db: Session, ref_id: uuid.UUID, *kinds: AiJobKind) -> AiJob | None:
+    """Da por fallido el trabajo de `ref_id` que sigue sin resultado pasada su vigencia, y lo devuelve.
+    Toma el mismo candado que el resultado: si este llegó antes no vence nada, y si llega después recibe 409."""
+    now = clock.now_utc()
+    job = db.scalar(select(AiJob).where(AiJob.ref_id == ref_id, AiJob.kind.in_(kinds),
+                                        AiJob.status.in_([AiJobStatus.QUEUED, AiJobStatus.RUNNING]),
+                                        AiJob.created_at < now - timedelta(seconds=JOB_TTL_SECONDS)).with_for_update())
+    if job is not None:
+        job.status, job.error, job.finished_at = AiJobStatus.FAILED, "La IA no respondió a tiempo", now
     return job
