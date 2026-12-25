@@ -24,10 +24,12 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
 }) {
   const router = useRouter();
   const [quotes, setQuotes] = useState<QuotationSummary[]>([]);
+  const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
-  useEffect(() => {
-    api<QuotationSummary[]>(`/quotations?lead_id=${leadId}`).then(setQuotes).catch(() => {});
+  const load = useCallback(() => {
+    api<QuotationSummary[]>(`/quotations?lead_id=${leadId}`).then((x) => (setQuotes(x), setFailed(false))).catch(() => setFailed(true));
   }, [leadId]);
+  useEffect(load, [load]);
 
   async function create() {
     if (inFlight.current) return;
@@ -47,6 +49,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
         <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Cotizaciones vinculadas</h2>
         {!readOnly && <button type="button" onClick={create} className="whitespace-nowrap font-semibold text-gold hover:underline">+ Nueva cotización</button>}
       </div>
+      {failed && <LoadFailed message="No se pudieron cargar las cotizaciones." onRetry={load} />}
       <ul className="mt-3 space-y-2">
         {quotes.map((q) => (
           <li key={q.id} className="flex items-center justify-between gap-3 rounded-control border border-outline/70 bg-surface-low p-3">
@@ -72,7 +75,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
             <span className="whitespace-nowrap font-bold">{cents(q.total)}</span>
           </li>
         ))}
-        {quotes.length === 0 && <li className="text-on-surface-variant">Sin cotizaciones todavía.</li>}
+        {!failed && quotes.length === 0 && <li className="text-on-surface-variant">Sin cotizaciones todavía.</li>}
       </ul>
     </section>
   );

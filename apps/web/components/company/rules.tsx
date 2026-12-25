@@ -3,7 +3,7 @@
 // Las mismas reglas que edita el salón en /reglas (SRS §4 BUSINESS_RULES · Operativo §3.1), por empresa.
 import { useState } from "react";
 import { inputCls } from "@/components/LeadForm";
-import { Tiers } from "@/components/Tiers";
+import { Tiers, whole } from "@/components/Tiers";
 import { CATEGORY_LABEL, type BusinessRules, type CatalogCategory } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { paymentsSum } from "@/lib/rules-merge";
@@ -18,8 +18,8 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
   const pct = (k: keyof BusinessRules, label: string, hint?: string) => (
     <Field label={label} hint={hint} setting={`rules.${k}`} type="number" min={0} max={100} step="0.01" suffix="%" value={r[k] as string} onChange={(v) => up(k, v)} />
   );
-  const whole = (k: keyof BusinessRules, label: string, suffix: string) => (
-    <Field label={label} setting={`rules.${k}`} type="number" min={0} suffix={suffix} value={r[k] as number} onChange={(v) => up(k, (v === "" ? "" : Number(v)) as number)} />
+  const count = (k: keyof BusinessRules, label: string, suffix: string) => (
+    <Field label={label} setting={`rules.${k}`} type="number" min={0} suffix={suffix} value={r[k] as number} onChange={(v) => up(k, whole(v))} />
   );
   // Cambiar anticipo o 2.º pago acomoda la liquidación para que siempre sumen 100
   const share = (k: "deposit_percentage" | "second_payment_percentage", v: string) =>
@@ -42,15 +42,15 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
             {share_("deposit_percentage", "Anticipo", "Se paga al aceptar.")}
             <span className="hidden sm:block" />
             {share_("second_payment_percentage", "Segundo pago", "La liquidación se ajusta sola.")}
-            {whole("second_payment_days_before", "Vence antes del evento", "días")}
+            {count("second_payment_days_before", "Vence antes del evento", "días")}
             {pct("final_payment_percentage", "Liquidación")}
-            {whole("final_payment_days_before", "Vence antes del evento", "días")}
+            {count("final_payment_days_before", "Vence antes del evento", "días")}
           </div>
         </Card>
         <Card title="Plazos de la cotización">
           <div className="grid gap-4 sm:grid-cols-2">
-            {whole("tentative_hold_hours", "Apartar la fecha sin anticipo", "horas")}
-            {whole("quote_validity_days", "Vigencia de la cotización", "días")}
+            {count("tentative_hold_hours", "Apartar la fecha sin anticipo", "horas")}
+            {count("quote_validity_days", "Vigencia de la cotización", "días")}
           </div>
         </Card>
       </div>
@@ -61,7 +61,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
     return (
       <Card title="Reembolso por anticipación" note="Se usa el primer renglón que se cumple." setting="rules.cancellation_policy_json">
         <Tiers rows={r.cancellation_policy_json.map((t) => [t.min_days_before, t.refund_percentage])} labels={["Desde (días antes)", "Reembolso (%)"]}
-          onChange={(rows) => up("cancellation_policy_json", rows.map(([a, b]) => ({ min_days_before: Number(a), refund_percentage: b })))} blank={[0, 0]} />
+          onChange={(rows) => up("cancellation_policy_json", rows.map(([a, b]) => ({ min_days_before: whole(a), refund_percentage: b })))} blank={[0, 0]} />
       </Card>
     );
 
@@ -77,7 +77,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
         </Card>
         <Card title="Descuentos por volumen" note="Se aplica el renglón más alto que se alcance." setting="rules.volume_discount_tiers">
           <Tiers rows={r.volume_discount_tiers.map((t) => [t.min_guests, t.discount_percentage])} labels={["Desde (invitados)", "Descuento (%)"]}
-            onChange={(rows) => up("volume_discount_tiers", rows.map(([a, b]) => ({ min_guests: Number(a), discount_percentage: b })))} blank={[1, 0]} />
+            onChange={(rows) => up("volume_discount_tiers", rows.map(([a, b]) => ({ min_guests: whole(a), discount_percentage: b })))} blank={[1, 0]} />
         </Card>
         <Card title="El descuento se aplica a" setting="rules.volume_discount_categories">
           <div className="grid gap-2 sm:grid-cols-2">

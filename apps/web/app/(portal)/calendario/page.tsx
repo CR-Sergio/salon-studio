@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, EVENT_TYPE_LABEL, type EventStatus, type EventType } from "@/lib/api";
+import { api, EVENT_TYPE_LABEL, type EventStatus, type EventType, type QuotationStatus } from "@/lib/api";
 import { cents, localToday } from "@/lib/format";
 
 // Mockup A04 · Calendario (PLAN_FASE3 §8, Sprint 9). Datos del documento: eventos confirmados, apartados de 48 h y
 // citas. Sin "Bloqueado / Mantenimiento" ni "Extender 24 h": no están en los documentos (registrado en DECISIONES).
 type Entry = {
   kind: "EVENT" | "HOLD" | "APPOINTMENT"; id: string; status?: EventStatus; date: string; title?: string; time?: string; lead_id: string; lead_name: string;
-  event_type?: EventType | null; guests?: number | null; quotation_id?: string | null; total?: string | null; paid?: string;
+  event_type?: EventType | null; guests?: number | null; quotation_id?: string | null; quotation_status?: QuotationStatus | null; total?: string | null; paid?: string;
   deposit_required?: string | null; deposit_percentage?: string; expires_at?: string; executive?: string | null;
 };
 type Loc = { id: string; name: string; banquet_capacity: number | null; cocktail_capacity: number | null; entries: Entry[] };
@@ -72,6 +72,7 @@ export default function CalendarPage() {
   const request = useRef(0); // al pasar meses rápido, la respuesta de un mes anterior puede llegar al final
   const load = useCallback(() => {
     const mine = ++request.current;
+    setError("");
     api<Calendar>(`/calendar?month=${month}`).then((d) => mine === request.current && setData(d)).catch((e) => mine === request.current && setError(e.message));
   }, [month]);
   useEffect(load, [load]);
@@ -152,7 +153,10 @@ export default function CalendarPage() {
         </header>
         {legend}
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
-        {!data ? <p className="text-on-surface-variant">Cargando…</p> : rows.length === 0 ? (
+        {!data ? (error
+          ? <button type="button" onClick={load} className="rounded-control border border-outline bg-surface px-4 py-2 font-semibold hover:bg-surface-low">Reintentar</button>
+          : <p className="text-on-surface-variant">Cargando…</p>
+        ) : rows.length === 0 ? (
           <p className="rounded-card border border-outline bg-surface p-6 text-on-surface-variant">Registra tus recintos para ver su disponibilidad.</p>
         ) : view === "salones" ? (
           <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
@@ -287,9 +291,13 @@ export default function CalendarPage() {
                           </div>
                         </div>
                         {hold.quotation_id && Number(hold.total ?? 0) > 0 && (
-                          <Link href={`/cotizador/${hold.quotation_id}`} className="flex h-touch items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">
-                            <span className="material-symbols-outlined" aria-hidden>task_alt</span>Registrar anticipo y confirmar
-                          </Link>
+                          <>
+                            {hold.quotation_status !== "ACCEPTED" && <p className="text-on-surface-variant">El anticipo se registra cuando el cliente acepta la propuesta.</p>}
+                            <Link href={`/cotizador/${hold.quotation_id}`} className="flex h-touch items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">
+                              <span className="material-symbols-outlined" aria-hidden>task_alt</span>
+                              {hold.quotation_status === "ACCEPTED" ? "Registrar anticipo y confirmar" : "Abrir la cotización"}
+                            </Link>
+                          </>
                         )}
                         <button type="button" onClick={() => release(hold)} className="flex h-touch w-full items-center justify-center gap-2 rounded-control border border-error/40 font-semibold text-error hover:bg-error-bg">
                           <span className="material-symbols-outlined" aria-hidden>cancel</span>Liberar fecha

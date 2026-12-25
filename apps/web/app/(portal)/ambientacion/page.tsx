@@ -62,6 +62,8 @@ function Ambiance() {
   const [notice, setNotice] = useState("");
   const [applying, setApplying] = useState(false);
   const [sending, setSending] = useState(false);
+  const [generating, setGenerating] = useState(false); // desde el clic hasta la última consulta, se vea o no el render
+  const inFlight = useRef(false);
   const [ask, confirmDialog] = useConfirm();
   const preloaded = useRef(false);
 
@@ -139,7 +141,9 @@ function Ambiance() {
   }, []);
 
   async function generate(level: "PREVIEW" | "HIGH") {
-    if (!photo) return;
+    if (!photo || inFlight.current) return;
+    inFlight.current = true;
+    setGenerating(true);
     setNotice("");
     const name = ids.map((id) => catalog.find((c) => c.id === id)?.item_name).filter(Boolean).join(" · ");
     try {
@@ -151,6 +155,9 @@ function Ambiance() {
       await poll(r, photo, name);
     } catch (e) {
       setNotice((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setGenerating(false);
     }
   }
 
@@ -313,11 +320,11 @@ function Ambiance() {
                   <p className="text-on-surface-variant">Elige los insumos y la luz, y genera la vista previa.</p>
                 )}
               </div>
-              <button type="button" onClick={() => generate("PREVIEW")} disabled={!photo || !ids.length || !!running}
+              <button type="button" onClick={() => generate("PREVIEW")} disabled={!photo || !ids.length || generating}
                 className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
                 <span className="material-symbols-outlined" aria-hidden>bolt</span>Vista previa rápida
               </button>
-              <button type="button" onClick={() => generate("HIGH")} disabled={!photo || !ids.length || !!running}
+              <button type="button" onClick={() => generate("HIGH")} disabled={!photo || !ids.length || generating}
                 className="flex h-12 items-center gap-2 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
                 <span className="material-symbols-outlined" aria-hidden>auto_awesome</span>Generar render en alta calidad
               </button>

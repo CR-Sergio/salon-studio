@@ -81,6 +81,7 @@ def month_calendar(month: str = Query(pattern=r"^\d{4}-\d{2}$"), user: User = De
             "kind": "HOLD", "id": str(hold.id), "date": hold.hold_date.isoformat(), "expires_at": hold.expires_at.isoformat(),
             "lead_id": str(lead.id), "lead_name": _lead_name(lead), "event_type": lead.event_type.value if lead.event_type else None,
             "guests": q.guest_count if q else None, "quotation_id": str(q.id) if q else None, "total": str(q.total) if q else None,
+            "quotation_status": q.status.value if q else None,
             "deposit_required": str(deposit) if deposit is not None else None, "deposit_percentage": str(percentage),
             "executive": names.get(lead.assigned_user_id)})
     for appt, lead in appts:
