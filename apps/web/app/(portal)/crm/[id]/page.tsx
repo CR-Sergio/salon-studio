@@ -195,7 +195,7 @@ export default function LeadPage() {
               Archivar
             </button>
           )}
-          {confirmed && isAdmin && <ResendHostAccess leadId={lead.id} onNotice={setNotice} />}
+          {confirmed && isAdmin && <HostAccess lead={lead} ask={ask} onNotice={setNotice} onChanged={refresh} />}
           {event && (
             <Link href={`/eventos/${event.id}/cierre`} className={`flex h-11 items-center gap-2 rounded-control px-5 font-semibold hover:underline ${EVENT_STATUS_CLS[event.status]}`}>
               <span className="material-symbols-outlined" aria-hidden>{EVENT_ICON[event.status]}</span>
@@ -517,20 +517,65 @@ function SamePerson({ lead, ask, onDone }: { lead: Lead; ask: ReturnType<typeof 
   );
 }
 
-// P-43 · "Reenviar acceso" (solo ADMIN, lead ganado): enlace nuevo de un solo uso; el anterior deja de servir.
-// Si no sale por WhatsApp, el enlace queda aquí para copiarlo.
-function ResendHostAccess({ leadId, onNotice }: { leadId: string; onNotice: (m: string) => void }) {
+type HostReset = { account_id: string; account_email: string; email: string; phone: string | null; others: { id: string; name: string }[] };
+
+function resetMessage(r: HostReset): string {
+  const others = r.others.map((o) => o.name).join(", ");
+  const changed = r.account_email !== r.email;
+  return [
+    r.phone ? `El enlace para crear una contraseña nueva va por WhatsApp al ${r.phone}.` : "La ficha no tiene teléfono: vas a copiar el enlace para compartirlo.",
+    `El cliente entra con el correo ${r.email}.`,
+    changed && others
+      ? `Este evento sale de la cuenta ${r.account_email}, que se queda con: ${others}.`
+      : `La cuenta ${r.account_email} se cierra en todos sus dispositivos y su contraseña deja de servir.`,
+    !changed && others && `Con esta cuenta también se abre el evento de: ${others}.`,
+    "Revisa que el teléfono y el correo sean del cliente. Si no, cancela y corrígelos en «Editar datos».",
+  ].filter(Boolean).join("\n\n");
+}
+
+// P-43 · acceso del anfitrión (solo ADMIN, lead ganado). Antes de activar su cuenta: "Reenviar acceso". Después: "Restablecer acceso" (#140),
+// que cierra la cuenta anterior. Si no sale por WhatsApp, el enlace queda aquí para copiarlo.
+function HostAccess({ lead, ask, onNotice, onChanged }: { lead: Lead; ask: ReturnType<typeof useConfirm>[0]; onNotice: (m: string) => void; onChanged: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reset, setReset] = useState<HostReset | null>(null);
+  const path = `/leads/${lead.id}/host-access`;
+  useEffect(() => {
+    api<{ reset: HostReset | null }>(`${path}/reset`).then((r) => setReset(r.reset)).catch(() => {});
+  }, [path, lead]);
+
   async function resend() {
     setBusy(true);
     try {
-      const r = await api<{ sent: boolean; url: string | null }>(`/leads/${leadId}/host-access/resend`, { method: "POST" });
+      const r = await api<{ sent: boolean; url: string | null }>(`${path}/resend`, { method: "POST" });
       setUrl(r.url);
       onNotice(r.sent ? "Se mandó un acceso nuevo por WhatsApp; el anterior ya no sirve." : "No salió por WhatsApp: copia el enlace y compártelo.");
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "No se pudo reenviar el acceso");
+      onChanged(); // si acaba de activar su cuenta, aparece «Restablecer acceso»
     }
+    setBusy(false);
+  }
+
+  async function restore(seen: HostReset) {
+    if (!(await ask({ title: "Restablecer acceso", message: resetMessage(seen), confirmLabel: "Restablecer y mandar" }))) return;
+    setBusy(true);
+    try {
+      const { account_id, email, phone } = seen;
+      const r = await api<{ sent: boolean; url: string | null; outcome: "LINK" | "LINKED" | "CONFIRM" }>(`${path}/reset`, {
+        method: "POST", body: JSON.stringify({ account_id, email, phone }),
+      });
+      setUrl(r.url);
+      onNotice(
+        r.outcome === "CONFIRM" ? "Se quitó el acceso anterior. El correo ya es de otro cliente: confirma abajo que es la misma persona o corrígelo."
+          : !r.sent ? "Se quitó el acceso anterior. El mensaje no salió por WhatsApp: copia el enlace y compártelo."
+            : r.outcome === "LINK" ? `Se mandó el enlace nuevo al ${phone}. El acceso anterior ya no sirve.`
+              : `Se quitó el acceso anterior. El evento quedó en la cuenta ${email}, que ya tiene contraseña, y se le avisó por WhatsApp.`,
+      );
+    } catch (e) {
+      onNotice(e instanceof Error ? e.message : "No se pudo restablecer el acceso");
+    }
+    onChanged();
     setBusy(false);
   }
   return (
@@ -541,9 +586,9 @@ function ResendHostAccess({ leadId, onNotice }: { leadId: string; onNotice: (m: 
           <span className="material-symbols-outlined" aria-hidden>content_copy</span>Copiar enlace
         </button>
       )}
-      <button type="button" disabled={busy} onClick={resend}
+      <button type="button" disabled={busy} onClick={() => (reset ? restore(reset) : resend())}
         className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:opacity-50">
-        <span className="material-symbols-outlined" aria-hidden>key</span>Reenviar acceso
+        <span className="material-symbols-outlined" aria-hidden>key</span>{reset ? "Restablecer acceso" : "Reenviar acceso"}
       </button>
     </div>
   );

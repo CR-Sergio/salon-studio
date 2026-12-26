@@ -41,6 +41,24 @@ def account_to_confirm(db: Session, lead: Lead) -> User | None:
     return None if db.scalar(known.where(same).limit(1)) else account
 
 
+def _lock_accounts(db: Session, email: str, host: User | None) -> User | None:
+    """Toma el correo, la cuenta del lead y la que ya usa ese correo. Devuelve esta última."""
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
+    locked: dict = {}
+    while True:
+        existing = db.scalar(select(User).where(User.email == email))
+        pending = {u.id: u for u in (host, existing) if u and u.id not in locked}
+        if not pending:
+            return existing
+        for _, user in sorted(pending.items()):  # siempre en el mismo orden
+            lock_host(db, user)
+        locked |= pending  # mientras se esperaba, a la cuenta pudieron corregirle el correo: se busca otra vez
+
+
+def _full_name(lead: Lead) -> str:
+    return " ".join(filter(None, [lead.first_name, lead.last_name]))[:200]
+
+
 def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None = None) -> str | None:
     """Crea el HOST y su invitación (sin commit). Devuelve la URL de acceso, o None si no hay a quién avisar.
     Correo ya de un HOST del mismo salón (cliente que repite, DEC 21/12/2026): el lead se liga a esa cuenta si tiene el mismo teléfono
@@ -48,16 +66,7 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
     Correo de un empleado o de otro salón: queda una nota en la bitácora del lead y se pide otro correo."""
     host = host_of(db, lead)
     email = (lead.email or placeholder_email(lead)).lower()
-    db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))  # dos leads a la vez con el mismo correo nuevo
-    locked: dict = {}
-    while True:
-        existing = db.scalar(select(User).where(User.email == email))
-        pending = {u.id: u for u in (host, existing) if u and u.id not in locked}
-        if not pending:
-            break
-        for _, user in sorted(pending.items()):  # siempre en el mismo orden
-            lock_host(db, user)
-        locked |= pending  # mientras se esperaba, a la cuenta pudieron corregirle el correo: se busca otra vez
+    existing = _lock_accounts(db, email, host)
     confirm = account_to_confirm(db, lead)
     own = bool(host) and owns_host_account(db, lead, host)
     # canceló y volvió a contratar (P-42): entra con la cuenta que ya activó, aunque su correo no esté en el lead. Un lead ligado
@@ -76,7 +85,7 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
         db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == host.id))
     if existing is None:
         user = User(tenant_id=lead.tenant_id, email=email, role=UserRole.HOST,
-                    full_name=" ".join(filter(None, [lead.first_name, lead.last_name]))[:200],
+                    full_name=_full_name(lead),
                     password_hash=hash_password(secrets.token_urlsafe(32)))  # inusable hasta que la defina con el enlace
         db.add(user)
         db.flush()
@@ -108,6 +117,44 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
     log(db, lead, None, "HOST", "El correo del lead ya pertenece a otro usuario: no se creó el acceso del anfitrión; "
                                 "pide otro correo al cliente")
     return None
+
+
+def resettable_account(db: Session, lead: Lead) -> User | None:
+    """La cuenta que «Restablecer acceso» cierra desde esta ficha (#140): ya activada y de este lead, no una a la que solo está ligado (#49)."""
+    host = host_of(db, lead)
+    return host if host and host.session_version and owns_host_account(db, lead, host) else None
+
+
+def reset_email(lead: Lead, account: User) -> str:
+    """Con qué correo entrará el cliente: el de la ficha o, si no lo tiene, el que escribió al activar."""
+    return (lead.email or account.email).lower()
+
+
+def leads_sharing(db: Session, lead: Lead, account: User) -> list[Lead]:
+    return list(db.scalars(select(Lead).where(Lead.id != lead.id, Lead.id.in_(
+        select(HostInvite.lead_id).where(HostInvite.user_id == account.id))).order_by(Lead.created_at)))
+
+
+def reset_host_access(db: Session, lead: Lead, account: User) -> str | None:
+    """#140 (sin commit): cierra el acceso anterior y devuelve la URL del nuevo; None si falta confirmar que el correo corregido es suyo (#76).
+    Si a la ficha le corrigieron el correo, la cuenta era de otra persona: la conserva quien tenga otro evento en ella.
+    Lanza ValueError, sin cambiar nada, si el correo es de un empleado o de otro salón."""
+    email = reset_email(lead, account)
+    existing = _lock_accounts(db, email, account)
+    if existing and (existing.role != UserRole.HOST or existing.tenant_id != lead.tenant_id):
+        raise ValueError(email)
+    if account.email != email and leads_sharing(db, lead, account):
+        db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == account.id))
+        return create_host_access(db, lead)
+    account.password_hash = hash_password(secrets.token_urlsafe(32))
+    account.session_version += 1  # sus sesiones abiertas dejan de valer
+    if existing in (None, account):
+        if account.email != email:
+            account.email, account.full_name = email, _full_name(lead)
+        return new_invite(db, lead, account.id)
+    account.email = f"cerrada-{account.id.hex}@pendiente.salon-studio.example"  # el correo queda libre para su dueño
+    db.execute(delete(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id == account.id))
+    return create_host_access(db, lead)
 
 
 def _unlink_others(db: Session, lead: Lead, host: User) -> None:

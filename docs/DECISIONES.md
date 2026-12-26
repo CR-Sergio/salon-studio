@@ -170,7 +170,7 @@ Regla: las propuestas **agregan o extienden**; nunca contradicen ni quitan nada 
 |---|---|---|
 | Parámetros de BUSINESS_RULES (P-9) | Se conservan `deposit_percentage` y `cancellation_policy_json` (SRS §4) y se agregan columnas: 2.º pago (% y días antes), liquidación (% y días antes), horas de apartado tentativo, días de vigencia, tolerancia de aforo (%), costo por persona excedente, tramos de descuento por volumen, categorías a las que aplica, recargo por fecha festiva (%), fechas festivas e IVA (%). Una fila por tenant | Operativo §2.2, §3.1 · A07 · P-9, P-11 |
 | `cancellation_policy_json` | Lista de tramos `{min_days_before, refund_percentage}`; se usa el primer tramo cuyo mínimo se cumple. Default: ≥91 días 80%, ≥30 días 50%, ≥0 días 0% | Operativo §3.1 (">90 días 80%; 30-90 días 50%; <30 días 0%") |
-| COUPONS (tabla aprobada en P-9) | Código único por tenant (en mayúsculas), %, vigencia, usos máximos, activo. Los usos se cuentan por cotizaciones que lo tienen aplicado (sin contador que se desincronice) | Operativo §2.2 · A07 |
+| COUPONS (tabla aprobada en P-9) | Código único por tenant (en mayúsculas), %, vigencia, usos máximos, activo. Los usos se cuentan por cotizaciones que lo tienen aplicado (sin contador que se desincronice) y en las que descontó (#141, MrM 26/12/2026) | Operativo §2.2 · A07 |
 | Horas extra y desalojo tardío | Son insumos del catálogo con unidad POR_HORA / POR_EVENTO; A07 los muestra y enlaza al catálogo | DEC "Unidades de cobro: 6" · Operativo §3.1 |
 | QUOTATIONS (extensión) | Se conservan `quote_number, subtotal, discount_amount, total, status` (+ `lead_id`). Se agregan `tenant_id`, fecha del evento, invitados, recinto, cupón, recargo, IVA, vigencia y fechas de alta/cambio. Folio `COT-0001` consecutivo por tenant | SRS §4 · A06 |
 | QUOTATION_ITEMS (tabla aprobada) | Concepto del catálogo con **copia** del nombre, categoría, unidad y precio al momento de cotizar (si el catálogo cambia, la cotización no). Solo insumos activos y disponibles en cotizador | Operativo §2.2 ("consumiendo el catálogo activo") |
@@ -484,7 +484,7 @@ Diseño: `docs/SPRINT11B_DISENO.md` (Q28 a Q40 aprobadas el 22/11/2026). Aquí v
 - Cliente sin teléfono: el bot no se lo pide. ¿Debe pedirlo para que el vendedor pueda llamarle?
 - Presupuesto en rango: se guarda el tope. ¿Prefieres el mínimo?
 - Número de WhatsApp que pasa a otra persona sin que Meta lo avise: el sistema no lo puede distinguir y la trata como al dueño anterior. ¿Quieres que el bot confirme el nombre cuando pasó mucho tiempo?
-- Anfitrión que ya activó su cuenta con el correo de otro cliente: ese otro cliente queda ligado a la misma cuenta por la regla #22 y corregir el correo ya no los separa. Hoy se resuelve capturando otro correo al segundo. ¿Quieres un botón para separarlos?
+- ~~Anfitrión que ya activó su cuenta con el correo de otro cliente~~ ✅ resuelto el 26/12/2026: se corrige el correo en su ficha y «Restablecer acceso» los separa (#140).
 - Imagen del pase: tiene el nombre y el QR y sigue en S3 después de los 90 días (el nombre se conserva por Q34).
 
 ## Centro de configuración por empresa (MrM, 23/12/2026)
@@ -655,6 +655,8 @@ Los issues #99 a #138, y lo que encontraron después los revisores. Cada rengló
 | Pase con otro número de personas (#126) | Igual que con la mesa (24/12/2026): B03 y B01 ofrecen reenviarlo, no sale solo. De los pases anteriores a la migración 0033 no se sabe cuántos decían y no se marcan | `invitations.pass_party_size` |
 | Quien ya entró (#125) | Su ficha dice lo mismo que la tabla y no ofrece cambiar la respuesta | `r7-ficha-invitado.spec.ts` |
 | Activación del anfitrión (#127, P-43) | Una contraseña de más de 72 bytes se rechaza sin gastar el enlace. Un enlace no válido ofrece entrar con la cuenta, sin decir si existió | `test_r7_acceso.py` |
+| Restablecer acceso del anfitrión (#140, P-43, MrM 26/12/2026) | Con la cuenta ya activada, la ficha del lead ganado muestra a Gerencia «Restablecer acceso». Antes de mandar dice el teléfono y el correo de la ficha. Cierra la contraseña, las sesiones y los enlaces anteriores y manda un enlace nuevo a ese teléfono, no al contacto de la conversación. Si el correo de la ficha se corrigió, la cuenta anterior la conserva solo quien tenga otro evento en ella. Un evento ligado a la cuenta de otro cliente no la restablece | `test_restablecer_acceso.py`, `restablecer-acceso.spec.ts` |
+| Cupón que no descontó (#141, MrM 26/12/2026) | Si gana el descuento por volumen (P-13), el cupón no cuenta como usado, ni en borrador ni enviado | `test_cupon_sin_descuento.py` |
 | Celular (#128) | B03 repite estado y mesa bajo el nombre por debajo de 1280 px. El croquis usa al menos 24 px por metro en pantallas táctiles o angostas y letra de 12 | `r7-movil-host.spec.ts` |
 
 **Puerta**
@@ -667,8 +669,6 @@ Los issues #99 a #138, y lo que encontraron después los revisores. Cada rengló
 | Lista (#131) y pantallas chicas (#132) | Los filtros cuentan personas; «mesa 1» no trae la 10. Linterna y búsqueda siempre a la vista. La app solo pide la cámara | `r7-puerta-pantalla.spec.ts` |
 
 **Pendientes de MrM (25/12/2026), hoy funcionan como se describe:**
-- **Anfitrión que olvida su contraseña (#140):** no hay forma de restablecerla desde la pantalla; la de activación le dice que escriba a su salón.
-- **Cupón que pierde contra el descuento por volumen (#141):** se gasta aunque no haya descontado nada. ¿Debe contar como usado?
 - **Un solo turno para todos los mensajes del bot (#139):** el broker atiende uno a la vez. Repartirlo es un cambio de arquitectura y va aparte.
 - **iPad con cuenta de Ventas o Gerencia (#129):** al cambiar la contraseña de esa cuenta, el iPad sin red sigue abriendo la puerta con la lista que ya tenía. Con la de un trabajador sí se borra. Recomendación: usar cuentas de trabajador en la puerta.
 - **Quien declinó**, ¿debe salir en el filtro «Sin confirmar» de la app de recepción?
