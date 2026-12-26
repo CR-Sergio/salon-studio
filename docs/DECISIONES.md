@@ -582,6 +582,9 @@ Diseño completo: `docs/FASE4_DISENO.md`. Lo que sigue no está escrito en los d
 - **Sigue en simulación** (MrM, 22/12/2026): `APP_ENV=development` con el simulador de WhatsApp. La vista previa con IA usa la respuesta fija de las pruebas de interfaz y el bot contesta con el modelo falso, salvo que se defina `OLLAMA_URL`.
 - **Acceso:** una página pide la clave de acceso antes de mostrar cualquier pantalla (`deploy/demo/gate.mjs`). Las contraseñas de los usuarios de demo no son las de `seed.py`.
 - **Sin efecto en el entorno de desarrollo:** contenedores, volumen y puerto propios (127.0.0.1:3900).
+- **Datos de muestra** (MrM, 25/12/2026: "que cargues muestras para que se puedan hacer las pruebas ya con datos"): `deploy/demo/demo_samples.py` los carga una sola vez, con la misma API que usan las pantallas. La boda de Fernanda queda con 18 filas de invitados, respuestas, platillos, alergias y croquis; si ya tenía invitados, no se toca. La de Lucía se queda vacía para probar la importación.
+- **La boda de hoy** (Daniela y Emilio) siempre tiene la fecha del día, para probar la recepción cuando sea. Cada día a las 5:00, o al encender la PC si fue después, vuelve a empezar: abierta, con tres filas ya registradas en la puerta y sin lo que se haya registrado, cerrado o cancelado el día anterior. Si el Salón Gran Imperial tiene otro evento ese día, no se mueve.
+- **App de recepción en `/recepcion`:** es la versión web de `apps/mobile`, detrás de la misma clave de entrada. Como la app no manda cookies, `gate.mjs` le pone en la dirección de la API una clave propia de la demo. En un iPad se abre con Safari; la app instalada sigue siendo la de Expo.
 
 ## Issues abiertos de las rondas de revisión (23/12/2026) · cómo quedaron, para revisión de MrM
 

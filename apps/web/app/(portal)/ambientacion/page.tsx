@@ -48,6 +48,7 @@ function Ambiance() {
   const [quotationId, setQuotationId] = useState(params.get("cotizacion") ?? "");
   const [quotations, setQuotations] = useState<QuotationSummary[]>([]);
   const [quotation, setQuotation] = useState<Quotation | null>(null);
+  const [quotationSettled, setQuotationSettled] = useState(!quotationId); // ya respondió, con o sin error
   const [lead, setLead] = useState<Lead | null>(null);
   const [locationId, setLocationId] = useState("");
   const [photos, setPhotos] = useState<LocationPhoto[]>([]);
@@ -79,11 +80,12 @@ function Ambiance() {
       setQuotation(q);
       if (q.location_id) setLocationId(q.location_id);
       api<Lead>(`/crm/leads/${q.lead_id}`).then(setLead).catch(() => {});
-    }).catch((e) => setNotice(e.message));
+    }).catch((e) => setNotice(e.message)).finally(() => setQuotationSettled(true));
   }, [quotationId]);
+  // el recinto por defecto espera a la cotización: si no, se puede generar sobre la foto de otro recinto
   useEffect(() => {
-    if (!locationId && locations.length) setLocationId(activeLocationId || locations[0].id);
-  }, [locations, activeLocationId, locationId]);
+    if (quotationSettled && !locationId && locations.length) setLocationId(activeLocationId || locations[0].id);
+  }, [locations, activeLocationId, locationId, quotationSettled]);
   useEffect(() => {
     if (!locationId) return;
     api<LocationPhoto[]>(`/locations/${locationId}/photos`).then((ps) => setPhotos(ps.filter((p) => p.status === "READY"))).catch(() => setPhotos([]));
@@ -105,7 +107,7 @@ function Ambiance() {
     if (p) { setArea(p.area_type); setPhotoId(p.id); }
   }, [lead, catalog, photos]);
 
-  const areaPhotos = photos.filter((p) => p.area_type === area);
+  const areaPhotos = photos.filter((p) => p.area_type === area && p.location_id === locationId);
   const photo = areaPhotos.find((p) => p.id === photoId) ?? areaPhotos[0];
   const layers = LAYERS[area];
   const ids = useMemo(() => layers.map((l) => selected[l.category]).filter(Boolean) as string[], [layers, selected]);

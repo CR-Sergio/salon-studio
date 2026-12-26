@@ -48,12 +48,13 @@ test("A04: un apartado sin cotización abre A06 con \"Cotizar\" (lead, fecha y r
   const headers = { Authorization: `Bearer ${t}` };
   const id = uniq();
   const lead = await (await page.request.post(`${API}/api/v1/crm/leads`, { headers, data: { first_name: `Cotizar E2E ${id}`, phone: `81 5${id}` } })).json();
+  // 2029: las demás pruebas apartan el Jardín a días contados desde hoy, y un día cercano fijo termina chocando
   const jardin = (await (await page.request.get(`${API}/api/v1/locations`, { headers })).json()).find((l: { name: string }) => l.name === "Jardín Principal");
   const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
-  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2027-03-13", location_id: jardin.id } });
-  await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers });
+  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2029-03-10", location_id: jardin.id } });
+  expect((await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers })).ok()).toBeTruthy();
   await page.goto("/calendario");
-  while (!(await page.getByText(/marzo 2027/i).isVisible())) await page.getByRole("button", { name: "Mes siguiente" }).click();
+  while (!(await page.getByText(/marzo 2029/i).isVisible())) await page.getByRole("button", { name: "Mes siguiente" }).click();
   await page.getByRole("button", { name: `Cotizar E2E ${id}` }).click();
   await page.getByRole("complementary", { name: "Detalle del día" }).getByRole("button", { name: "Cotizar" }).click();
   await expect(page).toHaveURL(new RegExp(`/cotizador/${q.id}$`));
@@ -63,12 +64,13 @@ test("A04: si la respuesta de un mes anterior llega al final, el calendario cons
   const headers = { Authorization: `Bearer ${await loginAs(page, ADMIN)}` };
   const id = uniq();
   const lead = await (await page.request.post(`${API}/api/v1/crm/leads`, { headers, data: { first_name: `Tarde E2E ${id}`, phone: `81 7${id}` } })).json();
-  const jardin = (await (await page.request.get(`${API}/api/v1/locations`, { headers })).json()).find((l: { name: string }) => l.name === "Jardín Principal");
+  // recinto propio: otras pruebas apartan los del seed a días contados desde hoy
+  const place = await (await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: `Terraza ${id}`, lat: 25.68, lng: -100.31, banquet_capacity: 200 } })).json();
   const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
   const now = new Date();
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 11)).toISOString().slice(0, 10); // dos meses adelante
-  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: next, location_id: jardin.id } });
-  await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers });
+  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: next, location_id: place.id } });
+  expect((await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers })).ok()).toBeTruthy();
 
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));

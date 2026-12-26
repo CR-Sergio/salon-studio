@@ -23,7 +23,7 @@ async function openWithLayer(page: Page) {
   await page.goto(`/ambientacion?cotizacion=${q.id}`);
   await expect(page.getByLabel("Cámara", { exact: true }).locator("option:checked")).toHaveText("Cámara E2E · Mesas");
   await page.getByRole("complementary", { name: /Capas de la zona/ }).getByRole("button", { name: /Mantel Velvet Terracota/ }).click();
-  return { otherLocation: locations.find((l) => l.id !== locationId)!.id, get, locationId };
+  return { otherLocation: locations.find((l) => l.id !== locationId)!.id, get, locationId, quotationId: q.id as string };
 }
 
 const POLL = "**/api/v1/ai/renders/*";
@@ -87,4 +87,29 @@ test("doble clic en «Enviar por WhatsApp» manda el render una sola vez", async
   await page.getByRole("button", { name: "Enviar por WhatsApp" }).dblclick();
   await expect(page.getByRole("status")).toContainText("Render enviado por WhatsApp");
   expect(sends).toBe(1);
+});
+
+// Todos los recintos de prueba tienen una "Cámara E2E · Mesas": con la cotización lenta se generaba sobre la del primero
+test("con la cotización lenta no ofrece la foto de otro recinto", async ({ page }) => {
+  const { otherLocation, locationId, quotationId } = await openWithLayer(page);
+  let release = () => {};
+  const held = new Promise<void>((ok) => (release = ok));
+  await page.route(`**/api/v1/quotations/${quotationId}`, async (r) => { await held; await r.continue(); });
+  await page.route(`**/api/v1/locations/${locationId}/photos`, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/photos")) asked.push(r.url()); });
+  const options = page.getByLabel("Recinto", { exact: true }).locator("option");
+  await page.reload();
+  await expect(options).not.toHaveCount(0);
+  await page.waitForTimeout(1000); // tiempo de sobra para que cargara la foto equivocada
+  await expect(page.getByLabel("Cámara", { exact: true })).toHaveValue("");
+  release();
+  await expect(page.getByLabel("Recinto", { exact: true })).toHaveValue(locationId);
+  await expect(page.getByLabel("Cámara", { exact: true }).locator("option:checked")).toHaveText("Cámara E2E · Mesas");
+  expect(asked.filter((u) => u.includes(otherLocation))).toEqual([]);
+
+  // al cambiar de recinto, la foto anterior se quita desde el primer momento
+  await page.route(`**/api/v1/locations/${otherLocation}/photos`, async (r) => { await new Promise((ok) => setTimeout(ok, 3000)); await r.continue(); });
+  await page.getByLabel("Recinto", { exact: true }).selectOption(otherLocation);
+  await expect(page.getByRole("button", { name: "Vista previa rápida" })).toBeDisabled({ timeout: 1500 });
 });

@@ -1,13 +1,20 @@
-// Única puerta de la demo: pide la clave de acceso y luego reparte a la web (3000) o a las fotos firmadas del S3 (8333).
+// Única puerta de la demo: pide la clave de acceso y luego reparte a la web (3000), a las fotos firmadas del S3 (8333)
+// o a la app de recepción (/recepcion).
 // Conserva el Host original porque la firma de las fotos lo incluye.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import http from "node:http";
+import path from "node:path";
 
 const { DEMO_ACCESS_KEY, JWT_SECRET, S3_BUCKET, PUBLIC_URL } = process.env;
 if (!DEMO_ACCESS_KEY || DEMO_ACCESS_KEY.length < 12) throw new Error("DEMO_ACCESS_KEY debe tener 12 caracteres o más");
 
 const COOKIE = "demo_acceso";
 const PASS = createHmac("sha256", JWT_SECRET).update(`demo:${DEMO_ACCESS_KEY}`).digest("hex");
+// La app de recepción no manda cookies (en el iPad usa su propio token): su versión web lleva esta clave en la dirección de la API
+const DOOR_PASS = createHmac("sha256", JWT_SECRET).update(`recepcion:${DEMO_ACCESS_KEY}`).digest("hex");
+const DOOR_API = `/recepcion-api/${DOOR_PASS}`, DOOR_FILES = "/app/door";
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".ttf": "font/ttf", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json" };
 const MAX_FAILS = 10, WINDOW_MS = 5 * 60_000;
 const fails = new Map(); // ip -> [instantes de los intentos fallidos]
 
@@ -47,6 +54,19 @@ function login(req, res) {
   });
 }
 
+async function door(req, res) {
+  try { // una dirección mal escrita también es un 404
+    const { pathname } = new URL(req.url, "http://demo");
+    const name = path.normalize(decodeURIComponent(pathname.slice("/recepcion".length)));
+    const file = path.join(DOOR_FILES, path.extname(name) ? name : "index.html");
+    let body = await readFile(file);
+    if (file.endsWith(".js")) body = body.toString().replaceAll("CLAVE-DE-RECEPCION", DOOR_PASS);
+    answer(res, 200, body, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" }); // no-store: lleva la clave
+  } catch {
+    answer(res, 404, "No existe");
+  }
+}
+
 function forward(req, res) {
   const port = req.url.startsWith(`/${S3_BUCKET}/`) ? 8333 : 3000;
   const headers = { ...req.headers, "x-forwarded-for": clientIp(req) };
@@ -61,7 +81,11 @@ function forward(req, res) {
 
 http.createServer((req, res) => {
   if (req.url === "/demo-salud") return answer(res, 200, "ok");
-  if (same(cookie(req), PASS)) return forward(req, res);
+  if (req.url.startsWith(`${DOOR_API}/api/v1/`)) {
+    req.url = req.url.slice(DOOR_API.length);
+    return forward(req, res);
+  }
+  if (same(cookie(req), PASS)) return /^\/recepcion([/?]|$)/.test(req.url) ? door(req, res) : forward(req, res);
   if (req.method === "POST" && req.url === "/demo-acceso") return login(req, res);
   answer(res, 401, page(""));
 }).listen(8080, "0.0.0.0");

@@ -22,6 +22,17 @@ RUN --mount=type=secret,id=ca,target=$CA,mode=0444 npm ci --no-audit --no-fund
 COPY apps/web ./
 RUN --mount=type=secret,id=ca,target=$CA,mode=0444 npm run build && npm prune --omit=dev --no-audit --no-fund && rm -rf .next/cache
 
+# La app de recepción en su versión web, en /recepcion. gate.mjs cambia CLAVE-DE-RECEPCION por la de esta demo al servirla
+FROM node:22-slim AS door
+ARG CA
+ENV NODE_EXTRA_CA_CERTS=$CA EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 EXPO_PUBLIC_API_URL=/recepcion-api/CLAVE-DE-RECEPCION
+WORKDIR /app/apps/mobile
+COPY apps/mobile/package.json apps/mobile/package-lock.json ./
+RUN --mount=type=secret,id=ca,target=$CA,mode=0444 npm ci --no-audit --no-fund
+COPY apps/mobile ./
+RUN node -e 'const f="app.json",c=JSON.parse(fs.readFileSync(f));c.expo.experiments={...c.expo.experiments,baseUrl:"/recepcion"};fs.writeFileSync(f,JSON.stringify(c))' \
+ && npx expo export --platform web --output-dir /door
+
 FROM chrislusf/seaweedfs:4.50 AS storage
 
 FROM ubuntu:24.04
@@ -42,7 +53,8 @@ RUN ldconfig
 COPY services/core-api /app/services/core-api
 COPY services/whatsapp-broker /app/services/whatsapp-broker
 COPY --from=web /app/apps/web /app/apps/web
-COPY deploy/demo/start.sh deploy/demo/demo_api.py deploy/demo/gate.mjs /app/deploy/demo/
+COPY --from=door /door /app/door
+COPY deploy/demo/start.sh deploy/demo/demo_api.py deploy/demo/demo_samples.py deploy/demo/gate.mjs /app/deploy/demo/
 ENV PYTHONUNBUFFERED=1 NEXT_TELEMETRY_DISABLED=1
 EXPOSE 8080
 ENTRYPOINT ["tini", "-g", "--", "bash", "/app/deploy/demo/start.sh"]

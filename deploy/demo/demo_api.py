@@ -35,8 +35,12 @@ def main() -> None:
     finish_photos()
     e2e_server.install_fake_render()
 
+    import threading
+
+    import demo_samples
     import uvicorn
 
+    threading.Thread(target=demo_samples.keep_ready, daemon=True).start()
     uvicorn.run("app.main:app", host="127.0.0.1", port=8000)
 
 
