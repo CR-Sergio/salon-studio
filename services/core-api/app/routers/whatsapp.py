@@ -13,10 +13,11 @@ import secrets
 import time
 import uuid
 from datetime import datetime, timedelta
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -24,10 +25,10 @@ from sqlalchemy.orm import Session
 from app import ai, clock, modules, outgoing
 from app.config import WHATSAPP_BROKER_URL, WHATSAPP_SIMULATOR
 from app.db import get_db
-from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageKind, User,
+from app.models import (AiJob, AiJobStatus, AiProvider, DecorationCatalog, Event, EventDetails, EventStatus, Location, Module, Tenant, UsageEvent, UsageKind, User,
                         WaChannel, WaContact, WaMessage, WaTemplate)
 from app.phones import to_e164
-from app.schemas import Phone
+from app.schemas import Phone, PlainText
 from app.routers.business_rules import get_rules
 from app.security import crm_user, platform_owner
 
@@ -94,13 +95,18 @@ def authorize_send(body: dict = Depends(signed_body), db: Session = Depends(get_
 def send_failed(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
     """El proveedor no aceptó un mensaje ya autorizado: se devuelve al cupo del plan y se borra su marca de enviado."""
     tenant, guest = _tenant(db, body["tenant_id"]), body.get("guest") or {}
+    charged_at = datetime.fromisoformat(body["charged_at"]) if body.get("charged_at") else None
     if outgoing.is_outgoing(guest):
-        outgoing.failed(db, tenant.id, guest)
+        outgoing.failed(db, tenant.id, guest, not_after=charged_at if body.get("provider_message_id") else None)
     else:
         from app.routers.guest_tools import unmark_sent  # diferido, como arriba
-        unmark_sent(db, tenant.id, guest)
-        charged_at = datetime.fromisoformat(body["charged_at"]) if body.get("charged_at") else None
-        modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, quantity=-1, at=charged_at)
+        # con id de Meta el aviso llegó después (webhook): puede repetirse y puede haber ya un reenvío
+        ref = uuid.uuid5(uuid.NAMESPACE_URL, str(body["provider_message_id"])) if body.get("provider_message_id") else None
+        unmark_sent(db, tenant.id, guest, not_after=charged_at if ref else None)
+        if ref:
+            modules.lock_tenant(db, tenant.id)  # después de la invitación, en el mismo orden que authorize-send
+        if not ref or not db.scalar(select(UsageEvent.id).where(UsageEvent.tenant_id == tenant.id, UsageEvent.ref_id == ref)):
+            modules.record_usage(db, tenant.id, UsageKind.WHATSAPP_MESSAGE, ref_id=ref, quantity=-1, at=charged_at)
     db.commit()
     return {"ok": True}
 
@@ -235,14 +241,14 @@ def simulator_channel(db: Session, tenant_id: uuid.UUID) -> WaChannel:
 
 
 class SimReply(BaseModel):
-    id: str = Field(min_length=1, max_length=200)
-    title: str = Field(min_length=1, max_length=100)
+    id: PlainText = Field(min_length=1, max_length=200)
+    title: PlainText = Field(min_length=1, max_length=100)
 
 
 class SimInbound(BaseModel):
     phone: Phone  # E.164 validado
-    name: str | None = Field(default=None, max_length=100)
-    text: str | None = Field(default=None, min_length=1, max_length=4096)
+    name: PlainText | None = Field(default=None, max_length=100)
+    text: PlainText | None = Field(default=None, min_length=1, max_length=4096)
     reply: SimReply | None = None
 
 
@@ -279,7 +285,7 @@ def simulator_send(body: SimInbound, user: User = Depends(crm_user), db: Session
 
 
 @router.get("/simulator/messages", summary="Simulador: conversación de un teléfono (solo desarrollo)")
-def simulator_messages(phone: str = Query(min_length=7, max_length=40), user: User = Depends(crm_user), db: Session = Depends(get_db),
+def simulator_messages(phone: Annotated[PlainText, Query(min_length=7, max_length=40)], user: User = Depends(crm_user), db: Session = Depends(get_db),
                        _: User = Depends(modules.require_module(Module.WHATSAPP_COMERCIAL))):
     _require_simulator()
     try:
@@ -317,11 +323,13 @@ def simulator_status(user: User = Depends(crm_user)):
 
 # ---------- panel del dueño de la plataforma ----------
 class MetaCredentials(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     phone_number_id: str = Field(pattern=r"^\d{5,30}$")
     waba_id: str = Field(pattern=r"^\d{5,30}$")
-    access_token: str = Field(min_length=20, max_length=1000)
-    app_secret: str = Field(min_length=16, max_length=200)
-    verify_token: str = Field(min_length=16, max_length=200)
+    access_token: PlainText = Field(min_length=20, max_length=1000)
+    app_secret: PlainText = Field(min_length=16, max_length=200)
+    verify_token: PlainText = Field(min_length=16, max_length=200)
 
 
 def _channel_out(c: WaChannel) -> dict:
@@ -367,11 +375,15 @@ def test_channel(tenant_id: uuid.UUID, channel_id: uuid.UUID, _: User = Depends(
     channel = db.get(WaChannel, channel_id)
     if channel is None or channel.tenant_id != tenant_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Canal no encontrado")
+    tested = channel.credentials_encrypted
     r = _signed_post(f"/internal/channels/{channel_id}/test", {"channel_id": str(channel_id)})  # la firma cubre el canal
+    db.refresh(channel, with_for_update=True)
+    if channel.credentials_encrypted != tested:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Las credenciales cambiaron mientras se probaban. Vuelve a probar la conexión.")
     result = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     channel.last_test_at, channel.last_test_ok = clock.now_utc(), r.status_code == 200 and bool(result.get("ok"))
     channel.last_test_detail = str(result.get("detail", "Sin respuesta del broker"))[:300]
-    channel.enabled = channel.last_test_ok  # no se activa sin una prueba exitosa (como PROVIDER_NOT_TESTED)
+    channel.enabled = channel.enabled or channel.last_test_ok  # activar exige una prueba exitosa; fallar otra no apaga
     db.commit()
     return _channel_out(channel)
 

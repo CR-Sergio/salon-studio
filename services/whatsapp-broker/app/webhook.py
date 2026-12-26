@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app import identity
+from app import identity, providers
 from app.config import CONTACT_MESSAGES_PER_MINUTE, MAX_WEBHOOK_BYTES, WHATSAPP_SIMULATOR
 from app.crypto import decrypt
 from app.db import channels, engine, messages
@@ -132,7 +132,19 @@ def _parse(msg: dict) -> tuple[str, dict]:
         button = msg.get("button", {})
         return "interactive", {"reply": {"id": str(button.get("payload", ""))[:200], "title": str(button.get("text", ""))[:100]},
                                "text": str(button.get("text", ""))[:100]}
-    return kind[:20] or "unknown", {"unsupported": kind}
+    caption = str((msg.get(kind) or {}).get("caption") or "")[:4096] if kind in ("image", "video", "document") else ""
+    return kind[:20] or "unknown", {"unsupported": kind, **({"text": caption} if caption else {})}
+
+
+def _report_failed_messages(channel, payload: dict) -> None:
+    """Mensaje que Meta aceptó y luego no entregó (DECISIONES «Envío que Meta rechaza»). El core-api se entera
+    antes de marcarlo FAILED: si no contesta, Meta reintenta el aviso; si se repite, el core-api no lo cuenta dos veces."""
+    failed = [st.get("id") for entry in payload.get("entry", []) for change in entry.get("changes", [])
+              if change.get("value", {}).get("metadata", {}).get("phone_number_id") == channel.phone_number_id
+              for st in change["value"].get("statuses", []) if st.get("status") == "failed"]
+    for pmid in failed:
+        providers.EARLY_FAILED.append((channel.id, pmid))  # antes de buscarlo: `send` lo guarda y luego revisa esta lista
+        providers.report_failed(channel, pmid)
 
 
 def receive(raw: bytes, signature: str | None) -> list[str]:
@@ -148,6 +160,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
         raise Rejected(401, "Firma inválida")
     _verify(channel, raw, signature)
     payload = _storable(payload)
+    _report_failed_messages(channel, payload)
     new_ids: list[str] = []
     now = datetime.now(timezone.utc)
     with engine.begin() as conn:
@@ -161,7 +174,7 @@ def receive(raw: bytes, signature: str | None) -> list[str]:
                     identity.rename(conn, channel, previous, current)
                 profiles = _profiles(value)
                 for msg in value.get("messages", []):
-                    if msg.get("type") == "system":  # aviso de Meta, no lo escribió el cliente
+                    if msg.get("type") in ("system", "reaction"):  # un aviso de Meta o un pulgar: nada que contestar
                         continue
                     sender = _sender(msg, profiles.get(msg.get("from") or msg.get("from_user_id"), {}))
                     pmid = str(msg.get("id", ""))[:200] or None

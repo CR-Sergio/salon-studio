@@ -4,11 +4,12 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { inputCls } from "@/components/LeadForm";
 
-// DEC 12/11/2026 (Paso 0): activar la verificación en dos pasos del dueño de la plataforma.
+// DEC 12/11/2026 (Paso 0): activar o cambiar la verificación en dos pasos del dueño de la plataforma.
 // Sin mockup de Stitch: tokens de docs/IDENTIDAD_VISUAL.md, como el resto del panel.
 type Setup = { secret: string; otpauth_uri: string; qr_svg: string };
 
-export function TotpSetup({ onDone }: { onDone: () => void }) {
+// `change`: ya está activa y se liga otro teléfono; el core-api pide un código vigente antes de dar el QR nuevo.
+export function TotpSetup({ onDone, change }: { onDone: () => void; change?: { onCancel: () => void } }) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState("");
@@ -26,7 +27,12 @@ export function TotpSetup({ onDone }: { onDone: () => void }) {
     }
   }
 
-  const start = () => run(async () => setSetup(await api<Setup>("/auth/totp/setup", { method: "POST" })));
+  const start = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const current = String(new FormData(e.currentTarget).get("current_code") ?? "").replace(/\s/g, "");
+    return run(async () =>
+      setSetup(await api<Setup>("/auth/totp/setup", { method: "POST", body: change && JSON.stringify({ current_code: current }) })));
+  };
 
   const enable = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -56,12 +62,22 @@ export function TotpSetup({ onDone }: { onDone: () => void }) {
 
   return (
     <section className={box} aria-labelledby="totp-title">
-      <h1 id="totp-title" className="font-display text-2xl text-on-surface">Verificación en dos pasos</h1>
+      <h1 id="totp-title" className="font-display text-2xl text-on-surface">{change ? "Cambiar verificación" : "Verificación en dos pasos"}</h1>
       <p className="text-on-surface-variant">
-        El panel de la plataforma pide un código de una app de autenticación (Google Authenticator, Microsoft Authenticator, Aegis…) además de tu contraseña.
+        {change
+          ? "Liga otro teléfono y recibe códigos de respaldo nuevos. El teléfono y los códigos de antes dejan de servir cuando actives el nuevo."
+          : "El panel de la plataforma pide un código de una app de autenticación (Google Authenticator, Microsoft Authenticator, Aegis…) además de tu contraseña."}
       </p>
       {!setup ? (
-        <button type="button" onClick={start} disabled={busy} className={primary}>Generar código QR</button>
+        <form onSubmit={start} className="space-y-4">
+          {change && (
+            <label className="block space-y-1.5">
+              <span className="text-label text-on-surface-variant">Código actual o de respaldo</span>
+              <input name="current_code" autoComplete="one-time-code" required minLength={6} maxLength={16} className={inputCls} />
+            </label>
+          )}
+          <button disabled={busy} className={primary}>Generar código QR</button>
+        </form>
       ) : (
         <form onSubmit={enable} className="space-y-4">
           {/* SVG generado por el core-api; como imagen, sin insertar HTML */}
@@ -77,6 +93,11 @@ export function TotpSetup({ onDone }: { onDone: () => void }) {
         </form>
       )}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {change && (
+        <button type="button" onClick={change.onCancel} disabled={busy} className="rounded-control px-3 py-1.5 text-on-surface-variant hover:bg-surface-low">
+          Cancelar
+        </button>
+      )}
     </section>
   );
 }

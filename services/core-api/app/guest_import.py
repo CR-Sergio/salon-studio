@@ -1,9 +1,12 @@
 """B03 · Op §2.4: leer la lista .xlsx del anfitrión y validar cada fila (SPRINT11_DISENO §3 GuestImportRow, Q5, Q6). Pura.
 
 Columnas nombre, teléfono, grupo, mesa y pases (vacío = 1), en cualquier orden, sin importar acentos ni mayúsculas.
+Valen también los nombres evidentes («Celular», «No. de pases»); una columna extra se ignora, salvo que parezca ser la de
+pases o la de mesa y esa no venga.
 Todo o nada (Q6): con cualquier error se lanza ImportFailed con todos los errores por fila y campo.
 """
 import io
+import re
 import unicodedata
 import zipfile
 from xml.etree.ElementTree import ParseError
@@ -27,10 +30,12 @@ MAX_RATIO = 100  # una hoja normal se comprime ~10-30 veces; más que esto es un
 MAX_ZIP_ENTRIES = 200  # un .xlsx normal trae ~10-20 entradas
 CHUNK = 64 * 1024
 COLUMNS = {"nombre": "first_name", "telefono": "phone", "grupo": "group_name", "mesa": "table_number", "pases": "party_size"}
+ALIASES = {"pase": "pases", "celular": "telefono", "telefono celular": "telefono"}
+FILLER_WORDS = {"n", "no", "num", "numero", "de"}
 REQUIRED_COLUMNS = ("nombre", "telefono")
 LABELS = {"nombre": "nombre", "telefono": "teléfono", "grupo": "grupo", "mesa": "mesa", "pases": "pases"}
 Code = Literal["REQUIRED", "BAD_PHONE", "DUPLICATE_IN_FILE", "DUPLICATE_IN_EVENT", "BAD_TABLE", "BAD_PARTY_SIZE",
-               "TOO_LONG", "BAD_FILE", "EMPTY", "FILE_TOO_LARGE"]
+               "TOO_LONG", "BAD_FILE", "EMPTY", "FILE_TOO_LARGE", "UNKNOWN_COLUMN"]
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,26 @@ class ImportFailed(ValueError):
 def _key(header) -> str:
     text = unicodedata.normalize("NFKD", str(header or "")).encode("ascii", "ignore").decode().strip().lower()
     return text
+
+
+def _alias(key: str) -> str:
+    """«no. de pases», «# de pases» y «número de pases» quedan en «pases»."""
+    name = " ".join(w for w in re.findall(r"[a-z0-9]+", key) if w not in FILLER_WORDS) or key
+    name = ALIASES.get(name, name)
+    return name if name in COLUMNS else key
+
+
+def _columns(header: tuple) -> tuple[dict[str, int], list[ImportError_]]:
+    keys = [_key(h) for h in header]
+    index: dict[str, int] = {}
+    for names in (keys, [_alias(k) for k in keys]):  # el nombre exacto manda sobre el parecido
+        for i, name in enumerate(names):
+            if name in COLUMNS:
+                index.setdefault(COLUMNS[name], i)
+    unknown = [ImportError_(1, _text(header[i]), "UNKNOWN_COLUMN") for i, key in enumerate(keys)
+               if i not in index.values() and any(word in key and COLUMNS[column] not in index
+                                                  for word, column in (("pase", "pases"), ("mesa", "mesa")))]
+    return index, unknown
 
 
 def _text(value) -> str:
@@ -129,10 +154,10 @@ def parse(data: bytes, existing_phones: set[str], max_party: int = MAX_PARTY) ->
         raise ImportFailed([ImportError_(1, "archivo", "EMPTY")])
     if first > 1:
         header = ()
-    index = {COLUMNS[_key(h)]: i for i, h in enumerate(header) if _key(h) in COLUMNS}
+    index, unknown = _columns(header)
     missing = [ImportError_(1, LABELS[c], "REQUIRED") for c in REQUIRED_COLUMNS if COLUMNS[c] not in index]
-    if missing:
-        raise ImportFailed(missing)
+    if missing or unknown:
+        raise ImportFailed(missing + unknown)
 
     def cell(row: tuple, field: str):
         i = index.get(field)

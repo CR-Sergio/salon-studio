@@ -5,7 +5,7 @@ las entradas en su cola. Aquí llegan después: lo que entró por la puerta ya p
 exceso se muestra (Q19). El `id` de cada entrada lo pone el teléfono: reenviar la cola no duplica.
 """
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, update
@@ -70,11 +70,12 @@ def post_check_ins(event_id: uuid.UUID, body: CheckInsIn, user: User = Depends(d
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "No autenticado")  # lo quitaron mientras tanto; el iPad conserva su cola
     db.execute(select(CheckIn.id).where(CheckIn.event_id == event.id, CheckIn.id.in_([i for _, ids in voids for i in ids])).order_by(CheckIn.id).with_for_update())
     now, zone = clock.now_utc(), clock.tenant_zone(db, event.tenant_id)
+    last_day = event.event_date + timedelta(days=1)  # la fiesta pasa de medianoche
     results = []
     for e in body.entries:
         entered_at = max(min(e.entered_at, now), LONG_AGO)  # un reloj adelantado no puede registrar entradas del futuro
         reason = ("EVENT_CANCELLED" if event.status == EventStatus.CANCELLED else "UNKNOWN_GUEST" if e.guest_id not in guests
-                  else "EVENT_NOT_TODAY" if entered_at.astimezone(zone).date() < event.event_date else None)
+                  else "EVENT_NOT_TODAY" if not event.event_date <= entered_at.astimezone(zone).date() <= last_day else None)
         if reason is None:
             row = insert(CheckIn).on_conflict_do_nothing()
             values = {"event_id": event.id, "guest_id": e.guest_id, "people": e.people, "method": e.method, "gate": e.gate,

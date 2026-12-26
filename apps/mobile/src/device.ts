@@ -31,7 +31,8 @@ const request: Ports["request"] = async (method, path, token, body) => {
       headers: { "X-Client-Type": "native", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: res.status, body: await res.json().catch(() => null) };
+    // un 200 que no se puede leer (señal cortada a medias, página de un WiFi) cuenta como sin red
+    return { status: res.status, body: await res.json().catch((e: unknown) => { if (res.ok) throw e; return null; }) };
   } catch {
     return { status: 0, body: null };
   } finally {

@@ -109,7 +109,7 @@ def test_el_pase_de_quien_perdio_su_numero_va_a_su_conversacion(client, life, db
     jobs = []
     monkeypatch.setattr(events, "_signed_post", lambda path, payload, **k: jobs.append(payload) or httpx.Response(200, json={"ok": True}))
     event = db.get(Event, guest.event_id)
-    assert events._send_pass(db, guest, event, [], None) is None
+    assert events._send_pass(db, guest, event, [], {}) is None
     assert jobs[0]["contact_id"] == contact_id and "phone" not in jobs[0]
 
 

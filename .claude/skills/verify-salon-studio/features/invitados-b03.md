@@ -32,7 +32,7 @@ cs goto /simulador-whatsapp   # crea el canal simulado del salón
 2. **Errores.** `cs upload --label "Importar Excel (.xlsx)" --file apps/web/e2e/fixtures/invitados-b03-errores.xlsx` y `cs wait-text "Fila 3"`. En `cs snapshot`: el alert, la región "Errores del archivo" con las 4 líneas y "Todos (0)".
 3. **Importar.** `cs upload --label "Importar Excel (.xlsx)" --file apps/web/e2e/fixtures/invitados-rsvp.xlsx` → `cs wait-text "Se importaron"`. Luego `--file apps/web/e2e/fixtures/invitados-b03.xlsx` → otras 2 filas.
 4. `cs click --text "Familia Treviño" --exact` (baja la página hasta la tabla) y `cs screenshot --path docs/capturas/sprint11/B03-importacion-filas.png` → "Mostrando 4 de 4 filas (9 personas)", con Familia López (4 pases, Mesa 8) y Mateo Aréchiga sin mesa.
-5. **Enviar.** `cs click --role button --name "Enviar invitaciones por WhatsApp"` y `cs wait-text "Se están enviando"`.
+5. **Enviar.** `cs click --role button --name "Enviar invitaciones por WhatsApp"`, `cs click --role button --name "Enviar <N> invitaciones"` en el diálogo y `cs wait-text "Se están enviando"`.
 6. **Lado del dato.**
    - `cs api-get /events/$EV/guests --as mariana --expr "d => (d.items ?? d.guests ?? d).map(g => [g.first_name, g.party_size, g.table_number, g.rsvp_status])"` → 4 filas en `PENDING`, López con mesa 8.
    - `cs sim-read 8155501001` → `invitacion_evento: Lucía y Andrés | Boda | 12/12/2026 | Salón Gran Imperial | 05/12/2026 | 4` con `[rsvp:si:<id> · Confirmar asistencia]` y `[rsvp:no:<id> · No podré asistir]`.

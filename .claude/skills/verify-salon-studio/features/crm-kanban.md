@@ -5,7 +5,7 @@
 ## Sub-features
 
 - `kb-nuevo` "Nuevo lead" (barra superior) abre el diálogo "Nuevo lead"; "Guardar lead" llama `POST /api/v1/crm/leads` y el lead entra en NEW. Con un teléfono repetido sale "Lead guardado." con aviso de duplicado.
-- `kb-mover` arrastra la tarjeta o usa el select "Mover <nombre> a otra etapa". Nadie pasa un lead a Ganado a mano ni lo saca de Ganado: eso pasa al registrar el anticipo.
+- `kb-mover` arrastra la tarjeta o usa el select "Mover <nombre> a otra etapa" y confirma con Enter o con el botón "Mover <nombre>". Nadie pasa un lead a Ganado a mano ni lo saca de Ganado: eso pasa al registrar el anticipo.
 - `kb-filtros` el buscador local, los chips, Vendedor/Origen y el "Recinto activo" de la barra superior (filtra por recinto preferido).
 - `kb-cita` la tarjeta muestra "Próx: <cita>" con la próxima cita programada. Sin cita, muestra la siguiente acción.
 
@@ -24,7 +24,7 @@ Preconditions: `cs login carlos` o `cs login mariana`, y `cs goto /crm`.
   4. `cs click --role button --name "Guardar lead"`.
   5. `cs snapshot --within Nuevo` → la tarjeta "Prueba <hora>" está en la columna "Nuevo".
 - **Buscar.** `cs fill --label "Buscar prospecto" --value "<hora>"` y `cs snapshot` → queda 1 tarjeta.
-- **Mover.** `cs select --label "Mover Prueba <hora> a otra etapa" --value "Mover a: Contactado"` → `elegido: CONTACTED`. Luego `cs snapshot --within Contactado` → la tarjeta pasó a "Contactado". En el snapshot, la opción "Mover a: Ganado" sale `[disabled]`. El arrastre no tiene comando.
+- **Mover.** `cs select --label "Mover Prueba <hora> a otra etapa" --value "Mover a: Contactado"` → `elegido: CONTACTED`, y `cs click --role button --name "Mover Prueba <hora>" --exact`. Luego `cs snapshot --within Contactado` → la tarjeta pasó a "Contactado". En el snapshot, la opción "Mover a: Ganado" sale `[disabled]`. El arrastre no tiene comando.
 - **Recinto.** `cs select --label "Recinto activo" --value "Jardín Principal"` y `cs snapshot`: hay tarjeta (heading) de "Ana Paula Santos" y no de "Lucía Canales" (su nombre sigue como `option` de un filtro). Al terminar, `cs select --label "Recinto activo" --value "Todos los recintos"`.
 - **Cita.** `cs fill --label "Buscar prospecto" --value Lucía` y `cs wait-text "Recorrido con montaje muestra"`. El seed pone esa cita a 2 días de hoy.
 - **Lado del dato.**

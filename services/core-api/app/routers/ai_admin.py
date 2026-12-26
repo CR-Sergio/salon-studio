@@ -6,13 +6,14 @@ import uuid
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import ai, clock
 from app.db import get_db
-from app.models import AiJob, AiJobKind, AiJobStatus, AiProvider, AiProviderChange, User
+from app.models import AiJob, AiJobKind, AiJobStatus, AiProvider, AiProviderChange, Tenant, User
+from app.schemas import PlainText
 from app.security import platform_owner
 
 router = APIRouter(prefix="/api/v1/platform/ai", tags=["Plataforma · Procesamiento IA"])
@@ -85,9 +86,11 @@ def llm_out(s) -> dict:
 
 
 class LlmCloudIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     url: str = Field(max_length=300, pattern=r"^https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$")  # solo https
     model: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:/@-]+$")
-    api_key: str = Field(min_length=20, max_length=300)
+    api_key: PlainText = Field(min_length=20, max_length=300)
 
 
 @router.put("/llm/cloud", summary="Guarda (cifrada) la conexión a un modelo en la nube compatible con OpenAI; hay que volver a probar")
@@ -115,12 +118,16 @@ def test_llm(body: LlmProviderIn, _: User = Depends(platform_owner), db: Session
     s = ai.get_settings(db)
     if body.provider == "CLOUD" and not s.llm_credentials_encrypted:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Primero guarda la conexión de la nube")
+    tested = s.llm_credentials_encrypted
     try:
         r = _signed_post("/internal/llm/test", {"provider": body.provider}, timeout=150)
         result = r.json() if r.status_code == 200 else {"ok": False, "detail": f"El broker respondió {r.status_code}"}
     except HTTPException as e:
         result = {"ok": False, "detail": str(e.detail)}
     if body.provider == "CLOUD":
+        db.refresh(s, with_for_update=True)
+        if s.llm_credentials_encrypted != tested:
+            raise HTTPException(status.HTTP_409_CONFLICT, "La conexión cambió mientras se probaba. Vuelve a probarla.")
         s.llm_last_test_ok, s.llm_last_test_detail = bool(result.get("ok")), str(result.get("detail", ""))[:300]
     db.commit()
     return {"provider": body.provider, "ok": bool(result.get("ok")), "detail": str(result.get("detail", ""))[:300]}
@@ -168,7 +175,9 @@ def set_fallback(body: FallbackIn, user: User = Depends(platform_owner), db: Ses
 
 
 class RunPodCredentials(BaseModel):
-    api_key: str = Field(min_length=10, max_length=200)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    api_key: PlainText = Field(min_length=10, max_length=200)
     endpoint_id: str = Field(min_length=3, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
 
@@ -178,7 +187,15 @@ def set_runpod_credentials(body: RunPodCredentials, user: User = Depends(platfor
     c.credentials_encrypted = ai.encrypt(body.model_dump())
     c.credentials_hint = f"llave {ai.mask(body.api_key)} · endpoint {body.endpoint_id}"
     c.credentials_version += 1  # la prueba anterior ya no vale
-    log_change(db, user, "CREDENTIALS:CLOUD_RUNPOD", None, "actualizadas")
+    c.last_test_at, c.last_test_ok, c.last_test_detail = None, None, None
+    s = ai.get_settings(db)
+    was_active = s.active_provider == AiProvider.CLOUD_RUNPOD
+    if was_active:
+        s.active_provider = AiProvider.LOCAL
+    for tenant in db.scalars(select(Tenant).where(Tenant.ai_provider_override == AiProvider.CLOUD_RUNPOD)):
+        tenant_override(db, user, tenant, None)
+    log_change(db, user, "CREDENTIALS:CLOUD_RUNPOD", AiProvider.CLOUD_RUNPOD if was_active else None,
+               "actualizadas: vuelve a LOCAL" if was_active else "actualizadas")
     db.commit()
     return {"credentials_hint": c.credentials_hint, "tested": False}
 

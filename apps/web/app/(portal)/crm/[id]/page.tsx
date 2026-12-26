@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DuplicatesWarning, inputCls, leadChanges, LeadFormFields } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { LEADS_CHANGED } from "@/components/NewLeadDialog";
@@ -24,15 +24,21 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
 }) {
   const router = useRouter();
   const [quotes, setQuotes] = useState<QuotationSummary[]>([]);
-  useEffect(() => {
-    api<QuotationSummary[]>(`/quotations?lead_id=${leadId}`).then(setQuotes).catch(() => {});
+  const [failed, setFailed] = useState(false);
+  const inFlight = useRef(false);
+  const load = useCallback(() => {
+    api<QuotationSummary[]>(`/quotations?lead_id=${leadId}`).then((x) => (setQuotes(x), setFailed(false))).catch(() => setFailed(true));
   }, [leadId]);
+  useEffect(load, [load]);
 
   async function create() {
+    if (inFlight.current) return;
+    inFlight.current = true; // si sale bien se queda puesto: la pantalla ya va a la cotización
     try {
       const q = await api<QuotationSummary>("/quotations", { method: "POST", body: JSON.stringify({ lead_id: leadId }) });
       router.push(`/cotizador/${q.id}`);
     } catch (e) {
+      inFlight.current = false;
       onError(e instanceof Error ? e.message : "No se pudo crear la cotización");
     }
   }
@@ -43,6 +49,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
         <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Cotizaciones vinculadas</h2>
         {!readOnly && <button type="button" onClick={create} className="whitespace-nowrap font-semibold text-gold hover:underline">+ Nueva cotización</button>}
       </div>
+      {failed && <LoadFailed message="No se pudieron cargar las cotizaciones." onRetry={load} />}
       <ul className="mt-3 space-y-2">
         {quotes.map((q) => (
           <li key={q.id} className="flex items-center justify-between gap-3 rounded-control border border-outline/70 bg-surface-low p-3">
@@ -53,7 +60,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
               </p>
               {q.acceptance && (
                 <p className="text-label text-on-surface-variant" data-testid="quotation-acceptance">
-                  {q.acceptance.by === "ONLINE" ? "Aceptó el cliente en línea (B04, sin sesión)" : `Aceptó ${userName(q.acceptance.user_id) ?? "un usuario del salón"} en el portal`}
+                  {q.acceptance.by === "ONLINE" ? "Aceptó el cliente en línea, desde su enlace" : `Aceptó ${userName(q.acceptance.user_id) ?? "un usuario del salón"} en el portal`}
                   {q.acceptance.ip ? ` · IP ${q.acceptance.ip}` : ""}
                   {q.acceptance.user_agent ? <span className="block truncate" title={q.acceptance.user_agent}>Navegador: {q.acceptance.user_agent}</span> : null}
                 </p>
@@ -68,7 +75,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
             <span className="whitespace-nowrap font-bold">{cents(q.total)}</span>
           </li>
         ))}
-        {quotes.length === 0 && <li className="text-on-surface-variant">Sin cotizaciones todavía.</li>}
+        {!failed && quotes.length === 0 && <li className="text-on-surface-variant">Sin cotizaciones todavía.</li>}
       </ul>
     </section>
   );
@@ -84,6 +91,7 @@ export default function LeadPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [failed, setFailed] = useState({ appointments: false, activity: false });
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [editing, setEditing] = useState<Lead | null>(null); // el lead como estaba al abrir «Editar datos»
   const [duplicates, setDuplicates] = useState<LeadRef[]>([]);
@@ -92,8 +100,9 @@ export default function LeadPage() {
 
   const load = useCallback(() => {
     api<Lead>(`/crm/leads/${id}`).then(setLead).catch((e) => setError(e.message));
-    api<Appointment[]>(`/crm/leads/${id}/appointments`).then(setAppointments).catch(() => {});
-    api<Activity[]>(`/crm/leads/${id}/activity`).then(setActivity).catch(() => {});
+    const mark = (list: "appointments" | "activity", value: boolean) => setFailed((f) => ({ ...f, [list]: value }));
+    api<Appointment[]>(`/crm/leads/${id}/appointments`).then((x) => (setAppointments(x), mark("appointments", false))).catch(() => mark("appointments", true));
+    api<Activity[]>(`/crm/leads/${id}/activity`).then((x) => (setActivity(x), mark("activity", false))).catch(() => mark("activity", true));
   }, [id]);
 
   useEffect(() => {
@@ -166,12 +175,12 @@ export default function LeadPage() {
       <nav aria-label="Ruta" className="flex flex-wrap items-center gap-2 text-on-surface-variant">
         <Link href="/crm" className="hover:text-gold hover:underline">CRM de Leads</Link>
         <span aria-hidden>/</span>
-        <span className="rounded-control border border-outline bg-surface px-2 py-0.5 text-on-surface">{leadName(lead)}</span>
+        <span className="rounded-control border border-outline bg-surface px-2 py-0.5 text-on-surface [overflow-wrap:anywhere]">{leadName(lead)}</span>
       </nav>
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{leadName(lead)}</h1>
+        <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <h1 className="min-w-0 [overflow-wrap:anywhere] font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{leadName(lead)}</h1>
           {lead.score !== null && (
             <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 font-semibold text-gold-ink">
               <span className="material-symbols-outlined text-base" aria-hidden>star</span>
@@ -186,7 +195,7 @@ export default function LeadPage() {
               Archivar
             </button>
           )}
-          {confirmed && isAdmin && <ResendHostAccess leadId={lead.id} onNotice={setNotice} />}
+          {confirmed && isAdmin && <HostAccess lead={lead} ask={ask} onNotice={setNotice} onChanged={refresh} />}
           {event && (
             <Link href={`/eventos/${event.id}/cierre`} className={`flex h-11 items-center gap-2 rounded-control px-5 font-semibold hover:underline ${EVENT_STATUS_CLS[event.status]}`}>
               <span className="material-symbols-outlined" aria-hidden>{EVENT_ICON[event.status]}</span>
@@ -300,7 +309,7 @@ export default function LeadPage() {
             )}
           </section>
 
-          <Appointments leadId={id} appointments={appointments} readOnly={archived} onChanged={refresh} onError={setNotice} />
+          <Appointments leadId={id} appointments={appointments} failed={failed.appointments} onRetry={load} readOnly={archived} onChanged={refresh} onError={setNotice} />
 
           <LinkedQuotations leadId={id} readOnly={archived} onError={setNotice} userName={userName} />
 
@@ -321,6 +330,7 @@ export default function LeadPage() {
 
           <section className={`${card} p-5`} aria-label="Bitácora de actividad">
             <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>history</span>Bitácora de actividad</h2>
+            {failed.activity && <LoadFailed message="No se pudo cargar la bitácora." onRetry={load} />}
             <ol className="mt-3 space-y-3 border-l-2 border-outline pl-4">
               {activity.map((a) => (
                 <li key={a.id}>
@@ -328,7 +338,7 @@ export default function LeadPage() {
                   <p className="text-label text-on-surface-variant">{dateTime(a.created_at)}</p>
                 </li>
               ))}
-              {activity.length === 0 && <li className="text-on-surface-variant">Sin actividad registrada.</li>}
+              {!failed.activity && activity.length === 0 && <li className="text-on-surface-variant">Sin actividad registrada.</li>}
             </ol>
           </section>
         </div>
@@ -347,12 +357,21 @@ export default function LeadPage() {
   );
 }
 
+function LoadFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">
+      {message} <button type="button" onClick={onRetry} className="font-semibold underline">Reintentar</button>
+    </p>
+  );
+}
+
 // Citas y degustaciones · Operativo §2.1 · DEC APPOINTMENTS
-function Appointments(props: { leadId: string; appointments: Appointment[]; readOnly: boolean; onChanged: () => void; onError: (m: string) => void }) {
+function Appointments(props: { leadId: string; appointments: Appointment[]; failed: boolean; onRetry: () => void; readOnly: boolean; onChanged: () => void; onError: (m: string) => void }) {
   const { locations } = usePortal();
   const [adding, setAdding] = useState(false);
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const base = `/crm/leads/${props.leadId}/appointments`;
+  const inFlight = useRef(false);
 
   async function send(path: string, method: string, body: object) {
     try {
@@ -367,12 +386,15 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
 
   async function onAdd(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     const f = new FormData(e.currentTarget);
     const ok = await send(base, "POST", {
       title: String(f.get("title")).trim(),
       scheduled_at: salonLocalToIso(String(f.get("scheduled_at"))),
       location_id: String(f.get("location_id")) || null,
     });
+    inFlight.current = false;
     if (ok) setAdding(false);
   }
 
@@ -407,6 +429,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
         </form>
       )}
 
+      {props.failed && <LoadFailed message="No se pudieron cargar las citas." onRetry={props.onRetry} />}
       <ul className="mt-3 space-y-3">
         {props.appointments.map((a) => (
           <li key={a.id} className="rounded-card border border-outline/70 bg-surface-low p-4">
@@ -449,7 +472,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; read
             )}
           </li>
         ))}
-        {props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
+        {!props.failed && props.appointments.length === 0 && !adding && <li className="text-on-surface-variant">Sin citas agendadas.</li>}
       </ul>
     </section>
   );
@@ -494,20 +517,65 @@ function SamePerson({ lead, ask, onDone }: { lead: Lead; ask: ReturnType<typeof 
   );
 }
 
-// P-43 · "Reenviar acceso" (solo ADMIN, lead ganado): enlace nuevo de un solo uso; el anterior deja de servir.
-// Si no sale por WhatsApp, el enlace queda aquí para copiarlo.
-function ResendHostAccess({ leadId, onNotice }: { leadId: string; onNotice: (m: string) => void }) {
+type HostReset = { account_id: string; account_email: string; email: string; phone: string | null; others: { id: string; name: string }[] };
+
+function resetMessage(r: HostReset): string {
+  const others = r.others.map((o) => o.name).join(", ");
+  const changed = r.account_email !== r.email;
+  return [
+    r.phone ? `El enlace para crear una contraseña nueva va por WhatsApp al ${r.phone}.` : "La ficha no tiene teléfono: vas a copiar el enlace para compartirlo.",
+    `El cliente entra con el correo ${r.email}.`,
+    changed && others
+      ? `Este evento sale de la cuenta ${r.account_email}, que se queda con: ${others}.`
+      : `La cuenta ${r.account_email} se cierra en todos sus dispositivos y su contraseña deja de servir.`,
+    !changed && others && `Con esta cuenta también se abre el evento de: ${others}.`,
+    "Revisa que el teléfono y el correo sean del cliente. Si no, cancela y corrígelos en «Editar datos».",
+  ].filter(Boolean).join("\n\n");
+}
+
+// P-43 · acceso del anfitrión (solo ADMIN, lead ganado). Antes de activar su cuenta: "Reenviar acceso". Después: "Restablecer acceso" (#140),
+// que cierra la cuenta anterior. Si no sale por WhatsApp, el enlace queda aquí para copiarlo.
+function HostAccess({ lead, ask, onNotice, onChanged }: { lead: Lead; ask: ReturnType<typeof useConfirm>[0]; onNotice: (m: string) => void; onChanged: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reset, setReset] = useState<HostReset | null>(null);
+  const path = `/leads/${lead.id}/host-access`;
+  useEffect(() => {
+    api<{ reset: HostReset | null }>(`${path}/reset`).then((r) => setReset(r.reset)).catch(() => {});
+  }, [path, lead]);
+
   async function resend() {
     setBusy(true);
     try {
-      const r = await api<{ sent: boolean; url: string | null }>(`/leads/${leadId}/host-access/resend`, { method: "POST" });
+      const r = await api<{ sent: boolean; url: string | null }>(`${path}/resend`, { method: "POST" });
       setUrl(r.url);
       onNotice(r.sent ? "Se mandó un acceso nuevo por WhatsApp; el anterior ya no sirve." : "No salió por WhatsApp: copia el enlace y compártelo.");
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "No se pudo reenviar el acceso");
+      onChanged(); // si acaba de activar su cuenta, aparece «Restablecer acceso»
     }
+    setBusy(false);
+  }
+
+  async function restore(seen: HostReset) {
+    if (!(await ask({ title: "Restablecer acceso", message: resetMessage(seen), confirmLabel: "Restablecer y mandar" }))) return;
+    setBusy(true);
+    try {
+      const { account_id, email, phone } = seen;
+      const r = await api<{ sent: boolean; url: string | null; outcome: "LINK" | "LINKED" | "CONFIRM" }>(`${path}/reset`, {
+        method: "POST", body: JSON.stringify({ account_id, email, phone }),
+      });
+      setUrl(r.url);
+      onNotice(
+        r.outcome === "CONFIRM" ? "Se quitó el acceso anterior. El correo ya es de otro cliente: confirma abajo que es la misma persona o corrígelo."
+          : !r.sent ? "Se quitó el acceso anterior. El mensaje no salió por WhatsApp: copia el enlace y compártelo."
+            : r.outcome === "LINK" ? `Se mandó el enlace nuevo al ${phone}. El acceso anterior ya no sirve.`
+              : `Se quitó el acceso anterior. El evento quedó en la otra cuenta del cliente, ${email}, y se le avisó por WhatsApp.`,
+      );
+    } catch (e) {
+      onNotice(e instanceof Error ? e.message : "No se pudo restablecer el acceso");
+    }
+    onChanged();
     setBusy(false);
   }
   return (
@@ -518,9 +586,9 @@ function ResendHostAccess({ leadId, onNotice }: { leadId: string; onNotice: (m: 
           <span className="material-symbols-outlined" aria-hidden>content_copy</span>Copiar enlace
         </button>
       )}
-      <button type="button" disabled={busy} onClick={resend}
+      <button type="button" disabled={busy} onClick={() => (reset ? restore(reset) : resend())}
         className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:opacity-50">
-        <span className="material-symbols-outlined" aria-hidden>key</span>Reenviar acceso
+        <span className="material-symbols-outlined" aria-hidden>key</span>{reset ? "Restablecer acceso" : "Reenviar acceso"}
       </button>
     </div>
   );

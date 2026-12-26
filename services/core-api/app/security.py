@@ -96,17 +96,25 @@ def current_user(request: Request, creds: HTTPAuthorizationCredentials | None = 
     token = session_token(request, creds)
     if token is None:
         raise unauthorized
+    expired = False
     try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
+        try:
+            payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM], options={"require": ["exp", "sub"]})
+        except jwt.ExpiredSignatureError:  # vencido pero nuestro: solo sirve para decir si además la cuenta se revocó
+            payload = jwt.decode(token, JWT_SECRET, algorithms=[ALGORITHM], options={"require": ["exp", "sub"], "verify_exp": False})
+            expired = True
         if payload.get("purpose", "session") != "session":  # p. ej. el token intermedio del segundo paso (TOTP)
             raise unauthorized
         user = db.get(User, uuid.UUID(payload["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized
+    revoked = user is not None and payload.get("sv", 0) != (user.session_version or 0)
+    # La app de recepción borra sus listas con este código. En los demás roles session_version también sube al cerrar
+    # sesión en el portal, y eso no debe cerrar la puerta de un iPad a media fiesta.
+    if user is None or (revoked and user.role == UserRole.WORKER):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "SESSION_REVOKED", "message": "Tu sesión ya no es válida. Vuelve a entrar."}, headers=unauthorized.headers)
     # El tenant del token debe seguir siendo el del usuario
-    if user is None or (str(user.tenant_id) if user.tenant_id else None) != payload.get("tenant_id"):
-        raise unauthorized
-    if payload.get("sv", 0) != (user.session_version or 0):  # cerró sesión o cambió su verificación: tokens viejos fuera
+    if expired or revoked or (str(user.tenant_id) if user.tenant_id else None) != payload.get("tenant_id"):
         raise unauthorized
     request.state.mfa = bool(payload.get("mfa"))
     return user

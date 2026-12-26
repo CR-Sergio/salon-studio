@@ -7,10 +7,11 @@ import json
 import logging
 import re
 import uuid
+from collections import deque
 from datetime import datetime, timedelta, timezone
 
 import httpx
-from sqlalchemy import and_, insert, select
+from sqlalchemy import and_, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app import core_client, identity
@@ -134,18 +135,38 @@ def redact(payload: dict) -> dict:
     return json.loads(ACCESS_LINK.sub(r"\1•••", json.dumps(payload, ensure_ascii=False)))
 
 
+def require_template(channel, name: str, lang: str) -> None:
+    with engine.connect() as conn:
+        ok = conn.execute(select(templates.c.id).where(and_(templates.c.channel_id == channel.id, templates.c.name == name,
+                                                            templates.c.language == lang, templates.c.status == "APPROVED"))).first()
+    if ok is None:
+        raise TemplateNotApproved(name)
+
+
+EARLY_FAILED: deque = deque(maxlen=500)  # shortcut: en memoria del proceso; con varias réplicas del broker, pasarlo a Redis
+
+
+def report_failed(channel, provider_id: str) -> None:
+    """Un mensaje que Meta aceptó y luego no entregó: el core-api devuelve su cupo y su marca, y queda FAILED. Repetirlo no cambia nada."""
+    mine = (messages.c.channel_id == channel.id, messages.c.direction == "OUT", messages.c.provider_message_id == provider_id, messages.c.status == "SENT")
+    with engine.connect() as conn:
+        body = conn.scalar(select(messages.c.body).where(*mine))
+    if body and "cupo_cobrado" in body:
+        core_client.send_failed(str(channel.tenant_id), body["cupo_cobrado"]["guest"], body["cupo_cobrado"]["charged_at"], provider_id)
+        with engine.begin() as conn:
+            conn.execute(update(messages).where(*mine).values(status="FAILED"))
+
+
 def send(channel, contact, payload: dict, kind: str = "text", module: str = "COMMERCIAL",
          agent_user_id: str | None = None, guest: dict | None = None) -> uuid.UUID:
     """Envía y registra. Lanza WindowClosed, TemplateNotApproved o core_client.SendBlocked antes de gastar cupo."""
     if kind == "template":
         name, lang = payload["template"]["name"], payload["template"]["language"]["code"]
-        with engine.connect() as conn:
-            ok = conn.execute(select(templates.c.id).where(and_(templates.c.channel_id == channel.id, templates.c.name == name,
-                                                                templates.c.language == lang, templates.c.status == "APPROVED"))).first()
-        if ok is None:
-            raise TemplateNotApproved(name)
+        require_template(channel, name, lang)
     elif not window_open(contact):
         raise WindowClosed()
+    if guest and guest.get("purpose") == "PASS" and kind == "location":
+        guest = {**guest, "part": "MAP"}
     charged_at = core_client.authorize_send(str(channel.tenant_id), module, guest)
     # así el bot sabe que el texto que sigue contesta a la encuesta
     survey = {"survey_id": guest["survey_id"], "survey_phase": guest.get("phase", "RATING")} if guest and guest.get("survey_id") else {}
@@ -157,10 +178,19 @@ def send(channel, contact, payload: dict, kind: str = "text", module: str = "COM
         except Exception as e:  # noqa: BLE001 · el error que importa es el del proveedor
             log.warning("no se pudo avisar al core-api de un envío fallido: %s", type(e).__name__)
         raise
+    marked = None  # lo que se devuelve si Meta avisa después que no lo entregó
+    if guest and kind != "location":
+        marked = {k: guest[k] for k in ("invitation_id", "survey_id", "notice_id", "purpose") if k in guest}
+    charged = {"cupo_cobrado": {"guest": marked, "charged_at": charged_at}}
     mid = uuid.uuid4()
     with engine.begin() as conn:
         owner = identity.current(conn, contact) or contact  # su conversación pudo juntarse con otra durante el envío
         conn.execute(insert(messages).values(id=mid, tenant_id=channel.tenant_id, channel_id=channel.id, contact_id=owner.id, direction="OUT",
-                                             provider_message_id=provider_id, kind=kind, body={**redact(payload), **survey}, status="SENT",
+                                             provider_message_id=provider_id, kind=kind, body={**redact(payload), **survey, **charged}, status="SENT",
                                              sender="AGENT" if agent_user_id else "BOT", agent_user_id=agent_user_id))
+    if (channel.id, provider_id) in list(EARLY_FAILED):  # Meta avisó antes de que se guardara
+        try:
+            report_failed(channel, provider_id)
+        except Exception as e:  # noqa: BLE001 · el mensaje ya salió: lanzar aquí lo mandaría otra vez
+            log.warning("no se pudo avisar al core-api de un mensaje no entregado: %s", type(e).__name__)
     return mid

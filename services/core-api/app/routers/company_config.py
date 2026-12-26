@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -29,7 +30,7 @@ from app.models import (BusinessRules, CatalogCategory, ChargeUnit, DecorationCa
 from app.pricing import LEGAL_HOLIDAYS, default_rules
 from app.routers.business_rules import get_rules
 from app.routers.platform import Limits, TenantAdminOut, _out, _staff_count, _tenant, _tz
-from app.schemas import INT4_MAX, BusinessRulesIn, BusinessRulesOut, Money
+from app.schemas import INT4_MAX, BusinessRulesIn, BusinessRulesOut, Money, PlainText
 from app.security import check_password_length, hash_password, platform_owner
 from app.tenant_settings import brand_of, event_types_of, settings_of, stage_labels_of
 
@@ -239,7 +240,7 @@ class TemplateOut(BaseModel):
 class ApplyIn(BaseModel):
     """Una plantilla de giro o la configuración de otra empresa. Solo una de las dos."""
     model_config = ConfigDict(extra="forbid")
-    template: str | None = None
+    template: PlainText | None = None
     from_tenant_id: uuid.UUID | None = None
 
     @model_validator(mode="after")
@@ -260,6 +261,21 @@ def _writable_settings(db: Session, tenant_id: uuid.UUID) -> TenantSettings:
 RESET_BY = {"template": {"brand", "plan", "crm", "rules"}, "copy": {"plan", "crm", "rules"}}
 
 
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _missing_measures(t: Tenant, locations: list) -> str:
+    """Sin largo y ancho no hay croquis (DEC «Recinto sin medidas»); se capturan en el portal de la empresa, no aquí."""
+    if Module.CROQUIS_2D.value not in modules.contracted(t):
+        return ""
+    names = [l.name for l in locations if not (l.length_m and l.width_m)]
+    if not names:
+        return ""
+    more = f" y {len(names) - 1} más" if len(names) > 1 else ""
+    return f"Falta el largo y ancho de «{names[0]}»{more} para el croquis: la empresa los captura en Recintos, desde su portal"
+
+
 def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catalog: list, users: list) -> list[CheckOut]:
     ready = sum(1 for i in catalog if i.available_in_quoter)
     touched: set[str] = set()
@@ -268,16 +284,17 @@ def _checklist(db: Session, t: Tenant, s: TenantSettings, locations: list, catal
         touched = touched - RESET_BY.get(sections[0], set()) if sections[0] in RESET_BY else touched | set(sections)
     channel = db.scalar(select(WaChannel.id).where(WaChannel.tenant_id == t.id, WaChannel.enabled.is_(True)).limit(1))
     wants_whatsapp = {Module.WHATSAPP_COMERCIAL.value, Module.WHATSAPP_INVITADOS.value} & set(modules.contracted(t))
+    unmeasured = _missing_measures(t, locations)
     rows = [
         ("company", bool(s.contact_phone or s.contact_email), "Nombre y contacto listos", "Falta el teléfono o el correo de contacto"),
         ("brand", bool(s.logo_version) or "brand" in touched, "Marca propia", "Falta el logo o revisar los colores"),
-        ("plan", True, f"{len(modules.contracted(t)) - 1} módulos además del núcleo", ""),
+        ("plan", True, f"{_count(len(modules.contracted(t)) - 1, 'módulo', 'módulos')} además del núcleo", ""),
         ("crm", True, "Tipos de evento y etapas listos", ""),
         ("rules", "rules" in touched, "Reglas revisadas", "Reglas iniciales sin revisar"),
-        ("locations", bool(locations), f"{len(locations)} recintos", "Falta dar de alta un recinto"),
-        ("catalog", ready > 0, f"{ready} de {len(catalog)} conceptos listos para cotizar",
+        ("locations", bool(locations) and not unmeasured, _count(len(locations), "recinto", "recintos"), unmeasured or "Falta dar de alta un recinto"),
+        ("catalog", ready > 0, f"{ready} de {_count(len(catalog), 'concepto listo', 'conceptos listos')} para cotizar",
          "Los conceptos con precio están ocultos del cotizador" if any(i.unit_price > 0 for i in catalog) else "Ningún concepto tiene precio: no se puede cotizar"),
-        ("users", any(u.role == UserRole.ADMIN for u in users), f"{len(users)} usuarios", "Falta un usuario de Gerencia General"),
+        ("users", any(u.role == UserRole.ADMIN for u in users), _count(len(users), "usuario", "usuarios"), "Falta un usuario de Gerencia General"),
     ]
     if wants_whatsapp:
         rows.append(("whatsapp", channel is not None, "Canal conectado", "Falta conectar el número de WhatsApp"))
@@ -332,8 +349,15 @@ def _save_locations(db: Session, t: Tenant, rows: list[LocationRow]) -> None:
 
 def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
     found = _own_rows(db, DecorationCatalog, t.id, rows, "Catálogo")
-    for row in rows:  # dos conceptos pueden intercambiar su SKU: primero lo sueltan los dos
-        if (item := found.get(row.id)) and item.archived_at is None and row.values().get("sku", item.sku) != item.sku:
+    # primero se sueltan las claves (los que se quitan y los que cambian la suya): el índice único no es diferible
+    for row in rows:
+        if (item := found.get(row.id)) is None:
+            continue
+        if item.archived_at is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"Alguien más quitó el concepto «{item.item_name}» del catálogo. Descarta ese cambio o recarga la página")
+        if row.archived:
+            item.archived_at = clock.now_utc()  # se archiva, no se borra: las cotizaciones lo referencian (DEC)
+        elif row.values().get("sku", item.sku) != item.sku:
             item.sku = f"~{item.id}"
     db.flush()
     for row in rows:
@@ -347,12 +371,8 @@ def _save_catalog(db: Session, t: Tenant, rows: list[CatalogRow]) -> None:
             if not row.archived:
                 db.add(DecorationCatalog(tenant_id=t.id, **data))
             continue
-        if item.archived_at is not None:
-            raise HTTPException(status.HTTP_409_CONFLICT, f"Alguien más quitó el concepto «{item.item_name}» del catálogo. Descarta ese cambio o recarga la página")
         for key, value in data.items():
             setattr(item, key, value)
-        if row.archived:
-            item.archived_at = clock.now_utc()  # se archiva, no se borra: las cotizaciones lo referencian (DEC)
 
 
 def _save_users(db: Session, t: Tenant, rows: list[UserRow]) -> None:
@@ -517,15 +537,41 @@ def save_config(tenant_id: uuid.UUID, body: ConfigIn, user: User = Depends(platf
             _log(db, t, user, sections)
         db.flush()
     except IntegrityError as e:
-        _conflict(db, e)
+        return _conflict(db, tenant_id, body, e)
     db.commit()
     return _config_out(db, t)
 
 
-def _conflict(db: Session, e: IntegrityError) -> None:
+def _conflict(db: Session, tenant_id: uuid.UUID, body: ConfigIn, e: IntegrityError) -> JSONResponse:
+    """`loc` señala el renglón de lo que se mandó, como en un 422; la pantalla pone su nombre y lleva a él."""
     db.rollback()
     name = str(getattr(getattr(e.orig, "diag", None), "constraint_name", "") or "")
-    raise HTTPException(status.HTTP_409_CONFLICT, "Ya existe un concepto con ese SKU" if "sku" in name else "Ya existe un usuario con ese correo")
+    if "sku" in name:
+        return JSONResponse({"detail": "Ya existe un concepto con ese SKU", **_sku_clash(db, tenant_id, body.catalog or [])}, status.HTTP_409_CONFLICT)
+    return JSONResponse({"detail": "Ya existe un usuario con ese correo", **_email_clash(db, body.users or [])}, status.HTTP_409_CONFLICT)
+
+
+def _sku_clash(db: Session, tenant_id: uuid.UUID, rows: list[CatalogRow]) -> dict:
+    live = {i.id: i for i in db.scalars(select(DecorationCatalog).where(DecorationCatalog.tenant_id == tenant_id, DecorationCatalog.archived_at.is_(None)))}
+    released = {r.id for r in rows if r.id and (r.archived or r.sku is not None)}
+    taken = {i.sku: i.item_name for i in live.values() if i.id not in released}
+    for index, row in enumerate(rows):
+        if row.archived or row.sku is None:
+            continue
+        if row.sku in taken:
+            return {"loc": ["body", "catalog", index, "sku"], "used_by": taken[row.sku]}
+        taken[row.sku] = row.item_name or live[row.id].item_name
+    return {}
+
+
+def _email_clash(db: Session, rows: list[UserRow]) -> dict:
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        if email := (row.email or "").lower():
+            if email in seen or db.scalar(select(User.id).where(User.email == email, User.id.is_distinct_from(row.id))):
+                return {"loc": ["body", "users", index, "email"]}
+            seen.add(email)
+    return {}
 
 
 @router.post("/tenants/{tenant_id}/config/apply", response_model=ConfigOut, summary="Aplica una plantilla o copia la forma de trabajar de otra empresa")

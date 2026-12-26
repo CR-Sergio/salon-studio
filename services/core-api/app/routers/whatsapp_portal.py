@@ -14,15 +14,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import modules, proposals, storage
-from app.activity import log, phone_captured_at
+from app.activity import HOST_RESET, log, phone_captured_at
 from app.db import get_db
-from app.hosts import account_to_confirm, create_host_access, host_of, lock_host, new_invite, owns_host_account
-from app.models import AIRenderCache, Event, EventStatus, HostInvite, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
+from app.hosts import (account_to_confirm, create_host_access, host_of, leads_sharing, lock_host, new_invite, owns_host_account, reset_email,
+                       reset_host_access, resettable_account)
+from app.models import AIRenderCache, Event, EventStatus, HostInvite, Lead, LeadActivity, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
 from app.routers.leads import _editable, latest_events
 from app.routers.quotations import _reject_past_date, quotation_pdf
 from app.routers.whatsapp import _signed_post, _tenant, mask_phone, signed_body
+from app.schemas import PlainText
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/whatsapp", tags=["WhatsApp"])
@@ -127,7 +129,10 @@ def dial(db: Session, lead: Lead) -> dict:
     """`address_of` para un envío: con el teléfono va desde cuándo se le conoce a este cliente. Si WhatsApp avisó antes que su dueño
     anterior lo dejó, el broker no escribe en la conversación de ese dueño. La fecha es la del teléfono de la ficha: no va si la
     conversación sigue en otro."""
-    to = address_of(db, lead)
+    return _since(db, lead, address_of(db, lead))
+
+
+def _since(db: Session, lead: Lead, to: dict) -> dict:
     if to.get("phone") and to["phone"] == lead.phone:
         to["phone_since"] = db.scalar(select(phone_captured_at()).where(Lead.id == lead.id)).isoformat()
     return to
@@ -168,7 +173,7 @@ def set_mode(lead_id: uuid.UUID, body: ModeIn, user: User = Depends(crm_user), d
 
 
 class AgentMessageIn(BaseModel):
-    text: str = Field(min_length=1, max_length=4096)
+    text: PlainText = Field(min_length=1, max_length=4096)
 
 
 @router.post("/leads/{lead_id}/conversation/messages", summary="A03: el vendedor escribe (con la conversación tomada; ventana de 24 h)")
@@ -196,16 +201,29 @@ def internal_quotation_pdf(body: dict = Depends(signed_body), db: Session = Depe
 def notify_host(db: Session, lead: Lead, url: str) -> bool:
     """P-43: el enlace de acceso va por WhatsApp (plantilla fuera de la ventana). Si no sale, queda en la bitácora (el pago
     no se pierde) y el ADMIN usa "Reenviar acceso" en la ficha del lead: enlace nuevo, el anterior deja de servir."""
+    return _send_access(db, lead, f"¡Tu fecha quedó confirmada! Entra a tu panel de anfitrión para preparar tu evento: {url}", "Reenviar acceso")
+
+
+def _send_access(db: Session, lead: Lead, text: str, button: str) -> bool:
+    """Si Gerencia ya restableció el acceso de este lead, va al teléfono de la ficha que confirmó y no al contacto de la conversación, que
+    puede ser la persona equivocada (#140). Sin teléfono en la ficha no se manda: Gerencia copia el enlace."""
+    if db.scalar(select(LeadActivity.id).where(LeadActivity.lead_id == lead.id, LeadActivity.kind == HOST_RESET).limit(1)):
+        if not lead.phone:
+            log(db, lead, None, "HOST", f"No se mandó el acceso del anfitrión: la ficha no tiene teléfono. Un ADMIN puede usar «{button}» y copiar el enlace")
+            db.commit()
+            return False
+        to = _since(db, lead, {"phone": lead.phone})
+    else:
+        to = dial(db, lead)
     tenant = db.get(Tenant, lead.tenant_id)
-    text = f"¡Tu fecha quedó confirmada! Entra a tu panel de anfitrión para preparar tu evento: {url}"
     try:
         if Module.WHATSAPP_COMERCIAL not in modules.effective(tenant):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "sin WhatsApp")
-        send_job(db, tenant, "SEND_TEXT", {**dial(db, lead), "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
+        send_job(db, tenant, "SEND_TEXT", {**to, "text": text, "template": "acceso_anfitrion", "lead_id": str(lead.id)})
         return True
     except HTTPException as e:
         log(db, lead, None, "HOST", f"No se pudo mandar el acceso del anfitrión por WhatsApp ({e.status_code}): "
-                                    "un ADMIN puede usar «Reenviar acceso» en la ficha del lead y copiar el enlace")
+                                    f"un ADMIN puede usar «{button}» en la ficha del lead y copiar el enlace")
         db.commit()
         return False
 
@@ -241,7 +259,11 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
         return {"sent": sent, "url": None if sent else url}
     lock_host(db, host)
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
-        raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña")
+        raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña. "
+                                                      "Si la olvidó, usa «Restablecer acceso»" if own else
+                            "Este evento está en la cuenta de otro cliente que ya la activó. Si es la misma persona y olvidó su contraseña, "
+                            "captura el mismo teléfono en las dos fichas y usa «Restablecer acceso». Si la otra ficha está archivada, captura "
+                            "aquí otro correo y vuelve a reenviar el acceso")
     if not own:  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Este evento está ligado a la cuenta de anfitrión de otro lead; reenvía el acceso desde ese lead")
@@ -250,6 +272,52 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     db.commit()
     sent = notify_host(db, lead, url)
     return {"sent": sent, "url": None if sent else url}
+
+
+@host_router.get("/{lead_id}/host-access/reset", summary="#140: a quién va el acceso si se restablece (solo ADMIN)")
+def preview_reset(lead_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    lead = _won_lead(db, user, lead_id)
+    account = resettable_account(db, lead) if lead else None
+    if account is None:
+        return {"reset": None}
+    return {"reset": {"account_id": str(account.id), "account_email": account.email, "email": reset_email(lead, account), "phone": lead.phone,
+                      "others": [{"id": str(x.id), "name": " ".join(filter(None, [x.first_name, x.last_name]))}
+                                 for x in leads_sharing(db, lead, account)]}}
+
+
+class ResetIn(BaseModel):
+    """Lo que Gerencia vio al confirmar: si mientras tanto cambió, el enlace no se manda a otra persona."""
+    account_id: uuid.UUID
+    email: PlainText
+    phone: PlainText | None
+
+
+@host_router.post("/{lead_id}/host-access/reset", summary="#140: cierra el acceso del anfitrión y manda uno nuevo al teléfono de la ficha (solo ADMIN)")
+def reset_access(lead_id: uuid.UUID, body: ResetIn, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    lead = _won_lead(db, user, lead_id)
+    if lead:
+        db.refresh(lead, with_for_update={"key_share": True})
+    account = resettable_account(db, lead) if lead else None
+    if account is None or (account.id, reset_email(lead, account), lead.phone) != (body.account_id, body.email, body.phone):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Los datos cambiaron mientras confirmabas: actualiza la ficha y revisa a quién va el acceso")
+    before = account.email
+    try:
+        url = reset_host_access(db, lead, account)
+    except ValueError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "El correo del lead ya pertenece a otro usuario: pide otro correo al cliente, "
+                                                      "corrígelo en «Editar datos» y vuelve a restablecer el acceso") from None
+    log(db, lead, user, HOST_RESET, f"Restableció el acceso del anfitrión: este evento salió de la cuenta {before}, que es de otro cliente"
+        if account.email == before != body.email else
+        "Restableció el acceso del anfitrión: la contraseña, las sesiones y los enlaces anteriores ya no sirven")
+    db.commit()
+    if url is None:
+        return {"sent": False, "url": None, "outcome": "CONFIRM"}
+    is_link = "/acceso/" in url  # sin él, el correo corregido ya es de otra cuenta de este cliente
+    text = f"Tu salón restableció tu acceso. Crea una contraseña nueva para entrar a tu panel de anfitrión: {url}" if is_link \
+        else f"Tu evento ya aparece en tu panel de anfitrión: {url} Si aún no creas tu contraseña, usa el enlace que te mandamos antes."
+    sent = _send_access(db, lead, text, "Restablecer acceso")
+    return {"sent": sent, "url": None if sent else url, "outcome": "LINK" if is_link else "LINKED"}
 
 
 def _won_lead(db: Session, user: User, lead_id: uuid.UUID) -> Lead | None:
@@ -282,7 +350,8 @@ def confirm_same_person(lead_id: uuid.UUID, body: SamePersonIn, user: User = Dep
     account = account_to_confirm(db, lead) if lead else None
     if account is None or account.id != body.account_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya no hay nada que confirmar: actualiza la ficha")
-    log(db, lead, user, "HOST", "Confirmó que es la misma persona que ya usa ese correo; los enlaces anteriores ya no sirven")
+    log(db, lead, user, "HOST", "Confirmó que es la misma persona que ya usa ese correo"
+        + ("" if account.session_version else "; los enlaces anteriores ya no sirven"))
     url = create_host_access(db, lead, same_person_as=account)
     db.commit()
     if url is None:

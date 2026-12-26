@@ -8,6 +8,9 @@ import type { PlanElement, PlanTable } from "@/lib/layout-geometry";
 const API_BASE = "/api/v1";
 const CSRF_COOKIE = "salon_csrf";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Por qué se mandó a /login: la sesión venció al consultar ("expired") o al guardar ("unsaved"). */
+export const EXPIRED_KEY = "salon_session_expired";
+let loggedOut = false; // salida a propósito: los 401 que lleguen después no son una sesión vencida
 
 function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
@@ -24,13 +27,18 @@ export const session = {
   /** Pista para la interfaz (la cookie legible existe); quien decide es el core-api con /auth/me. */
   exists: () => readCookie(CSRF_COOKIE) !== null,
   // con CSRF: así el core-api también invalida el JWT (session_version), no solo borra las cookies
-  logout: () => fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: csrfHeader("POST") }).catch(() => undefined),
+  logout: () => {
+    loggedOut = true;
+    sessionStorage.removeItem(EXPIRED_KEY);
+    return fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: csrfHeader("POST") }).catch(() => undefined);
+  },
 };
 
 export class ApiError extends Error {
   // code: MODULE_NOT_ENABLED, QUOTA_EXCEEDED, LIMIT_REACHED, PROVIDER_NOT_TESTED… (DEC módulos contratables)
   // detail: el cuerpo completo del error (B03: errors[] por fila al importar)
-  constructor(public status: number, message: string, public code?: string, public detail?: unknown) {
+  // body: el cuerpo entero, cuando trae algo además de `detail`
+  constructor(public status: number, message: string, public code?: string, public detail?: unknown, public body?: unknown) {
     super(message);
   }
 }
@@ -52,6 +60,7 @@ const FIELD_LABEL: Record<string, string> = {
   final_payment_percentage: "liquidación", final_payment_days_before: "días de la liquidación", tagline: "lema", website: "sitio web", current_code: "código de verificación",
   max_users: "límite de usuarios", max_locations: "límite de recintos", max_renders_month: "límite de renders al mes", max_whatsapp_month: "límite de mensajes al mes",
   contact_phone: "teléfono de contacto", contact_email: "correo de contacto", primary_color: "color principal", dark_color: "color oscuro", brand_name: "nombre comercial",
+  phone_number_id: "Phone number ID", waba_id: "WhatsApp Business Account ID", access_token: "Token de acceso", app_secret: "App Secret", verify_token: "Verify token",
 };
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -66,7 +75,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(0, "No se pudo conectar con el servidor. Inténtalo de nuevo.");
   });
   if (res.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/totp")) {
+    // en sessionStorage y no en la dirección: el portal también manda a /login y la borraría
+    if (!loggedOut) {
+      if (!SAFE_METHODS.has((init.method ?? "GET").toUpperCase())) sessionStorage.setItem(EXPIRED_KEY, "unsaved");
+      else if (!sessionStorage.getItem(EXPIRED_KEY)) sessionStorage.setItem(EXPIRED_KEY, "expired");
+    }
     window.location.href = "/login";
+  }
+  if (res.ok && path === "/auth/me") {
+    loggedOut = false;
+    sessionStorage.removeItem(EXPIRED_KEY);
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -85,7 +103,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
           : typeof body.detail?.message === "string"
             ? body.detail.message // {code, message}: módulos, límites del plan, proveedor sin probar
             : "Revisa los datos e inténtalo de nuevo.";
-    throw new ApiError(res.status, detail, body.detail?.code, body.detail);
+    throw new ApiError(res.status, detail, body.detail?.code, body.detail, body);
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
@@ -186,6 +204,7 @@ export interface Lead {
   next_appointment: Appointment | null;
   event: { id: string; status: EventStatus } | null; // el vigente o el más reciente
   deposit_quotation_id: string | null; // aceptada sin evento: espera anticipo
+  waiting_advisor: boolean;
 }
 
 export interface LeadRef {
@@ -359,6 +378,7 @@ export interface Payment {
 }
 
 export interface Quotation extends QuotationSummary {
+  date_confirmed_elsewhere?: boolean; // el evento de esa fecha es de otra cotización del mismo lead
   coupon_code: string | null;
   surcharge_amount: string;
   tax_amount: string;
@@ -420,11 +440,13 @@ export interface Dashboard {
     id: string; title: string; event_type: EventType | null; event_date: string; location: string; guests: number | null;
     quotation_id: string; quote_number: string; payment_status: string;
   }[];
+  upcoming_total: number;
   payment_alerts: {
     event_title: string; quotation_id: string; quote_number: string; installment: string; amount_due: string;
     due_date: string; overdue: boolean; days: number;
   }[];
   events_to_close: { id: string; title: string; event_date: string }[];
+  waiting_advisor: { lead_id: string; name: string }[];
 }
 
 // Fotos base por zona · SRS §4 LOCATION_PHOTOS + DEC P-27/P-28 · Plan Fase 2 Sprint 5 · A09
@@ -622,11 +644,13 @@ export interface GuestRow {
   pass_not_sent?: string | null;
   /** Personas que ya registró la puerta. */
   entered: number;
-  /** Cambió de mesa después de recibir su pase, y todavía no es el día del evento. */
+  /** Cambió de mesa o de pases después de recibir su pase, y todavía no es el día del evento. */
   pass_outdated: boolean;
+  pass_party_outdated: boolean;
 }
 /** MrM 24/12/2026: quien entró cuenta como confirmado aunque no haya contestado (`arrivals.attending`). */
 export const rsvpNow = (g: GuestRow): RsvpStatus => (g.entered > 0 ? "CONFIRMED" : g.rsvp_status);
+export const rsvpNowLabel = (g: GuestRow) => (rsvpNow(g) === g.rsvp_status ? RSVP_LABEL[g.rsvp_status] : "Confirmado en la puerta");
 // Fase 4 · B02 croquis (FASE4_DISENO §4)
 type LayoutTableRow = { number: number; name: string | null; seated: number } & (
   | ({ placed: true } & Omit<PlanTable, "number" | "name">)
@@ -650,8 +674,8 @@ export interface RsvpSummary {
   late_attempts: { guest_id: string; first_name: string; tap: LateTap; at: string }[];
   /** Q25: filas confirmadas cuyo pase no salió por WhatsApp (sin teléfono o sin cupo). */
   without_pass: { guest_id: string; first_name: string; party_size: number; has_phone: boolean }[];
-  /** Pases que dicen otra mesa. Reenviarlos es opcional. */
-  outdated_passes: { guest_id: string; first_name: string; pass_table: number | null; table_number: number }[];
+  /** Pases que dicen otra mesa u otra cantidad. Reenviarlos es opcional. */
+  outdated_passes: { guest_id: string; first_name: string; pass_table: number | null; table_number: number | null; pass_party_size?: number; party_size?: number }[];
   /** Fase 4: lo que registró la puerta (Operativo §2.5). */
   arrivals: { people: number; latest: Arrival[]; over_party: Arrival[] };
 }
@@ -659,6 +683,7 @@ export interface Arrival { guest_id: string; first_name: string; party_size: num
 /** Q25: por qué no salió el pase. */
 export const PASS_NOT_SENT_LABEL: Record<string, string> = {
   NO_PHONE: "la fila no tiene teléfono", QUOTA_EXCEEDED: "se llegó al límite de mensajes del plan", NO_CHANNEL: "el salón no tiene WhatsApp activo",
+  PASS_NOT_GENERATED: "no se pudo generar la imagen porque el almacén no responde",
 };
 
 // Sprint 11b · A10 cierre, cancelación y encuesta (SPRINT11B_DISENO §5)

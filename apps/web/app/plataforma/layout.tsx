@@ -20,6 +20,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
+  const [changingTotp, setChangingTotp] = useState(false);
 
   useEffect(() => {
     if (!session.exists()) {
@@ -53,6 +54,11 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
         </nav>
         <div className="ml-auto flex items-center gap-3 text-white/80">
           <span className="hidden sm:inline">{user.full_name}</span>
+          {user.totp_enabled && (
+            <button type="button" onClick={() => setChangingTotp(true)} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+              Cambiar verificación
+            </button>
+          )}
           <button type="button" data-leave onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
             Salir
           </button>
@@ -60,7 +66,9 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
       </header>
       <main className={`mx-auto px-4 pb-10 pt-6 sm:px-8 ${pathname.startsWith("/plataforma/empresas") ? "max-w-[1440px]" : "max-w-7xl"}`}>
         {/* DEC 12/11/2026: el panel exige la verificación en dos pasos */}
-        {user.totp_enabled ? children : <TotpSetup onDone={() => setUser({ ...user, totp_enabled: true })} />}
+        {changingTotp && <TotpSetup onDone={() => setChangingTotp(false)} change={{ onCancel: () => setChangingTotp(false) }} />}
+        {/* oculto y no desmontado: lo capturado sin guardar sigue ahí al volver */}
+        {user.totp_enabled ? <div hidden={changingTotp}>{children}</div> : <TotpSetup onDone={() => setUser({ ...user, totp_enabled: true })} />}
       </main>
     </div>
   );

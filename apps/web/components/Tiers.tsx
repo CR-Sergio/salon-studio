@@ -1,5 +1,8 @@
 import { inputCls } from "@/components/LeadForm";
 
+// Un campo borrado se queda vacío: Number("") es 0 y luego se ve «072». Si se guarda así, el core-api lo rechaza.
+export const whole = (v: string | number) => (v === "" ? "" : Number(v)) as number;
+
 /** Renglones «desde N → tanto %» de cancelación y descuentos: /reglas y la configuración de una empresa. */
 export function Tiers({ rows, labels, onChange, blank }: {
   rows: (string | number)[][]; labels: [string, string]; onChange: (rows: (string | number)[][]) => void; blank: [number, number];

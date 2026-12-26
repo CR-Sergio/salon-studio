@@ -20,6 +20,7 @@ from app.models import AiJob, AiJobKind, AiJobStatus, AIRenderCache, AreaType, L
 from app.modules import require_module
 from app.routers.ai_admin import RESULT_HANDLERS
 from app.routers.locations import _get as get_location
+from app.schemas import PlainText
 from app.security import admin_user, crm_user
 
 router = APIRouter(prefix="/api/v1/locations", tags=["Ambientación IA"], dependencies=[Depends(require_module(Module.AMBIENTACION_IA))])
@@ -95,7 +96,7 @@ def _photo(db: Session, user: User, location_id: uuid.UUID, photo_id: uuid.UUID)
              responses={413: {"description": "Más de 25 MB"}, 422: {"description": "Formato o resolución no aceptados (P-30)"},
                         503: {"description": "Almacenamiento no disponible"}})
 def upload_location_photo(id: uuid.UUID, file: UploadFile = File(...), area_type: AreaType = Form(...),
-                          label: str | None = Form(default=None, max_length=120),
+                          label: PlainText | None = Form(default=None, max_length=120),
                           user: User = Depends(crm_user), db: Session = Depends(get_db)):
     location = get_location(db, user, id)
     data = file.file.read(images.MAX_BYTES + 1)
@@ -137,7 +138,7 @@ def _enqueue(db: Session, photo: LocationPhoto) -> AiJob:
 
 
 class ReprocessIn(BaseModel):
-    disabled_classes: list[str] = Field(default=[], max_length=20)
+    disabled_classes: list[PlainText] = Field(default=[], max_length=20)
 
 
 @router.post("/{id}/photos/{photo_id}/reprocess", response_model=PhotoOut, status_code=status.HTTP_202_ACCEPTED,
@@ -168,6 +169,10 @@ def list_location_photos(id: uuid.UUID, user: User = Depends(crm_user), db: Sess
     get_location(db, user, id)
     photos = db.scalars(select(LocationPhoto).where(LocationPhoto.location_id == id, LocationPhoto.tenant_id == user.tenant_id,
                                                     LocationPhoto.archived_at.is_(None)).order_by(LocationPhoto.area_type, LocationPhoto.created_at)).all()
+    for photo in photos:
+        if photo.status == PhotoStatus.PROCESSING and ai.expire(db, photo.id, AiJobKind.PREPROCESS):
+            photo.status = PhotoStatus.FAILED
+            db.commit()
     jobs = _last_jobs(db, [p.id for p in photos])
     return [_out(p, jobs.get(p.id)) for p in photos]
 

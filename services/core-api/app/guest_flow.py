@@ -18,6 +18,8 @@ NOT_OPEN_TEXT = {EventStatus.CANCELLED: "Este evento fue cancelado; si tienes du
 CHECKED_IN_TEXT = "Alguien de tu grupo ya entró al evento, así que tu respuesta ya no cambia. Tu pase sigue sirviendo para los demás."
 CHECKED_IN_WITHOUT_PASS_TEXT = "Alguien de tu grupo ya entró al evento. Los demás pueden dar su nombre en la entrada."  # entró a mano sin confirmar
 NOTES_TEXT = "Si tienes alguna alergia o necesitas silla para bebé, escríbelo aquí."  # PLAN_FASE3 §4 (MrM 14/11/2026)
+PASS_FAILED_TEXT = ("Tu asistencia quedó confirmada, pero por ahora no pudimos generar tu pase con el código QR. "
+                    "Toca *Confirmar asistencia* más tarde para recibirlo.")  # Q25
 BUTTONS_PER_MESSAGE = 3  # Q4: botones de respuesta, hasta 3 por mensaje (límite de Meta)
 PASS = {"pass": True}  # el router lo cambia por la imagen del pase y la ubicación
 

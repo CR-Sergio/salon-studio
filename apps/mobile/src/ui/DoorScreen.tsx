@@ -1,8 +1,8 @@
 import { useKeepAwake } from "expo-keep-awake";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, ScrollView, Vibration, View } from "react-native";
+import { BackHandler, Vibration, View } from "react-native";
 import { store } from "../device";
-import { arrivals, doorIsOpen, showDate } from "../door/door.ts";
+import { arrivals, doorIsOpen, doorIsOver, showDate } from "../door/door.ts";
 import type { Outcome, State } from "../door/store.ts";
 import { Arrivals } from "./Arrivals";
 import { DoorHeader, Notice } from "./DoorHeader";
@@ -50,16 +50,15 @@ export function DoorScreen({ state }: { state: State }) {
   }
 
   const toSearch = () => { setOutcome(null); setSearching(true); setTab("LIST"); };
-  const early = door.event.status === "CONFIRMED" && !doorIsOpen(door, store.now());
+  const shut = door.event.status === "CONFIRMED" && !doorIsOpen(door, store.now());
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       {tab === "SCAN" ? (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+        <Scanner list={list} paused={outcome !== null || busy} checking={busy} onCode={(text) => void alone(() => store.scanned(text))} onSearch={toSearch}>
           <DoorHeader state={state} />
-          {early && <Notice text={`El evento es el ${showDate(door.event.event_date)}. Puedes probar los pases, pero no se registran entradas hasta ese día.`} />}
-          <Scanner list={list} paused={outcome !== null || busy} checking={busy} onCode={(text) => void alone(() => store.scanned(text))} onSearch={toSearch} />
-        </ScrollView>
+          {shut && <Notice text={doorIsOver(door, store.now()) ? `El evento fue el ${showDate(door.event.event_date)}. La puerta ya no registra entradas.` : `El evento es el ${showDate(door.event.event_date)}. Puedes probar los pases, pero no se registran entradas hasta ese día.`} />}
+        </Scanner>
       ) : (
         <View style={{ flex: 1 }}>
           <View style={{ padding: 16 }}><DoorHeader state={state} /></View>

@@ -140,7 +140,7 @@ export const SECTIONS: { id: SectionId; group: string; label: string; icon: stri
   { id: "whatsapp", group: "Su equipo", label: "WhatsApp", icon: "chat", check: "whatsapp", preview: "portal", intro: "El número desde el que escribe el asistente." },
 ];
 
-export interface Problem { section: SectionId; setting: string; message: string }
+export interface Problem extends Target { message: string }
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const twoDecimals = (v: string | number) => /^\d+(\.\d{1,2})?$/.test(String(v).trim());
 const repeated = (values: unknown[]) => new Set(values).size !== values.length;
@@ -148,7 +148,7 @@ const repeated = (values: unknown[]) => new Set(values).size !== values.length;
 /** Lo que el servidor rechazaría, dicho antes de guardar y con el campo al que hay que ir. */
 export function problems(d: Draft, base: Draft): Problem[] {
   const out: Problem[] = [];
-  const add = (section: SectionId, setting: string, message: string) => out.push({ section, setting, message });
+  const add = (section: SectionId, setting: string, message: string, row?: string, field?: string) => out.push({ section, setting, message, row, field });
   const r = d.rules;
   const sum = paymentsSum(r);
   const outside = (v: unknown, max = 100) => String(v).trim() === "" || !(Number(v) >= 0 && Number(v) <= max);
@@ -164,7 +164,7 @@ export function problems(d: Draft, base: Draft): Problem[] {
   for (const k of ["primary_color", "dark_color"] as const)
     if (!isColor(d.brand[k])) add("marca", `brand.${k}`, `${named(`brand.${k}`).label}: escribe el color completo, como #7B5811.`);
   const price = d.catalog.find((i) => !i.archived && i.unit_price.trim() && (outside(i.unit_price, 99_999_999) || !twoDecimals(i.unit_price)));
-  if (price) add("catalogo", "catalog", `El precio de «${price.item_name || price.sku}» no se entiende: escribe pesos, con dos decimales a lo más.`);
+  if (price) add("catalogo", "catalog", `El precio de «${price.item_name || price.sku}» no se entiende: escribe pesos, con dos decimales a lo más.`, price.key, "unit_price");
   if (r.cancellation_policy_json.some((t) => outside(t.min_days_before, 9999) || outside(t.refund_percentage))) add("cancelacion", "rules.cancellation_policy_json", "Cada renglón de cancelación necesita los días y un reembolso de 0 a 100 %.");
   if (r.volume_discount_tiers.some((t) => outside(t.min_guests, 99999) || Number(t.min_guests) < 1 || outside(t.discount_percentage))) add("invitados", "rules.volume_discount_tiers", "Cada descuento necesita desde cuántos invitados y un porcentaje de 0 a 100 %.");
   if (r.second_payment_days_before <= r.final_payment_days_before) add("pagos", "rules.second_payment_days_before", "El 2.º pago debe vencer antes que la liquidación (más días antes del evento).");
@@ -174,14 +174,21 @@ export function problems(d: Draft, base: Draft): Problem[] {
   if (Object.values(d.crm.stage_labels).some((v) => !v.trim()) || repeated(Object.values(d.crm.stage_labels).map((v) => v.trim().toLowerCase())))
     add("crm", "crm.stage_labels", "Cada etapa necesita un nombre distinto.");
   if (d.crm.event_types.some((e) => !e.label.trim())) add("crm", "crm.event_types", "Hay un tipo de evento sin nombre.");
-  if (d.locations.some((l) => !l.name.trim())) add("recintos", "locations", "Hay un recinto sin nombre.");
-  if (d.catalog.some((i) => !i.item_name.trim() || !i.sku.trim())) add("catalogo", "catalog", "Hay un concepto sin nombre o sin clave.");
+  const unnamed = d.locations.find((l) => !l.name.trim());
+  if (unnamed) add("recintos", "locations", "Hay un recinto sin nombre.", unnamed.key, "name");
+  const half = d.catalog.find((i) => !i.item_name.trim() || !i.sku.trim());
+  if (half) add("catalogo", "catalog", half.item_name.trim() ? `El concepto «${half.item_name}» no tiene clave.` : "Hay un concepto sin nombre.", half.key, half.item_name.trim() ? "sku" : "item_name");
   if (touched(d.catalog, base.catalog).length > CATALOG_MAX) add("catalogo", "catalog", `Se guardan hasta ${CATALOG_MAX} conceptos por vez. Pega la lista en partes y guarda entre una y otra.`);
-  if (repeated(d.catalog.filter((i) => !i.archived).map((i) => i.sku.trim()))) add("catalogo", "catalog", "Hay dos conceptos con la misma clave.");
+  const live = d.catalog.filter((i) => !i.archived);
+  const twin = live.find((i, n) => live.findIndex((x) => x.sku.trim() === i.sku.trim()) < n);
+  if (twin) {
+    const first = live.find((i) => i.sku.trim() === twin.sku.trim())!;
+    add("catalogo", "catalog", `Hay dos conceptos con la misma clave: «${first.item_name}» y «${twin.item_name}».`, twin.key, "sku");
+  }
   for (const u of d.users) {
     const who = u.full_name.trim() || "El usuario nuevo";
-    if (!u.full_name.trim() || !EMAIL.test(u.email)) add("usuarios", "users", `${who}: falta el nombre o el correo.`);
-    else if ((!u.id || u.password) && u.password.length < 8) add("usuarios", "users", `${who}: la contraseña necesita 8 caracteres o más.`);
+    if (!u.full_name.trim() || !EMAIL.test(u.email)) add("usuarios", "users", `${who}: falta el nombre o el correo.`, u.key, u.full_name.trim() ? "email" : "full_name");
+    else if ((!u.id || u.password) && u.password.length < 8) add("usuarios", "users", `${who}: la contraseña necesita 8 caracteres o más.`, u.key, "password");
   }
   return out;
 }
@@ -219,9 +226,9 @@ export const SEARCH: [string, SectionId, string, string][] = [
   ["rules.volume_discount_tiers", "invitados", "Descuentos por volumen", "mayoreo invitados"],
   ["rules.volume_discount_categories", "invitados", "Conceptos con descuento", "volumen categorías"],
   ["rules.tax_percentage", "impuestos", "IVA", "impuesto tasa"],
-  ["rules.holiday_surcharge_percentage", "impuestos", "Recargo en día festivo", "feriado"],
-  ["rules.custom_holidays", "impuestos", "Fechas especiales propias", "festivo feriado"],
-  ["rules.excluded_legal_holidays", "impuestos", "Festivos de ley que no aplican", "feriado oficial navidad"],
+  ["rules.holiday_surcharge_percentage", "impuestos", "Recargo en día festivo", "días festivos feriado"],
+  ["rules.custom_holidays", "impuestos", "Fechas especiales propias", "días festivos feriado"],
+  ["rules.excluded_legal_holidays", "impuestos", "Festivos de ley que no aplican", "días feriado oficial navidad"],
   ["locations", "recintos", "Recintos y capacidad", "salón jardín terraza aforo"],
   ["catalog", "catalogo", "Catálogo y precios", "banquete barra silla mantel renta carpa producto servicio"],
   ["users", "usuarios", "Usuarios", "equipo vendedor contraseña acceso"],
@@ -240,7 +247,7 @@ export function search(q: string) {
 
 export const isColor = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
 
-export interface Target { section: SectionId; setting: string }
+export interface Target { section: SectionId; setting: string; row?: string; field?: string }
 export interface Change extends Target { label: string }
 
 const named = (setting: string): Change => {
@@ -272,18 +279,58 @@ const SERVER_HINTS: [RegExp, string][] = [
   [/etapas/i, "crm.stage_labels"], [/sku|concepto|cat[áa]logo/i, "catalog"], [/recinto/i, "locations"], [/usuario|correo|gerencia/i, "users"],
 ];
 
-/** El 422 del servidor con el nombre que se ve en la pantalla, no el de la base. */
-export function errorText(error: unknown, at: Target | null): string {
-  const detail = error instanceof ApiError ? error.detail : null;
-  const first = Array.isArray(detail) ? (detail[0] as { msg?: string } | undefined) : undefined;
-  if (!first || !at) return error instanceof Error ? error.message : "No se pudo guardar";
-  return first.msg?.startsWith("Value error, ") ? first.msg.slice(13) : `Revisa «${named(at.setting).label}»: hay un dato que no se puede guardar.`;
+const ROWS = {
+  locations: { noun: "Recinto", name: (r: Draft["locations"][number]) => r.name },
+  catalog: { noun: "Concepto", name: (r: Draft["catalog"][number]) => r.item_name || r.sku },
+  users: { noun: "Usuario", name: (r: Draft["users"][number]) => r.full_name },
+};
+const FIELD_NAME: Record<string, string> = {
+  name: "Nombre del recinto", address: "Dirección", banquet_capacity: "Sentados", cocktail_capacity: "De pie (cóctel)",
+  item_name: "Concepto", sku: "Clave", unit_price: "Precio", full_name: "Nombre completo", email: "Correo", password: "Contraseña",
+};
+
+interface Rejection { loc?: unknown[]; type?: string; msg?: string; ctx?: Record<string, number> }
+/** Un 422 trae la lista en `detail`; un choque de clave o correo (409) trae `loc` junto al mensaje. */
+function rejection(error: unknown): Rejection {
+  if (!(error instanceof ApiError)) return {};
+  if (Array.isArray(error.detail)) return error.detail[0] ?? {};
+  return (error.body as Rejection | undefined) ?? {};
+}
+
+function reason({ loc = [], type = "", msg = "", ctx = {} }: Rejection): string | undefined {
+  if (msg.startsWith("Value error, ")) return msg.slice(13);
+  if (String(loc.at(-1)).endsWith("email")) return "no es un correo válido";
+  if (type === "string_too_long") return `máximo ${ctx.max_length} caracteres`;
+  if (type === "string_too_short") return "no puede quedar vacío";
+  if (type === "greater_than_equal") return `el mínimo es ${ctx.ge}`;
+  if (type === "less_than_equal") return `el máximo es ${ctx.le}`;
+  if (type.startsWith("decimal")) return "escribe pesos, con dos decimales a lo más";
+  if (type.startsWith("int_")) return "escribe un número entero";
+}
+
+/** El rechazo del servidor con los nombres que se ven en la pantalla, no los de la base. */
+export function errorText(error: unknown, at: Target | null, draft: Draft): string {
+  const sent = rejection(error) as Rejection & { used_by?: string };
+  const fallback = error instanceof Error ? error.message : "No se pudo guardar";
+  if (!sent.loc || !at) return fallback;
+  const list = ROWS[at.setting as keyof typeof ROWS];
+  const rows: { key: string }[] = list ? draft[at.setting as keyof typeof ROWS] : [];
+  const row = rows.find((r) => r.key === at.row);
+  const who = row && `${list.noun} «${list.name(row as never) || "nuevo"}»`;
+  if (who && error instanceof ApiError && error.status === 409) {
+    if (!sent.used_by) return `${who}: ${fallback}.`;
+    return `${who}: la clave «${(row as Draft["catalog"][number]).sku}» ya la usa «${sent.used_by}». Ponle otra clave.`;
+  }
+  const why = reason(sent);
+  if (who) return `${who}${at.field ? `, ${FIELD_NAME[at.field]}` : ""}: ${why ?? "hay un dato que no se puede guardar"}.`;
+  if (sent.msg?.startsWith("Value error, ")) return why!;
+  const { label } = named(at.setting);
+  return why ? `${label}: ${why}.` : `Revisa «${label}»: hay un dato que no se puede guardar.`;
 }
 
 /** A qué campo llevar cuando el servidor rechaza el guardado. */
-export function errorTarget(error: unknown, patch: ConfigPatch): Target | null {
-  const detail = error instanceof ApiError ? error.detail : null;
-  const loc: unknown[] = Array.isArray(detail) ? detail[0]?.loc ?? [] : [];
+export function errorTarget(error: unknown, patch: ConfigPatch, draft: Draft, base: Draft): Target | null {
+  const loc = rejection(error).loc ?? [];
   const field = SEARCH.find(([s]) => s === `${loc[1]}.${loc[2]}`);
   if (field) return { setting: field[0], section: field[1] };
   const sent = Object.keys(patch);
@@ -291,7 +338,15 @@ export function errorTarget(error: unknown, patch: ConfigPatch): Target | null {
   const hint = SERVER_HINTS.find(([re, s]) => re.test(message) && sent.includes(s.split(".")[0]))?.[1];
   const part = String(loc[1] ?? hint ?? (sent.length === 1 ? sent[0] : ""));
   const first = SEARCH.find(([s]) => s === part) ?? SEARCH.find(([s]) => s.startsWith(`${part}.`));
-  return first ? { setting: first[0], section: first[1] } : null;
+  if (!first) return null;
+  const at: Target = { setting: first[0], section: first[1] };
+  if (part in ROWS && typeof loc[2] === "number") {
+    const key = part as keyof typeof ROWS;
+    // el PATCH solo lleva los renglones tocados, en este orden
+    at.row = touched<{ key: string }>(draft[key], base[key])[loc[2]]?.key;
+    at.field = loc[3] === undefined ? undefined : String(loc[3]);
+  }
+  return at;
 }
 
 /** Nombre que se ve en la pantalla de una regla. */

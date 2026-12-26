@@ -12,18 +12,20 @@ from sqlalchemy.orm import Session
 
 from app import clock, modules, proposals, ratelimit, storage
 from app.activity import log
-from app.agenda import hours_left, taken_by_other
+from app.agenda import confirmed_elsewhere, hours_left, taken_by_other
 from app.db import get_db
 from app.hosts import lock_host, token_hash
 from app.models import AIRenderCache, EventStatus, HostInvite, Lead, Location, Module, Quotation, QuotationStatus, Tenant, User
 from app.routers import quotations as qr
 from app.routers.business_rules import get_rules
 from app.routers.bot_tools import _actor
-from app.security import check_password_length, hash_password
+from app.security import hash_password
 from app.tenant_settings import brand_of, event_label, public_name, settings_of
 
 router = APIRouter(prefix="/api/v1/public", tags=["Público (enlace firmado)"])
 LINK_FAILS = (20, 300)  # 20 enlaces inválidos cada 5 min por IP
+UNAVAILABLE = "Esta propuesta ya no está disponible. Escribe a tu asesor."  # el cliente no ve el motivo (lead archivado)
+CONFIRMED_ELSEWHERE = "Tu fecha ya está confirmada con otra cotización. Escribe a tu asesor."
 
 
 def _link_limit(request: Request) -> str | None:
@@ -55,6 +57,7 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
     renders = db.scalars(select(AIRenderCache.rendered_image_url).where(AIRenderCache.quotation_id == q.id, AIRenderCache.rendered_image_url.is_not(None))
                          ) if modules.why_off(tenant, Module.AMBIENTACION_IA) is None else []  # igual que el PDF
     settings = settings_of(db, tenant.id)
+    whatsapp = modules.why_off(tenant, Module.WHATSAPP_COMERCIAL) is None
     return {"tenant": public_name(tenant, settings), "brand": asdict(brand_of(tenant, settings)), "timezone": tenant.timezone, "folio": q.quote_number, "status": q.status.value, "valid_until": q.valid_until,
             "client": " ".join(filter(None, [lead.first_name, lead.last_name])), "event_type": lead.event_type.value if lead.event_type else None,
             "event_type_label": event_label(settings, lead.event_type.value) if lead.event_type else None,
@@ -66,10 +69,12 @@ def _proposal_out(db: Session, q: Quotation) -> dict:
             "hold_hours": hours_left(out.hold_expires_at) if out.hold_expires_at else get_rules(db, q.tenant_id).tentative_hold_hours,
             "event_confirmed": out.event_id is not None and out.event_status != EventStatus.CANCELLED,
             "event_cancelled": out.event_status == EventStatus.CANCELLED, "date_held_by_other": out.date_held_by_other,
+            "date_confirmed_elsewhere": out.date_confirmed_elsewhere,
+            "unavailable": lead.archived_at is not None and out.event_id is None, "whatsapp": whatsapp,
             "date_passed": qr.date_passed(db, q.tenant_id, q.event_date),
             "renders": [storage.presign(storage.key_of(u), "public", "get", 3600) for u in renders],
             "cancellation_policy": sorted(get_rules(db, q.tenant_id).cancellation_policy_json or [], key=lambda t: -t["min_days_before"]),
-            "payment": proposals.PAYMENT_PROVIDER.instructions(public_name(tenant, settings))}
+            "payment": proposals.PAYMENT_PROVIDER.instructions(public_name(tenant, settings), whatsapp)}
 
 
 @router.get("/proposals/{token}", summary="B04: la propuesta del enlace firmado")
@@ -90,8 +95,12 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Acepta los términos y la política de cancelación")
     q = _quotation(db, token, request, lock=True)
     lead = db.get(Lead, q.lead_id)
-    actor = _actor(db, q.tenant_id, lead, label="Cliente en línea (B04)")
+    actor = _actor(db, q.tenant_id, lead, label="Cliente en línea")
     if q.status == QuotationStatus.SENT:
+        if lead.archived_at is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, UNAVAILABLE)
+        if confirmed_elsewhere(db, q):
+            raise HTTPException(status.HTTP_409_CONFLICT, CONFIRMED_ELSEWHERE)
         qr.accept_quotation(q.id, request, actor, db)  # vencida → 409 con su mensaje
         db.commit()
         # Solo al aceptar (security-review 20/11/2026): repetir el POST con el enlace no renueva el apartado de 48 h
@@ -104,7 +113,10 @@ def accept_proposal(token: str, body: AcceptIn, request: Request, db: Session = 
             except HTTPException as lost:  # otro lo tomó en este instante: la aceptación queda, como arriba
                 if lost.status_code != status.HTTP_409_CONFLICT:
                     raise
-                log(db, lead, actor, "HOLD", f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
+                db.refresh(lead)  # pudieron archivarlo después de aceptar
+                why = (f"No se apartó el {q.event_date:%d/%m/%Y}: el lead está archivado" if lead.archived_at
+                       else f"La fecha {q.event_date:%d/%m/%Y} ya no estaba disponible: la tiene otro prospecto")
+                log(db, lead, actor, "HOLD", why)
                 db.commit()
     db.refresh(q)
     return _proposal_out(db, q)
@@ -146,10 +158,15 @@ def use_invite(token: str, body: InviteIn, request: Request, db: Session = Depen
         if db.scalar(select(User.id).where(User.email == email, User.id != user.id)):
             raise HTTPException(status.HTTP_409_CONFLICT, "Ese correo ya tiene una cuenta; usa otro o pide ayuda a tu asesor")
         user.email = email
-    user.password_hash = hash_password(check_password_length(body.password))
+    try:
+        user.password_hash = hash_password(body.password)
+    except ValueError:  # InviteIn cuenta letras; bcrypt cuenta bytes
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            "La contraseña es demasiado larga. Usa una más corta: las letras con acento y la ñ ocupan el doble.") from None
     user.session_version = (user.session_version or 0) + 1
     inv.used_at = clock.now_utc()
     db.commit()
+    ratelimit.clear_login_failures(user.email)
     return {"ok": True, "email": user.email}
 
 
