@@ -16,6 +16,7 @@ test("A03: Gerencia restablece el acceso y ve antes a qué teléfono y correo va
   const email = `olvido${id}@example.com`;
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date(Date.now() + 431 * 86_400_000));
   const lead = await post("/crm/leads", { first_name: `Olvido ${id}`, phone: `813${id}`, email });
+  await post("/whatsapp/simulator/messages", { phone: lead.phone, text: "Hola" }); // el primer mensaje enciende el número simulado del salón
   const q = await post("/quotations", { lead_id: lead.id });
   await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: day, location_id: location.id, guest_count: 100 } });
   await post(`/quotations/${q.id}/items`, { catalog_item_id: item.id, quantity: 100 });
