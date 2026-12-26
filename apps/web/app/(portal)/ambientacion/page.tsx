@@ -22,6 +22,8 @@ const AREAS: { id: AreaType; label: string; icon: string }[] = [
   { id: "ENTRADA", label: "Entrada / Photo booth", icon: "photo_camera" },
   { id: "JARDIN", label: "Jardín", icon: "park" },
 ];
+// cortes seguidos al consultar el avance antes de soltar la pantalla
+const POLL_ATTEMPTS = 4;
 // Capas que se pueden representar en cada zona (lo que el render reemplaza o agrega en esa foto)
 const LAYERS: Record<AreaType, { category: CatalogCategory; title: string }[]> = {
   MESAS: [
@@ -55,9 +57,13 @@ function Ambiance() {
   const [selected, setSelected] = useState<Partial<Record<CatalogCategory, string>>>({});
   const [lighting, setLighting] = useState<LightingPreset>("WARM");
   const [render, setRender] = useState<Render | null>(null);
-  const [session, setSession] = useState<{ render: Render; name: string; at: string }[]>([]);
+  const [session, setSession] = useState<{ render: Render; photo: LocationPhoto; name: string; at: string }[]>([]);
   const [impact, setImpact] = useState<RenderImpact | null>(null);
   const [notice, setNotice] = useState("");
+  const [applying, setApplying] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [generating, setGenerating] = useState(false); // desde el clic hasta la última consulta, se vea o no el render
+  const inFlight = useRef(false);
   const [ask, confirmDialog] = useConfirm();
   const preloaded = useRef(false);
 
@@ -115,19 +121,29 @@ function Ambiance() {
     return () => clearTimeout(t);
   }, [quotationId, ids, quotation?.total]);
 
-  const poll = useCallback(async (r: Render, name: string) => {
+  const poll = useCallback(async (r: Render, from: LocationPhoto, name: string) => {
     let cur = r;
+    let failures = 0;
     setRender(cur);
     while (cur.status === "QUEUED" || cur.status === "RUNNING") {
       await new Promise((ok) => setTimeout(ok, 1500));
-      cur = await api<Render>(`/ai/renders/${cur.id}`);
+      try {
+        cur = await api<Render>(`/ai/renders/${cur.id}`);
+      } catch (e) {
+        if (++failures < POLL_ATTEMPTS) continue;
+        setRender((now) => (now?.id === r.id ? null : now));
+        throw e;
+      }
+      failures = 0;
       setRender(cur);
     }
-    if (cur.status === "DONE") setSession((s) => [{ render: cur, name, at: new Date().toISOString() }, ...s.filter((x) => x.render.id !== cur.id)]);
+    if (cur.status === "DONE") setSession((s) => [{ render: cur, photo: from, name, at: new Date().toISOString() }, ...s.filter((x) => x.render.id !== cur.id)]);
   }, []);
 
   async function generate(level: "PREVIEW" | "HIGH") {
-    if (!photo) return;
+    if (!photo || inFlight.current) return;
+    inFlight.current = true;
+    setGenerating(true);
     setNotice("");
     const name = ids.map((id) => catalog.find((c) => c.id === id)?.item_name).filter(Boolean).join(" · ");
     try {
@@ -136,9 +152,12 @@ function Ambiance() {
         // sin quotation_id: el render se adjunta solo con "Adjuntar a cotización" (no cada variante que se prueba)
         body: JSON.stringify({ location_photo_id: photo.id, selected_decoration_ids: ids, lighting_preset: lighting, level }),
       });
-      await poll(r, name);
+      await poll(r, photo, name);
     } catch (e) {
       setNotice((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setGenerating(false);
     }
   }
 
@@ -170,25 +189,39 @@ function Ambiance() {
   // Sprint 10: el render va como imagen; la leyenda la pone el core-api (cuenta en el consumo de WhatsApp)
   async function sendWhatsApp() {
     if (!done || !lead) return;
+    setSending(true);
     try {
       await api(`/whatsapp/renders/${done.id}/send`, { method: "POST", body: JSON.stringify({ lead_id: lead.id }) });
       setNotice(`Render enviado por WhatsApp a ${leadName(lead)}.`);
-    } catch (e) { setNotice((e as Error).message); }
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      setSending(false);
+    }
   }
 
   async function applyToBudget() {
-    if (!impact || !quotationId) return;
+    if (!quotationId) return;
+    const url = `/quotations/${quotationId}`;
+    setApplying(true);
     try {
-      for (const a of impact.added) {
-        await api(`/quotations/${quotationId}/items`, { method: "POST", body: JSON.stringify({ catalog_item_id: a.catalog_item_id, quantity: a.quantity }) });
+      // lo que falta se le pregunta al servidor: el impacto en pantalla puede ser anterior a un envío que se cortó
+      const { added } = await api<RenderImpact>(`${url}/impact`, { method: "POST", body: JSON.stringify({ decoration_ids: ids }) });
+      for (const a of added) {
+        await api(`${url}/items`, { method: "POST", body: JSON.stringify({ catalog_item_id: a.catalog_item_id, quantity: a.quantity }) });
       }
-      setQuotation(await api<Quotation>(`/quotations/${quotationId}`));
       setNotice("Cambios aplicados al presupuesto.");
-    } catch (e) { setNotice((e as Error).message); }
+    } catch (e) {
+      setNotice((e as Error).message);
+    } finally {
+      await api<Quotation>(url).then((q) => setQuotation((cur) => (cur?.id === q.id ? q : cur))).catch(() => {});
+      setApplying(false);
+    }
   }
 
   const running = render && (render.status === "QUEUED" || render.status === "RUNNING");
-  const done = render?.status === "DONE" && render.image_url ? render : null;
+  const shown = render?.location_photo_id === photo?.id ? render : null;
+  const done = shown?.status === "DONE" && shown.image_url ? shown : null;
 
   return (
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
@@ -226,7 +259,7 @@ function Ambiance() {
             className="flex h-12 items-center gap-2 rounded-control bg-navy px-4 font-semibold text-white hover:bg-navy/90 disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>attach_file</span>Adjuntar a cotización
           </button>
-          <button type="button" onClick={sendWhatsApp} disabled={!done || !lead}
+          <button type="button" onClick={sendWhatsApp} disabled={!done || !lead || sending}
             title={lead ? "Manda el render como imagen con la leyenda «Representación ilustrativa generada con IA»" : "Elige una cotización para saber a qué lead mandarlo"}
             className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-surface disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
@@ -281,17 +314,17 @@ function Ambiance() {
                 ) : done ? (
                   <p className="font-semibold">{done.cached ? "Desde la caché, al instante" : `Listo en ${Math.round((done.generation_time_ms ?? 0) / 1000)} s`}
                     <span className="font-normal text-on-surface-variant"> · {done.level === "HIGH" ? "alta calidad 2K/4K" : "vista previa"}{done.provider ? ` · ${done.provider}` : ""}</span></p>
-                ) : render?.status === "FAILED" ? (
-                  <p className="font-semibold text-error">{render.error}</p>
+                ) : shown?.status === "FAILED" ? (
+                  <p className="font-semibold text-error">{shown.error}</p>
                 ) : (
                   <p className="text-on-surface-variant">Elige los insumos y la luz, y genera la vista previa.</p>
                 )}
               </div>
-              <button type="button" onClick={() => generate("PREVIEW")} disabled={!photo || !ids.length || !!running}
+              <button type="button" onClick={() => generate("PREVIEW")} disabled={!photo || !ids.length || generating}
                 className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
                 <span className="material-symbols-outlined" aria-hidden>bolt</span>Vista previa rápida
               </button>
-              <button type="button" onClick={() => generate("HIGH")} disabled={!photo || !ids.length || !!running}
+              <button type="button" onClick={() => generate("HIGH")} disabled={!photo || !ids.length || generating}
                 className="flex h-12 items-center gap-2 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
                 <span className="material-symbols-outlined" aria-hidden>auto_awesome</span>Generar render en alta calidad
               </button>
@@ -313,9 +346,9 @@ function Ambiance() {
                 <span className="material-symbols-outlined text-lg" aria-hidden>download</span>Descargar 4K
               </a>
             )}
-            {render && render.warnings.length > 0 && (
+            {shown && shown.warnings.length > 0 && (
               <ul aria-label="Avisos del render" className="mt-3 space-y-1">
-                {render.warnings.map((w) => (
+                {shown.warnings.map((w) => (
                   <li key={`${w.item_id}-${w.code}`} className="flex gap-2 text-on-surface-variant">
                     <span className="material-symbols-outlined text-base text-gold" aria-hidden>info</span>{w.message}
                   </li>
@@ -332,7 +365,8 @@ function Ambiance() {
               <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {session.map((s) => (
                   <li key={s.render.id}>
-                    <button type="button" onClick={() => setRender(s.render)}
+                    <button type="button"
+                      onClick={() => { setLocationId(s.photo.location_id); setArea(s.photo.area_type); setPhotoId(s.photo.id); setRender(s.render); }}
                       className={`w-full overflow-hidden rounded-card border bg-surface text-left shadow-card ${render?.id === s.render.id ? "border-gold" : "border-outline/60"}`}>
                       <img src={s.render.image_url!} alt="" className="aspect-[4/3] w-full object-cover" />
                       <p className="truncate px-3 pt-2 font-semibold">{s.name || "Combinación"}</p>
@@ -407,7 +441,7 @@ function Ambiance() {
                   Total de la cotización: {cents(impact.current_total)} → {cents(impact.new_total)} (con reglas e IVA)
                   {impact.already_in_quotation.length > 0 && ` · ${impact.already_in_quotation.length} ya en la cotización`}
                 </p>
-                <button type="button" onClick={applyToBudget} disabled={!impact.added.length || quotation?.status !== "DRAFT"}
+                <button type="button" onClick={applyToBudget} disabled={applying || !impact.added.length || quotation?.status !== "DRAFT"}
                   className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-control bg-navy font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
                   <span className="material-symbols-outlined" aria-hidden>check_circle</span>Aplicar cambios al presupuesto
                 </button>
@@ -429,13 +463,15 @@ function Compare({ before, after }: { before: string; after: string | null }) {
       {after && (
         <img src={after} alt="Render IA decorado" className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: `inset(0 0 0 ${pos}%)` }} />
       )}
-      <div className="absolute left-4 top-4 flex flex-wrap gap-2">
+      <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-wrap items-start justify-between gap-2">
+      <div className="flex flex-wrap gap-2">
         <span className="flex items-center gap-2 rounded-full bg-navy/85 px-3 py-1 text-label text-white"><span className="h-2 w-2 rounded-full bg-white" aria-hidden />Foto real vacía (Espacio Base)</span>
         {after && <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink"><span className="material-symbols-outlined text-base" aria-hidden>auto_awesome</span>Render IA decorado (Venta)</span>}
       </div>
-      <button type="button" onClick={() => box.current?.requestFullscreen?.()} className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label text-navy hover:bg-white">
+      <button type="button" onClick={() => box.current?.requestFullscreen?.()} className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label text-navy hover:bg-white">
         <span className="material-symbols-outlined text-base" aria-hidden>fullscreen</span>Modo presentación
       </button>
+      </div>
       {after && (
         <>
           <div className="pointer-events-none absolute inset-y-0 w-0.5 bg-white" style={{ left: `${pos}%` }} aria-hidden />

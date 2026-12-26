@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { usePortal } from "@/components/PortalContext";
+import { changedFields } from "@/lib/changes";
 import { api, CATEGORY_LABEL, CHARGE_UNIT_LABEL, type CatalogCategory, type CatalogItem } from "@/lib/api";
 import { cents } from "@/lib/format";
 
@@ -218,7 +219,7 @@ export default function CatalogPage() {
                 </dl>
                 <p className="flex items-center gap-2 rounded-control bg-surface-low p-3 text-label text-on-surface-variant">
                   <span className="material-symbols-outlined text-base" aria-hidden>auto_awesome</span>
-                  El uso en renders de ambientación IA llega en la Fase 2.
+                  Se usa en los renders de Ambientación IA.
                 </p>
                 {isAdmin && (
                   <button type="button" onClick={() => setEditing(selected)} className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-outline font-semibold hover:bg-surface-low">
@@ -254,8 +255,9 @@ export default function CatalogPage() {
 }
 
 function Thumb({ item, className }: { item: CatalogItem; className: string }) {
-  return item.texture_sample_url ? (
-    <img src={item.texture_sample_url} alt={item.item_name} className={`w-full object-cover ${className}`} />
+  const [failed, setFailed] = useState<string | null>(null); // la dirección que no cargó: al cambiar la foto se reintenta
+  return item.texture_sample_url && failed !== item.texture_sample_url ? (
+    <img src={item.texture_sample_url} alt={item.item_name} onError={() => setFailed(item.texture_sample_url)} className={`w-full object-cover ${className}`} />
   ) : (
     <div className={`flex w-full items-center justify-center bg-surface-high ${className}`} aria-hidden>
       <span className="material-symbols-outlined text-5xl text-on-surface-variant">{CATEGORY_ICON[item.category]}</span>
@@ -321,7 +323,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
     try {
       const saved = await api<CatalogItem>(existing ? `/catalog/items/${existing.id}` : "/catalog/items", {
         method: existing ? "PATCH" : "POST",
-        body: JSON.stringify(body),
+        body: JSON.stringify(existing ? changedFields(body, existing) : body),
       });
       onSaved(saved.id);
     } catch (err) {

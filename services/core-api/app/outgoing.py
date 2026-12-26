@@ -55,12 +55,13 @@ def is_outgoing(guest: dict) -> bool:
     return guest.get("purpose") in ("SURVEY", "CANCEL_NOTICE")
 
 
-def failed(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
-    """El proveedor falló después de autorizar. Repetirlo no cambia nada: sin `sent_at` ya se devolvió."""
+def failed(db: Session, tenant_id: uuid.UUID, guest: dict, not_after: datetime | None = None) -> None:
+    """El proveedor falló después de autorizar. Repetirlo no cambia nada: sin `sent_at` ya se devolvió.
+    `not_after`: cuándo se cobró el mensaje que falló; un `sent_at` posterior es de un reenvío y se queda."""
     key = "survey_id" if guest["purpose"] == "SURVEY" else "notice_id"
     model = MODELS[key]
     row = db.scalar(select(model).where(model.id == uuid.UUID(str(guest[key])), model.tenant_id == tenant_id).with_for_update())
-    if row is None or row.sent_at is None:
+    if row is None or row.sent_at is None or (not_after and row.sent_at > not_after):
         return
     charged_at, row.sent_at, row.attempts = row.sent_at, None, row.attempts + 1
     row.retry_at = clock.now_utc() + timedelta(minutes=RETRY_MINUTES * 2 ** (row.attempts - 1))

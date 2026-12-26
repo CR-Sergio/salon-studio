@@ -3,7 +3,9 @@
 El broker no escribe en GUESTS ni en INVITATIONS (PLAN_FASE3 §1): solo llama aquí. El RSVP toma FOR UPDATE sobre el
 invitado y FOR SHARE sobre el evento, llama a `guest_flow.apply_tap` y guarda lo que decide.
 """
+import logging
 import uuid
+from datetime import datetime
 from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -18,6 +20,7 @@ from app.models import (Event, EventDetails, EventStatus, EventTable, EventType,
 from app.routers.whatsapp import signed_body
 from app.tenant_settings import brand_of, own_event_label, settings_of
 
+log = logging.getLogger("core.guest_tools")
 internal = APIRouter(prefix="/api/v1/internal/whatsapp/guests", include_in_schema=False)
 PASS_URL_SECONDS = 24 * 3600  # Meta baja la imagen al enviar; el enlace no tiene que vivir más
 
@@ -87,7 +90,8 @@ def counts_text(counts: dict, menu: list[dict]) -> str:
 
 
 def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetails, token: str) -> list[dict]:
-    """El marcador del pase → imagen (C03) + ubicación (Op §3.3 "mapa GPS de llegada", de locations.geo_coordinates)."""
+    """El marcador del pase → imagen (C03) + ubicación (Op §3.3 "mapa GPS de llegada", de locations.geo_coordinates).
+    Lista vacía si el almacén no guarda la imagen: sin ella no sale nada, porque autorizar la ubicación marcaría el pase como enviado."""
     table = table_number(db, guest)
     table_text = f"Mesa {table}" if table else "Mesa por asignar"
     pases = "1 pase" if guest.party_size == 1 else f"{guest.party_size} pases"
@@ -95,13 +99,22 @@ def _pass_messages(db: Session, guest: Guest, event: Event, details: EventDetail
     png = passes.pass_image(token, guest.first_name, guest.party_size, dishes, table_text, event.title,
                             colors=brand_of(db.get(Tenant, event.tenant_id), settings_of(db, event.tenant_id)).palette)
     key = f"passes/{event.tenant_id}/{guest.id}.png"
-    storage.put(key, png, "image/png")
+    try:
+        storage.put(key, png, "image/png")
+    except Exception:
+        log.exception("no se pudo guardar el pase %s", key)
+        return []
     out = [{"image": {"url": storage.presign(key, "public", "get", PASS_URL_SECONDS),
                       "caption": f"{guest.first_name} · {pases} · {dishes} · {table_text}"}}]
     loc = db.get(Location, event.location_id)
     if loc is not None and loc.lat is not None:
         out.append({"location": {"latitude": float(loc.lat), "longitude": float(loc.lng), "name": loc.name, "address": loc.address or ""}})
     return out
+
+
+def drawn_on_pass(db: Session, guest: Guest) -> dict:
+    """Lo que la imagen lleva dibujado y puede cambiar después. Se lee con la fila tomada y viaja hasta authorize-send."""
+    return {"pass_table": table_number(db, guest), "pass_party_size": guest.party_size}
 
 
 def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.RsvpTap, *, deadline_applies: bool = True) -> guest_flow.RsvpOutcome:
@@ -135,7 +148,7 @@ def apply_and_save(db: Session, guest: Guest, event: Event, tap: guest_flow.Rsvp
     db.flush()
     messages: list[dict] = []
     for m in out.messages:
-        messages += _pass_messages(db, guest, event, details, token) if m == guest_flow.PASS else [m]
+        messages += (_pass_messages(db, guest, event, details, token) or [{"text": guest_flow.PASS_FAILED_TEXT}]) if m == guest_flow.PASS else [m]
     return guest_flow.RsvpOutcome(out.kind, out.reason, out.late_tap, new, tuple(messages))
 
 
@@ -164,11 +177,11 @@ def rsvp(body: dict = Depends(signed_body), db: Session = Depends(get_db)):
         raise not_found("Invitación no encontrada")
     guest, event = lock_guest(db, found.id)
     out = apply_and_save(db, guest, event, tap)
-    table = table_number(db, guest)
+    drawn = drawn_on_pass(db, guest)
     db.commit()
-    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1) y dice qué mesa lleva dibujada
+    # el broker autoriza la imagen del pase con este hash (purpose = PASS, R1) y dice qué lleva dibujado
     return {"kind": out.kind, "reason": out.reason, "messages": list(out.messages), "invitation_id": str(tap.invitation_id),
-            "qr_code_hash": out.row.qr_code_hash, "pass_table": table}
+            "qr_code_hash": out.row.qr_code_hash, **drawn}
 
 
 def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
@@ -176,13 +189,14 @@ def _serves_guests(db: Session, tenant_id: uuid.UUID) -> bool:
 
 
 def guest_of(db: Session, tenant_id: uuid.UUID, sender: dict) -> Guest | None:
-    """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo."""
+    """Q9: el invitado de un evento confirmado que todavía no pasa; si son varios, el más próximo al que lo invitaron.
+    Una fila en la lista de otro evento, sin invitación, no le quita el pase del evento que sí lo invitó."""
     if not _serves_guests(db, tenant_id):
         return None  # sin el módulo nadie le contestaría: lo atiende el bot comercial
     today = clock.tenant_today(db, tenant_id)
-    return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id)
+    return db.scalar(select(Guest).join(Event, Event.id == Guest.event_id).outerjoin(Invitation, Invitation.guest_id == Guest.id)
                      .where(Event.tenant_id == tenant_id, Event.status == EventStatus.CONFIRMED, Guest.writes(sender), Event.event_date >= today)
-                     .order_by(Event.event_date, Guest.id).limit(1))
+                     .order_by(Invitation.id.is_(None), Event.event_date, Guest.id).limit(1))
 
 
 def cancelled_invitation(db: Session, tenant_id: uuid.UUID, sender: dict) -> dict | None:
@@ -278,12 +292,15 @@ def _require_allowed(db: Session, event_id: uuid.UUID, purpose: guest_flow.Purpo
         raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "EVENT_NOT_OPEN", "message": "El evento no acepta este mensaje"})
 
 
-def unmark_sent(db: Session, tenant_id: uuid.UUID, guest: dict) -> None:
-    """La invitación o el pase no salió: sin su marca, B03 la vuelve a enviar y B01 ofrece "Reenviar pase" (Q25)."""
+def unmark_sent(db: Session, tenant_id: uuid.UUID, guest: dict, not_after: datetime | None = None) -> None:
+    """La invitación o el pase no salió: sin su marca, B03 la vuelve a enviar y B01 ofrece "Reenviar pase" (Q25).
+    `not_after`: cuándo se cobró el mensaje que falló; una marca posterior es de un reenvío y se queda."""
     column = {"INVITATION": "sent_at", "PASS": "pass_sent_at"}.get(guest.get("purpose", ""))
     if column:
         own = select(Guest.id).join(Event, Event.id == Guest.event_id).where(Event.tenant_id == tenant_id)
-        db.execute(update(Invitation).where(Invitation.id == uuid.UUID(str(guest["invitation_id"])), Invitation.guest_id.in_(own)).values({column: None}))
+        newer = [getattr(Invitation, column) <= not_after] if not_after else []
+        db.execute(update(Invitation).where(Invitation.id == uuid.UUID(str(guest["invitation_id"])), Invitation.guest_id.in_(own), *newer)
+                   .values({column: None}))
 
 
 OUTGOING_PURPOSES = {"survey_id": ("SURVEY", "ANSWER"), "notice_id": ("CANCEL_NOTICE",)}
@@ -329,10 +346,13 @@ def authorize_guest_message(db: Session, tenant_id: uuid.UUID, guest: dict) -> N
         current = db.scalar(select(Invitation.qr_code_hash).where(Invitation.id == invitation_id))
         if g.rsvp_status != RsvpStatus.CONFIRMED or not current or current != guest.get("qr_code_hash"):
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "PASS_NOT_VALID", "message": "El pase ya no es el vigente"})
+    if purpose == "PASS" and guest.get("part") != "MAP":  # la marca es de la imagen: la ubicación no la renueva
         # Q25: con el cupo revisado después (check_quota), sin cupo no se guarda: B01 la sigue mostrando "sin pase enviado"
-        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(pass_sent_at=clock.now_utc(), pass_table_number=guest["pass_table"] if "pass_table" in guest else table_number(db, g)))
+        db.execute(update(Invitation).where(Invitation.id == invitation_id).values(
+            pass_sent_at=clock.now_utc(), pass_table_number=guest["pass_table"] if "pass_table" in guest else table_number(db, g),
+            pass_party_size=guest["pass_party_size"] if "pass_party_size" in guest else g.party_size))
     if purpose == "INVITATION":
         invitation = db.scalar(select(Invitation).where(Invitation.id == invitation_id).with_for_update())
         if invitation.sent_at is not None:
             raise HTTPException(status.HTTP_403_FORBIDDEN, {"code": "ALREADY_SENT", "message": "La invitación ya salió"})
-        invitation.sent_at = clock.now_utc()
+        invitation.sent_at, invitation.whatsapp_msg_id = clock.now_utc(), None  # este envío aún no está entregado

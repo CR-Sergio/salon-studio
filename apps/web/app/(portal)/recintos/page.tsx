@@ -5,6 +5,7 @@ import { inputCls } from "@/components/LeadForm";
 import { PhotoBank } from "@/components/PhotoBank";
 import { usePortal } from "@/components/PortalContext";
 import { api, type Location } from "@/lib/api";
+import { changedFields } from "@/lib/changes";
 
 // Recintos · SRS §4 LOCATIONS (name, address, geo_coordinates PostGIS) · Operativo §5 Fase A "Alta de salones".
 // Base visual: mockup A09. Fotos base por zona: Fase 2 · Sprint 5 (PhotoBank). Croquis: Fase 4.
@@ -139,22 +140,26 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
     const f = new FormData(e.currentTarget);
     const num = (k: string) => (String(f.get(k) ?? "").trim() === "" ? null : Number(f.get(k)));
     const dec = (k: string) => String(f.get(k) ?? "").trim() || null; // decimales como texto, sin redondeo de float
+    const body = {
+      name: String(f.get("name")).trim(),
+      address: String(f.get("address") ?? "").trim() || null,
+      lat: num("lat"),
+      lng: num("lng"),
+      banquet_capacity: num("banquet_capacity"),
+      cocktail_capacity: num("cocktail_capacity"),
+      area_m2: dec("area_m2"),
+      length_m: dec("length_m"),
+      width_m: dec("width_m"),
+    };
+    const patch = existing && changedFields(body, existing);
+    // El punto del mapa es un solo dato: la API pide latitud y longitud juntas
+    if (patch && ("lat" in patch || "lng" in patch)) Object.assign(patch, { lat: body.lat, lng: body.lng });
     setBusy(true);
     setError("");
     try {
       await api(existing ? `/locations/${existing.id}` : "/locations", {
         method: existing ? "PATCH" : "POST",
-        body: JSON.stringify({
-          name: String(f.get("name")).trim(),
-          address: String(f.get("address") ?? "").trim() || null,
-          lat: num("lat"),
-          lng: num("lng"),
-          banquet_capacity: num("banquet_capacity"),
-          cocktail_capacity: num("cocktail_capacity"),
-          area_m2: dec("area_m2"),
-          length_m: dec("length_m"),
-          width_m: dec("width_m"),
-        }),
+        body: JSON.stringify(patch ?? body),
       });
       onSaved();
     } catch (err) {

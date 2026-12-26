@@ -31,6 +31,7 @@ export default function ClosurePage() {
   const [typed, setTyped] = useState<string | null>(null);
   const [typedExtras, setExtras] = useState<ExtraLine[] | null>(null);
   const [preview, setPreview] = useState<ClosureResult | null>(null);
+  const [repriced, setRepriced] = useState(0); // el servidor calculó otro total: pide la vista previa otra vez
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
   const [previewError, setPreviewError] = useState("");
@@ -75,7 +76,7 @@ export default function ClosurePage() {
         .catch((e) => { if (current) setPreviewError(e instanceof ApiError ? e.message : "No se pudo calcular el cierre"); });
     }, PREVIEW_MS);
     return () => { current = false; clearTimeout(t); };
-  }, [id, canClose, valid, body]);
+  }, [id, canClose, valid, body, repriced]);
 
   if (!data) return <main className="flex-1 px-4 pt-6 md:px-8 text-on-surface-variant">{error || "Cargando…"}</main>;
   const { event } = data;
@@ -93,11 +94,15 @@ export default function ClosurePage() {
     setBusy(true);
     setError("");
     try {
-      const r = await api<CloseResult>(`/events/${id}/close`, { method: "POST", body: JSON.stringify({ ...captured, entered_persons: data!.entered_persons }) });
+      const r = await api<CloseResult>(`/events/${id}/close`, { method: "POST", body: JSON.stringify({ ...captured, entered_persons: data!.entered_persons, total: preview.total }) });
       if (r.replayed) setError(`Este evento ya estaba cerrado${by(r.closed_by)} desde el ${dateTime(r.closed_at)}. Se muestra lo que quedó guardado, no lo que capturaste.`);
       else setNotice("Evento cerrado.");
       load();
     } catch (e) {
+      if (e instanceof ApiError && e.code === "TOTAL_CHANGED") {
+        setPreview(null); // sin esto «Cerrar evento» se activa un instante con el total viejo
+        setRepriced((n) => n + 1);
+      }
       await fetchClosure().catch(() => undefined);
       setError(e instanceof ApiError ? e.message : "No se pudo cerrar el evento");
     } finally {

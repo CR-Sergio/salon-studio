@@ -44,7 +44,7 @@ export default function DashboardPage() {
         <h2 className="text-on-surface-variant">{label}</h2>
         <span className="flex h-10 w-10 items-center justify-center rounded-control bg-surface-low text-gold"><span className="material-symbols-outlined" aria-hidden>{icon}</span></span>
       </div>
-      <p className="mt-4 whitespace-nowrap font-display text-3xl text-on-surface md:text-2xl lg:text-3xl 2xl:text-4xl">{value}</p>
+      <p className="mt-4 font-display text-3xl text-on-surface md:text-2xl 2xl:text-4xl">{value}</p>
       <div className="mt-2 flex-1 text-label">{sub}</div>
       {href && <Link href={href} className="mt-4 border-t border-outline/60 pt-3 font-semibold text-gold hover:underline">Ver desglose →</Link>}
     </section>
@@ -99,6 +99,22 @@ export default function DashboardPage() {
               "/cotizador")}
           </div>
 
+          {data.waiting_advisor.length > 0 && (
+            <section aria-label="Clientes que esperan asesor" className="mt-6 rounded-card border border-error/40 bg-error-bg/40 p-5">
+              <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-error" aria-hidden>support_agent</span>Clientes que esperan asesor</h2>
+              <p className="text-on-surface-variant">Te escribieron por WhatsApp y el asistente ya no les contesta. Entra a la ficha y respóndeles.</p>
+              <ul className="mt-3 flex flex-wrap gap-3">
+                {data.waiting_advisor.map((l) => (
+                  <li key={l.lead_id}>
+                    <Link href={`/crm/${l.lead_id}`} className="block rounded-control border border-outline bg-surface px-3 py-2 font-semibold hover:bg-surface-low">
+                      {l.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {data.events_to_close.length > 0 && (
             <section aria-label="Eventos por cerrar" className="mt-6 rounded-card border border-gold-soft bg-gold-soft/30 p-5">
               <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>lock_clock</span>Eventos por cerrar</h2>
@@ -118,8 +134,10 @@ export default function DashboardPage() {
           <div className="mt-6 grid grid-cols-12 gap-6">
             <section className="col-span-12 overflow-hidden rounded-card border border-outline bg-surface shadow-card xl:col-span-8" aria-label="Próximos eventos">
               <div className="border-b border-outline/60 px-6 py-4">
-                <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-bold">Próximos eventos <span className="whitespace-nowrap rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_events.length} confirmados</span></h2>
-                <p className="text-on-surface-variant">Eventos con anticipo cubierto.</p>
+                <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl font-bold">Próximos eventos <span className="whitespace-nowrap rounded-full bg-surface-high px-2.5 py-0.5 text-label font-semibold">{data.upcoming_total} confirmados</span></h2>
+                <p className="text-on-surface-variant">
+                  Eventos con anticipo cubierto.{data.upcoming_total > data.upcoming_events.length && ` Se muestran los siguientes ${data.upcoming_events.length}.`}
+                </p>
               </div>
               <ul className="divide-y divide-outline/60">
                 {data.upcoming_events.map((e) => {
@@ -166,7 +184,7 @@ export default function DashboardPage() {
                       <span className={`whitespace-nowrap rounded-control px-2 py-1 text-label ${a.overdue ? "bg-surface text-error" : "bg-gold-soft text-gold-ink"}`}>
                         {a.overdue ? `Venció hace ${a.days} ${a.days === 1 ? "día" : "días"}` : a.days === 0 ? "Vence hoy" : `Vence en ${a.days} ${a.days === 1 ? "día" : "días"}`} ({shortDate(a.due_date)})
                       </span>
-                      <button type="button" disabled title="Los recordatorios se envían por WhatsApp en la Fase 3" className="cursor-not-allowed whitespace-nowrap rounded-control border border-outline px-2 py-1 text-label opacity-60">
+                      <button type="button" disabled title="Todavía no disponible" className="cursor-not-allowed whitespace-nowrap rounded-control border border-outline px-2 py-1 text-label opacity-60">
                         Enviar recordatorio
                       </button>
                     </div>

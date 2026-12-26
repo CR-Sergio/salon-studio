@@ -22,14 +22,14 @@ ENDPOINTS = {"internal": S3_ENDPOINT, "pipeline": S3_PIPELINE_ENDPOINT, "public"
 
 
 @lru_cache
-def _client(endpoint: str):
+def _client(endpoint: str, read_timeout: int = 30, attempts: int = 3):
     import boto3
     from botocore.config import Config
 
     return boto3.client("s3", endpoint_url=endpoint, region_name=os.environ.get("S3_REGION", "us-east-1"),
                         aws_access_key_id=os.environ.get("S3_ACCESS_KEY"), aws_secret_access_key=os.environ.get("S3_SECRET_KEY"),
                         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}, connect_timeout=3,
-                                      read_timeout=30, retries={"max_attempts": 2}))
+                                      read_timeout=read_timeout, retries={"total_max_attempts": attempts}))
 
 
 def uri(key: str) -> str:
@@ -41,7 +41,9 @@ def key_of(value: str) -> str:
 
 
 def put(key: str, data: bytes, content_type: str) -> None:
-    _client(S3_ENDPOINT).put_object(Bucket=S3_BUCKET, Key=key, Body=data, ContentType=content_type)
+    # El pase se sube con la fila del invitado bloqueada y el broker solo espera 15 s la respuesta (Q25)
+    limits = (4, 2) if key.startswith("passes/") else ()
+    _client(S3_ENDPOINT, *limits).put_object(Bucket=S3_BUCKET, Key=key, Body=data, ContentType=content_type)
 
 
 def presign(key: str, audience: str = "public", method: str = "get", expires: int = VIEW_TTL_SECONDS) -> str:

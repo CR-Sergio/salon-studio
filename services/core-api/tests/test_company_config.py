@@ -135,7 +135,7 @@ def test_un_solo_guardado_cambia_todo_y_el_salon_lo_ve(client, owner, company):
         "users": [{"full_name": "Vendedora", "email": "Ventas@Quinta.example", "role": "SALES", "password": "ventas12345"}]})
     assert r.status_code == 200, r.text
     c = r.json()
-    assert c["last_change"]["user"] == "Dueño" and all(x["done"] for x in c["checklist"])
+    assert c["last_change"]["user"] == "Dueño" and {x["section"] for x in c["checklist"] if not x["done"]} == {"locations"}  # #114: faltan las medidas del recinto para el croquis
     login = client.post("/api/v1/auth/login", json={"email": "ventas@quinta.example", "password": "ventas12345"}, headers={"X-Client-Type": "native"})
     h = {"Authorization": f"Bearer {login.json()['access_token']}"}
     plan = client.get("/api/v1/me", headers=h).json()["tenant"]

@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
-import { Tiers } from "@/components/Tiers";
+import { Tiers, whole } from "@/components/Tiers";
 import { Workers } from "@/components/Workers";
 import { usePortal } from "@/components/PortalContext";
 import {
@@ -133,12 +133,12 @@ export default function RulesPage() {
                 <div className="space-y-3 rounded-card border border-outline p-5">
                   <p className="text-label uppercase tracking-wider text-on-surface-variant">Paso 2 · Segundo pago</p>
                   {num(rules.second_payment_percentage, (v) => set("second_payment_percentage", v), "Porcentaje", "%")}
-                  {num(rules.second_payment_days_before, (v) => set("second_payment_days_before", Number(v)), "Días antes del evento", "días")}
+                  {num(rules.second_payment_days_before, (v) => set("second_payment_days_before", whole(v)), "Días antes del evento", "días")}
                 </div>
                 <div className="space-y-3 rounded-card border border-outline p-5">
                   <p className="text-label uppercase tracking-wider text-on-surface-variant">Paso 3 · Liquidación</p>
                   {num(rules.final_payment_percentage, (v) => set("final_payment_percentage", v), "Porcentaje", "%")}
-                  {num(rules.final_payment_days_before, (v) => set("final_payment_days_before", Number(v)), "Días antes del evento", "días")}
+                  {num(rules.final_payment_days_before, (v) => set("final_payment_days_before", whole(v)), "Días antes del evento", "días")}
                 </div>
               </div>
             </section>
@@ -146,12 +146,12 @@ export default function RulesPage() {
               <section className={card} aria-label="Apartado tentativo">
                 <h2 className="text-xl font-bold">Apartado tentativo</h2>
                 <p className="mb-4 text-on-surface-variant">Tiempo que un lead puede reservar una fecha sin anticipo.</p>
-                {num(rules.tentative_hold_hours, (v) => set("tentative_hold_hours", Number(v)), "Mantener la fecha apartada", "horas")}
+                {num(rules.tentative_hold_hours, (v) => set("tentative_hold_hours", whole(v)), "Mantener la fecha apartada", "horas")}
               </section>
               <section className={card} aria-label="Vigencia de cotización">
                 <h2 className="text-xl font-bold">Vigencia de cotización</h2>
                 <p className="mb-4 text-on-surface-variant">Días que se garantizan los precios de una propuesta.</p>
-                {num(rules.quote_validity_days, (v) => set("quote_validity_days", Number(v)), "Días de validez", "días")}
+                {num(rules.quote_validity_days, (v) => set("quote_validity_days", whole(v)), "Días de validez", "días")}
               </section>
             </div>
           </>
@@ -164,7 +164,7 @@ export default function RulesPage() {
             <Tiers
               rows={rules.cancellation_policy_json.map((t) => [t.min_days_before, t.refund_percentage])}
               labels={["Desde (días antes del evento)", "Reembolso (%)"]}
-              onChange={(rows) => set("cancellation_policy_json", rows.map(([a, b]) => ({ min_days_before: Number(a), refund_percentage: b })))}
+              onChange={(rows) => set("cancellation_policy_json", rows.map(([a, b]) => ({ min_days_before: whole(a), refund_percentage: b })))}
               blank={[0, 0]}
             />
           </section>
@@ -178,12 +178,12 @@ export default function RulesPage() {
               <Tiers
                 rows={rules.volume_discount_tiers.map((t) => [t.min_guests, t.discount_percentage])}
                 labels={["Desde (invitados)", "Descuento (%)"]}
-                onChange={(rows) => set("volume_discount_tiers", rows.map(([a, b]) => ({ min_guests: Number(a), discount_percentage: b })))}
+                onChange={(rows) => set("volume_discount_tiers", rows.map(([a, b]) => ({ min_guests: whole(a), discount_percentage: b })))}
                 blank={[1, 0]}
               />
               <fieldset className="mt-5">
                 <legend className="font-semibold">Se aplica sobre los conceptos de</legend>
-                <p className="text-label text-on-surface-variant">Pendiente P-21: A07 lo aplica al cubierto de banquete y A06 a renta + banquete + barra.</p>
+                <p className="text-label text-on-surface-variant">Por defecto, lo que se cobra por persona: banquete y bebidas.</p>
                 <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-3">
                   {(Object.keys(CATEGORY_LABEL) as CatalogCategory[]).map((c) => (
                     <label key={c} className="flex items-center gap-2">
@@ -408,9 +408,12 @@ function Coupons({ isAdmin, onError }: { isAdmin: boolean; onError: (m: string) 
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const load = useCallback(() => { api<Coupon[]>("/coupons").then(setCoupons).catch(() => {}); }, []);
   useEffect(load, [load]);
+  const inFlight = useRef(false);
 
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     const form = e.currentTarget;
     const f = new FormData(form);
     try {
@@ -427,6 +430,8 @@ function Coupons({ isAdmin, onError }: { isAdmin: boolean; onError: (m: string) 
       load();
     } catch (err) {
       onError(err instanceof Error ? err.message : "No se pudo crear el cupón");
+    } finally {
+      inFlight.current = false;
     }
   }
 

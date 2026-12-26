@@ -9,14 +9,30 @@ import { dateTime } from "@/lib/format";
 // credenciales de la nube enmascaradas, respaldo automático, estado, métricas, benchmark e historial.
 const KIND_LABEL: Record<string, string> = {
   PREPROCESS: "Pre-proceso de fotos", RENDER_PREVIEW: "Render vista previa", RENDER_HIGH: "Render alta calidad", TEST: "Prueba de conexión",
+  EMBED_ITEM: "Muestra de textura del catálogo",
 };
+const SCOPE_LABEL: Record<string, string> = {
+  GLOBAL: "Proveedor de IA de todos los salones", FALLBACK: "Respaldo automático", LLM: "Modelo del bot de WhatsApp",
+  "CREDENTIALS:CLOUD_RUNPOD": "Credenciales de RunPod", "CREDENTIALS:LLM_CLOUD": "Credenciales del modelo en la nube",
+};
+const VALUE_LABEL: Record<string, string> = {
+  ...PROVIDER_LABEL, LOCAL: "Local", CLOUD: "Nube", GLOBAL: "El de todos", True: "Activado", False: "Desactivado",
+};
+const scopeLabel = (scope: string) => (scope.startsWith("TENANT:") ? `Proveedor de IA de ${scope.slice(7)}` : SCOPE_LABEL[scope] ?? scope);
+const valueLabel = (v: string | null) => (v === null ? "—" : VALUE_LABEL[v] ?? v);
 const sec = (ms?: number | null) => (ms == null ? "—" : `${(ms / 1000).toFixed(2)} s`);
 const when = (iso?: string | null) => (iso ? dateTime(iso) : "—");
 
-async function waitJob(id: string): Promise<AiJob> {
+const TEST_LIMIT_MS = 3 * 60_000;
+const TEST_TIMEOUT =
+  "La prueba lleva 3 minutos sin respuesta. Revisa que el servicio de IA esté encendido. Si termina después, verás el resultado en «Última prueba» al recargar la página.";
+
+async function waitJob(id: string, limitMs = Infinity): Promise<AiJob> {
+  const deadline = Date.now() + limitMs;
   for (;;) {
     const job = await api<AiJob>(`/platform/ai/jobs/${id}`);
     if (job.status === "DONE" || job.status === "FAILED") return job;
+    if (Date.now() >= deadline) return { ...job, status: "FAILED", error: TEST_TIMEOUT };
     await new Promise((r) => setTimeout(r, 1500));
   }
 }
@@ -83,7 +99,7 @@ export default function AiPanelPage() {
             <tbody>
               {data.history.map((h, i) => (
                 <tr key={i} className="border-t border-outline/50">
-                  <td className="py-2">{when(h.at)}</td><td>{h.user ?? "—"}</td><td>{h.scope}</td><td>{h.from}</td><td>{h.to}</td>
+                  <td className="py-2">{when(h.at)}</td><td>{h.user ?? "—"}</td><td>{scopeLabel(h.scope)}</td><td>{valueLabel(h.from)}</td><td>{valueLabel(h.to)}</td>
                 </tr>
               ))}
             </tbody>
@@ -106,7 +122,7 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
     setResult(null);
     try {
       const job = await api<AiJob>(`/platform/ai/providers/${p.name}/test`, { method: "POST" });
-      setResult(await waitJob(job.id));
+      setResult(await waitJob(job.id, TEST_LIMIT_MS));
     } catch (e) {
       setResult({ status: "FAILED", error: e instanceof Error ? e.message : "Error" } as AiJob);
     }
@@ -149,7 +165,7 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-outline/60 pt-3 text-on-surface-variant">
-        <div><dt className="text-label">Última prueba</dt><dd className="text-on-surface">{last.at ? `${when(last.at)} · ${last.ok ? "OK" : "Falló"}` : "Nunca"}</dd></div>
+        <div><dt className="text-label">Última prueba</dt><dd className="text-on-surface">{last.at && (p.tested || !last.ok) ? `${when(last.at)} · ${last.ok ? "OK" : "Falló"}` : "Sin probar"}</dd></div>
         <div><dt className="text-label">Resultado</dt><dd className="text-on-surface">{last.detail?.error ?? (last.detail?.gpu ? `${last.detail.gpu} · ${sec(last.detail.duration_ms)}` : "—")}</dd></div>
         {p.requires_credentials && <div className="col-span-2"><dt className="text-label">Credenciales</dt><dd className="text-on-surface">{p.credentials_hint ?? "Sin capturar"}</dd></div>}
       </dl>
@@ -160,7 +176,7 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
             <input name="api_key" type="password" required minLength={10} autoComplete="off" className={inputCls} /></label>
           <label className="space-y-1"><span className="text-label text-on-surface-variant">Endpoint ID</span>
             <input name="endpoint_id" required autoComplete="off" className={inputCls} /></label>
-          <p className="text-label font-normal text-on-surface-variant sm:col-span-2">Se guardan cifradas y nunca se vuelven a mostrar completas. Cambiarlas obliga a probar de nuevo.</p>
+          <p className="text-label font-normal text-on-surface-variant sm:col-span-2">Se guardan cifradas y nunca se vuelven a mostrar completas. Al cambiarlas, los renders vuelven a Local hasta que pases la prueba y lo actives otra vez.</p>
           {credError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error sm:col-span-2">{credError}</p>}
           <button className="h-9 sm:col-span-2 rounded-control border border-outline font-semibold hover:bg-surface-low">Guardar credenciales</button>
         </form>

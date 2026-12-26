@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { api, leadName, QUOTATION_STATUS_LABEL, type Lead, type QuotationSummary } from "@/lib/api";
 import { cents, shortDate } from "@/lib/format";
@@ -13,6 +13,7 @@ export default function QuotationsPage() {
   const [quotes, setQuotes] = useState<QuotationSummary[] | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [error, setError] = useState("");
+  const inFlight = useRef(false);
 
   useEffect(() => {
     api<QuotationSummary[]>("/quotations").then(setQuotes).catch((e) => setError(e.message));
@@ -26,10 +27,13 @@ export default function QuotationsPage() {
 
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true; // si sale bien se queda puesto: la pantalla ya va a la cotización
     try {
       const q = await api<QuotationSummary>("/quotations", { method: "POST", body: JSON.stringify({ lead_id: new FormData(e.currentTarget).get("lead_id") }) });
       router.push(`/cotizador/${q.id}`);
     } catch (err) {
+      inFlight.current = false;
       setError(err instanceof Error ? err.message : "No se pudo crear la cotización");
     }
   }
@@ -71,7 +75,7 @@ export default function QuotationsPage() {
               {quotes.map((q) => (
                 <tr key={q.id} className="border-t border-outline/60 hover:bg-surface-low">
                   <td className="px-4 py-3"><Link href={`/cotizador/${q.id}`} className="font-bold text-gold hover:underline">{q.quote_number}</Link></td>
-                  <td className="px-4 py-3">{name(q.lead_id)}</td>
+                  <td className="min-w-48 whitespace-normal px-4 py-3 [overflow-wrap:anywhere]">{name(q.lead_id)}</td>
                   <td className="px-4 py-3">{q.event_date ? shortDate(q.event_date) : "—"}</td>
                   <td className="px-4 py-3">{QUOTATION_STATUS_LABEL[q.status]}</td>
                   <td className="px-4 py-3">{q.valid_until ? shortDate(q.valid_until) : "—"}</td>

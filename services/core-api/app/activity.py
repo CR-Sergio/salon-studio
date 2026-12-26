@@ -17,6 +17,7 @@ class SystemActor:
     id: None = None
 
 
+HOST_RESET = "HOST_RESET"  # Gerencia restableció el acceso del anfitrión: desde entonces va al teléfono de la ficha (#140)
 PHONE_EDITED = "PHONE"  # el vendedor cambió el teléfono: desde entonces ese número es de este cliente
 
 

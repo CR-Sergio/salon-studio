@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import path from "node:path";
 import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
@@ -26,14 +27,30 @@ export async function loginAs(page: Page, email: string) {
   const body = await r.json();
   if (!body.mfa_required) return body.access_token as string;
   // PLATFORM_OWNER con TOTP: un código de respaldo de los que guardó la prueba que lo activó (de un solo uso)
+  if (platformAuth.backup.length < 2) {
+    // siempre queda uno: así se sabe que está activo. Se acabaron, o Playwright reinició el proceso tras una falla y se perdieron: se activa de nuevo
+    resetTotp();
+    await enableTotp(page, { Authorization: `Bearer ${await loginAs(page, email)}` });
+    return loginAs(page, email);
+  }
   const code = platformAuth.backup.shift();
-  if (!code) throw new Error("El dueño de la plataforma tiene TOTP pero esta corrida no lo activó");
   const r2 = await page.request.post("/api/v1/auth/login/totp", { data: { mfa_token: body.mfa_token, code }, headers: NATIVE });
   return (await r2.json()).access_token as string;
 }
 
 /** Lo que dejó la activación del TOTP del PLATFORM_OWNER en esta corrida (la base E2E es nueva en cada corrida). */
 export const platformAuth: { secret: string; backup: string[] } = { secret: "", backup: [] };
+
+/** Deja al dueño sin TOTP, como recién sembrado: plataforma.spec.ts lo activa desde la pantalla. */
+export function resetTotp() {
+  const coreApi = path.resolve(__dirname, "../../../services/core-api");
+  execFileSync(path.join(coreApi, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python"), ["-c", `
+import sys, sqlalchemy as sa
+with sa.create_engine("postgresql+psycopg://salon:salon@127.0.0.1:5433/salon_e2e").begin() as c:
+    c.execute(sa.text("UPDATE users SET totp_enabled = false, totp_secret_enc = NULL, totp_backup_hashes = '[]', totp_last_step = NULL WHERE email = :e"), {"e": sys.argv[1]})
+`, PLATFORM]);
+  Object.assign(platformAuth, { secret: "", backup: [] });
+}
 
 /** Código TOTP (RFC 6238, SHA-1, 6 dígitos, 30 s) para la clave base32 que muestra la web al activarlo. */
 export function totpCode(secret: string, at = Date.now()): string {
@@ -80,8 +97,9 @@ export async function leadByPhone(page: Page, headers: Record<string, string>, p
 const SALON = "Salón Studio · Banquetería & Galas";
 type TenantRow = { id: string; name: string; max_whatsapp_month: number | null; usage_month: Record<string, number> };
 
-/** Activa por API el TOTP del dueño, como lo hace plataforma.spec.ts por la pantalla. Devuelve el token nuevo. */
+/** Activa por API el TOTP del dueño, como lo hace plataforma.spec.ts por la pantalla. Devuelve el token nuevo, o el mismo si ya estaba activo. */
 export async function enableTotp(page: Page, auth: { Authorization: string }): Promise<string> {
+  if (platformAuth.backup.length) return auth.Authorization.replace("Bearer ", "");
   const headers = { ...auth, ...NATIVE };
   const setup = await (await page.request.post(`${API}/api/v1/auth/totp/setup`, { headers })).json();
   const enabled = await (await page.request.post(`${API}/api/v1/auth/totp/enable`, { headers, data: { code: totpCode(setup.secret) } })).json();

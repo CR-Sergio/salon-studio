@@ -20,6 +20,13 @@ const STOPS_ALL = new Set(["QUOTA_EXCEEDED", "NO_CHANNEL", "MODULE_NOT_ENABLED",
 
 const pct = (n: number, total: number) => (total ? Math.round((n / total) * 100) : 0);
 
+function outdatedText(g: RsvpSummary["outdated_passes"][number]) {
+  const changes: string[] = [];
+  if (g.table_number !== null && g.table_number !== g.pass_table) changes.push(`${g.pass_table ? `mesa ${g.pass_table}` : "«Mesa por asignar»"}, ahora es la ${g.table_number}`);
+  if (g.pass_party_size !== undefined) changes.push(`${plural(g.pass_party_size, "pase", "pases")}, ahora ${g.party_size === 1 ? "es" : "son"} ${g.party_size}`);
+  return changes.join("; y dice ");
+}
+
 export default function EventPanelPage() {
   const { id } = useParams<{ id: string }>();
   const { user, hasModule } = usePortal();
@@ -62,7 +69,7 @@ export default function EventPanelPage() {
 
   async function resendAll(passes: RsvpSummary["outdated_passes"]) {
     const n = plural(passes.length, "pase", "pases");
-    if (!(await confirm({ title: "Reenviar pases", message: `Se ${passes.length === 1 ? "manda" : "mandan"} ${n} por WhatsApp con la mesa nueva. Cada uno usa un mensaje de tu plan.`, confirmLabel: `Reenviar ${n}` }))) return;
+    if (!(await confirm({ title: "Reenviar pases", message: `Se ${passes.length === 1 ? "manda" : "mandan"} ${n} por WhatsApp con los datos de hoy. Cada uno usa un mensaje de tu plan.`, confirmLabel: `Reenviar ${n}` }))) return;
     setResending(true);
     for (const p of passes) if (STOPS_ALL.has((await resend(p.guest_id)) ?? "")) break;
     setResending(false);
@@ -76,6 +83,7 @@ export default function EventPanelPage() {
   return (
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="mx-auto max-w-2xl space-y-5">
+        {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">No se pudo actualizar el panel: los números pueden estar atrasados. Se vuelve a intentar solo.</p>}
         <EventFinished event={event} />
         <section className="overflow-hidden rounded-card bg-navy text-white shadow-card">
           <div className="px-6 pb-5 pt-6">
@@ -174,7 +182,7 @@ export default function EventPanelPage() {
           </dl>
         </section>
 
-        {open && s.without_pass.length > 0 && (
+        {open && hasModule("WHATSAPP_INVITADOS") && s.without_pass.length > 0 && (
           <section aria-labelledby="sin-pase-title" className="rounded-card border border-error/30 bg-error-bg p-5 shadow-card">
             <h2 id="sin-pase-title" className="text-card text-error">Sin pase enviado</h2>
             <p className="text-on-surface-variant">Estas filas están confirmadas, pero su pase no salió por WhatsApp (sin teléfono o sin cupo del plan).</p>
@@ -198,21 +206,21 @@ export default function EventPanelPage() {
           </section>
         )}
 
-        {open && s.outdated_passes.length > 0 && (
+        {open && hasModule("WHATSAPP_INVITADOS") && s.outdated_passes.length > 0 && (
           <section aria-labelledby="mesa-vieja-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="mesa-vieja-title" className="text-card text-gold-ink">Pases con la mesa anterior</h2>
+              <h2 id="mesa-vieja-title" className="text-card text-gold-ink">Pases con datos anteriores</h2>
               {s.outdated_passes.length > 1 && (
                 <button type="button" disabled={resending} onClick={() => resendAll(s.outdated_passes)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">
                   {resending ? "Reenviando…" : "Reenviar todos"}
                 </button>
               )}
             </div>
-            <p className="text-on-surface-variant">Estas filas cambiaron de mesa después de recibir su pase. El pase sigue sirviendo para entrar y la puerta ya ve la mesa nueva: reenviarlo es opcional.</p>
+            <p className="text-on-surface-variant">Estas filas cambiaron de mesa o de número de pases después de recibir su pase. El pase sigue sirviendo para entrar y la puerta ya ve lo nuevo: reenviarlo es opcional.</p>
             <ul className="mt-3 divide-y divide-outline/60">
               {s.outdated_passes.map((g) => (
                 <li key={g.guest_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-on-surface" data-testid="b01-mesa-anterior">
-                  <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice {g.pass_table ? `mesa ${g.pass_table}` : "«Mesa por asignar»"}, ahora es la {g.table_number}</span></span>
+                  <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice {outdatedText(g)}</span></span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
                     <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}

@@ -46,7 +46,7 @@ def _sales_data(text: str) -> bool:
 def for_current_event(text: str) -> bool:
     """La alergia, la silla de bebé o la pregunta de quien también es invitado de un evento vigente."""
     plain = guest_notes._plain(text)
-    return any(p.search(plain) for p in (_QUESTION, _HIGH_CHAIR, guest_notes.ALLERGY))
+    return any(p.search(plain) for p in (_QUESTION, _HIGH_CHAIR)) or guest_notes.also(text)[0] is not None
 
 
 # Del invitado de un evento cancelado: habla de un evento propio, pregunta por el salón o quiere que lo atiendan. Más amplio

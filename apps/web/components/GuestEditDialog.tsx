@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, RSVP_LABEL, type GuestRow, type MenuOption } from "@/lib/api";
+import { api, ApiError, rsvpNowLabel, type GuestRow, type MenuOption } from "@/lib/api";
 import { useConfirm } from "./ConfirmDialog";
 import { inputCls } from "./LeadForm";
 
@@ -30,6 +30,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
   const ref = useRef<HTMLDialogElement>(null);
   const [form, setForm] = useState<GuestRow | null>(guest);
   const [dish, setDish] = useState(menu[0]?.code ?? "");
+  const [typedSize, setTypedSize] = useState<string | null>(null); // lo que hay en Pases mientras se escribe; puede estar vacío
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
@@ -37,6 +38,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
 
   useEffect(() => {
     setForm(guest);
+    setTypedSize(null);
     if (guest?.id !== shown.current) setError(""); // la misma fila recargada conserva su aviso
     shown.current = guest?.id ?? null;
     setDish(guest?.selected_menu ?? menu[0]?.code ?? "");
@@ -86,7 +88,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
         <div className="flex items-start justify-between">
           <div>
             <h2 id="guest-edit-title" className="font-display text-2xl text-on-surface">{form.first_name}</h2>
-            <p className="text-on-surface-variant">{form.phone} · {RSVP_LABEL[form.rsvp_status]}</p>
+            <p className="text-on-surface-variant">{form.phone} · {rsvpNowLabel(form)}</p>
           </div>
           <button type="button" onClick={onClose} aria-label="Cerrar" className="rounded-control p-2 hover:bg-surface-low">
             <span className="material-symbols-outlined" aria-hidden>close</span>
@@ -104,9 +106,12 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
           </label>
           <label className="block space-y-1">
             <span className="text-label text-on-surface-variant">Pases</span>
-            <input type="number" min={1} max={20} value={form.party_size} className={inputCls}
+            <input type="number" min={1} max={20} value={typedSize ?? form.party_size} className={inputCls} onBlur={() => setTypedSize(null)}
               onChange={(e) => {
-                const size = Math.max(1, Math.min(20, Number(e.target.value) || 1));
+                setTypedSize(e.target.value);
+                const typed = Number(e.target.value);
+                if (typed < 1) return;
+                const size = Math.min(20, typed);
                 setForm({ ...form, party_size: size, menu_counts: confirmed ? refill(form.menu_counts, form.selected_menu, size) : form.menu_counts });
               }} />
           </label>
@@ -134,27 +139,31 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
         <button type="submit" disabled={busy} className="rounded-control bg-navy px-4 py-2 font-semibold text-white disabled:opacity-60">Guardar cambios</button>
 
-        <fieldset className="space-y-2 border-t border-outline pt-4">
-          <legend className="text-label text-on-surface-variant">Respuesta registrada por el salón</legend>
-          <p className="text-on-surface-variant">Para cuando el invitado no puede responder por WhatsApp (por ejemplo, después de la fecha límite).</p>
-          {unsaved && <p role="status" className="font-semibold text-on-surface">Primero guarda los cambios de arriba.</p>}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="w-full space-y-1 sm:flex sm:items-center sm:gap-2 sm:space-y-0">
-              <span className="whitespace-nowrap text-label text-on-surface-variant">Platillo de la fila</span>
-              <select value={dish} onChange={(e) => setDish(e.target.value)} className={inputCls}>
-                {menu.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
-              </select>
-            </label>
-            <button type="button" disabled={busy || !dish || unsaved} onClick={() => rsvp("CONFIRM")}
-              className="rounded-control bg-success px-3 py-2 font-semibold text-white disabled:opacity-60">Confirmar asistencia</button>
-            <button type="button" disabled={busy || unsaved || form.rsvp_status === "DECLINED"}
-              onClick={async () => {
-                if (await confirm({ title: "Declinar la fila", message: `${form.first_name} quedará como "No asiste" y su pase dejará de servir.`, confirmLabel: "Declinar" }))
-                  rsvp("DECLINE");
-              }}
-              className="rounded-control border border-error px-3 py-2 font-semibold text-error disabled:opacity-60">No asistirá</button>
-          </div>
-        </fieldset>
+        {form.entered > 0 ? (
+          <p className="border-t border-outline pt-4 text-on-surface-variant">Ya entró al evento, así que su respuesta ya no se puede cambiar.</p>
+        ) : (
+          <fieldset className="space-y-2 border-t border-outline pt-4">
+            <legend className="text-label text-on-surface-variant">Respuesta registrada por el salón</legend>
+            <p className="text-on-surface-variant">Para cuando el invitado no puede responder por WhatsApp (por ejemplo, después de la fecha límite).</p>
+            {unsaved && <p role="status" className="font-semibold text-on-surface">Primero guarda los cambios de arriba.</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="w-full space-y-1 sm:flex sm:items-center sm:gap-2 sm:space-y-0">
+                <span className="whitespace-nowrap text-label text-on-surface-variant">Platillo de la fila</span>
+                <select value={dish} onChange={(e) => setDish(e.target.value)} className={inputCls}>
+                  {menu.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
+                </select>
+              </label>
+              <button type="button" disabled={busy || !dish || unsaved} onClick={() => rsvp("CONFIRM")}
+                className="rounded-control bg-success px-3 py-2 font-semibold text-white disabled:opacity-60">Confirmar asistencia</button>
+              <button type="button" disabled={busy || unsaved || form.rsvp_status === "DECLINED"}
+                onClick={async () => {
+                  if (await confirm({ title: "Declinar la fila", message: `${form.first_name} quedará como "No asiste" y su pase dejará de servir.`, confirmLabel: "Declinar" }))
+                    rsvp("DECLINE");
+                }}
+                className="rounded-control border border-error px-3 py-2 font-semibold text-error disabled:opacity-60">No asistirá</button>
+            </div>
+          </fieldset>
+        )}
       </form>
       {confirmDialog}
     </dialog>

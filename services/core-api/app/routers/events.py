@@ -7,7 +7,7 @@ import uuid
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ from app.event_tables import check_seats, lock_layout, table_id
 from app.models import (Event, EventDetails, EventStatus, EventTable, Guest, HostInvite, Invitation, Lead, Location, Module, Quotation, RsvpStatus, Tenant,
                         UsageKind, User, UserRole)
 from app.routers.business_rules import get_rules
-from app.routers.guest_tools import _pass_messages, apply_and_save, lock_guest, row_of, table_number
+from app.routers.guest_tools import _pass_messages, apply_and_save, drawn_on_pass, lock_guest, row_of
 from app.routers import whatsapp
 from app.routers.whatsapp import _signed_post
 from app.schemas import NO_NUL, EventDetailsIn, GuestPatch, ManualRsvpIn
@@ -75,7 +75,14 @@ def _event_out(db: Session, event: Event) -> dict:
 
 @router.get("", summary="Eventos del salón con su estado (ADMIN y SALES: todo el salón; HOST: los suyos; WORKER: el de hoy)")
 def list_events(user: User = Depends(require_roles(UserRole.ADMIN, UserRole.SALES, UserRole.HOST, UserRole.WORKER)), db: Session = Depends(get_db)):
-    events = db.scalars(select(Event).where(Event.id.in_(events_visible_to(db, user))).order_by(Event.event_date))
+    # Operativo §2.3 y §2.5: primero lo de hoy y lo próximo; abajo lo pasado, del más reciente al más viejo
+    # para el trabajador, el evento de anoche todavía está en curso
+    since = clock.tenant_today(db, user.tenant_id) - timedelta(days=1 if user.role == UserRole.WORKER else 0)
+    past = Event.event_date < since
+    events = db.scalars(select(Event).where(Event.id.in_(events_visible_to(db, user)))
+                        .order_by(past, case((~past, Event.event_date)), Event.event_date.desc()))
+    # el mapa de identidad es débil: mientras estas filas sigan referenciadas, _event_out no vuelve a la base por cada evento
+    loaded = db.get(Tenant, user.tenant_id), db.scalars(select(Location).where(Location.tenant_id == user.tenant_id)).all()
     return [_event_out(db, e) for e in events]
 
 
@@ -103,9 +110,14 @@ def put_details(event_id: uuid.UUID, body: EventDetailsIn, user: User = Depends(
     # FOR UPDATE choca con el FOR SHARE de lock_guest: un toque de RSVP queda antes o después del cambio de menú
     event = db.scalar(select(Event).where(Event.id == event.id).with_for_update().execution_options(populate_existing=True))
     _reject_finished(event)
-    d = db.get(EventDetails, event.id) or EventDetails(event_id=event.id)
+    d = db.get(EventDetails, event.id)
+    now = _details_out(d)
+    if any(now[field] != value for field, value in (body.seen or {}).items()):
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "EVENT_DETAILS_CHANGED", "message":
+            "Alguien más cambió los datos del evento mientras los editabas. Ya ves lo más reciente: revisa y vuelve a guardar"})
+    d = d or EventDetails(event_id=event.id)
     _reject_dropping_chosen_dishes(db, event, d.menu_options or [], {m.code for m in body.menu_options})
-    data = body.model_dump()
+    data = body.model_dump(exclude={"seen"})
     data["menu_options"] = [m.model_dump(exclude_none=True) for m in body.menu_options]
     for k, v in data.items():
         setattr(d, k, v)
@@ -136,22 +148,27 @@ def _tables(db: Session, event_id: uuid.UUID) -> dict[uuid.UUID, int]:
     return dict(db.execute(select(EventTable.id, EventTable.number).where(EventTable.event_id == event_id)).all())
 
 
+def _pass_party_outdated(g: Guest, inv: Invitation) -> bool:
+    return inv.pass_party_size is not None and inv.pass_party_size != g.party_size
+
+
 def pass_outdated(event: Event, g: Guest, inv: Invitation | None, tables: dict, today: date) -> bool:
-    """MrM 24/12/2026: antes del día del evento, el pase enviado dice otra mesa y se puede reenviar. Ese día se queda como está."""
+    """MrM 24/12/2026: antes del día del evento, el pase enviado dice otra mesa u otros pases y se puede reenviar. Ese día se queda como está."""
     now = tables.get(g.table_id)
     return (event.status == EventStatus.CONFIRMED and today < event.event_date and g.rsvp_status == RsvpStatus.CONFIRMED and g.has_whatsapp
-            and inv is not None and inv.pass_sent_at is not None and now is not None and now != inv.pass_table_number)
+            and inv is not None and inv.pass_sent_at is not None
+            and ((now is not None and now != inv.pass_table_number) or _pass_party_outdated(g, inv)))
 
 
 def _guest_out(g: Guest, inv: Invitation | None, tables: dict, entered: int = 0, outdated: bool = False) -> dict:
     return {"id": str(g.id), "first_name": g.first_name, "phone": g.phone, "group_name": g.group_name,
             "table_number": tables.get(g.table_id), "party_size": g.party_size, "rsvp_status": g.rsvp_status.value,
             "selected_menu": g.selected_menu, "menu_counts": g.menu_counts, "allergies": g.allergies, "needs_high_chair": g.needs_high_chair,
-            "entered": entered, "pass_outdated": outdated,
+            "entered": entered, "pass_outdated": outdated, "pass_party_outdated": outdated and _pass_party_outdated(g, inv),
             "late_rsvp_at": g.late_rsvp_at.isoformat() if g.late_rsvp_at else None,
             "late_rsvp_tap": g.late_rsvp_tap.value if g.late_rsvp_tap else None,
             "invitation": None if inv is None else {"sent_at": inv.sent_at.isoformat() if inv.sent_at else None,
-                                                    "delivered": inv.whatsapp_msg_id is not None,
+                                                    "delivered": inv.sent_at is not None and inv.whatsapp_msg_id is not None,
                                                     "confirmed_at": inv.confirmed_at.isoformat() if inv.confirmed_at else None,
                                                     "pass_sent": inv.pass_sent_at is not None}}
 
@@ -275,12 +292,13 @@ def manual_rsvp(event_id: uuid.UUID, guest_id: uuid.UUID, body: ManualRsvpIn, us
     if out.kind == "REFUSED":
         raise HTTPException(status.HTTP_409_CONFLICT, {"code": out.reason, "message": out.messages[0]["text"]})
     verb = "Confirmó" if body.action == "CONFIRM" else "Declinó"
-    _log(db, event, user, f"{verb} a mano a {guest.first_name} ({guest.party_size} {'pase' if guest.party_size == 1 else 'pases'}) en B03")
-    table = table_number(db, guest)  # la que se dibujó, todavía con la fila tomada
+    _log(db, event, user, f"{verb} a mano a {guest.first_name} ({guest.party_size} {'pase' if guest.party_size == 1 else 'pases'}) desde la lista de invitados")
+    drawn = drawn_on_pass(db, guest)
     db.commit()  # antes del broker: authorize-send toma la fila del invitado (FOR SHARE)
     not_sent = None
     if out.kind == "PASS":  # Q25 (MrM 22/11/2026): el pase sale por WhatsApp
-        not_sent = _send_pass(db, guest, event, [m for m in out.messages if "image" in m or "location" in m], table)
+        messages = [m for m in out.messages if "image" in m or "location" in m]
+        not_sent = _send_pass(db, guest, event, messages, drawn) if messages else "PASS_NOT_GENERATED"
     db.expire_all()
     return {**_guest_now(db, event, db.get(Guest, guest.id)), "pass_not_sent": not_sent}
 
@@ -292,7 +310,7 @@ def _log(db: Session, event: Event, user: User, text: str) -> None:
         activity.log(db, lead, user, "RSVP", text)
 
 
-def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict], table: int | None) -> str | None:
+def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict], drawn: dict) -> str | None:
     """Manda el pase vigente por el broker (imagen y ubicación; fuera de la ventana de 24 h, la plantilla pase_listo).
     Regresa por qué no salió (NO_PHONE, QUOTA_EXCEEDED, …) o None. Si no sale, B01 la muestra "sin pase enviado"."""
     if not guest.has_whatsapp:
@@ -300,7 +318,7 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict], ta
     inv = db.scalar(select(Invitation).where(Invitation.guest_id == guest.id))
     job = {"kind": "GUESTS", "action": "SEND_GUEST_PASS", "tenant_id": str(event.tenant_id), "event_id": str(event.id),
            "modules": modules.effective(db.get(Tenant, event.tenant_id)), **guest.address, "invitation_id": str(inv.id),
-           "qr_code_hash": inv.qr_code_hash, "pass_table": table, "messages": messages}
+           "qr_code_hash": inv.qr_code_hash, **drawn, "messages": messages}
     db.commit()  # suelta la conexión: el broker tarda y también le pregunta a core-api
     try:
         r = _signed_post("/internal/jobs", job)
@@ -313,12 +331,13 @@ def _send_pass(db: Session, guest: Guest, event: Event, messages: list[dict], ta
 
 
 PASS_NOT_SENT = {"NO_PHONE": (409, "La fila no tiene teléfono de WhatsApp"),
+                 "PASS_NOT_GENERATED": (503, "El almacén de imágenes no responde y el pase no se generó; inténtalo de nuevo"),
                  "QUOTA_EXCEEDED": (429, "Llegaste al límite de mensajes de WhatsApp de tu plan"),
                  "NO_CHANNEL": (409, "El salón no tiene un número de WhatsApp activo"),
                  "MODULE_NOT_ENABLED": (409, "El WhatsApp de invitados no está activo en tu plan")}
 
 
-@router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): manda el pase de una fila confirmada que quedó sin él, o el nuevo si cambió de mesa")
+@router.post("/{event_id}/guests/{guest_id}/pass", summary="B01 (Q25): manda el pase de una fila confirmada que quedó sin él, o el nuevo si cambió de mesa o de pases")
 def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(portal_user), db: Session = Depends(get_db)):
     guest, event = _guest_in_event(db, _event(db, user, event_id), guest_id)
     _reject_finished(event)
@@ -329,9 +348,9 @@ def resend_pass(event_id: uuid.UUID, guest_id: uuid.UUID, user: User = Depends(p
     messages = _pass_messages(db, guest, event, details, passes.sign(passes.ensure_tenant_keys(db, event.tenant_id), event.id, guest.id))
     if inv.pass_sent_at is not None:  # solo cambia la imagen: la ubicación ya la tiene, y así cuesta un mensaje
         messages = messages[:1]
-    table = table_number(db, guest)
+    drawn = drawn_on_pass(db, guest)
     db.commit()
-    reason = _send_pass(db, guest, event, messages, table)
+    reason = _send_pass(db, guest, event, messages, drawn) if messages else "PASS_NOT_GENERATED"
     if reason:
         code, text = PASS_NOT_SENT.get(reason, (502, "El pase no salió por WhatsApp; inténtalo de nuevo"))
         raise HTTPException(code, {"code": reason, "message": text})
@@ -407,7 +426,8 @@ def rsvp_summary(event_id: uuid.UUID, user: User = Depends(portal_user), db: Ses
         "without_pass": [{"guest_id": str(g.id), "first_name": g.first_name, "party_size": g.party_size, "has_phone": g.has_whatsapp}
                          for g, inv in sorted(rows, key=lambda x: x[0].first_name)
                          if g.rsvp_status == RsvpStatus.CONFIRMED and (inv is None or inv.pass_sent_at is None)],
-        "outdated_passes": [{"guest_id": str(g.id), "first_name": g.first_name, "pass_table": inv.pass_table_number, "table_number": tables[g.table_id]}
+        "outdated_passes": [{"guest_id": str(g.id), "first_name": g.first_name, "pass_table": inv.pass_table_number, "table_number": tables.get(g.table_id),
+                             **({"pass_party_size": inv.pass_party_size, "party_size": g.party_size} if _pass_party_outdated(g, inv) else {})}
                             for g, inv in sorted(rows, key=lambda x: x[0].first_name) if pass_outdated(event, g, inv, tables, today)],
         "late_attempts": [{"guest_id": str(g.id), "first_name": g.first_name, "tap": g.late_rsvp_tap.value, "at": g.late_rsvp_at.isoformat()}
                           for g in late],

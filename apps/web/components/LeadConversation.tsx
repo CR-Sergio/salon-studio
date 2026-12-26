@@ -14,8 +14,15 @@ interface Conversation { mode: "BOT" | "HUMAN" | null; contact_name: string | nu
 
 const POLL_MS = 5000;
 
+const RECEIVED: Record<string, string> = {
+  image: "Foto recibida", audio: "Audio recibido", document: "Documento recibido", video: "Video recibido",
+  sticker: "Sticker recibido", location: "Ubicación recibida", contacts: "Contacto recibido",
+};
+
 function messageText(m: WaMsg): string {
   const b = m.body;
+  const received = RECEIVED[b.unsupported];
+  if (received) return b.text ? `${received}: ${b.text}` : received;
   if (typeof b.text === "string") return b.text; // entradas
   if (b.text?.body) return b.text.body;
   if (b.interactive?.body?.text) return b.interactive.body.text;
@@ -27,7 +34,7 @@ function messageText(m: WaMsg): string {
 }
 
 
-function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
+function Bubble({ m, contactName, unanswered }: { m: WaMsg; contactName: string; unanswered: boolean }) {
   const icon = m.kind === "image" ? "image" : m.kind === "document" ? "description" : null;
   const content = (
     <p className="whitespace-pre-wrap break-words">
@@ -43,6 +50,7 @@ function Bubble({ m, contactName }: { m: WaMsg; contactName: string }) {
           <p className="mt-1 text-right text-[11px] text-on-surface-variant">{time(m.created_at)}</p>
         </div>
         <span className="ml-1 mt-0.5 text-[11px] text-on-surface-variant">{contactName}</span>
+        {unanswered && <p className="ml-1 mt-1 text-label font-bold text-error">Sin respuesta: contéstale tú</p>}
       </div>
     );
   if (m.sender === "BOT")
@@ -114,12 +122,13 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
   };
 
   const human = conv?.mode === "HUMAN";
+  const lastAnswer = conv?.messages.findLastIndex((m) => m.sender === "AGENT" && m.status !== "FAILED") ?? -1;
   return (
     <section className="col-span-12 flex min-h-[520px] flex-col rounded-card border border-outline bg-surface shadow-card xl:col-span-7" aria-label="Conversación de WhatsApp">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/60 px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
-          <div>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-card">
               {leadName}
               {conv?.mode && <span className="whitespace-nowrap rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
@@ -145,7 +154,10 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
             <p>Este lead todavía no escribe por WhatsApp.</p>
           </div>
         )}
-        {conv?.messages.map((m) => <Bubble key={m.id} m={m} contactName={conv.contact_name || leadName} />)}
+        {conv?.messages.map((m, i) => (
+          <Bubble key={m.id} m={m} contactName={conv.contact_name || leadName}
+            unanswered={i > lastAnswer && (m.status === "SKIPPED" || m.status === "DEAD")} />
+        ))}
       </div>
 
       {(error || offline) && <p role="alert" className="mx-4 mt-2 rounded-control bg-error-bg px-3 py-2 text-error">{error || offline}</p>}

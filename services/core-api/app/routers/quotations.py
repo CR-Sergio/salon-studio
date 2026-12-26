@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app import clock, modules, payments, ratelimit, storage
 from app.activity import log
 from app.hosts import create_host_access
-from app.agenda import active_hold, ensure_date_free, taken_by_other
+from app.agenda import active_hold, confirmed_elsewhere, ensure_date_free, lock_lead_holds, release_holds, taken_by_other, taken_by_others
 from app.db import get_db
 from app.models import (
     AIRenderCache, ChargeUnit, Coupon, DateHold, DecorationCatalog, Event, EventStatus, HoldStatus, Lead, LeadStage, Location, Module, Payment, PaymentKind, Quotation, QuotationItem,
@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.pdf import quotation_html, to_pdf
 from app.pricing import Line, calculate, due_on_acceptance
-from app.routers.business_rules import coupon_uses, expire_due_quotations, get_rules
+from app.routers.business_rules import COUNTED_STATUSES, coupon_uses, expire_due_quotations, get_rules
 from app.schemas import (
     PaymentIn, PaymentOut, QuotationCreate, QuotationItemIn, QuotationItemOut, QuotationItemUpdate, QuotationOut, QuotationSummary,
     QuotationUpdate,
@@ -85,6 +85,7 @@ def _recalculate(db: Session, q: Quotation) -> dict:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El importe de la cotización excede el máximo permitido")
     q.subtotal, q.discount_amount, q.total = result["subtotal"], result["discount_amount"], result["total"]
     q.surcharge_amount, q.tax_amount = result["holiday_surcharge"]["amount"], result["tax"]["amount"]
+    q.breakdown_json = _frozen(result)  # en borrador se reescribe con cada cambio; al enviar queda congelado
     return result
 
 
@@ -107,6 +108,7 @@ def _out(db: Session, q: Quotation, breakdown: dict) -> QuotationOut:
         refunded_total=payments.refunded_total(paid), refund_amount=event.refund_amount if event else None,
         hold_expires_at=hold.expires_at if hold and hold.lead_id == q.lead_id else None,
         date_held_by_other=not event and taken_by_other(db, q),
+        date_confirmed_elsewhere=not event and confirmed_elsewhere(db, q),
     )
 
 
@@ -156,8 +158,10 @@ def list_quotations(lead_id: uuid.UUID | None = None, user: User = Depends(crm_u
     rows = db.scalars(query.order_by(Quotation.created_at.desc())).all()
     current = _current_totals(db, user.tenant_id, [q for q in rows if q.status == QuotationStatus.DRAFT])
     # A03 avisa en la cotización si su fecha ya es de otro (gap B04 "fecha tomada"); solo las que esperan anticipo
-    return [QuotationSummary.model_validate(q).model_copy(update={"date_held_by_other": q.status in (
-        QuotationStatus.SENT, QuotationStatus.ACCEPTED) and not _event(db, q) and taken_by_other(db, q), **current.get(q.id, {})}) for q in rows]
+    waiting = [q for q in rows if q.status in (QuotationStatus.SENT, QuotationStatus.ACCEPTED)]
+    own_event = set(db.scalars(select(Event.quotation_id).where(Event.quotation_id.in_([q.id for q in waiting]))))
+    taken = taken_by_others(db, waiting) - own_event
+    return [QuotationSummary.model_validate(q).model_copy(update={"date_held_by_other": q.id in taken, **current.get(q.id, {})}) for q in rows]
 
 
 def _current_totals(db: Session, tenant_id: uuid.UUID, drafts: list[Quotation]) -> dict[uuid.UUID, dict]:
@@ -167,9 +171,10 @@ def _current_totals(db: Session, tenant_id: uuid.UUID, drafts: list[Quotation]) 
     rules, today, lines = get_rules(db, tenant_id), clock.tenant_today(db, tenant_id), {}
     for i in db.scalars(select(QuotationItem).where(QuotationItem.quotation_id.in_([q.id for q in drafts]))):
         lines.setdefault(i.quotation_id, []).append(Line(i.category.value, i.quantity, i.unit_price))
+    coupons = {c.id: c for c in db.scalars(select(Coupon).where(Coupon.id.in_([q.coupon_id for q in drafts if q.coupon_id])))}
     out = {}
     for q in drafts:
-        coupon = db.get(Coupon, q.coupon_id) if q.coupon_id else None
+        coupon = coupons.get(q.coupon_id)
         result = calculate(lines.get(q.id, []), rules, q.guest_count, q.event_date, coupon.discount_percentage if coupon else None, today=today)
         out[q.id] = {k: result[k] for k in ("subtotal", "discount_amount", "total")}
     return out
@@ -194,11 +199,19 @@ def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Ses
 
 
 def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
+    _check_coupon_valid(db, q, coupon)
+    _check_coupon_uses(db, q, coupon, COUNTED_STATUSES)
+
+
+def _check_coupon_valid(db: Session, q: Quotation, coupon: Coupon | None) -> None:
     if coupon is None or not coupon.active:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cupón no válido")
     if coupon.valid_until and coupon.valid_until < clock.tenant_today(db, q.tenant_id):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya venció")
-    if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
+
+
+def _check_coupon_uses(db: Session, q: Quotation, coupon: Coupon, statuses: tuple) -> None:
+    if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id, statuses=statuses) >= coupon.max_uses:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya no tiene usos disponibles")
 
 
@@ -337,12 +350,17 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Agrega al menos un concepto antes de enviar")
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto antes de enviar")
+    if not q.guest_count:  # Operativo §3.1: sin aforo contratado el cierre no puede cobrar el excedente
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define el número de invitados antes de enviar")
     _reject_past_date(db, q.tenant_id, q.event_date)
-    if q.coupon_id:
-        _check_coupon(db, q, db.get(Coupon, q.coupon_id))
     breakdown = _recalculate(db, q)
+    if q.coupon_id:
+        # de dos envíos a la vez, el segundo espera y ya ve el uso del primero; otro borrador no le quita el suyo a quien envía
+        coupon = db.get(Coupon, q.coupon_id, with_for_update={"key_share": True}, populate_existing=True)
+        _check_coupon_valid(db, q, coupon)
+        if breakdown["discount_source"] == "COUPON":  # el que no descuenta no gasta un uso (#141)
+            _check_coupon_uses(db, q, coupon, (QuotationStatus.SENT, QuotationStatus.ACCEPTED))
     rules = get_rules(db, q.tenant_id)
-    q.breakdown_json = _frozen(breakdown)
     q.status, q.sent_at = QuotationStatus.SENT, clock.now_utc()
     q.valid_until = clock.tenant_today(db, q.tenant_id) + timedelta(days=rules.quote_validity_days)
     lead = _lead(db, q)
@@ -363,6 +381,8 @@ def accept_quotation(quotation_id: uuid.UUID, request: Request, user: User = Dep
     if q.status != QuotationStatus.SENT:
         raise HTTPException(status.HTTP_409_CONFLICT, "Solo se acepta una propuesta enviada y vigente")
     _reject_past_date(db, q.tenant_id, q.event_date)
+    if confirmed_elsewhere(db, q):
+        raise HTTPException(status.HTTP_409_CONFLICT, "La fecha ya está confirmada para este cliente con otra cotización")
     q.status, q.accepted_at = QuotationStatus.ACCEPTED, clock.now_utc()
     q.accepted_by_user_id = user.id  # None si fue el cliente en B04 (SystemActor)
     if request is not None:  # el seed acepta sin petición
@@ -383,14 +403,12 @@ def hold_date(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Sessi
     if not q.event_date or not q.location_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define la fecha del evento y el recinto")
     _reject_past_date(db, q.tenant_id, q.event_date)
+    lock_lead_holds(db, q.lead_id)
+    _reject_archived(db, q)  # una cotización creada mientras se archivaba no la detuvo el candado de `_get`
     existing = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)
     with _commit_or_conflict(db):
         if existing is None:
-            stale = db.scalars(select(DateHold).where(DateHold.lead_id == q.lead_id, DateHold.status == HoldStatus.ACTIVE)
-                               .with_for_update()).all()
-            for old in stale:
-                old.status = HoldStatus.RELEASED
-                log(db, _lead(db, q), user, "HOLD", f"Liberó el apartado del {old.hold_date:%d/%m/%Y} al apartar otra fecha")
+            release_holds(db, _lead(db, q), user, "al apartar otra fecha")
             db.flush()
             hours = get_rules(db, q.tenant_id).tentative_hold_hours
             hold = DateHold(tenant_id=q.tenant_id, location_id=q.location_id, lead_id=q.lead_id, hold_date=q.event_date,
@@ -426,6 +444,9 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
     paid = payments.paid_total(registered)
     if paid + body.amount > q.total:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"El pago excede el saldo pendiente (${q.total - paid:,.2f} MXN)")
+    deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
+    if body.kind == PaymentKind.DEPOSIT and paid and paid >= deposit:  # un pago no se puede anular (P-16)
+        raise HTTPException(status.HTTP_409_CONFLICT, "El anticipo ya está registrado. Revisa los pagos antes de registrar otro.")
     lead = _lead(db, q)
     host_url = None
     with _commit_or_conflict(db):
@@ -433,7 +454,6 @@ def register_payment(quotation_id: uuid.UUID, body: PaymentIn, user: User = Depe
                        paid_at=body.paid_at or today, notes=body.notes, registered_by=user.id))
         log(db, lead, user, "PAYMENT", f"Registró un pago de ${body.amount:,.2f} MXN ({q.quote_number})")
 
-        deposit = Decimal(q.breakdown_json["payments"][0]["amount"])
         if event is None and paid + body.amount >= deposit:
             # Operativo §2.3: el anticipo bloquea la fecha en definitiva → EVENT, apartado CONVERTED, lead WON
             own_hold = ensure_date_free(db, q.location_id, q.event_date, q.lead_id)

@@ -10,6 +10,7 @@ El vendedor ve y edita el expediente del lead, agenda citas, lee la bitácora y 
 - `a03-archivar` "Archivar" (solo ADMIN, diálogo "Archivar lead") → vuelve a `/crm` sin la tarjeta; la ficha archivada queda de solo lectura con "Lead archivado el …".
 - `a03-conversacion` región "Conversación de WhatsApp": burbujas con `data-sender` CONTACT / BOT / AGENT, "Tomar conversación", cuadro "Mensaje para el cliente", "Enviar", "Devolver al bot".
 - `a03-reenviar-acceso` "Reenviar acceso" (solo ADMIN, lead WON): enlace nuevo; si no sale por WhatsApp aparece "Copiar enlace".
+- `a03-restablecer-acceso` "Restablecer acceso" (solo ADMIN, anfitrión ya activado; ocupa el lugar de "Reenviar acceso"): el diálogo dice a qué teléfono y correo va; al confirmar, la contraseña anterior da 401 y sale un enlace nuevo.
 
 ## How to get to it (user POV)
 
@@ -61,7 +62,7 @@ Preconditions:
 - Fuera de la ventana de 24 h el texto libre se rechaza (409 WINDOW_CLOSED): escribe antes con `cs sim-send` para abrirla.
 - El enlace del anfitrión aparece como `/anfitrion/acceso/•••` en el historial a propósito.
 - Carlos (SALES) no ve "Reenviar acceso" ni "Archivar", y la API le responde 403 (`cs api-post /leads/$LID/host-access/resend --as carlos` → `403 …`).
-- "Reenviar acceso" da 409 si el lead no es WON o si el anfitrión ya activó su cuenta.
+- "Reenviar acceso" da 409 si el lead no es WON o si el anfitrión ya activó su cuenta (la ficha muestra entonces "Restablecer acceso").
 - Un lead sin WhatsApp no muestra botón ni cuadro: dice "Este lead todavía no escribe por WhatsApp.".
 - La etapa Ganado no se elige a mano y un lead WON no sale de WON (409).
 - Los errores de la conversación salen como alert dentro de la región; los de etapa, cita o reenvío, en el aviso `role="status"` de abajo a la derecha.

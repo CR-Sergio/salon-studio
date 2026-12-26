@@ -89,6 +89,15 @@ export function totals(list: Arrival[]): Totals {
 }
 
 export type Filter = "ALL" | "ARRIVED" | "MISSING" | "UNCONFIRMED";
+
+/** Los botones de D03 cuentan personas (Q5), lo mismo que el resumen. */
+export function filterPeople(list: Arrival[]): Record<Filter, number> {
+  const t = totals(list);
+  return { ALL: list.reduce((n, a) => n + a.guest.party_size, 0), ARRIVED: t.entered, MISSING: t.missing, UNCONFIRMED: t.unconfirmed };
+}
+
+export const greeting = (guest: DoorGuest) => `${guest.party_size === 1 ? "¡Te damos la bienvenida" : "¡Bienvenidos"}, ${guest.name}!`;
+
 const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export const matches: Record<Filter, (a: Arrival) => boolean> = {
@@ -100,10 +109,12 @@ export const matches: Record<Filter, (a: Arrival) => boolean> = {
 
 /** D03: busca por nombre, grupo o mesa sin importar acentos; primero quien falta por llegar. */
 export function search(list: Arrival[], text: string, filter: Filter): Arrival[] {
-  const words = plain(text).split(/\s+/).filter(Boolean);
+  const query = plain(text);
+  const asked = /\bmesa\s*(\d+)\b/.exec(query);
+  const words = query.replace(asked?.[0] ?? "", "").split(/\s+/).filter(Boolean);
   return list.filter((a) => {
-    const where = plain(`${a.guest.name} ${a.guest.group ?? ""} ${a.guest.table ? `mesa ${a.guest.table}` : ""}`);
-    return matches[filter](a) && words.every((w) => where.includes(w));
+    const where = plain(`${a.guest.name} ${a.guest.group ?? ""} ${a.guest.table ? `mesa ${a.guest.table}` : ""} ${a.guest.table_name ?? ""}`);
+    return matches[filter](a) && (!asked || a.guest.table === Number(asked[1])) && words.every((w) => where.includes(w));
   }).sort((a, b) => Number(b.remaining > 0) - Number(a.remaining > 0) || a.guest.name.localeCompare(b.guest.name, "es"));
 }
 
@@ -120,5 +131,7 @@ export function nearest(events: EventInfo[], now: Date): EventInfo[] {
   return [...events].sort((a, b) => away(a) - away(b));
 }
 
-/** Se registran entradas desde el día del evento (la fiesta puede pasar de medianoche). */
-export const doorIsOpen = (door: Door, now: Date) => door.event.status !== "CANCELLED" && dayIn(door.timezone, now) >= door.event.event_date;
+/** La fiesta puede pasar de medianoche: el último día es el siguiente al evento, igual que en core-api. */
+export const doorIsOver = (door: Door, now: Date) => Date.parse(dayIn(door.timezone, now)) > Date.parse(door.event.event_date) + 86_400_000;
+
+export const doorIsOpen = (door: Door, now: Date) => door.event.status !== "CANCELLED" && dayIn(door.timezone, now) >= door.event.event_date && !doorIsOver(door, now);

@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.openapi.utils import get_openapi
 from sqlalchemy.exc import TimeoutError as PoolTimeout
@@ -34,10 +35,20 @@ class MaskSignedLinks(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(MaskSignedLinks())
 
+
+class GZipDoor(GZipMiddleware):
+    """Solo comprime la puerta: otras respuestas llevan secretos, y comprimirlos junto a texto que manda el cliente los filtra (BREACH)."""
+
+    async def __call__(self, scope, receive, send):
+        door = scope["type"] == "http" and scope["path"].endswith(("/door", "/check-ins"))
+        await (super().__call__ if door else self.app)(scope, receive, send)
+
+
 app = FastAPI(title="Event, AI Visual Rendering & CRM API", version="5.0.0")
 # La web va por el proxy de Next (mismo origen); CORS queda acotado para clientes de desarrollo (security-review 12/11/2026)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "X-Client-Type"])
+app.add_middleware(GZipDoor, minimum_size=1000, compresslevel=6)
 
 
 @app.exception_handler(RequestValidationError)

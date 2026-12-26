@@ -92,3 +92,8 @@ def test_un_invitado_de_un_evento_cancelado_con_un_evento_propio_va_a_ventas(tex
 ])
 def test_lo_que_pregunta_por_el_evento_cancelado_no_abre_un_prospecto(text):
     assert not wants_sales(text)
+
+
+@pytest.mark.parametrize("text", ["soy celiaca", "no puedo comer nuez", "somos intolerantes a la lactosa"])
+def test_una_alergia_gana_al_comentario_de_la_encuesta(text):
+    assert for_current_event(text) is True

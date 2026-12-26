@@ -19,6 +19,7 @@ interface Proposal {
     payments: { kind: PaymentKind; percentage: string; amount: string; due_date: string | null; due_label?: string | null }[];
   };
   accepted_at: string | null; hold_expires_at: string | null; hold_hours: number; event_confirmed: boolean; event_cancelled: boolean; date_held_by_other: boolean; date_passed: boolean;
+  unavailable: boolean; date_confirmed_elsewhere: boolean; whatsapp: boolean;
   cancellation_policy: { min_days_before: number; refund_percentage: string | number }[];
   renders: string[]; payment: { provider: string; title: string; text: string };
 }
@@ -64,6 +65,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
     );
   }
 
+  const closed = p.unavailable || p.date_confirmed_elsewhere;
   const deposit = p.breakdown.payments.find((x) => x.kind === "DEPOSIT");
   const groups = [...new Set(p.items.map((i) => i.category))].map((c) => [c, p.items.filter((i) => i.category === c)] as const);
   const sum = p.items.reduce((s, i) => s + Number(i.total), 0);
@@ -71,7 +73,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
   const subtitle = `${p.event_type_label ?? "Evento"}: celebración diseñada a medida con banquetería y ambientación.`;
   const facts: [string, string, string][] = [
     ["apartment", "Recinto", p.location ?? "Por definir"], ["calendar_month", "Fecha", p.event_date ? shortDate(p.event_date) : "Por definir"],
-    ["groups", "Aforo cotizado", p.guests ? `${p.guests} invitados` : "—"], ["person", "Coordinadora", p.executive ?? "Tu asesor"],
+    ["groups", "Aforo cotizado", p.guests ? `${p.guests} invitados` : "—"], ["person", "Te atiende", p.executive ?? "Tu asesor"],
   ];
 
   return (
@@ -100,7 +102,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
               </span>
             )}
           </div>
-          <h1 className="mt-3 font-display text-[26px] leading-8">Propuesta para {p.client}</h1>
+          <h1 className="mt-3 font-display text-[26px] leading-8 [overflow-wrap:anywhere]">Propuesta para {p.client}</h1>
           <p className="mt-2 text-on-surface-variant">{subtitle}</p>
           <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-outline/60 pt-4">
             {facts.map(([icon, label, value]) => (
@@ -175,7 +177,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           </ul>
         </section>
 
-        {p.status === "SENT" && !p.date_held_by_other && !p.date_passed && (
+        {p.status === "SENT" && !closed && !p.date_held_by_other && !p.date_passed && (
           <>
             <label className="flex items-start gap-3 rounded-card border border-outline bg-surface p-4 shadow-card">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1 h-5 w-5 accent-gold" />
@@ -192,7 +194,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           </>
         )}
 
-        {!p.event_cancelled && <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
+        {!p.event_cancelled && !closed && <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
           <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>account_balance</span>{p.payment.title}</h2>
           <p className="mt-2 text-on-surface-variant">{p.payment.text}</p>
         </section>}
@@ -208,7 +210,7 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
         )}
       </div>
 
-      {deposit && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && !p.date_passed && (
+      {deposit && !closed && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && !p.date_passed && (
         <footer className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-md items-center justify-between border-t border-outline bg-surface px-4 py-3">
           <div>
             <p className="text-label font-normal text-on-surface-variant">Anticipo para confirmar</p>
@@ -223,13 +225,19 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 
 function StatusBanner({ p }: { p: Proposal }) {
   if (p.event_cancelled) return <Banner tone="bad" icon="event_busy" text="Este evento se canceló. Si tienes dudas, escríbele a tu asesor." />;
-  if (p.event_confirmed) return <Banner tone="ok" icon="celebration" text="¡Fecha confirmada! Te enviamos por WhatsApp el acceso a tu panel de anfitrión." />;
+  if (p.event_confirmed) {
+    const access = p.whatsapp ? "El acceso a tu panel de anfitrión te llega por WhatsApp; si no lo recibes, pídeselo a tu asesor."
+      : "Tu asesor te entrega el acceso a tu panel de anfitrión.";
+    return <Banner tone="ok" icon="celebration" text={`¡Fecha confirmada! ${access}`} />;
+  }
+  if (p.unavailable) return <Banner tone="bad" icon="event_busy" text="Esta propuesta ya no está disponible. Escribe a tu asesor." />;
+  if (p.date_confirmed_elsewhere) return <Banner tone="ok" icon="task_alt" text="Tu fecha ya está confirmada con otra cotización. Si tienes dudas, escribe a tu asesor." />;
   if (p.status === "EXPIRED") return <Banner tone="bad" icon="event_busy" text="Esta propuesta venció. Escríbele a tu asesor para renovarla." />;
   if (p.date_passed) return <Banner tone="bad" icon="event_busy" text="La fecha de esta propuesta ya pasó. Escríbele a tu asesor para elegir otra." />;
   if (p.date_held_by_other) return <Banner tone="bad" icon="event_busy" text="La fecha ya no está disponible: otra persona la apartó antes. Tu asesor te contactará para ofrecerte opciones." />;
   if (p.status !== "ACCEPTED") return null;
-  const until = p.hold_expires_at ? ` hasta el ${dateTime(p.hold_expires_at)}` : "";
-  return <Banner tone="ok" icon="task_alt" text={`Aceptaste la propuesta. Tu fecha quedó apartada${until} y se confirma con tu anticipo.`} />;
+  if (!p.hold_expires_at) return <Banner tone="bad" icon="event_busy" text="Aceptaste la propuesta, pero tu fecha no está apartada en este momento. Escribe a tu asesor." />;
+  return <Banner tone="ok" icon="task_alt" text={`Aceptaste la propuesta. Tu fecha quedó apartada hasta el ${dateTime(p.hold_expires_at)} y se confirma con tu anticipo.`} />;
 }
 
 function Banner({ tone, icon, text }: { tone: "ok" | "bad"; icon: string; text: string }) {

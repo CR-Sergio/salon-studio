@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.activity import PHONE_EDITED, log
+from app.agenda import lock_lead_holds, release_holds
 from app.db import get_db
 from app.models import (
     WaContact,
@@ -33,6 +34,7 @@ from app.schemas import (
 )
 from app.security import admin_user, crm_user
 from app.tenant_settings import settings_of, stage_labels_of
+from app.waiting import waiting_leads
 
 router = APIRouter(prefix="/api/v1/crm/leads", tags=["CRM"])
 
@@ -44,8 +46,9 @@ FIELD_LABEL = {
 }
 
 
-def _get_lead(db: Session, user: User, lead_id: uuid.UUID) -> Lead:
-    lead = db.scalar(select(Lead).where(Lead.id == lead_id, Lead.tenant_id == user.tenant_id))
+def _get_lead(db: Session, user: User, lead_id: uuid.UUID, lock: bool = False) -> Lead:
+    query = select(Lead).where(Lead.id == lead_id, Lead.tenant_id == user.tenant_id)
+    lead = db.scalar(query.with_for_update(key_share=True) if lock else query)
     if lead is None:  # 404 también si es de otro tenant: no se revela que existe
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lead no encontrado")
     return lead
@@ -104,9 +107,12 @@ def _deposit_quotations(db: Session, leads: list[Lead]) -> dict[uuid.UUID, uuid.
 def _out(db: Session, leads: list[Lead], model=LeadOut) -> list:
     nxt = _next_appointments(db, leads)
     events, deposits = latest_events(db, leads), _deposit_quotations(db, leads)
+    query = waiting_leads(db, leads[0].tenant_id) if leads else None
+    waiting = set() if query is None else set(db.scalars(query.where(Lead.id.in_([lead.id for lead in leads]))))
     return [
         model.model_validate(lead).model_copy(update={
             "next_appointment": nxt.get(lead.id), "deposit_quotation_id": deposits.get(lead.id),
+            "waiting_advisor": lead.id in waiting,
             "event": LeadEvent.model_validate(events[lead.id]) if lead.id in events else None,
         })
         for lead in leads
@@ -204,7 +210,8 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, user: User = Depends(crm_u
 
 @router.patch("/{lead_id}/stage", response_model=LeadOut, summary="Mueve el lead de etapa en el Kanban")
 def update_stage(lead_id: uuid.UUID, body: StageUpdate, user: User = Depends(crm_user), db: Session = Depends(get_db)):
-    lead = _editable(_get_lead(db, user, lead_id))
+    # Con candado: si un anticipo está ganando al lead, se espera y se decide con la etapa nueva
+    lead = _editable(_get_lead(db, user, lead_id, lock=True))
     # DEC P-6 · Operativo §2.3: a WON solo se llega al registrar el anticipo (Sprint 4)
     if body.stage == LeadStage.WON and lead.stage != LeadStage.WON:
         raise HTTPException(status.HTTP_409_CONFLICT, "Un lead se gana al registrar el anticipo, no se mueve a mano")
@@ -226,7 +233,12 @@ def update_stage(lead_id: uuid.UUID, body: StageUpdate, user: User = Depends(crm
 )
 def archive_lead(lead_id: uuid.UUID, user: User = Depends(admin_user), db: Session = Depends(get_db)):
     lead = _get_lead(db, user, lead_id)
+    # Primero sus cotizaciones, como `register_payment` y `hold_date`: un cobro o apartado en curso termina antes
+    db.execute(select(Quotation.id).where(Quotation.lead_id == lead.id).order_by(Quotation.id).with_for_update())
+    lock_lead_holds(db, lead.id)
+    db.refresh(lead)  # pudo archivarlo otro mientras se esperaba
     if lead.archived_at is None:
+        release_holds(db, lead, user, "al archivar el lead")
         lead.archived_at = datetime.now(timezone.utc)
         log(db, lead, user, "ARCHIVED", "Archivó el lead")
         db.commit()
