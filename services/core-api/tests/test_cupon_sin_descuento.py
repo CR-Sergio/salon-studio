@@ -1,7 +1,7 @@
 """Cupones · Operativo §2.2 · DEC P-13 · #141 (MrM 26/12/2026): un cupón que pierde contra el descuento por volumen no se gasta."""
-import threading
-
+from app.routers import quotations as quotations_router
 from tests.test_quotations import Q, _add, setup  # noqa: F401
+from tests.test_r7_archivar import cruzar
 
 
 def _draft(client, setup, item, guests):  # noqa: F811
@@ -60,7 +60,7 @@ def test_cambiar_el_porcentaje_no_devuelve_un_uso(client, setup):  # noqa: F811
     assert client.patch(f"/api/v1/coupons/{c['id']}", json={"discount_percentage": "5"}, headers=setup["h_admin"]).json()["uses"] == 1
 
 
-def test_de_dos_borradores_el_ultimo_uso_es_de_quien_envia_primero(client, setup):  # noqa: F811
+def test_de_dos_borradores_el_ultimo_uso_es_de_quien_envia_primero(client, setup, monkeypatch):  # noqa: F811
     client.post("/api/v1/coupons", json={"code": "UNO", "discount_percentage": "3", "max_uses": 1}, headers=setup["h_admin"])
     h, both = setup["h"], []
     for _ in range(2):
@@ -68,10 +68,6 @@ def test_de_dos_borradores_el_ultimo_uso_es_de_quien_envia_primero(client, setup
         assert client.patch(f"{Q}/{both[-1]}", json={"coupon_code": "UNO"}, headers=h).status_code == 200
     for qid in both:
         _add(client, h, qid, setup["items"]["REN"], "1")
-    got = []
-    sends = [threading.Thread(target=lambda x=qid: got.append(client.post(f"{Q}/{x}/send", headers=h).status_code)) for qid in both]
-    for t in sends:
-        t.start()
-    for t in sends:
-        t.join()
-    assert sorted(got) == [200, 422]
+    # el primero se detiene con el cupón tomado; el segundo espera y ya cuenta ese uso
+    assert cruzar(monkeypatch, quotations_router, "log",
+                  *[lambda c, q=q: c.post(f"{Q}/{q}/send", headers=h) for q in both]) == (200, 422)

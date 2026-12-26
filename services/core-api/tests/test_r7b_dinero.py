@@ -46,7 +46,7 @@ def test_enviar_con_cupon_mientras_se_archiva_no_se_interbloquea(client, env, db
     lead, expired, draft = _cupon_y_dos_cotizaciones(client, env)
     assert client.patch(f"{Q}/{draft}", json={"coupon_code": "UNICO"}, headers=env["h"]).status_code == 200
     _enviada_y_vencida(db, expired)
-    codes = cruzar(monkeypatch, quotations_router, "_check_coupon",
+    codes = cruzar(monkeypatch, quotations_router, "_check_coupon_valid",
                    lambda c: c.post(f"{Q}/{draft}/send", headers=env["h"]),
                    lambda c: c.delete(f"{L}/{lead['id']}", headers=env["h_admin"]))
     assert codes == (200, 204)
