@@ -27,7 +27,7 @@ from app.models import (
 )
 from app.pdf import quotation_html, to_pdf
 from app.pricing import Line, calculate, due_on_acceptance
-from app.routers.business_rules import coupon_uses, expire_due_quotations, get_rules
+from app.routers.business_rules import COUNTED_STATUSES, coupon_uses, expire_due_quotations, get_rules
 from app.schemas import (
     PaymentIn, PaymentOut, QuotationCreate, QuotationItemIn, QuotationItemOut, QuotationItemUpdate, QuotationOut, QuotationSummary,
     QuotationUpdate,
@@ -198,13 +198,20 @@ def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Ses
     return _save(db, _lock_draft(db, user, quotation_id))
 
 
-def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None, *, spends: bool = True) -> None:
-    """`spends`: el cupón descuenta en esta cotización y por eso gasta un uso (#141)."""
+def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
+    _check_coupon_valid(db, q, coupon)
+    _check_coupon_uses(db, q, coupon, COUNTED_STATUSES)
+
+
+def _check_coupon_valid(db: Session, q: Quotation, coupon: Coupon | None) -> None:
     if coupon is None or not coupon.active:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cupón no válido")
     if coupon.valid_until and coupon.valid_until < clock.tenant_today(db, q.tenant_id):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya venció")
-    if spends and coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
+
+
+def _check_coupon_uses(db: Session, q: Quotation, coupon: Coupon, statuses: tuple) -> None:
+    if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id, statuses=statuses) >= coupon.max_uses:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya no tiene usos disponibles")
 
 
@@ -348,7 +355,11 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
     _reject_past_date(db, q.tenant_id, q.event_date)
     breakdown = _recalculate(db, q)
     if q.coupon_id:
-        _check_coupon(db, q, db.get(Coupon, q.coupon_id), spends=breakdown["discount_source"] == "COUPON")
+        # de dos envíos a la vez, el segundo espera y ya ve el uso del primero; otro borrador no le quita el suyo a quien envía
+        coupon = db.get(Coupon, q.coupon_id, with_for_update={"key_share": True}, populate_existing=True)
+        _check_coupon_valid(db, q, coupon)
+        if breakdown["discount_source"] == "COUPON":  # el que no descuenta no gasta un uso (#141)
+            _check_coupon_uses(db, q, coupon, (QuotationStatus.SENT, QuotationStatus.ACCEPTED))
     rules = get_rules(db, q.tenant_id)
     q.status, q.sent_at = QuotationStatus.SENT, clock.now_utc()
     q.valid_until = clock.tenant_today(db, q.tenant_id) + timedelta(days=rules.quote_validity_days)

@@ -149,6 +149,8 @@ def test_confirmar_la_misma_persona_en_otra_ficha_no_mata_el_enlace(client, db, 
     other, _ = _won(client, db, env, "ana@example.com", "Ana", DAY_2, phone="+528112340141")
     assert _confirm(client, env, other).status_code == 200
     assert "/anfitrion/acceso/" not in jobs[-1]["text"]
+    notes = str(client.get(f"/api/v1/crm/leads/{other['id']}/activity", headers=env["h"]).json())
+    assert "Confirmó que es la misma persona" in notes and "ya no sirven" not in notes
     assert _open(client, token, NEW).status_code == 200
 
 
@@ -271,4 +273,5 @@ def test_sin_telefono_en_la_ficha_solo_se_copia(client, db, env, jobs, ana):  # 
     sent = len(jobs)
     r = _reset(client, env, ana[0]).json()
     assert r["sent"] is False and "/anfitrion/acceso/" in r["url"] and len(jobs) == sent
+    assert "la ficha no tiene teléfono" in str(client.get(f"/api/v1/crm/leads/{ana[0]['id']}/activity", headers=env["h"]).json())
     assert db.query(HostInvite).filter(HostInvite.used_at.is_(None)).count() == 1

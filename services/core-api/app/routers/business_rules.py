@@ -48,12 +48,13 @@ def expire_due_quotations(db: Session, tenant_id: uuid.UUID) -> None:
     db.execute(update(Quotation).where(Quotation.id.in_(due)).values(status=QuotationStatus.EXPIRED))
 
 
-def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID | None = None) -> int:
+def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID | None = None,
+                statuses: tuple = COUNTED_STATUSES) -> int:
     """Solo cuenta si descontó: el que perdió contra el descuento por volumen (P-13) no se gasta (#141).
     Un borrador sin desglose es anterior al #141 y cuenta hasta que se vuelva a guardar."""
     tenant_id = db.scalar(select(Coupon.tenant_id).where(Coupon.id == coupon_id))
     applied = Quotation.breakdown_json.is_(None) | (Quotation.breakdown_json["discount_source"].astext == "COUPON")
-    query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(COUNTED_STATUSES),
+    query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(statuses),
                                                               applied, ~_overdue(db, tenant_id))
     if exclude_quotation:
         query = query.where(Quotation.id != exclude_quotation)

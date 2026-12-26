@@ -209,6 +209,8 @@ def _send_access(db: Session, lead: Lead, text: str, button: str) -> bool:
     puede ser la persona equivocada (#140). Sin teléfono en la ficha no se manda: Gerencia copia el enlace."""
     if db.scalar(select(LeadActivity.id).where(LeadActivity.lead_id == lead.id, LeadActivity.kind == HOST_RESET).limit(1)):
         if not lead.phone:
+            log(db, lead, None, "HOST", f"No se mandó el acceso del anfitrión: la ficha no tiene teléfono. Un ADMIN puede usar «{button}» y copiar el enlace")
+            db.commit()
             return False
         to = _since(db, lead, {"phone": lead.phone})
     else:
@@ -260,7 +262,8 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña. "
                                                       "Si la olvidó, usa «Restablecer acceso»" if own else
                             "Este evento está en la cuenta de otro cliente que ya la activó. Si es la misma persona y olvidó su contraseña, "
-                            "captura el mismo teléfono en las dos fichas y usa «Restablecer acceso»")
+                            "captura el mismo teléfono en las dos fichas y usa «Restablecer acceso». Si la otra ficha está archivada, captura "
+                            "aquí otro correo y vuelve a reenviar el acceso")
     if not own:  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Este evento está ligado a la cuenta de anfitrión de otro lead; reenvía el acceso desde ese lead")
@@ -285,8 +288,8 @@ def preview_reset(lead_id: uuid.UUID, user: User = Depends(admin_user), db: Sess
 class ResetIn(BaseModel):
     """Lo que Gerencia vio al confirmar: si mientras tanto cambió, el enlace no se manda a otra persona."""
     account_id: uuid.UUID
-    email: str
-    phone: str | None
+    email: PlainText
+    phone: PlainText | None
 
 
 @host_router.post("/{lead_id}/host-access/reset", summary="#140: cierra el acceso del anfitrión y manda uno nuevo al teléfono de la ficha (solo ADMIN)")
@@ -347,7 +350,8 @@ def confirm_same_person(lead_id: uuid.UUID, body: SamePersonIn, user: User = Dep
     account = account_to_confirm(db, lead) if lead else None
     if account is None or account.id != body.account_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ya no hay nada que confirmar: actualiza la ficha")
-    log(db, lead, user, "HOST", "Confirmó que es la misma persona que ya usa ese correo; los enlaces anteriores ya no sirven")
+    log(db, lead, user, "HOST", "Confirmó que es la misma persona que ya usa ese correo"
+        + ("" if account.session_version else "; los enlaces anteriores ya no sirven"))
     url = create_host_access(db, lead, same_person_as=account)
     db.commit()
     if url is None:
