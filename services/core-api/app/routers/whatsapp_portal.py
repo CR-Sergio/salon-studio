@@ -14,11 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import modules, proposals, storage
-from app.activity import log, phone_captured_at
+from app.activity import HOST_RESET, log, phone_captured_at
 from app.db import get_db
 from app.hosts import (account_to_confirm, create_host_access, host_of, leads_sharing, lock_host, new_invite, owns_host_account, reset_email,
                        reset_host_access, resettable_account)
-from app.models import AIRenderCache, Event, EventStatus, HostInvite, Lead, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
+from app.models import AIRenderCache, Event, EventStatus, HostInvite, Lead, LeadActivity, LeadStage, Module, Quotation, QuotationStatus, Tenant, User, WaChannel, WaContact, WaMessage
 from app.routers.bot_tools import _actor
 from app.routers.business_rules import expire_due_quotations
 from app.routers.leads import _editable, latest_events
@@ -201,11 +201,18 @@ def internal_quotation_pdf(body: dict = Depends(signed_body), db: Session = Depe
 def notify_host(db: Session, lead: Lead, url: str) -> bool:
     """P-43: el enlace de acceso va por WhatsApp (plantilla fuera de la ventana). Si no sale, queda en la bitácora (el pago
     no se pierde) y el ADMIN usa "Reenviar acceso" en la ficha del lead: enlace nuevo, el anterior deja de servir."""
-    return _send_access(db, lead, dial(db, lead), f"¡Tu fecha quedó confirmada! Entra a tu panel de anfitrión para preparar tu evento: {url}",
-                        "Reenviar acceso")
+    return _send_access(db, lead, f"¡Tu fecha quedó confirmada! Entra a tu panel de anfitrión para preparar tu evento: {url}", "Reenviar acceso")
 
 
-def _send_access(db: Session, lead: Lead, to: dict, text: str, button: str) -> bool:
+def _send_access(db: Session, lead: Lead, text: str, button: str) -> bool:
+    """Si Gerencia ya restableció el acceso de este lead, va al teléfono de la ficha que confirmó y no al contacto de la conversación, que
+    puede ser la persona equivocada (#140). Sin teléfono en la ficha no se manda: Gerencia copia el enlace."""
+    if db.scalar(select(LeadActivity.id).where(LeadActivity.lead_id == lead.id, LeadActivity.kind == HOST_RESET).limit(1)):
+        if not lead.phone:
+            return False
+        to = _since(db, lead, {"phone": lead.phone})
+    else:
+        to = dial(db, lead)
     tenant = db.get(Tenant, lead.tenant_id)
     try:
         if Module.WHATSAPP_COMERCIAL not in modules.effective(tenant):
@@ -252,8 +259,8 @@ def resend_host_access(lead_id: uuid.UUID, user: User = Depends(admin_user), db:
     if host.session_version:  # ya definió su contraseña: un enlace nuevo le quitaría la cuenta a quien tenga el teléfono del lead
         raise HTTPException(status.HTTP_409_CONFLICT, "El anfitrión ya activó su cuenta; entra con su correo y contraseña. "
                                                       "Si la olvidó, usa «Restablecer acceso»" if own else
-                            "Este evento está en la cuenta de otro cliente que ya la activó. Si olvidó su contraseña, usa «Restablecer acceso» en "
-                            "la ficha de ese cliente")
+                            "Este evento está en la cuenta de otro cliente que ya la activó. Si es la misma persona y olvidó su contraseña, "
+                            "captura el mismo teléfono en las dos fichas y usa «Restablecer acceso»")
     if not own:  # el token iría al teléfono de este lead y tomaría la cuenta del otro (#49)
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Este evento está ligado a la cuenta de anfitrión de otro lead; reenvía el acceso desde ese lead")
@@ -290,21 +297,23 @@ def reset_access(lead_id: uuid.UUID, body: ResetIn, user: User = Depends(admin_u
     account = resettable_account(db, lead) if lead else None
     if account is None or (account.id, reset_email(lead, account), lead.phone) != (body.account_id, body.email, body.phone):
         raise HTTPException(status.HTTP_409_CONFLICT, "Los datos cambiaron mientras confirmabas: actualiza la ficha y revisa a quién va el acceso")
-    log(db, lead, user, "HOST", "Restableció el acceso del anfitrión: la contraseña, las sesiones y los enlaces anteriores ya no sirven")
+    before = account.email
     try:
         url = reset_host_access(db, lead, account)
     except ValueError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "El correo del lead ya pertenece a otro usuario: pide otro correo al cliente, "
                                                       "corrígelo en «Editar datos» y vuelve a restablecer el acceso") from None
+    log(db, lead, user, HOST_RESET, f"Restableció el acceso del anfitrión: este evento salió de la cuenta {before}, que es de otro cliente"
+        if account.email == before != body.email else
+        "Restableció el acceso del anfitrión: la contraseña, las sesiones y los enlaces anteriores ya no sirven")
     db.commit()
     if url is None:
         return {"sent": False, "url": None, "outcome": "CONFIRM"}
-    is_link = "/acceso/" in url  # sin él, el correo corregido es de una cuenta suya que ya tiene contraseña
+    is_link = "/acceso/" in url  # sin él, el correo corregido ya es de otra cuenta de este cliente
     text = f"Tu salón restableció tu acceso. Crea una contraseña nueva para entrar a tu panel de anfitrión: {url}" if is_link \
-        else f"Tu evento ya aparece en tu panel de anfitrión. Entra con tu correo y contraseña: {url}"
-    # al teléfono que Gerencia confirmó, no al contacto de la conversación, que puede ser la persona equivocada
-    sent = bool(lead.phone) and _send_access(db, lead, _since(db, lead, {"phone": lead.phone}), text, "Restablecer acceso")
+        else f"Tu evento ya aparece en tu panel de anfitrión: {url} Si aún no creas tu contraseña, usa el enlace que te mandamos antes."
+    sent = _send_access(db, lead, text, "Restablecer acceso")
     return {"sent": sent, "url": None if sent else url, "outcome": "LINK" if is_link else "LINKED"}
 
 

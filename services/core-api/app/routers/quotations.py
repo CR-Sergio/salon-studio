@@ -85,6 +85,7 @@ def _recalculate(db: Session, q: Quotation) -> dict:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El importe de la cotización excede el máximo permitido")
     q.subtotal, q.discount_amount, q.total = result["subtotal"], result["discount_amount"], result["total"]
     q.surcharge_amount, q.tax_amount = result["holiday_surcharge"]["amount"], result["tax"]["amount"]
+    q.breakdown_json = _frozen(result)  # en borrador se reescribe con cada cambio; al enviar queda congelado
     return result
 
 
@@ -197,12 +198,13 @@ def recalculate(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: Ses
     return _save(db, _lock_draft(db, user, quotation_id))
 
 
-def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None) -> None:
+def _check_coupon(db: Session, q: Quotation, coupon: Coupon | None, *, spends: bool = True) -> None:
+    """`spends`: el cupón descuenta en esta cotización y por eso gasta un uso (#141)."""
     if coupon is None or not coupon.active:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Cupón no válido")
     if coupon.valid_until and coupon.valid_until < clock.tenant_today(db, q.tenant_id):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya venció")
-    if coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
+    if spends and coupon.max_uses is not None and coupon_uses(db, coupon.id, exclude_quotation=q.id) >= coupon.max_uses:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "El cupón ya no tiene usos disponibles")
 
 
@@ -344,11 +346,10 @@ def send_quotation(quotation_id: uuid.UUID, user: User = Depends(crm_user), db: 
     if not q.guest_count:  # Operativo §3.1: sin aforo contratado el cierre no puede cobrar el excedente
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Define el número de invitados antes de enviar")
     _reject_past_date(db, q.tenant_id, q.event_date)
-    if q.coupon_id:
-        _check_coupon(db, q, db.get(Coupon, q.coupon_id))
     breakdown = _recalculate(db, q)
+    if q.coupon_id:
+        _check_coupon(db, q, db.get(Coupon, q.coupon_id), spends=breakdown["discount_source"] == "COUPON")
     rules = get_rules(db, q.tenant_id)
-    q.breakdown_json = _frozen(breakdown)
     q.status, q.sent_at = QuotationStatus.SENT, clock.now_utc()
     q.valid_until = clock.tenant_today(db, q.tenant_id) + timedelta(days=rules.quote_validity_days)
     lead = _lead(db, q)

@@ -5,7 +5,7 @@ Operativo §1.1: el Administrador configura las políticas; el Ejecutivo las con
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import case, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -50,10 +50,9 @@ def expire_due_quotations(db: Session, tenant_id: uuid.UUID) -> None:
 
 def coupon_uses(db: Session, coupon_id: uuid.UUID, exclude_quotation: uuid.UUID | None = None) -> int:
     """Solo cuenta si descontó: el que perdió contra el descuento por volumen (P-13) no se gasta (#141).
-    Un borrador aún no congela su desglose: descontó si su descuento es el del cupón."""
-    tenant_id, percentage = db.execute(select(Coupon.tenant_id, Coupon.discount_percentage).where(Coupon.id == coupon_id)).one()
-    drafted = (Quotation.discount_amount > 0) & (Quotation.discount_amount == func.round(Quotation.subtotal * percentage / 100, 2))
-    applied = case((Quotation.status == QuotationStatus.DRAFT, drafted), else_=Quotation.breakdown_json["discount_source"].astext == "COUPON")
+    Un borrador sin desglose es anterior al #141 y cuenta hasta que se vuelva a guardar."""
+    tenant_id = db.scalar(select(Coupon.tenant_id).where(Coupon.id == coupon_id))
+    applied = Quotation.breakdown_json.is_(None) | (Quotation.breakdown_json["discount_source"].astext == "COUPON")
     query = select(func.count()).select_from(Quotation).where(Quotation.coupon_id == coupon_id, Quotation.status.in_(COUNTED_STATUSES),
                                                               applied, ~_overdue(db, tenant_id))
     if exclude_quotation:

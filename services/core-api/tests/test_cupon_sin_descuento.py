@@ -37,3 +37,22 @@ def test_un_borrador_que_empieza_a_descontar_no_se_envia_sin_usos(client, setup)
     _send(client, setup, _draft(client, setup, "REN", 200))
     _add(client, h, lost, setup["items"]["REN"], "5")  # ahora el cupón gana, y su único uso ya se gastó
     assert client.post(f"{Q}/{lost}/send", headers=h).status_code == 422
+
+
+def test_el_empate_con_el_volumen_no_gasta_el_cupon(client, setup):  # noqa: F811
+    client.post("/api/v1/coupons", json={"code": "UNO", "discount_percentage": "8", "max_uses": 1}, headers=setup["h_admin"])
+    _draft(client, setup, "BAN", 220)
+    assert client.get("/api/v1/coupons", headers=setup["h"]).json()[0]["uses"] == 0
+
+
+def test_sin_usos_se_envia_la_cotizacion_que_no_gasta_el_cupon(client, setup):  # noqa: F811
+    client.post("/api/v1/coupons", json={"code": "UNO", "discount_percentage": "3", "max_uses": 1}, headers=setup["h_admin"])
+    lost = _draft(client, setup, "BAN", 200)
+    _send(client, setup, _draft(client, setup, "REN", 200))
+    assert _send(client, setup, lost) == "VOLUME"
+
+
+def test_cambiar_el_porcentaje_no_devuelve_un_uso(client, setup):  # noqa: F811
+    c = client.post("/api/v1/coupons", json={"code": "UNO", "discount_percentage": "3", "max_uses": 1}, headers=setup["h_admin"]).json()
+    _draft(client, setup, "REN", 200)
+    assert client.patch(f"/api/v1/coupons/{c['id']}", json={"discount_percentage": "5"}, headers=setup["h_admin"]).json()["uses"] == 1

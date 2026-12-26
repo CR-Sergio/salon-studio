@@ -105,12 +105,14 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
         if not confirm.session_version:  # nadie la ha activado: su dueño es ahora este lead y los demás quedan como ligas
             db.execute(links.values(used_at=now, expires_at=now))
             return new_invite(db, lead, confirm.id)
-        db.execute(links.where(HostInvite.used_at.is_(None)).values(used_at=now))
     if existing.role == UserRole.HOST and existing.tenant_id == lead.tenant_id:
         log(db, lead, None, "HOST", "El correo ya es de un anfitrión del salón: se ligó este evento a su cuenta")
         # La liga es una invitación ya usada: un enlace con token iría al teléfono de ESTE lead y quien lo tenga tomaría la
         # cuenta; si aún no la activa, la invitación pendiente del primer lead sigue sirviendo.
         now = clock.now_utc()
+        # el enlace sin usar que se mandó al correo anterior tampoco abre este evento
+        db.execute(update(HostInvite).where(HostInvite.lead_id == lead.id, HostInvite.user_id != existing.id, HostInvite.used_at.is_(None))
+                   .values(used_at=now))
         db.add(HostInvite(tenant_id=lead.tenant_id, user_id=existing.id, lead_id=lead.id,
                           token_hash=token_hash(secrets.token_urlsafe(32)), expires_at=now, used_at=now))
         return f"{WEB_PUBLIC_URL}/anfitrion"
@@ -120,9 +122,15 @@ def create_host_access(db: Session, lead: Lead, *, same_person_as: User | None =
 
 
 def resettable_account(db: Session, lead: Lead) -> User | None:
-    """La cuenta que «Restablecer acceso» cierra desde esta ficha (#140): ya activada y de este lead, no una a la que solo está ligado (#49)."""
+    """La cuenta que «Restablecer acceso» cierra desde esta ficha (#140): ya activada y de este cliente. Un evento ligado a ella (#22) solo
+    cuenta si tiene el teléfono de su dueño (el primer evento quizá ya terminó); con otro teléfono sería la cuenta de otra persona (#49)."""
     host = host_of(db, lead)
-    return host if host and host.session_version and owns_host_account(db, lead, host) else None
+    if host is None or not host.session_version:
+        return None
+    if owns_host_account(db, lead, host):
+        return host
+    owner_phone = db.scalar(select(Lead.phone).where(Lead.id == _owner_id(db, host)))
+    return host if owner_phone and lead.phone == owner_phone else None
 
 
 def reset_email(lead: Lead, account: User) -> str:
@@ -194,6 +202,9 @@ def host_of(db: Session, lead: Lead) -> User | None:
 def owns_host_account(db: Session, lead: Lead, host: User) -> bool:
     """La cuenta es del lead cuya invitación la creó; un lead ligado después (cliente que repite, #22) no lo es. La liga nace ya
     usada (`used_at` = `expires_at`) y va al final: `created_at` es el inicio de su transacción, que pudo abrirse antes que la del dueño."""
+    return _owner_id(db, host) == lead.id or host.email == placeholder_email(lead)
+
+
+def _owner_id(db: Session, host: User):
     link = HostInvite.used_at.is_not_distinct_from(HostInvite.expires_at)
-    first = db.scalar(select(HostInvite.lead_id).where(HostInvite.user_id == host.id).order_by(link, HostInvite.created_at).limit(1))
-    return first == lead.id or host.email == placeholder_email(lead)
+    return db.scalar(select(HostInvite.lead_id).where(HostInvite.user_id == host.id).order_by(link, HostInvite.created_at).limit(1))

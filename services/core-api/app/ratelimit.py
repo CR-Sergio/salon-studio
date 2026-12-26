@@ -88,6 +88,13 @@ def forget(email: str) -> None:
             del _known_good[key]
 
 
+def clear_login_failures(email: str) -> None:
+    """Definió una contraseña nueva con su enlace: los intentos con la que olvidó ya no lo bloquean (#140)."""
+    with _lock:
+        for key in [k for k in _hits if k == f"login:email:{email}" or k.startswith(f"login:email-ip:{email}:")]:
+            del _hits[key]
+
+
 def is_shared(ip: str) -> bool:
     """Loopback = el proxy de la web sin IP real (TRUSTED_PROXIES vacío). Lo que no es IP no se trata como compartido."""
     try:

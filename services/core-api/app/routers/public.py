@@ -166,6 +166,7 @@ def use_invite(token: str, body: InviteIn, request: Request, db: Session = Depen
     user.session_version = (user.session_version or 0) + 1
     inv.used_at = clock.now_utc()
     db.commit()
+    ratelimit.clear_login_failures(user.email)
     return {"ok": True, "email": user.email}
 
 

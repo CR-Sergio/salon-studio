@@ -570,7 +570,7 @@ function HostAccess({ lead, ask, onNotice, onChanged }: { lead: Lead; ask: Retur
         r.outcome === "CONFIRM" ? "Se quitó el acceso anterior. El correo ya es de otro cliente: confirma abajo que es la misma persona o corrígelo."
           : !r.sent ? "Se quitó el acceso anterior. El mensaje no salió por WhatsApp: copia el enlace y compártelo."
             : r.outcome === "LINK" ? `Se mandó el enlace nuevo al ${phone}. El acceso anterior ya no sirve.`
-              : `Se quitó el acceso anterior. El evento quedó en la cuenta ${email}, que ya tiene contraseña, y se le avisó por WhatsApp.`,
+              : `Se quitó el acceso anterior. El evento quedó en la otra cuenta del cliente, ${email}, y se le avisó por WhatsApp.`,
       );
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "No se pudo restablecer el acceso");
