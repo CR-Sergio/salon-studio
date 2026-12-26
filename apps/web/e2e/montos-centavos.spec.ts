@@ -28,12 +28,12 @@ test("A04: el anticipo y el total del apartado se ven con centavos", async ({ pa
   const lead = await (await page.request.post(`${API}/api/v1/crm/leads`, { headers, data: { first_name: `Centavos E2E ${id}`, phone: `81 4${id}` } })).json();
   const jardin = (await (await page.request.get(`${API}/api/v1/locations`, { headers })).json()).find((l: { name: string }) => l.name === "Jardín Principal");
   const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
-  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2027-06-19", location_id: jardin.id } });
+  await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: "2029-06-16", location_id: jardin.id } });
   expect((await page.request.post(`${API}/api/v1/quotations/${q.id}/items`, { headers, data: { catalog_item_id: item.id, quantity: "1" } })).ok()).toBeTruthy();
   expect((await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers })).ok()).toBeTruthy();
 
   await page.goto("/calendario");
-  while (!(await page.getByText(/junio 2027/i).isVisible())) await page.getByRole("button", { name: "Mes siguiente" }).click();
+  while (!(await page.getByText(/junio 2029/i).isVisible())) await page.getByRole("button", { name: "Mes siguiente" }).click();
   await page.getByRole("button", { name: `Centavos E2E ${id}` }).click();
   const card = page.getByRole("complementary", { name: "Detalle del día" }).getByRole("article", { name: "Jardín Principal" });
   await expect(card).toContainText(/Anticipo requerido \(\d+%\)\$[\d,]+\.\d{2} MXN/);
