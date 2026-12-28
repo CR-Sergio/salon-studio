@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { DemoSkipTotp } from "@/components/DemoSkipTotp";
 import { inputCls } from "@/components/LeadForm";
 
 // DEC 12/11/2026 (Paso 0): activar o cambiar la verificación en dos pasos del dueño de la plataforma.
@@ -93,6 +94,7 @@ export function TotpSetup({ onDone, change }: { onDone: () => void; change?: { o
         </form>
       )}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
+      {!change && <DemoSkipTotp onDone={onDone} />}
       {change && (
         <button type="button" onClick={change.onCancel} disabled={busy} className="rounded-control px-3 py-1.5 text-on-surface-variant hover:bg-surface-low">
           Cancelar

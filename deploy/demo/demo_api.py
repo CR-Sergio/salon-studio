@@ -38,10 +38,15 @@ def main() -> None:
     import threading
 
     import demo_samples
+    import demo_totp
     import uvicorn
 
+    from app.main import app
+
+    demo_totp.install(app)
+
     threading.Thread(target=demo_samples.keep_ready, daemon=True).start()
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8000)
 
 
 def finish_photos() -> None:

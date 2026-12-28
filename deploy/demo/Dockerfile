@@ -15,7 +15,7 @@ RUN --mount=type=secret,id=ca,target=$CA,mode=0444 \
 
 FROM node:22-slim AS web
 ARG CA
-ENV NODE_EXTRA_CA_CERTS=$CA NEXT_TELEMETRY_DISABLED=1
+ENV NODE_EXTRA_CA_CERTS=$CA NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_DEMO_SKIP_TOTP=1
 WORKDIR /app/apps/web
 COPY apps/web/package.json apps/web/package-lock.json ./
 RUN --mount=type=secret,id=ca,target=$CA,mode=0444 npm ci --no-audit --no-fund
@@ -54,7 +54,7 @@ COPY services/core-api /app/services/core-api
 COPY services/whatsapp-broker /app/services/whatsapp-broker
 COPY --from=web /app/apps/web /app/apps/web
 COPY --from=door /door /app/door
-COPY deploy/demo/start.sh deploy/demo/demo_api.py deploy/demo/demo_samples.py deploy/demo/gate.mjs /app/deploy/demo/
+COPY deploy/demo/start.sh deploy/demo/demo_api.py deploy/demo/demo_samples.py deploy/demo/demo_totp.py deploy/demo/gate.mjs /app/deploy/demo/
 ENV PYTHONUNBUFFERED=1 NEXT_TELEMETRY_DISABLED=1
 EXPOSE 8080
 ENTRYPOINT ["tini", "-g", "--", "bash", "/app/deploy/demo/start.sh"]
