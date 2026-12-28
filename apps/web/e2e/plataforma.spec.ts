@@ -15,6 +15,7 @@ test("el dueño de la plataforma activa la verificación en dos pasos, quita un 
   await expect(page).toHaveURL(/\/plataforma$/);
   // DEC 12/11/2026: sin TOTP el panel no abre; se activa con la clave y se guardan los códigos de respaldo
   await expect(page.getByRole("heading", { name: "Verificación en dos pasos" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Saltar este paso/ })).toHaveCount(0); // solo existe en la demo privada
   await page.getByRole("button", { name: "Generar código QR" }).click();
   platformAuth.secret = (await page.getByTestId("totp-secret").textContent()) ?? "";
   await page.getByLabel("Código de 6 dígitos").fill(totpCode(platformAuth.secret));

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
+import { DemoSkipTotp } from "@/components/DemoSkipTotp";
 import { api, EXPIRED_KEY, session, type User } from "@/lib/api";
 
 // Sin mockup de Stitch: se arma con los tokens de docs/IDENTIDAD_VISUAL.md
@@ -117,6 +118,7 @@ export default function LoginPage() {
               Volver
             </button>
           )}
+          {mfaToken && <DemoSkipTotp mfaToken={mfaToken} onDone={() => router.replace("/plataforma")} />}
         </form>
       </section>
     </main>
