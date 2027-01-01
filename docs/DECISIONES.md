@@ -677,3 +677,15 @@ Los issues #99 a #138, y lo que encontraron después los revisores. Cada rengló
 - **iPad con cuenta de Ventas o Gerencia (#129):** al cambiar la contraseña de esa cuenta, el iPad sin red sigue abriendo la puerta con la lista que ya tenía. Con la de un trabajador sí se borra. Recomendación: usar cuentas de trabajador en la puerta.
 - **Quien declinó**, ¿debe salir en el filtro «Sin confirmar» de la app de recepción?
 - **Código de respaldo (#112):** se gasta al generar el QR nuevo, no al confirmarlo. ¿Lo dejamos así?
+
+## Flujo de desarrollo (01/01/2027) · para revisión de MrM
+Está en `docs/FLUJO_DESARROLLO.md`. Junta lo que ya decían `CLAUDE.md`, los scripts y CI, y precisa cuatro puntos:
+
+| Tema | Cómo queda | Por qué |
+|---|---|---|
+| Nombre de las ramas | `claude/project-thread-<id>` en los hilos de claude.ai y `agent/<slug>` en lo demás | `CLAUDE.md` pedía `agent/<slug>` para todo, pero los 15 PRs más recientes salieron de la rama que asigna la plataforma |
+| Descripción del PR | Plantilla única en `.github/pull_request_template.md` | Cada PR usaba secciones distintas |
+| Inicio de un hilo | `bash scripts/session-start.sh` a mano | El hilo arranca en la carpeta de arriba del repo y el hook no corre: el 01/01/2027 no había `.venv`, `node_modules` ni base |
+| Quién une los PRs | MrM, con *merge commit* | Así se ha hecho hasta hoy; ahora queda escrito |
+
+- **Pendiente de MrM:** activar la protección de `main` en GitHub. El 01/01/2027 no tenía ninguna; los pasos están en el documento.
