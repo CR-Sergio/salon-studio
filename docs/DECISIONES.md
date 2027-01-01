@@ -683,7 +683,7 @@ Está en `docs/FLUJO_DESARROLLO.md`. Junta lo que ya decían `CLAUDE.md`, los sc
 
 | Tema | Cómo queda | Por qué |
 |---|---|---|
-| Nombre de las ramas | `claude/project-thread-<id>` en los hilos de claude.ai y `agent/<slug>` en lo demás | `CLAUDE.md` pedía `agent/<slug>` para todo, pero los 15 PRs más recientes salieron de la rama que asigna la plataforma |
+| Nombre de las ramas | `claude/project-thread-<id>` en los hilos de claude.ai; `agent/…` para subagentes y personas | `CLAUDE.md` pedía `agent/<slug>` para todo, pero los 15 PRs más recientes salieron de la rama que asigna la plataforma |
 | Descripción del PR | Plantilla única en `.github/pull_request_template.md` | Cada PR usaba secciones distintas |
 | Inicio de un hilo | `bash scripts/session-start.sh` a mano | El hilo arranca en la carpeta de arriba del repo y el hook no corre: el 01/01/2027 no había `.venv`, `node_modules` ni base |
 | Quién une los PRs | MrM, con *merge commit* | Así se ha hecho hasta hoy; ahora queda escrito |
