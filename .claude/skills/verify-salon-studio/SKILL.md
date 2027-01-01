@@ -15,7 +15,7 @@ Everything runs from the repo root in **Git Bash** on Windows or **bash** on Lin
 bash .claude/skills/verify-salon-studio/verify.sh up
 ```
 
-- Starts PostgreSQL and Redis with `scripts/deps.sh`: the `db`, `redis` and `storage` containers when Docker is running, native PostgreSQL and Redis otherwise. Without Docker there is no S3 `storage`, so photo uploads and QR passes fail; every other feature works.
+- Starts PostgreSQL and Redis with `scripts/deps.sh`: the `db`, `redis` and `storage` containers when Docker is running, native PostgreSQL and Redis otherwise. In claude.ai it uses the native ones plus a Docker `storage`. Without Docker there is no S3 `storage`, so photo uploads and QR passes fail; every other feature works.
 - Then starts four servers:
   - core-api on **8011** (recreates the `salon_e2e` database with migrations and the seed),
   - broker on **8014** (WhatsApp simulator, fake LLM),

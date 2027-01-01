@@ -2,7 +2,7 @@
 // (mismo webhook firmado, cola y RAG; solo el LLM y los embeddings son falsos con E2E_FAKE_LLM).
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { ADMIN, API, leadByPhone, loginAs, openSimulator, uniq } from "./helpers";
+import { ADMIN, API, leadByPhone, loginAs, openSimulator, uniq, salonDay } from "./helpers";
 
 const SHOTS = path.resolve(__dirname, "../../../docs/capturas/sprint9");
 
@@ -67,7 +67,7 @@ test("A04: si la respuesta de un mes anterior llega al final, el calendario cons
   // recinto propio: otras pruebas apartan los del seed a días contados desde hoy
   const place = await (await page.request.post(`${API}/api/v1/locations`, { headers, data: { name: `Terraza ${id}`, lat: 25.68, lng: -100.31, banquet_capacity: 200 } })).json();
   const q = await (await page.request.post(`${API}/api/v1/quotations`, { headers, data: { lead_id: lead.id } })).json();
-  const now = new Date();
+  const now = new Date(`${salonDay()}T12:00:00Z`); // el calendario abre en el mes del salón, no en el de UTC
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 11)).toISOString().slice(0, 10); // dos meses adelante
   await page.request.patch(`${API}/api/v1/quotations/${q.id}`, { headers, data: { event_date: next, location_id: place.id } });
   expect((await page.request.post(`${API}/api/v1/quotations/${q.id}/hold`, { headers })).ok()).toBeTruthy();

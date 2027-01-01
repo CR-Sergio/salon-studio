@@ -65,7 +65,8 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 ## Comandos
 - `bash scripts/setup.sh`: deja todo listo desde un clon limpio, con o sin Docker (idempotente; el encabezado del script dice qué hace).
 - `bash scripts/check.sh`: **el gate** (pytest de los tres servicios, lint, tipos y formato de la web, y tipos y pruebas de la app móvil). Debe pasar antes de detenerte.
-- `bash scripts/check.sh full`: el gate más Playwright. Necesita Docker por el S3: corre en CI y en la PC de MrM, no en una VM.
+- `bash scripts/check.sh full`: el gate más Playwright. Necesita Docker por el S3: corre en CI, en la PC de MrM y en claude.ai.
+- `cd /home/user/salon-studio && bash scripts/session-start.sh`: **lo primero en un hilo de claude.ai**. Ahí la sesión arranca fuera del repo y el hook SessionStart no corre.
 - `bash scripts/deps.sh up|status`: solo PostgreSQL, Redis (y S3 con Docker).
 - `bash scripts/lock.sh`: regenera los `requirements-dev.lock` tras cambiar un `requirements*.txt`; CI falla si no se hizo.
 - Entorno de claude.ai/code: el campo "Setup script" lleva el contenido de `.claude/cloud/setup.sh`.
@@ -94,7 +95,7 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 | CI corre el camino de la VM (sin Docker, `check.sh fast`) y el de Docker (`check.sh full`) | `.github/workflows/ci.yml`; que `main` lo exija depende de la protección de rama en GitHub |
 | Todos prueban con las mismas versiones de Python | `services/*/requirements-dev.lock`, que instala `setup.sh`; `scripts/lock.sh --check` en CI |
 | El agente no abre `.env` ni hace force-push o push a `main` en sus formas comunes (es una lista de patrones, no un candado) | `permissions.deny` en `.claude/settings.json` |
-| Cada sesión de Claude arranca con el entorno listo y pstack instalado, o lo dice | `scripts/session-start.sh` (hook SessionStart) |
+| Cada sesión de Claude abierta en la carpeta del repo arranca con el entorno listo y pstack instalado, o lo dice | `scripts/session-start.sh` (hook SessionStart) |
 | Los enlaces públicos salen de `WEB_PUBLIC_URL`; en producción no se arranca con localhost | `services/core-api/tests/test_public_links.py` |
 | Ninguna ruta `async def` usa la base: esperar un candado ahí congela la API entera | `services/core-api/tests/test_event_loop.py` |
 | Fechas y horas en la zona del salón, nunca "UTC" ni la zona del navegador | `tests/test_timezone.py`; ESLint `no-restricted-syntax` en `apps/web` (usa `@/lib/format`) |
