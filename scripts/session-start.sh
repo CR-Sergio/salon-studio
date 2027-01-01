@@ -12,6 +12,7 @@ installed() { [ -d services/core-api/.venv ] && [ -d services/whatsapp-broker/.v
 if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
   if bash scripts/setup.sh >"$LOG" 2>&1; then
     echo "Entorno listo (scripts/setup.sh). Gate: bash scripts/check.sh"
+    grep '^AVISO' "$LOG"
   else
     echo "WARNING: scripts/setup.sh falló; arréglalo antes de trabajar. Últimas líneas ($LOG):"
     tail -15 "$LOG"

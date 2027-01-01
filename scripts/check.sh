@@ -17,7 +17,8 @@ run() { # nombre, directorio, comando...
   if (cd "$ROOT/$dir" && "$@"); then echo "OK: $name"; else echo "FALLÓ: $name"; failed+=("$name"); fi
 }
 
-bash "$ROOT/scripts/deps.sh" up || die "Faltan PostgreSQL o Redis: corre bash scripts/setup.sh"
+deps_ready() { bash "$ROOT/scripts/deps.sh" status && { [ "$MODE" = fast ] || s3_ready; }; }
+deps_ready || bash "$ROOT/scripts/deps.sh" up || die "Faltan PostgreSQL o Redis: corre bash scripts/setup.sh"
 
 run "core-api · pytest" services/core-api "$(venv_python core-api)" -m pytest -q -p no:cacheprovider
 run "whatsapp-broker · pytest" services/whatsapp-broker "$(venv_python whatsapp-broker)" -m pytest -q -p no:cacheprovider

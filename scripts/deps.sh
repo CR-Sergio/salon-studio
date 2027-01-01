@@ -55,15 +55,15 @@ cloud_s3_up() {
 }
 
 up() {
-  if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ "${SALON_DEPS:-auto}" != native ]; then
-    native_up
-    native_redis_up
-    cloud_s3_up || echo "AVISO: el S3 no arrancó: no habrá fotos, pases QR ni check.sh full ($RUNDIR/dockerd.log)"
-  elif [ "${SALON_DEPS:-auto}" != native ] && docker info >/dev/null 2>&1; then
+  local mode="${SALON_DEPS:-auto}" cloud="${CLAUDE_CODE_REMOTE:-}"
+  if [ "$mode" != native ] && [ "$cloud" != true ] && docker info >/dev/null 2>&1; then
     (cd "$ROOT" && docker compose up -d --wait db redis storage)
   else
     native_up
     native_redis_up
+    if [ "$mode" != native ] && [ "$cloud" = true ]; then
+      cloud_s3_up || echo "AVISO: el S3 no arrancó: no habrá fotos, pases QR ni check.sh full ($RUNDIR/dockerd.log)" >&2
+    fi
   fi
   status
 }
