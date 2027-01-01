@@ -65,8 +65,8 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 ## Comandos
 - `bash scripts/setup.sh`: deja todo listo desde un clon limpio, con o sin Docker (idempotente; el encabezado del script dice qué hace).
 - `bash scripts/check.sh`: **el gate** (pytest de los tres servicios, lint, tipos y formato de la web, y tipos y pruebas de la app móvil). Debe pasar antes de detenerte.
-- `bash scripts/check.sh full`: el gate más Playwright. Necesita Docker por el S3: corre en CI y en la PC de MrM, no en una VM.
-- `cd /home/user/salon-studio && bash scripts/session-start.sh`: **lo primero en un hilo de claude.ai**, donde la sesión arranca fuera del repo y el hook SessionStart no corre.
+- `bash scripts/check.sh full`: el gate más Playwright. Necesita Docker por el S3: corre en CI, en la PC de MrM y en claude.ai.
+- `cd /home/user/salon-studio && bash scripts/session-start.sh`: **lo primero en un hilo de claude.ai**. Ahí la sesión arranca fuera del repo y el hook SessionStart no corre.
 - `bash scripts/deps.sh up|status`: solo PostgreSQL, Redis (y S3 con Docker).
 - `bash scripts/lock.sh`: regenera los `requirements-dev.lock` tras cambiar un `requirements*.txt`; CI falla si no se hizo.
 - Entorno de claude.ai/code: el campo "Setup script" lleva el contenido de `.claude/cloud/setup.sh`.
@@ -78,12 +78,11 @@ Render < 4.0 s · RSVP por WhatsApp < 3 clics · QR legible en puerta sin depend
 - Subagentes del repo (`.claude/agents/`): `implementer` (features), `fixer` (bugs), `verifier` (vuelve a correr el gate en limpio, nunca el autor) y `reviewer` (zona roja: pagos, multi-tenant, migraciones, enlaces firmados, auth).
 - Antes del commit: `/pstack:deslop` y `/pstack:no-comments`. Antes del PR, desde la sesión principal (un subagente no puede lanzar otros): `/pstack:thermos`. Con el PR abierto: el playbook Babysit de poteto-mode.
 - **Gate del agente**: en la VM, `bash scripts/check.sh` en verde (y evidencia de `verify-salon-studio` si tocaste UI o una ruta); en el PR, CI en verde (`check.sh full`).
-- Una tarea, una rama: la que asigna claude.ai (`claude/project-thread-<id>`) en un hilo, `agent/<id>-<slug>` un subagente, `agent/<slug>` una persona. `main` solo recibe PRs, y los une MrM. El PR lleva los apartados de `.github/pull_request_template.md`, no los de pstack.
+- Una tarea, una rama `agent/<slug>`. `main` solo recibe PRs.
 - Los subagentes fijan su modelo en su frontmatter; `.claude/pstack-models.md` solo elige los modelos internos de pstack.
 - Si una regla se repite a mano, se vuelve un enforcer (`/pstack:correct`) y entra a la tabla de abajo.
 
 ## Cómo se trabaja
-- El recorrido completo, del pedido a la demo: `docs/FLUJO_DESARROLLO.md`.
 - Cada cambio va con pruebas y con su referencia al documento (por ejemplo, `# SRS §4 LEADS`).
 - Cada decisión que no esté en los documentos se registra en `docs/DECISIONES.md`.
 - Commits pequeños y descriptivos en español.

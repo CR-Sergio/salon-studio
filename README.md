@@ -182,8 +182,6 @@ No se resuelve creando cuentas. Lo marcado con **(bloquea)** va antes de atender
 
 ## 10. Desarrollo
 
-Cómo llega un cambio del pedido a la demo: [`docs/FLUJO_DESARROLLO.md`](docs/FLUJO_DESARROLLO.md).
-
 ```bash
 bash scripts/setup.sh        # deja todo listo desde un clon limpio
 bash scripts/check.sh        # pruebas, tipos y estilo

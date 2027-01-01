@@ -3,8 +3,9 @@
 #   PostgreSQL 16 + PostGIS + pgvector en 127.0.0.1:5433, usuario salon/salon, bases salon y salon_test.
 #   Redis en 127.0.0.1:6379 con la REDIS_PASSWORD del .env.
 #   Con Docker, además, el S3 de desarrollo (SeaweedFS) en 127.0.0.1:8333: lo usan las fotos y los pases QR de
-#   `check.sh full`. Sin Docker (VM de Claude) no hay S3 y `full` no aplica; `fast` no lo necesita.
+#   `check.sh full`. Sin Docker no hay S3 y `full` no aplica; `fast` no lo necesita.
 # Con Docker: docker compose up -d --wait db redis storage. Sin Docker: PostgreSQL y Redis de Debian/Ubuntu.
+# En claude.ai (CLAUDE_CODE_REMOTE=true) Docker viene instalado y apagado: PostgreSQL y Redis nativos, y Docker solo para el S3.
 # SALON_DEPS=native fuerza el camino sin Docker aunque Docker exista (así lo prueba CI).
 # Necesita los .venv de setup.sh si la máquina no trae pg_isready ni redis-cli.
 # Uso: bash scripts/deps.sh [up|status]
@@ -43,8 +44,22 @@ native_redis_up() {
   die "Redis no arrancó en 6379 (revisa $RUNDIR/redis.log)"
 }
 
+cloud_s3_up() {
+  s3_ready && return
+  command -v dockerd >/dev/null || return 1
+  if ! docker info >/dev/null 2>&1; then
+    $SUDO setsid nohup dockerd >"$RUNDIR/dockerd.log" 2>&1 </dev/null &
+    for _ in $(seq 20); do docker info >/dev/null 2>&1 && break; sleep 1; done
+  fi
+  (cd "$ROOT" && timeout 120 docker compose up -d --wait storage)
+}
+
 up() {
-  if [ "${SALON_DEPS:-auto}" != native ] && docker info >/dev/null 2>&1; then
+  if [ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ "${SALON_DEPS:-auto}" != native ]; then
+    native_up
+    native_redis_up
+    cloud_s3_up || echo "AVISO: el S3 no arrancó: no habrá fotos, pases QR ni check.sh full ($RUNDIR/dockerd.log)"
+  elif [ "${SALON_DEPS:-auto}" != native ] && docker info >/dev/null 2>&1; then
     (cd "$ROOT" && docker compose up -d --wait db redis storage)
   else
     native_up

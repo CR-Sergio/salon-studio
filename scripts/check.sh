@@ -3,7 +3,7 @@
 #   fast (por defecto): pytest de core-api, whatsapp-broker y ai-pipeline (sin GPU); lint, tipos y formato de apps/web;
 #         tipos y pruebas de apps/mobile (la puerta sin internet).
 #   full: fast + las pruebas de interfaz de Playwright (apps/web/e2e) contra servidores de prueba con su propia base.
-#         Necesita Docker (el S3 de docker compose): corre en CI y en la PC de MrM, no en una VM sin Docker.
+#         Necesita Docker (el S3 de docker compose): corre en CI, en la PC de MrM y en claude.ai (scripts/deps.sh).
 # Requiere bash scripts/setup.sh. Uso: bash scripts/check.sh [fast|full]
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
@@ -17,7 +17,7 @@ run() { # nombre, directorio, comando...
   if (cd "$ROOT/$dir" && "$@"); then echo "OK: $name"; else echo "FALLÓ: $name"; failed+=("$name"); fi
 }
 
-bash "$ROOT/scripts/deps.sh" status || die "Faltan PostgreSQL o Redis: corre bash scripts/setup.sh"
+bash "$ROOT/scripts/deps.sh" up || die "Faltan PostgreSQL o Redis: corre bash scripts/setup.sh"
 
 run "core-api · pytest" services/core-api "$(venv_python core-api)" -m pytest -q -p no:cacheprovider
 run "whatsapp-broker · pytest" services/whatsapp-broker "$(venv_python whatsapp-broker)" -m pytest -q -p no:cacheprovider
