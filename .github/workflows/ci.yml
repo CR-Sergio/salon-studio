@@ -41,7 +41,7 @@ jobs:
   docker:
     name: check full (Docker)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # Misma versión de uv que generó los .lock: otra versión ordena distinto los comentarios y lock.sh --check falla.
