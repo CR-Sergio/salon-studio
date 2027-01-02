@@ -23,8 +23,8 @@ function Logo({ draft, logoUrl, c, dark }: { draft: Draft; logoUrl: string | nul
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-base" style={{ background: dark ? c.soft : c.dark, color: dark ? c.dark : "#fff" }}>{[...name][0]}</span>
       )}
       <span className="min-w-0 leading-tight">
-        <span className="block truncate font-display text-sm uppercase" style={{ color: dark ? "#fff" : undefined }}>{name}</span>
-        {draft.brand.tagline && <span className="block truncate text-[10px] uppercase tracking-wider" style={{ color: dark ? c.soft : "#44474C" }}>{draft.brand.tagline}</span>}
+        <span className="block truncate font-display text-sm" style={{ color: dark ? "#fff" : undefined }}>{name}</span>
+        {draft.brand.tagline && <span className="block truncate text-[10px]" style={{ color: dark ? c.soft : undefined }}>{draft.brand.tagline}</span>}
       </span>
     </div>
   );
@@ -35,13 +35,13 @@ function Portal({ draft, logoUrl, c, section }: Props & { c: Palette }) {
   return (
     <div className="flex min-h-80 text-[11px]">
       <div className="w-36 shrink-0 space-y-1 p-2" style={{ background: c.dark }}>
-        <div className="mb-2 border-b border-white/10 pb-2"><Logo draft={draft} logoUrl={logoUrl} c={c} dark /></div>
-        <div className="rounded py-1 text-center font-semibold text-white" style={{ background: c.primary }}>+ Nuevo Lead</div>
+        <div className="mb-2 pb-1"><Logo draft={draft} logoUrl={logoUrl} c={c} dark /></div>
+        <div className="rounded py-1 text-center font-semibold" style={{ background: "#fff", color: c.dark }}>+ Nuevo Lead</div>
         {MENU.map(([icon, label, module], i) => {
           const locked = module && !draft.plan.modules.includes(module);
           return (
             <div key={label} className={`flex items-center gap-1.5 rounded px-1.5 py-1 ${locked ? "text-white/60" : "text-white/75"}`}
-              style={i === 1 ? { background: `${c.primary}66`, color: c.soft, fontWeight: 700 } : undefined}>
+              style={i === 1 ? { background: "#ffffff26", color: "#fff" } : undefined}>
               <Icon name={icon} className="!text-sm" />{label}{locked && <Icon name="lock" className="ml-auto !text-xs" />}
             </div>
           );
@@ -190,7 +190,7 @@ export function Preview(p: Props & { colors: Palette; onKind: (k: PreviewKind) =
           ))}
         </div>
       </div>
-      <div className="overflow-y-auto">
+      <div data-theme="light" className="overflow-y-auto text-on-surface">
         {p.kind === "portal" ? <Portal {...p} c={c} /> : p.kind === "crm" ? <Crm draft={p.draft} c={c} /> : <Proposal draft={p.draft} logoUrl={p.logoUrl} c={c} />}
       </div>
     </section>

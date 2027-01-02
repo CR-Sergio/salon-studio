@@ -3,20 +3,113 @@
 @tailwind utilities;
 
 @layer base {
-  /* Identidad de Salón Studio (IDENTIDAD_VISUAL.md): navy #121C2A, gold #7B5811, #FDCD7C y #78550E */
+  /* docs/IDENTIDAD_VISUAL.md */
   :root {
-    --c-navy: 18 28 42;
-    --c-gold: 123 88 17;
-    --c-gold-soft: 253 205 124;
-    --c-gold-ink: 120 85 14;
+    --c-navy: 30 49 184;
+    --c-gold: 32 54 199;
+    --c-gold-soft: 198 206 255;
+    --c-gold-ink: 27 44 160;
+    --d-menu: 17 27 101;
+    --d-navy-fill: 46 68 221;
+    --d-gold-fill: 87 105 228;
+    --d-gold-soft-fill: 26 36 102;
+    --d-gold-text: 140 152 236;
+    --d-gold-soft-line: 75 83 133;
+  }
+  :root,
+  [data-theme="light"] {
+    color-scheme: light;
+    --c-menu: var(--c-navy);
+    --c-navy-fill: var(--c-navy);
+    --c-navy-text: var(--c-navy);
+    --c-gold-fill: var(--c-gold);
+    --c-gold-text: var(--c-gold);
+    --c-gold-ink-fill: var(--c-gold-ink);
+    --c-gold-ink-text: var(--c-gold-ink);
+    --c-gold-soft-fill: var(--c-gold-soft);
+    --c-gold-soft-line: var(--c-gold-soft);
+
+    --c-background: 245 246 254;
+    --c-surface: 255 255 255;
+    --c-surface-low: 239 241 251;
+    --c-surface-high: 232 235 248;
+    --c-on-surface: 17 20 43;
+    --c-on-surface-variant: 88 93 122;
+    --c-outline: 213 217 238;
+    --c-success: 18 112 74;
+    --c-success-fill: 18 112 74;
+    --c-success-bg: 219 246 236;
+    --c-error: 179 38 30;
+    --c-error-fill: 179 38 30;
+    --c-error-bg: 255 235 234;
+    --c-rosa: 179 36 107;
+    --c-rosa-bg: 255 232 242;
+    --c-violeta: 114 49 196;
+    --c-violeta-bg: 241 232 255;
+    --c-cian: 11 104 132;
+    --c-cian-bg: 219 243 249;
+    --c-ambar: 138 82 0;
+    --c-ambar-bg: 253 239 214;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --c-menu: var(--d-menu);
+    --c-navy-fill: var(--d-navy-fill);
+    --c-navy-text: var(--d-gold-text);
+    --c-gold-fill: var(--d-gold-fill);
+    --c-gold-text: var(--d-gold-text);
+    --c-gold-ink-fill: var(--c-gold);
+    --c-gold-ink-text: var(--d-gold-text);
+    --c-gold-soft-fill: var(--d-gold-soft-fill);
+    --c-gold-soft-line: var(--d-gold-soft-line);
+
+    --c-background: 12 15 32;
+    --c-surface: 22 26 49;
+    --c-surface-low: 30 35 64;
+    --c-surface-high: 42 48 82;
+    --c-on-surface: 238 240 252;
+    --c-on-surface-variant: 169 175 205;
+    --c-outline: 52 59 98;
+    --c-success: 99 214 164;
+    --c-success-fill: 27 125 69;
+    --c-success-bg: 17 58 64;
+    --c-error: 255 157 148;
+    --c-error-fill: 197 55 46;
+    --c-error-bg: 64 32 49;
+    --c-rosa: 255 148 194;
+    --c-rosa-bg: 71 30 67;
+    --c-violeta: 199 161 255;
+    --c-violeta-bg: 54 35 105;
+    --c-cian: 103 205 234;
+    --c-cian-bg: 17 58 89;
+    --c-ambar: 255 196 107;
+    --c-ambar-bg: 61 48 43;
   }
   body {
     @apply bg-background font-sans text-body text-on-surface antialiased;
   }
+  ::view-transition-new(root) {
+    animation: theme-reveal 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  ::view-transition-old(root) {
+    animation: none;
+  }
+}
+
+@layer components {
+  .font-display {
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+}
+
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--reveal-x) var(--reveal-y)); }
+  to { clip-path: circle(var(--reveal-r) at var(--reveal-x) var(--reveal-y)); }
 }
 
 .material-symbols-outlined {
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  font-variation-settings: "FILL" 0, "wght" 350, "GRAD" 0, "opsz" 24;
   line-height: 1;
 }
 .icon-fill {

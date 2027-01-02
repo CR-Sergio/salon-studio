@@ -177,7 +177,7 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
   );
 
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="loc-title" className="w-[calc(100%-2rem)] max-w-lg rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+    <dialog ref={ref} onClose={onClose} aria-labelledby="loc-title" className="w-[calc(100%-2rem)] max-w-lg rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-black/50">
       {location && (
         <form key={existing?.id ?? "new"} onSubmit={onSubmit} className="space-y-5 p-6">
           <div className="flex items-start justify-between">

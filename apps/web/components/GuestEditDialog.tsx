@@ -83,7 +83,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="guest-edit-title"
-      className="w-[calc(100%-2rem)] max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+      className="w-[calc(100%-2rem)] max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-black/50">
       <form onSubmit={save} className="space-y-4 p-6">
         <div className="flex items-start justify-between">
           <div>

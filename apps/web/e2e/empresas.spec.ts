@@ -312,5 +312,5 @@ test("la marca y los nombres propios llegan al portal y a la propuesta de esa em
   await loginAs(portal, "mariana@salon-studio.example");
   await portal.goto("/dashboard");
   await expect(portal.getByRole("complementary").first()).not.toContainText("Los Olivos");
-  expect(await gold(portal)).toBe("123 88 17");
+  expect(await gold(portal)).toBe("32 54 199");
 });

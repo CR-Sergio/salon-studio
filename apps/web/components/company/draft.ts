@@ -162,7 +162,7 @@ export function problems(d: Draft, base: Draft): Problem[] {
     if (outside(r[k]) || !twoDecimals(r[k])) add(section, `rules.${k}`, `${named(`rules.${k}`).label}: escribe un porcentaje de 0 a 100, con dos decimales a lo más.`);
   if (outside(r.extra_guest_price, 99_999_999) || !twoDecimals(r.extra_guest_price)) add("invitados", "rules.extra_guest_price", "Precio por invitado extra: escribe una cantidad en pesos, con dos decimales a lo más.");
   for (const k of ["primary_color", "dark_color"] as const)
-    if (!isColor(d.brand[k])) add("marca", `brand.${k}`, `${named(`brand.${k}`).label}: escribe el color completo, como #7B5811.`);
+    if (!isColor(d.brand[k])) add("marca", `brand.${k}`, `${named(`brand.${k}`).label}: escribe el color completo, como #2036C7.`);
   const price = d.catalog.find((i) => !i.archived && i.unit_price.trim() && (outside(i.unit_price, 99_999_999) || !twoDecimals(i.unit_price)));
   if (price) add("catalogo", "catalog", `El precio de «${price.item_name || price.sku}» no se entiende: escribe pesos, con dos decimales a lo más.`, price.key, "unit_price");
   if (r.cancellation_policy_json.some((t) => outside(t.min_days_before, 9999) || outside(t.refund_percentage))) add("cancelacion", "rules.cancellation_policy_json", "Cada renglón de cancelación necesita los días y un reembolso de 0 a 100 %.");

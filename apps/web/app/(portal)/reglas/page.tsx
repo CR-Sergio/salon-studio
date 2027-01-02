@@ -121,7 +121,7 @@ export default function RulesPage() {
               </div>
               <div className="mt-5 flex h-2 gap-1 overflow-hidden rounded-full bg-surface-high" aria-hidden>
                 <div className="bg-gold" style={{ width: `${rules.deposit_percentage}%` }} />
-                <div className="bg-navy" style={{ width: `${rules.second_payment_percentage}%` }} />
+                <div className="bg-gold/60" style={{ width: `${rules.second_payment_percentage}%` }} />
                 <div className="bg-gold-soft" style={{ width: `${rules.final_payment_percentage}%` }} />
               </div>
               <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">

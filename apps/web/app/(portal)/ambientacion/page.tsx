@@ -263,7 +263,7 @@ function Ambiance() {
           </button>
           <button type="button" onClick={sendWhatsApp} disabled={!done || !lead || sending}
             title={lead ? "Manda el render como imagen con la leyenda «Representación ilustrativa generada con IA»" : "Elige una cotización para saber a qué lead mandarlo"}
-            className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-surface disabled:cursor-not-allowed disabled:opacity-50">
+            className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-whatsapp disabled:cursor-not-allowed disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
           </button>
         </div>
@@ -409,7 +409,7 @@ function Ambiance() {
                                 {it.texture_sample_url ? `${cents(it.unit_price)} ${CHARGE_UNIT_LABEL[it.charge_unit]}` : "Sin foto de textura"}
                               </span>
                             </span>
-                            <span className={`material-symbols-outlined ${on ? "icon-fill text-gold" : "text-outline"}`} aria-hidden>{on ? "check_circle" : "radio_button_unchecked"}</span>
+                            <span className={`material-symbols-outlined ${on ? "icon-fill text-gold" : "text-on-surface-variant"}`} aria-hidden>{on ? "check_circle" : "radio_button_unchecked"}</span>
                           </button>
                         );
                       })}
@@ -470,7 +470,7 @@ function Compare({ before, after }: { before: string; after: string | null }) {
         <span className="flex items-center gap-2 rounded-full bg-navy/85 px-3 py-1 text-label text-white"><span className="h-2 w-2 rounded-full bg-white" aria-hidden />Foto real vacía (Espacio Base)</span>
         {after && <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink"><span className="material-symbols-outlined text-base" aria-hidden>auto_awesome</span>Render IA decorado (Venta)</span>}
       </div>
-      <button type="button" onClick={() => box.current?.requestFullscreen?.()} className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-label text-navy hover:bg-white">
+      <button type="button" onClick={() => box.current?.requestFullscreen?.()} className="pointer-events-auto ml-auto flex items-center gap-1 rounded-full bg-surface/90 px-3 py-1 text-label text-on-surface hover:bg-surface">
         <span className="material-symbols-outlined text-base" aria-hidden>fullscreen</span>Modo presentación
       </button>
       </div>

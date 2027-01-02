@@ -7,7 +7,7 @@ import type { Module } from "@/lib/api";
 import { Brand } from "./Brand";
 import { usePortal } from "./PortalContext";
 
-// IDENTIDAD_VISUAL.md · menú lateral azul noche de 260 px. Solo enlaza lo que ya existe;
+// IDENTIDAD_VISUAL.md · menú lateral en el color oscuro de la empresa, de 260 px. Solo enlaza lo que ya existe;
 // el resto se habilita en su sprint (PLAN_FASE1.md) o en su fase (SRS §6).
 // DEC 06/11/2026 (capa 2): lo que no está en el plan del tenant sale con candado "Disponible en tu plan".
 type Item = { label: string; icon: string; href?: string; when?: string; module?: Module };
@@ -58,31 +58,31 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
   }, [open, onClose]);
   return (
     <>
-    {open && <button type="button" aria-label="Cerrar menú" onClick={onClose} className="fixed inset-0 z-30 bg-navy/50 md:hidden" />}
-    <aside ref={menu} id="menu" className={`fixed inset-y-0 left-0 z-30 w-sidebar flex-col overflow-y-auto bg-navy md:flex ${open ? "flex" : "hidden"}`}>
+    {open && <button type="button" aria-label="Cerrar menú" onClick={onClose} className="fixed inset-0 z-30 bg-black/50 md:hidden" />}
+    <aside ref={menu} id="menu" className={`fixed inset-y-0 left-0 z-30 w-sidebar flex-col overflow-y-auto bg-menu md:flex ${open ? "flex" : "hidden"}`}>
       <div className="flex flex-col gap-4 px-4 py-5">
-        <div className="border-b border-white/10 px-2 pb-4">
+        <div className="px-2 pb-1">
           <Brand brand={brand} />
         </div>
         {!isHost && <button
           type="button"
           onClick={onNewLead}
-          className="flex h-touch w-full items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white shadow-card transition hover:bg-gold-ink"
+          className="flex h-touch w-full items-center justify-center gap-2 rounded-full bg-white font-semibold text-[rgb(var(--c-navy))] transition hover:bg-white/90 active:scale-[.98]"
         >
-          <span className="material-symbols-outlined text-lg" aria-hidden>add_circle</span>
+          <span className="material-symbols-outlined text-lg" aria-hidden>add</span>
           Nuevo Lead
         </button>}
         {sections.map((section) => (
           <nav key={section.title} aria-label={section.title}>
-            <p className="mb-1 px-3 text-label uppercase tracking-wider text-white/70">{section.title}</p>
+            <p className="mb-1 px-3 text-label text-white/70">{section.title}</p>
             <ul className="flex flex-col gap-0.5">
               {section.items.map((item) => {
                 const active = item.href && pathname.startsWith(item.href);
-                const base = "flex h-10 items-center gap-3 rounded-control border-l-2 px-3 font-medium";
+                const base = "flex h-10 items-center gap-3 rounded-control px-3 font-medium";
                 if (item.module && !hasModule(item.module))
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/60`} title="Disponible en tu plan">
+                      <span aria-disabled className={`${base} cursor-not-allowed text-white/60`} title="Disponible en tu plan">
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                         <span className="material-symbols-outlined ml-auto text-base" aria-label="Disponible en tu plan">lock</span>
@@ -92,7 +92,7 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                 if (!item.href)
                   return (
                     <li key={item.label}>
-                      <span aria-disabled className={`${base} cursor-not-allowed border-transparent text-white/60`} title={`Disponible en ${item.when}`}>
+                      <span aria-disabled className={`${base} cursor-not-allowed text-white/60`} title={`Disponible en ${item.when}`}>
                         <span className="material-symbols-outlined text-xl" aria-hidden>{item.icon}</span>
                         {item.label}
                       </span>
@@ -105,8 +105,8 @@ export function Sidebar({ onNewLead, hasModule, isHost, open, onClose }: Sidebar
                       aria-current={active ? "page" : undefined}
                       className={
                         active
-                          ? `${base} border-gold-soft bg-gold/25 font-bold text-gold-soft`
-                          : `${base} border-transparent text-white/70 transition hover:bg-white/10 hover:text-white`
+                          ? `${base} bg-white/15 text-white`
+                          : `${base} text-white/75 transition hover:bg-white/10 hover:text-white`
                       }
                     >
                       <span className={`material-symbols-outlined text-xl ${active ? "icon-fill" : ""}`} aria-hidden>
