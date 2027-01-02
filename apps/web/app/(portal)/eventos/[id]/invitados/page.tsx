@@ -184,7 +184,7 @@ export default function GuestsPage() {
     <main className="flex-1 space-y-6 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Lista de Invitados &amp; RSVP</h1>
+          <h1 className="page-title text-on-surface">Lista de Invitados &amp; RSVP</h1>
           <p className="mt-2 max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
         </div>
         {open && <div className="flex flex-wrap gap-3">
@@ -251,7 +251,7 @@ export default function GuestsPage() {
         <section aria-labelledby="estatus-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <h2 id="estatus-title" className="text-card text-on-surface">Estatus general de confirmación</h2>
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {([["Total invitados", people(), "bg-gold-soft/40 text-gold-ink dark:bg-gold-soft"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
+            {([["Total invitados", people(), "bg-gold-tint text-gold-ink"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
               ["Pendientes", people("PENDING"), "bg-ambar-bg text-ambar"], ["No asistirán", people("DECLINED"), "bg-error-bg text-error"]] as const)
               .map(([label, n, cls]) => (
                 <div key={label} className={`rounded-card p-3 ${cls}`}>

@@ -29,19 +29,19 @@ export function Events({ state }: { state: State }) {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: C.bg }} contentContainerStyle={{ padding: 20, gap: 16 }}>
       <View style={S.between}>
-        <View style={{ flexShrink: 1 }}><T display size={28} heading>¿Qué evento recibes?</T><T color={C.soft}>{state.user?.name}</T></View>
+        <View style={{ flexShrink: 1 }}><T bold size={28} heading>¿Qué evento recibes?</T><T color={C.soft}>{state.user?.name}</T></View>
         <Button label="Cerrar sesión" tone="outline" onPress={() => setLeaving(true)} />
       </View>
       {leaving && (
         <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14, gap: 10 }}>
-          <T bold color={C.goldInk}>¿Cerrar sesión?</T>
-          <T color={C.goldInk}>Se borran las listas de este teléfono y, sin internet, no podrás volver a entrar.</T>
-          {!!waiting && <T color={C.goldInk}>Hay {waiting} sin sincronizar. Se quedan aquí y se mandan cuando alguien del salón vuelva a entrar.</T>}
+          <T bold color={C.warn}>¿Cerrar sesión?</T>
+          <T color={C.warn}>Se borran las listas de este teléfono y, sin internet, no podrás volver a entrar.</T>
+          {!!waiting && <T color={C.warn}>Hay {waiting} sin sincronizar. Se quedan aquí y se mandan cuando alguien del salón vuelva a entrar.</T>}
           <Button label="Sí, cerrar sesión" tone="light" onPress={() => void store.signOut()} />
           <Button label="Quedarme" tone="light" onPress={() => setLeaving(false)} />
         </View>
       )}
-      {state.ended && <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 12, padding: 12 }}><T color={C.goldInk}>Lo pendiente ya se entregó al salón. La puerta se cerró porque ese evento ya pasó.</T></View>}
+      {state.ended && <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 12, padding: 12 }}><T color={C.warn}>Lo pendiente ya se entregó al salón. La puerta se cerró porque ese evento ya pasó.</T></View>}
       {(state.connection !== "ONLINE" || !!waiting || state.rejected.length > 0) && <SyncStatus state={state} />}
       {events.length === 0 && <T color={C.soft}>{state.connection === "OFFLINE" ? "Sin conexión: conéctate una vez para bajar tus eventos." : state.user?.role === "WORKER" ? "Hoy no hay evento. Aquí aparece el del día." : "No hay eventos confirmados."}</T>}
       <View accessibilityRole="radiogroup" accessibilityLabel="Evento" style={{ gap: 10 }}>

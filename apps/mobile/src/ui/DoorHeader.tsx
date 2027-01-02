@@ -22,4 +22,4 @@ export function DoorHeader({ state }: { state: State }) {
   );
 }
 
-export const Notice = ({ text }: { text: string }) => <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 12, padding: 12 }}><T color={C.goldInk}>{text}</T></View>;
+export const Notice = ({ text }: { text: string }) => <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 12, padding: 12 }}><T color={C.warn}>{text}</T></View>;

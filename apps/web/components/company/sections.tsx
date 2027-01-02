@@ -38,7 +38,7 @@ function ColorField({ label, hint, setting, value, onChange }: { label: string; 
     <div className="flex items-start gap-2">
       <input type="color" aria-label={`Elegir ${label.toLowerCase()}`} value={isColor(value) ? value : "#000000"} onChange={(e) => onChange(e.target.value.toUpperCase())}
         className="mt-5 h-10 w-12 shrink-0 cursor-pointer rounded-control border border-outline bg-surface p-1" />
-      <Field label={label} hint={hint} setting={setting} value={value} maxLength={7} span="flex-1" className="font-mono uppercase"
+      <Field label={label} hint={hint} setting={setting} value={value} maxLength={7} span="flex-1" className="font-mono"
         onChange={(v) => onChange(v && !v.startsWith("#") ? `#${v}` : v)} aria-invalid={!isColor(value)} />
     </div>
   );
@@ -63,7 +63,7 @@ export function BrandSection({ draft, set, used, logoUrl, busy, onLogo, onRemove
               <input type="file" data-setting="brand.logo" aria-label="Subir logo" accept="image/png,image/jpeg,image/webp" disabled={busy} className="absolute inset-0 cursor-pointer opacity-0"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) onLogo(f); e.target.value = ""; }} />
             </label>
-            {logoUrl && <button type="button" disabled={busy} onClick={onRemoveLogo} className="font-semibold text-error hover:underline">Quitar logo</button>}
+            {logoUrl && <button type="button" disabled={busy} onClick={onRemoveLogo} className="font-medium text-error hover:underline">Quitar logo</button>}
           </div>
         </div>
       </Card>
@@ -110,7 +110,7 @@ export function PlanSection({ draft, set, tenant, onTenant }: Props & { tenant: 
               <label key={m} className={`flex cursor-pointer items-center gap-3 rounded-control border p-3 ${on ? "border-gold bg-gold/5" : "border-outline"}`}>
                 <input type="checkbox" className="h-5 w-5 accent-gold" checked={on}
                   onChange={() => set("plan", { ...p, modules: on ? p.modules.filter((x) => x !== m) : [...p.modules, m] })} />
-                <span className="font-semibold">{MODULE_LABEL[m]}</span>
+                <span className="font-medium">{MODULE_LABEL[m]}</span>
                 {catalog.in_development.includes(m) && <span className="ml-auto text-label font-normal text-on-surface-variant">en desarrollo</span>}
               </label>
             );
@@ -127,7 +127,7 @@ export function PlanSection({ draft, set, tenant, onTenant }: Props & { tenant: 
         </div>
       </Card>
       <details className={card}>
-        <summary className="cursor-pointer font-semibold">Avanzado: dónde se generan las imágenes con IA</summary>
+        <summary className="cursor-pointer font-medium">Avanzado: dónde se generan las imágenes con IA</summary>
         <label className="mt-3 block space-y-1">
           <span className="text-label text-on-surface-variant">Procesamiento para esta empresa (se guarda al elegirlo)</span>
           <select value={tenant.ai_provider_override ?? ""} onChange={(e) => saveProvider(e.target.value)} className={inputCls}>
@@ -184,7 +184,7 @@ export function WhatsappSection({ tenantId, contracted }: { tenantId: string; co
   const on = channels?.find((c) => c.enabled);
   return (
     <Card title="Estado del número" setting="whatsapp">
-      <p className={`flex items-center gap-2 rounded-control px-3 py-2 font-semibold ${on ? "bg-success-bg text-success" : "bg-gold-soft/40 text-gold-ink"}`}>
+      <p className={`flex items-center gap-2 rounded-control px-3 py-2 font-medium ${on ? "bg-success-bg text-success" : "bg-ambar-bg text-ambar"}`}>
         <Icon name={on ? "check_circle" : "pending"} />
         {!channels ? "Revisando…" : on ? `Conectado (${on.provider === "SIMULATOR" ? "simulador" : on.credentials_hint})` : "Sin número conectado"}
       </p>

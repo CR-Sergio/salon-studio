@@ -63,7 +63,7 @@ export default function AiPanelPage() {
   return (
     <>
       <div className="border-b border-outline/60 pb-5">
-        <h1 className="font-display text-[32px] leading-10">Procesamiento IA</h1>
+        <h1 className="page-title">Procesamiento IA</h1>
         <p className="mt-1 text-on-surface-variant">
           Dónde corre la IA de todos los salones. El cambio aplica a los trabajos nuevos; los que ya están en curso terminan en su proveedor.
         </p>
@@ -82,7 +82,7 @@ export default function AiPanelPage() {
         <input type="checkbox" checked={data.fallback_enabled} className="h-5 w-5 accent-gold"
           onChange={(e) => act(() => api("/platform/ai/fallback", { method: "PUT", body: JSON.stringify({ enabled: e.target.checked }) }))} />
         <span>
-          <span className="font-semibold">Respaldo automático</span>
+          <span className="font-medium">Respaldo automático</span>
           <span className="block text-on-surface-variant">Si el proveedor activo falla, el trabajo se reintenta en el otro (solo si ya pasó su prueba de conexión).</span>
         </span>
       </label>
@@ -155,10 +155,10 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
           </p>
         </div>
         {active ? (
-          <span className="rounded-full bg-gold/10 px-2.5 py-1 text-label text-gold">Activo</span>
+          <span className="rounded-full bg-success-bg px-2.5 py-1 text-label text-success">Activo</span>
         ) : (
           <button type="button" onClick={onActivate} disabled={!p.tested} title={p.tested ? undefined : "Primero pasa la prueba de conexión"}
-            className="h-9 rounded-control bg-gold px-3 font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
+            className="h-9 rounded-full bg-gold px-3 font-medium text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
             Activar
           </button>
         )}
@@ -178,13 +178,13 @@ function ProviderCard({ provider: p, active, live, onActivate, onChanged }: {
             <input name="endpoint_id" required autoComplete="off" className={inputCls} /></label>
           <p className="text-label font-normal text-on-surface-variant sm:col-span-2">Se guardan cifradas y nunca se vuelven a mostrar completas. Al cambiarlas, los renders vuelven a Local hasta que pases la prueba y lo actives otra vez.</p>
           {credError && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error sm:col-span-2">{credError}</p>}
-          <button className="h-9 sm:col-span-2 rounded-control border border-outline font-semibold hover:bg-surface-low">Guardar credenciales</button>
+          <button className="h-9 sm:col-span-2 rounded-full border border-outline font-medium hover:bg-surface-low">Guardar credenciales</button>
         </form>
       )}
 
       <div className="mt-4 flex items-center gap-3 border-t border-outline/60 pt-3">
         <button type="button" onClick={test} disabled={testing || (p.requires_credentials && !p.configured)}
-          className="flex h-9 items-center gap-1.5 rounded-control border border-outline px-3 font-semibold hover:bg-surface-low disabled:opacity-50">
+          className="flex h-9 items-center gap-1.5 rounded-full border border-outline px-3 font-medium hover:bg-surface-low disabled:opacity-50">
           <span className={`material-symbols-outlined text-lg ${testing ? "animate-spin" : ""}`} aria-hidden>{testing ? "sync" : "network_check"}</span>
           {testing ? "Probando…" : "Probar conexión"}
         </button>
@@ -251,20 +251,20 @@ function LlmCard({ llm, onChanged }: { llm: LlmSettings; onChanged: () => void }
             <article key={o.code} className={`rounded-card border p-4 ${active ? "border-gold ring-1 ring-gold" : "border-outline"}`}>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="font-semibold">{o.title}</h3>
+                  <h3 className="font-medium">{o.title}</h3>
                   <p className="text-label font-normal text-on-surface-variant">{o.text}</p>
                   {o.code === "CLOUD" && llm.last_test_ok != null && (
                     <p className={`text-label font-normal ${llm.last_test_ok ? "text-success" : "text-error"}`}>Última prueba: {llm.last_test_detail}</p>
                   )}
                 </div>
-                {active ? <span className="rounded-full bg-gold/10 px-2.5 py-1 text-label text-gold">Activo</span> : (
+                {active ? <span className="rounded-full bg-success-bg px-2.5 py-1 text-label text-success">Activo</span> : (
                   <button type="button" onClick={() => activate(o.code)} disabled={!canActivate || !!busy}
                     title={canActivate ? undefined : "Primero pasa la prueba"}
-                    className="h-9 rounded-control bg-gold px-3 font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Activar</button>
+                    className="h-9 rounded-full bg-gold px-3 font-medium text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Activar</button>
                 )}
               </div>
               <button type="button" onClick={() => test(o.code)} disabled={!!busy || (o.code === "CLOUD" && !llm.cloud_model)}
-                className="mt-3 flex h-9 items-center gap-1.5 rounded-control border border-outline px-3 font-semibold hover:bg-surface-low disabled:opacity-50">
+                className="mt-3 flex h-9 items-center gap-1.5 rounded-full border border-outline px-3 font-medium hover:bg-surface-low disabled:opacity-50">
                 <span className={`material-symbols-outlined text-lg ${busy === `test-${o.code}` ? "animate-spin" : ""}`} aria-hidden>
                   {busy === `test-${o.code}` ? "sync" : "network_check"}</span>
                 {busy === `test-${o.code}` ? "Probando…" : "Probar"}
@@ -282,7 +282,7 @@ function LlmCard({ llm, onChanged }: { llm: LlmSettings; onChanged: () => void }
         <label className="space-y-1"><span className="text-label text-on-surface-variant">API key</span>
           <input name="api_key" type="password" required minLength={20} autoComplete="off" className={inputCls} /></label>
         <p className="text-label font-normal text-on-surface-variant md:col-span-3">La llave se guarda cifrada y no se vuelve a mostrar. Cambiar la conexión regresa el bot a Local hasta que la pruebes.</p>
-        <button disabled={!!busy} className="h-9 rounded-control border border-outline font-semibold hover:bg-surface-low md:col-span-3">Guardar conexión de la nube</button>
+        <button disabled={!!busy} className="h-9 rounded-full border border-outline font-medium hover:bg-surface-low md:col-span-3">Guardar conexión de la nube</button>
       </form>
     </section>
   );
@@ -349,7 +349,7 @@ function Benchmark({ active, onDone }: { active: AiProvider; onDone: () => void 
           </select></label>
         <label className="space-y-1"><span className="text-label text-on-surface-variant">Corridas</span>
           <input name="n" type="number" min={1} max={200} defaultValue={50} className={`${inputCls} w-28`} /></label>
-        <button disabled={busy} className="h-touch md:h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Corriendo…" : "Correr benchmark"}</button>
+        <button disabled={busy} className="h-touch md:h-10 rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Corriendo…" : "Correr benchmark"}</button>
       </form>
       {error && <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {job?.status === "FAILED" && <p role="alert" className="mt-3 text-error">Falló: {job.error}</p>}

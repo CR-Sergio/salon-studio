@@ -102,7 +102,7 @@ export default function SimulatorPage() {
     return (
       <main className="flex-1 bg-background px-4 pt-6 md:px-8">
         <section className="max-w-xl rounded-card border border-outline bg-surface p-6 shadow-card">
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Simulador de WhatsApp</h1>
+          <h1 className="page-title text-on-surface">Simulador de WhatsApp</h1>
           <p className="mt-2 text-on-surface-variant">El simulador es solo para pruebas y aquí está apagado. El bot atiende el número real del salón.</p>
         </section>
       </main>
@@ -111,7 +111,7 @@ export default function SimulatorPage() {
   return (
     <main className="flex flex-1 flex-wrap gap-8 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <section className="w-full space-y-4 sm:w-80" aria-labelledby="sim-title">
-        <h1 id="sim-title" className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Simulador de WhatsApp</h1>
+        <h1 id="sim-title" className="page-title text-on-surface">Simulador de WhatsApp</h1>
         <p className="text-on-surface-variant">
           Escribe como si fueras un cliente. El mensaje pasa por el mismo webhook firmado, la cola y el bot que en producción, pero no sale nada a WhatsApp.
         </p>

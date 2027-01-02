@@ -25,8 +25,8 @@ export function VoidButton({ guest, entry, zone, label, tone, onDone }: {
   if (!asking) return <Button label={label} name={`${label} de ${guest.name}`} icon="undo" tone={tone} onPress={() => ask(true)} />;
   return (
     <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14, gap: 10 }}>
-      <T bold color={C.goldInk}>¿Anular la entrada de {people(entry.people)} de las {timeIn(zone, entry.entered_at)}?</T>
-      <T color={C.goldInk}>Deja de contar y su pase vuelve a tener esos lugares.</T>
+      <T bold color={C.warn}>¿Anular la entrada de {people(entry.people)} de las {timeIn(zone, entry.entered_at)}?</T>
+      <T color={C.warn}>Deja de contar y su pase vuelve a tener esos lugares.</T>
       <Button label="Sí, anular" tone="light" onPress={() => void annul()} />
       <Button label="No, dejarla" tone="light" onPress={() => ask(false)} />
     </View>

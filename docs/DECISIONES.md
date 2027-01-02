@@ -690,4 +690,4 @@ No cambia flujos, datos, endpoints ni textos: cambia cómo se ve. Extiende la de
 | Entrega | Por partes, cada una en su PR. Primero colores, letra, menú, barra superior y dashboard |
 | Paleta de fábrica | Principal `#2036C7` y oscuro `#1E31B8`. También la toman el PDF, el pase y las empresas sin marca propia |
 | Empresas con marca guardada | Conservan sus colores, también las que guardaron el dorado anterior. Si guardaron uno solo de los dos, el otro sigue siendo el de la paleta anterior. No hay migración; se cambian en la configuración de cada empresa |
-| App de recepción y pantalla de entrada de la demo | Conservan los colores anteriores; van en una parte posterior |
+| App de recepción y pantalla de entrada de la demo | Los mismos colores y letra del portal. La recepción sigue siempre oscura, con su verde y su rojo de siempre |

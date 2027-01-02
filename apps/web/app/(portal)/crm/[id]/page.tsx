@@ -181,7 +181,7 @@ export default function LeadPage() {
 
       <div className="mt-3 flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
         <div className="flex min-w-0 flex-wrap items-center gap-4">
-          <h1 className="min-w-0 [overflow-wrap:anywhere] font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{leadName(lead)}</h1>
+          <h1 className="min-w-0 [overflow-wrap:anywhere] page-title text-on-surface">{leadName(lead)}</h1>
           {lead.score !== null && (
             <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 font-medium text-gold-ink">
               {lead.score} pts
@@ -507,7 +507,7 @@ function SamePerson({ lead, ask, onDone }: { lead: Lead; ask: ReturnType<typeof 
     setBusy(false);
   }
   return (
-    <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-gold bg-gold-soft/40 p-4">
+    <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-gold bg-gold-tint p-4">
       <p className="min-w-0 flex-1 basis-72">
         <strong>Todavía no se le manda su acceso.</strong> El correo {lead.email} ya es de {other.name} ({other.phone}). Si es otra persona, corrige el correo en
         «Editar datos» y pide a un administrador que use «Reenviar acceso».

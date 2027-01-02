@@ -37,7 +37,7 @@ export function RulesSection({ section, draft, set, holidays }: Props) {
     return (
       <div className="space-y-4">
         <Card title="Los tres pagos">
-          <p className={`mb-3 inline-block rounded-full px-3 py-1 font-semibold ${sum === 100 ? "bg-success-bg text-success" : "bg-error-bg text-error"}`}>Suman {sum} %</p>
+          <p className={`mb-3 inline-block rounded-full px-3 py-1 font-medium ${sum === 100 ? "bg-success-bg text-success" : "bg-error-bg text-error"}`}>Suman {sum} %</p>
           <div className="grid gap-4 sm:grid-cols-2">
             {share_("deposit_percentage", "Anticipo", "Se paga al aceptar.")}
             <span className="hidden sm:block" />
@@ -125,7 +125,7 @@ function CustomHolidays({ dates, onChange }: { dates: string[]; onChange: (v: st
     <Card title="Fechas especiales de la empresa" note="Por ejemplo 14 de febrero. Cobran el mismo recargo." setting="rules.custom_holidays">
       <ul className="mb-3 flex flex-wrap gap-2">
         {dates.map((d) => (
-          <li key={d} className="flex items-center gap-1 rounded-full bg-gold-soft/50 py-1 pl-3 pr-1 text-gold-ink">
+          <li key={d} className="flex items-center gap-1 rounded-full bg-gold-soft py-1 pl-3 pr-1 text-gold-ink">
             {d.length === 5 ? `${d.slice(3)}/${d.slice(0, 2)} · cada año` : shortDate(d)}
             <button type="button" aria-label={`Quitar ${d}`} onClick={() => onChange(dates.filter((x) => x !== d))} className="grid h-6 w-6 place-items-center rounded-full hover:bg-surface">
               <Icon name="close" className="text-base" />

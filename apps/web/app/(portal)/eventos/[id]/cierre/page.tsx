@@ -144,7 +144,7 @@ export default function ClosurePage() {
       </nav>
       <header className="mt-3 border-b border-outline pb-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Cierre del evento</h1>
+          <h1 className="page-title text-on-surface">Cierre del evento</h1>
           <span className={`rounded-full px-3 py-1 text-label ${EVENT_STATUS_CLS[event.status]}`} data-testid="a10-estado">{EVENT_STATUS_LABEL[event.status]}</span>
         </div>
         <p className="mt-1 text-on-surface-variant">Asistencia real, consumos extraordinarios y balance final del servicio.</p>

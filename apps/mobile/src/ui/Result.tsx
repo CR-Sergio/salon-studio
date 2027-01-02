@@ -53,7 +53,7 @@ const Badge = ({ icon, color, text }: { icon: "check" | "block"; color: string; 
 );
 
 const Alert = ({ title, text }: { title: string; text: string }) => (
-  <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14 }}><T bold color={C.goldInk}>{title}</T><T color={C.goldInk}>{text}</T></View>
+  <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14 }}><T bold color={C.warn}>{title}</T><T color={C.warn}>{text}</T></View>
 );
 
 function Admitted({ arrival, outcome, busy, onEnter }: { arrival: Arrival; busy: boolean; outcome: Extract<Outcome, { kind: "ASK" | "IN" }>; onEnter: (guestId: string, n: number, method: "QR" | "MANUAL") => void }) {
@@ -91,9 +91,9 @@ function Admitted({ arrival, outcome, busy, onEnter }: { arrival: Arrival; busy:
         {guest.needs_high_chair && <T center bold color={C.goldSoft}>Necesita silla para bebé</T>}
       </View>
       {guest.allergies && (
-        <View accessibilityRole="alert" style={{ backgroundColor: C.goldSoft, borderRadius: 14, padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
-          <Icon name="warning-amber" size={30} color={C.goldInk} />
-          <View style={{ flexShrink: 1 }}><T bold size={13} color={C.goldInk}>ALERGIA · AVISA AL MESERO</T><T bold size={17} color={C.goldInk}>{guest.allergies}</T></View>
+        <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, borderRadius: 14, padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
+          <Icon name="warning-amber" size={30} color={C.warn} />
+          <View style={{ flexShrink: 1 }}><T bold size={13} color={C.warn}>ALERGIA · AVISA AL MESERO</T><T bold size={17} color={C.warn}>{guest.allergies}</T></View>
         </View>
       )}
     </>

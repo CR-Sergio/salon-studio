@@ -7,8 +7,8 @@ import type { Draft } from "./draft";
 export type Set = <K extends keyof Draft>(part: K, value: Draft[K] | ((now: Draft[K]) => Draft[K])) => void;
 
 export const card = "rounded-card border border-outline bg-surface p-5 shadow-card";
-export const ghost = "h-10 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:opacity-50";
-export const primary = "h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60";
+export const ghost = "h-10 rounded-full border border-outline bg-surface px-4 font-medium hover:bg-surface-low disabled:opacity-50";
+export const primary = "h-10 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink disabled:opacity-60";
 
 export const Icon = ({ name, className = "" }: { name: string; className?: string }) => (
   <span className={`material-symbols-outlined ${className}`} aria-hidden>{name}</span>

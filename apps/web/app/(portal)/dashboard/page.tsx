@@ -17,7 +17,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 type Tone = "marca" | "violeta" | "rosa" | "success";
 const TONE: Record<Tone, { card: string; icon: string; text: string }> = {
-  marca: { card: "bg-gold-soft/40 dark:bg-gold-soft", icon: "bg-gold text-white", text: "text-gold-ink" },
+  marca: { card: "bg-gold-tint", icon: "bg-gold text-white", text: "text-gold-ink" },
   violeta: { card: "bg-violeta-bg", icon: "bg-violeta text-surface", text: "text-violeta" },
   rosa: { card: "bg-rosa-bg", icon: "bg-rosa text-surface", text: "text-rosa" },
   success: { card: "bg-success-bg", icon: "bg-success text-white", text: "text-success" },
@@ -66,7 +66,7 @@ export default function DashboardPage() {
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline pb-5">
         <div>
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{greeting}, {user.full_name.split(" ")[0]}.</h1>
+          <h1 className="page-title text-on-surface">{greeting}, {user.full_name.split(" ")[0]}.</h1>
           <p className="mt-1 text-on-surface-variant">{venue ? `Resumen comercial y de eventos de ${venue}.` : "Resumen comercial y de eventos de tu salón."}</p>
         </div>
         <div className="flex items-center gap-1" role="group" aria-label="Mes">

@@ -1,7 +1,5 @@
-import { PlayfairDisplay_700Bold } from "@expo-google-fonts/playfair-display/700Bold";
-import { PlusJakartaSans_400Regular } from "@expo-google-fonts/plus-jakarta-sans/400Regular";
-import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
-import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
+import { HankenGrotesk_400Regular } from "@expo-google-fonts/hanken-grotesk/400Regular";
+import { HankenGrotesk_600SemiBold } from "@expo-google-fonts/hanken-grotesk/600SemiBold";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
@@ -20,7 +18,7 @@ const SYNC_MS = 15_000;
 // Recepción (SRS §6 Fase 4; Operativo §2.5; mockups D01-D03): entrar → elegir evento y puerta → escanear.
 export default function App() {
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
-  const [fonts] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlayfairDisplay_700Bold, ...MaterialIcons.font });
+  const [fonts] = useFonts({ HankenGrotesk_400Regular, HankenGrotesk_600SemiBold, ...MaterialIcons.font });
   useEffect(() => {
     void store.start().then(() => store.sync());
     const timer = setInterval(() => void store.sync(), SYNC_MS);
@@ -34,7 +32,7 @@ export default function App() {
       <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
         {!!state.damaged && (
           <View accessibilityRole="alert" style={{ backgroundColor: C.warnBg, padding: 14, gap: 10 }}>
-            <T color={C.goldInk}>{state.damaged}</T>
+            <T color={C.warn}>{state.damaged}</T>
             <Button label="Entendido" tone="light" onPress={store.dismissDamaged} />
           </View>
         )}

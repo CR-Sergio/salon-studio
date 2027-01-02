@@ -42,7 +42,7 @@ export default function QuotationsPage() {
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Cotizador</h1>
+          <h1 className="page-title text-on-surface">Cotizador</h1>
           <p className="mt-1 text-on-surface-variant">Propuestas armadas desde el catálogo activo con las reglas de negocio aplicadas.</p>
         </div>
         <form onSubmit={create} className="flex w-full items-end gap-2 sm:w-auto">

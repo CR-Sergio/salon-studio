@@ -21,14 +21,14 @@ export function Arrivals({ state, list, autoFocus, onManual }: { state: State; l
       ListHeaderComponent={
         <View style={{ gap: 14 }}>
           {/* Al buscar, el primer resultado tiene que caber sobre el teclado. Un filtro puesto no se esconde. */}
-          {!q && <T display size={28} color={C.ink} heading>Lista de llegadas</T>}
+          {!q && <T bold size={28} color={C.ink} heading>Lista de llegadas</T>}
           <View>
             <TextInput accessibilityLabel="Buscar por nombre, grupo o mesa" placeholder="Buscar por nombre, grupo o mesa" placeholderTextColor={C.muted} value={q} onChangeText={setQ} autoFocus={autoFocus} autoCorrect={false}
               style={[S.input, { paddingRight: 56 }]} />
             {!!q && <Pressable accessibilityRole="button" accessibilityLabel="Borrar la búsqueda" onPress={() => setQ("")} style={{ position: "absolute", right: 0, width: 52, height: 52, alignItems: "center", justifyContent: "center" }}><Icon name="cancel" color={C.muted} /></Pressable>}
           </View>
           {!q && <View style={{ flexDirection: "row", backgroundColor: C.card, borderColor: C.outline, borderWidth: 1, borderRadius: 14, paddingVertical: 12 }}>
-            {([["Llegaron", t.entered, C.ok], ["Por llegar", t.missing, C.gold], ["Sin confirmar", t.unconfirmed, C.bad]] as const).map(([label, n, color]) => (
+            {([["Llegaron", t.entered, C.ok], ["Por llegar", t.missing, C.warn], ["Sin confirmar", t.unconfirmed, C.bad]] as const).map(([label, n, color]) => (
               <View key={label} style={{ flex: 1, alignItems: "center" }}><T bold size={13} color={color} center>{label}</T><T testID={`total-${label}`} bold size={26} color={C.ink}>{n}</T><T size={12} color={C.muted}>personas</T></View>
             ))}
           </View>}
@@ -50,7 +50,7 @@ function Row({ a, zone, onManual }: { a: Arrival; zone: string; onManual: (a: Ar
   const over = entered > guest.party_size;
   const unconfirmed = guest.rsvp_status !== "CONFIRMED";
   const [tag, bg, fg] = over ? ["Entraron de más", C.badBg, C.bad] as const : entered && !remaining ? ["Llegó", C.okBg, C.ok] as const : entered ? ["Llegaron algunos", C.okBg, C.ok] as const
-    : unconfirmed ? [guest.rsvp_status === "DECLINED" ? "No asiste" : "Sin confirmar", C.badBg, C.bad] as const : ["Por llegar", C.warnBg, C.goldInk] as const;
+    : unconfirmed ? [guest.rsvp_status === "DECLINED" ? "No asiste" : "Sin confirmar", C.badBg, C.bad] as const : ["Por llegar", C.warnBg, C.warn] as const;
   return (
     <View testID="fila" style={{ backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.outline, borderLeftWidth: 6, borderLeftColor: over || (unconfirmed && !entered) ? C.bad : entered ? C.ok : C.goldSoft, padding: 14, gap: 10 }}>
       <View style={[S.between, { alignItems: "flex-start" }]}>
@@ -60,7 +60,7 @@ function Row({ a, zone, onManual }: { a: Arrival; zone: string; onManual: (a: Ar
           <T size={14} color={C.muted}>{[guest.group, `${entered} de ${guest.party_size}`].filter(Boolean).join(" · ")}</T>
           {!!guest.menu && <T size={14} color={C.muted}>{guest.menu}</T>}
           {guest.allergies && <T bold size={14} color={C.bad}>Alergia: {guest.allergies}</T>}
-          {guest.needs_high_chair && <T size={14} color={C.goldInk}>Silla para bebé</T>}
+          {guest.needs_high_chair && <T size={14} color={C.warn}>Silla para bebé</T>}
         </View>
         <View style={{ backgroundColor: C.low, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, alignItems: "center" }}><T bold size={12} color={C.muted}>MESA</T><T bold size={24} color={C.ink}>{guest.table ?? "—"}</T></View>
       </View>

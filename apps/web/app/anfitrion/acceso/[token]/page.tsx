@@ -13,7 +13,7 @@ interface Invite { tenant: string; brand: Brand; name: string; needs_email: bool
 // bcrypt solo usa 72 bytes (el core-api rechaza más): se avisa en vez de recortar lo que se pega
 const tooLong = (password: string) => new TextEncoder().encode(password).length > 72;
 
-const enterCls = "mt-5 flex h-11 items-center justify-center rounded-control bg-gold font-semibold text-white hover:bg-gold-ink";
+const enterCls = "mt-5 flex h-11 items-center justify-center rounded-full bg-gold font-medium text-white hover:bg-gold-ink";
 
 export default function HostAccessPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -85,7 +85,7 @@ export default function HostAccessPage({ params }: { params: Promise<{ token: st
             <label className="block space-y-1"><span className="text-label text-on-surface-variant">Repite la contraseña</span>
               <input name="confirm" type="password" required minLength={10} autoComplete="new-password" className={inputCls} /></label>
             {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
-            <button disabled={sending} className="h-11 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-50">
+            <button disabled={sending} className="h-11 w-full rounded-full bg-gold font-medium text-white hover:bg-gold-ink disabled:opacity-50">
               {sending ? "Guardando…" : "Crear mi acceso"}
             </button>
           </form>

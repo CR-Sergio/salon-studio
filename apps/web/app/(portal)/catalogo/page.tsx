@@ -58,7 +58,7 @@ export default function CatalogPage() {
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Catálogo de decoración</h1>
+            <h1 className="page-title text-on-surface">Catálogo de decoración</h1>
             <span className="whitespace-nowrap rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
               {all.filter((i) => i.available_in_quoter).length} insumos activos
             </span>
@@ -169,7 +169,7 @@ export default function CatalogPage() {
                 </thead>
                 <tbody>
                   {visible.map((item) => (
-                    <tr key={item.id} className={`border-t border-outline/60 ${selectedId === item.id ? "bg-gold-soft/40 dark:bg-gold-soft" : "hover:bg-surface-low"}`}>
+                    <tr key={item.id} className={`border-t border-outline/60 ${selectedId === item.id ? "bg-gold-tint" : "hover:bg-surface-low"}`}>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-label">{item.sku}</td>
                       <td className="px-4 py-3">
                         <button type="button" onClick={() => setSelectedId(item.id)} className="min-w-40 text-left font-medium hover:text-gold-ink hover:underline">{item.item_name}</button>

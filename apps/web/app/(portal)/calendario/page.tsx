@@ -131,7 +131,7 @@ export default function CalendarPage() {
       {confirmDialog}
       <section className="min-w-0 space-y-5 xl:flex-1">
         <header className="flex flex-wrap items-center gap-4 border-b border-outline pb-4">
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Disponibilidad de salones</h1>
+          <h1 className="page-title text-on-surface">Disponibilidad de salones</h1>
           <div className="flex items-center">
             <button type="button" aria-label="Mes anterior" onClick={() => setMonth(shiftMonth(month, -1))} className="grid h-touch w-touch place-items-center rounded-full hover:bg-surface-high">
               <span className="material-symbols-outlined" aria-hidden>chevron_left</span>
