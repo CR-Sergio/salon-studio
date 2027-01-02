@@ -35,7 +35,7 @@ test("la propuesta en línea dice lo que de verdad pasa con la fecha", async ({ 
   await open({ unavailable: true });
   await expect(page.getByRole("status")).toContainText("Esta propuesta ya no está disponible. Escribe a tu asesor.");
   await expect(accept).toHaveCount(0);
-  await expect(page.getByText("Por aceptar")).toHaveCount(0);
+  await expect(page.getByText("Anticipo para confirmar")).toHaveCount(0);
 
   await open({ date_confirmed_elsewhere: true });
   await expect(page.getByRole("status")).toContainText("Tu fecha ya está confirmada con otra cotización");
@@ -44,6 +44,35 @@ test("la propuesta en línea dice lo que de verdad pasa con la fecha", async ({ 
   await open({ status: "ACCEPTED", event_confirmed: true, whatsapp: false });
   await expect(page.getByRole("status")).toContainText("Tu asesor te entrega el acceso");
   await expect(page.getByRole("status")).not.toContainText("WhatsApp");
+});
+
+test("el botón fijo lleva a la casilla de términos y aceptar se habilita al marcarla", async ({ page }) => {
+  await page.route("**/public/proposals/*", (route) => route.fulfill({ json: base }));
+  await page.goto("/propuesta/prueba");
+  const accept = page.getByRole("button", { name: "Aceptar propuesta y apartar la fecha" });
+  await expect(accept).toBeDisabled();
+  await page.getByRole("button", { name: "Ver cómo aceptarla" }).click();
+  const terms = page.getByRole("checkbox", { name: /Acepto los términos/ });
+  await expect(terms).toBeFocused();
+  await expect(terms).toBeInViewport();
+  await terms.check();
+  await expect(accept).toBeEnabled();
+});
+
+test("la propuesta usa el color de la empresa, y el champaña solo con la paleta de fábrica", async ({ page }) => {
+  let primary = "#8a1f3d";
+  await page.route("**/public/proposals/*", (route) =>
+    route.fulfill({ json: { ...base, brand: { ...base.brand, palette: { primary, soft: "#f0c9d3", ink: "#5c1428", dark: "#3b0d1a" } } } }));
+  const button = page.getByRole("button", { name: "Aceptar propuesta y apartar la fecha" });
+  const champagne = "rgb(242, 207, 143)";
+
+  await page.goto("/propuesta/prueba");
+  await expect(button).not.toHaveCSS("background-color", champagne);
+  await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+
+  primary = "#2036c7";
+  await page.reload();
+  await expect(button).toHaveCSS("background-color", champagne);
 });
 
 test("A06 avisa que la fecha ya está confirmada para este cliente con otra cotización", async ({ page }) => {

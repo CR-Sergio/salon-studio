@@ -29,6 +29,7 @@
     --c-gold-soft-fill: var(--c-gold-soft);
     --c-gold-soft-line: var(--c-gold-soft);
 
+    --c-on-gold: 255 255 255;
     --c-background: 245 246 254;
     --c-surface: 255 255 255;
     --c-surface-low: 239 241 251;
@@ -51,7 +52,8 @@
     --c-ambar: 138 82 0;
     --c-ambar-bg: 253 239 214;
   }
-  :root[data-theme="dark"] {
+  :root[data-theme="dark"],
+  [data-theme="velada"] {
     color-scheme: dark;
     --c-menu: var(--d-menu);
     --c-navy-fill: var(--d-navy-fill);
@@ -84,6 +86,26 @@
     --c-cian-bg: 17 58 89;
     --c-ambar: 255 196 107;
     --c-ambar-bg: 61 48 43;
+  }
+  [data-theme="velada"] {
+    --c-background: 14 13 12;
+    --c-surface: 23 21 19;
+    --c-surface-low: 31 28 25;
+    --c-surface-high: 46 42 37;
+    --c-on-surface: 246 242 236;
+    --c-on-surface-variant: 189 181 170;
+    --c-outline: 62 57 51;
+    --c-success: 158 220 184;
+    --c-success-bg: 24 46 36;
+    --c-error: 255 180 163;
+    --c-error-bg: 66 31 26;
+  }
+  .velada-champagne {
+    --c-gold-fill: 242 207 143;
+    --c-gold-text: 242 207 143;
+    --c-gold-ink-fill: 250 224 172;
+    --c-gold-ink-text: 242 207 143;
+    --c-on-gold: 28 20 7;
   }
   body {
     @apply bg-background font-sans text-body text-on-surface antialiased;

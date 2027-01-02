@@ -305,7 +305,7 @@ test("la marca y los nombres propios llegan al portal y a la propuesta de esa em
     { cwd: CORE_API, encoding: "utf8", env: { ...process.env, JWT_SECRET: "clave-solo-para-pruebas-e2e-0123456789" } });
   const client = await (await browser.newContext()).newPage();
   await client.goto(new URL(link.trim()).pathname);
-  await expect(client.locator("main > header")).toContainText("Los Olivos");
+  await expect(client.locator("header")).toContainText("Los Olivos");
   await expect(client.getByText(/^Quinceañera: celebración/)).toBeVisible();
   expect(await gold(client)).toBe("9 116 83");
 

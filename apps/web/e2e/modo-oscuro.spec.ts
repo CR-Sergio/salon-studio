@@ -5,6 +5,7 @@ import { ADMIN, loginAs } from "./helpers";
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const LIGHT = "rgb(245, 246, 254)";
 const DARK = "rgb(12, 15, 32)";
+const VELADA = "rgb(14, 13, 12)";
 
 test("el botón cambia el modo y la elección se conserva al recargar y en otra pantalla", async ({ page }) => {
   await loginAs(page, ADMIN);
@@ -30,10 +31,10 @@ test("el botón cambia el modo y la elección se conserva al recargar y en otra 
 test.describe("con el dispositivo en modo oscuro", () => {
   test.use({ colorScheme: "dark" });
 
-  test("el sistema abre en oscuro y la propuesta del cliente sigue en claro", async ({ page }) => {
+  test("el sistema abre en oscuro y la propuesta del cliente conserva su propio fondo", async ({ page }) => {
     await page.goto("/login");
     expect(await background(page)).toBe(DARK);
     await page.goto("/propuesta/prueba");
-    expect(await background(page)).toBe(LIGHT);
+    expect(await background(page)).toBe(VELADA);
   });
 });

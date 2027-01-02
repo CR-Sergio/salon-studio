@@ -13,6 +13,8 @@ export interface Brand {
   proposal_note: string | null;
 }
 
+const FACTORY_PRIMARY = "#2036C7"; // docs/IDENTIDAD_VISUAL.md
+export const isFactoryBrand = (palette: Palette) => palette.primary.toUpperCase() === FACTORY_PRIMARY;
 export const FACTORY_TITLE = "Salón Studio · Banquetería & Galas";
 const VARIABLE: Record<keyof Palette, string> = { primary: "--c-gold", soft: "--c-gold-soft", ink: "--c-gold-ink", dark: "--c-navy" };
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");

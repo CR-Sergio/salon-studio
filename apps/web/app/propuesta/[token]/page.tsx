@@ -5,7 +5,7 @@
 // el ejecutivo en A06; por eso no hay métodos de pago aquí (la pasarela queda pendiente antes de producción).
 import { use, useEffect, useLayoutEffect, useState } from "react";
 import { CATEGORY_LABEL, PAYMENT_KIND_LABEL, api, type CatalogCategory, type EventType, type PaymentKind } from "@/lib/api";
-import { applyBrand, dialable, type Brand } from "@/lib/brand";
+import { applyBrand, dialable, isFactoryBrand, type Brand } from "@/lib/brand";
 import { cents, dateTime, setSalonTimeZone, shortDate } from "@/lib/format";
 
 type Amount = { percentage: string; amount: string };
@@ -25,6 +25,9 @@ interface Proposal {
 }
 
 const pct = (v: string) => `${Number(v).toLocaleString("es-MX", { maximumFractionDigits: 2 })} %`;
+const COLUMN = "mx-auto w-full max-w-lg px-6";
+const H2 = "font-velada text-[28px] leading-9";
+const TERMS_ID = "acepto-terminos";
 const bare = (v: string | number) => cents(v).replace(" MXN", "");
 
 export default function ProposalPage({ params }: { params: Promise<{ token: string }> }) {
@@ -59,8 +62,8 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 
   if (!p) {
     return (
-      <main className="mx-auto min-h-screen max-w-md bg-background px-4 py-10 text-center text-on-surface-variant">
-        {error ? <p role="alert" className="rounded-card bg-error-bg p-4 text-error">{error}</p> : "Cargando tu propuesta…"}
+      <main className="mx-auto grid min-h-screen max-w-lg place-items-center px-6 text-center text-on-surface-variant">
+        {error ? <p role="alert" className="rounded-card bg-error-bg p-5 text-error">{error}</p> : <p className="font-velada text-2xl">Cargando tu propuesta…</p>}
       </main>
     );
   }
@@ -71,87 +74,86 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
   const sum = p.items.reduce((s, i) => s + Number(i.total), 0);
   const { name, tagline, logo_url, contact_phone, contact_email, website, proposal_note } = p.brand;
   const subtitle = `${p.event_type_label ?? "Evento"}: celebración diseñada a medida con banquetería y ambientación.`;
-  const facts: [string, string, string][] = [
-    ["apartment", "Recinto", p.location ?? "Por definir"], ["calendar_month", "Fecha", p.event_date ? shortDate(p.event_date) : "Por definir"],
-    ["groups", "Aforo cotizado", p.guests ? `${p.guests} invitados` : "—"], ["person", "Te atiende", p.executive ?? "Tu asesor"],
+  const facts: [string, string][] = [
+    ["Recinto", p.location ?? "Por definir"], ["Fecha", p.event_date ? shortDate(p.event_date) : "Por definir"],
+    ["Aforo cotizado", p.guests ? `${p.guests} invitados` : "—"], ["Te atiende", p.executive ?? "Tu asesor"],
   ];
+  const canAccept = p.status === "SENT" && !closed && !p.date_held_by_other && !p.date_passed;
+
+  const [hero] = p.renders;
 
   return (
-    <main className="mx-auto min-h-screen max-w-md bg-background pb-28">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-outline/60 bg-surface/95 px-4 py-3 backdrop-blur">
-        <div className="flex min-w-0 items-center gap-2">
-          {logo_url ? <img src={logo_url} alt="" className="h-9 max-w-24 object-contain" />
-            : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-navy font-display text-white" aria-hidden>{[...name][0]}</span>}
-          <div className="min-w-0 break-words leading-tight">
-            <p className="text-label uppercase">{name}</p>
-            {tagline && <p className="text-label font-normal text-on-surface-variant">{tagline}</p>}
+    <main className={`min-h-screen pb-32 ${isFactoryBrand(p.brand.palette) ? "velada-champagne" : ""}`}>
+      <div className={`relative isolate overflow-hidden ${hero ? "min-h-[min(78svh,720px)]" : "min-h-[420px]"} grid`}>
+        {hero ? <img src={hero} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+          : <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,rgb(var(--c-gold-fill)/0.28),transparent_70%)]" aria-hidden />}
+        {hero && <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/55 via-black/50 to-background" aria-hidden />}
+        <div className={`${COLUMN} flex flex-col justify-between gap-16 pb-10 pt-6`}>
+          <header className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              {logo_url && <img src={logo_url} alt="" className="h-11 max-w-28 rounded-control bg-white object-contain p-1.5" />}
+              <div className="min-w-0 break-words">
+                <p className="font-velada text-xl leading-6">{name}</p>
+                {tagline && <p className="text-label font-normal text-on-surface/80">{tagline}</p>}
+              </div>
+            </div>
+            <span className="shrink-0 pt-1 text-label font-normal text-on-surface/80">{p.folio}</span>
+          </header>
+          <div className={hero ? "[text-shadow:0_1px_14px_rgb(0_0_0/0.7)]" : ""}>
+            <p className="flex flex-wrap justify-between gap-x-4 text-on-surface/80">
+              <span>Propuesta Oficial</span>
+              {p.valid_until && <span>Vigente hasta {shortDate(p.valid_until)}</span>}
+            </p>
+            <h1 className="mt-3 font-velada text-[40px] leading-[1.06] [overflow-wrap:anywhere] sm:text-[56px]">Propuesta para {p.client}</h1>
+            <p className="mt-4 text-[17px] leading-7 text-on-surface/80">{subtitle}</p>
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">{p.folio}</span>
-      </header>
+      </div>
 
-      <div className="space-y-4 px-4 pt-4">
-        <section className="rounded-card border border-outline bg-gradient-to-br from-surface to-gold-soft/10 p-4 shadow-card">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="flex items-center gap-1 rounded-full bg-gold-soft px-2.5 py-1 text-label text-gold-ink">
-              <span className="material-symbols-outlined text-sm" aria-hidden>verified</span>Propuesta Oficial
-            </span>
-            {p.valid_until && (
-              <span className="flex items-center gap-1 text-label font-normal text-on-surface-variant">
-                <span className="material-symbols-outlined text-sm" aria-hidden>schedule</span>Vigente hasta {shortDate(p.valid_until)}
-              </span>
-            )}
-          </div>
-          <h1 className="mt-3 font-display text-[26px] leading-8 [overflow-wrap:anywhere]">Propuesta para {p.client}</h1>
-          <p className="mt-2 text-on-surface-variant">{subtitle}</p>
-          <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-outline/60 pt-4">
-            {facts.map(([icon, label, value]) => (
-              <div key={label} className="rounded-control bg-surface-low p-3">
-                <dt className="flex items-center gap-1 text-label font-normal text-on-surface-variant">
-                  <span className="material-symbols-outlined text-sm text-gold" aria-hidden>{icon}</span>{label}
-                </dt>
-                <dd className="mt-1 font-semibold">{value}</dd>
+      <div className={`${COLUMN} space-y-14`}>
+        <div className="space-y-6">
+          <dl className="grid grid-cols-2 border-t border-outline">
+            {facts.map(([label, value], i) => (
+              <div key={label} className={`border-b border-outline py-4 ${i % 2 ? "border-l pl-4" : "pr-4"}`}>
+                <dt className="text-label font-normal text-on-surface-variant">{label}</dt>
+                <dd className="mt-0.5 text-[17px] leading-6 [overflow-wrap:anywhere]">{value}</dd>
               </div>
             ))}
           </dl>
-        </section>
-
-        <StatusBanner p={p} />
+          <StatusBanner p={p} />
+        </div>
 
         {p.renders.length > 0 && (
-          <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
-            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_camera</span>Ambientación del Salón</h2>
-            <div className="mt-3 flex snap-x gap-3 overflow-x-auto">
+          <section>
+            <h2 className={H2}>Ambientación del Salón</h2>
+            <div className="mt-4 flex snap-x gap-3 overflow-x-auto">
               {p.renders.map((src, i) => (
-                <img key={src} src={src} alt={`Ambientación propuesta ${i + 1}`} className="aspect-[4/3] w-full shrink-0 snap-center rounded-control object-cover" />
+                <img key={src} src={src} alt={`Ambientación propuesta ${i + 1}`} className="aspect-[4/3] w-full shrink-0 snap-center rounded-md object-cover" />
               ))}
             </div>
-            <p className="mt-2 flex items-center gap-1 text-label font-normal italic text-on-surface-variant">
-              <span className="material-symbols-outlined text-sm" aria-hidden>info</span>Representación ilustrativa generada con IA
-            </p>
+            <p className="mt-2 text-label font-normal text-on-surface-variant">Representación ilustrativa generada con IA</p>
           </section>
         )}
 
-        <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de la Propuesta</h2>
+        <section>
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className={H2}>Desglose de la Propuesta</h2>
             <span className="whitespace-nowrap text-label font-normal text-on-surface-variant">{groups.length} {groups.length === 1 ? "sección" : "secciones"}</span>
           </div>
-          <div className="mt-3 space-y-2">
+          <div className="mt-4 divide-y divide-outline border-t border-outline">
             {groups.map(([cat, items], n) => (
-              <details key={cat} open={n < 2} className="group rounded-control border border-outline">
-                <summary className="flex cursor-pointer list-none items-center gap-2 p-3">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-gold-soft/50 text-label text-gold-ink">{n + 1}</span>
-                  <span className="flex-1 font-semibold">{CATEGORY_LABEL[cat]}</span>
-                  <span className="font-semibold">{bare(items.reduce((s, i) => s + Number(i.total), 0))}</span>
-                  <span className="material-symbols-outlined text-lg transition group-open:rotate-180" aria-hidden>expand_more</span>
+              <details key={cat} open={n < 2} className="group">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 text-[17px]">
+                  <span className="flex-1">{CATEGORY_LABEL[cat]}</span>
+                  <span className="font-medium">{bare(items.reduce((s, i) => s + Number(i.total), 0))}</span>
+                  <span className="material-symbols-outlined text-lg text-on-surface-variant transition group-open:rotate-180" aria-hidden>expand_more</span>
                 </summary>
-                <ul className="divide-y divide-outline/50 border-t border-outline/60 px-3">
+                <ul className="space-y-3 pb-5">
                   {items.map((i) => (
-                    <li key={i.name} className="flex justify-between gap-3 py-2">
+                    <li key={i.name} className="flex justify-between gap-3 text-on-surface-variant">
                       <span>
-                        <span className="block">{i.name}</span>
-                        <span className="text-label font-normal text-on-surface-variant">{Number(i.quantity).toLocaleString("es-MX")} × {cents(i.unit_price)}</span>
+                        <span className="block text-on-surface/90">{i.name}</span>
+                        <span className="text-label font-normal">{Number(i.quantity).toLocaleString("es-MX")} × {cents(i.unit_price)}</span>
                       </span>
                       <span className="whitespace-nowrap">{bare(i.total)}</span>
                     </li>
@@ -165,11 +167,11 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
 
         <Payments p={p} />
 
-        <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
-          <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>event_busy</span>Política de cancelación</h2>
-          <ul className="mt-3 space-y-1">
+        <section>
+          <h2 className={H2}>Política de cancelación</h2>
+          <ul className="mt-4 divide-y divide-outline border-y border-outline">
             {p.cancellation_policy.map((t) => (
-              <li key={t.min_days_before} className="flex justify-between gap-3 text-on-surface-variant">
+              <li key={t.min_days_before} className="flex justify-between gap-3 py-3 text-on-surface-variant">
                 <span>Desde {t.min_days_before} días antes del evento</span>
                 <span className="whitespace-nowrap text-on-surface">{pct(String(t.refund_percentage))} de reembolso</span>
               </li>
@@ -177,31 +179,29 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
           </ul>
         </section>
 
-        {p.status === "SENT" && !closed && !p.date_held_by_other && !p.date_passed && (
-          <>
-            <label className="flex items-start gap-3 rounded-card border border-outline bg-surface p-4 shadow-card">
-              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1 h-5 w-5 accent-gold" />
+        {canAccept && (
+          <div className="space-y-4">
+            <label className="flex items-start gap-3 text-[17px] leading-7">
+              <input id={TERMS_ID} type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-gold" />
               <span>Acepto los términos del contrato y la política de cancelación de {p.tenant}.</span>
             </label>
             {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
             <button type="button" onClick={accept} disabled={!terms || sending}
-              className="flex min-h-touch w-full items-center justify-center gap-2 rounded-card bg-gold px-4 py-3 font-semibold text-white shadow-card hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
-              <span className="material-symbols-outlined" aria-hidden>lock</span>{sending ? "Aceptando…" : "Aceptar propuesta y apartar la fecha"}
+              className="flex min-h-14 w-full items-center justify-center rounded-md bg-gold px-4 py-3 text-[17px] font-medium text-on-gold transition hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">
+              {sending ? "Aceptando…" : "Aceptar propuesta y apartar la fecha"}
             </button>
-            <p className="flex items-center justify-center gap-2 rounded-control bg-gold-soft/30 px-3 py-2 text-center text-label font-normal text-gold-ink">
-              <span className="material-symbols-outlined text-sm" aria-hidden>lock_clock</span>Tu fecha queda apartada {p.hold_hours} h y se confirma al registrar tu anticipo.
-            </p>
-          </>
+            <p className="text-label font-normal text-on-surface-variant">Tu fecha queda apartada {p.hold_hours} h y se confirma al registrar tu anticipo.</p>
+          </div>
         )}
 
-        {!p.event_cancelled && !closed && <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
-          <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>account_balance</span>{p.payment.title}</h2>
-          <p className="mt-2 text-on-surface-variant">{p.payment.text}</p>
+        {!p.event_cancelled && !closed && <section>
+          <h2 className={H2}>{p.payment.title}</h2>
+          <p className="mt-3 text-on-surface-variant">{p.payment.text}</p>
         </section>}
         {(proposal_note || contact_phone || contact_email || website) && (
-          <section aria-label={`Contacto de ${name}`} className="rounded-card border border-outline bg-surface p-4 text-on-surface-variant shadow-card">
-            {proposal_note && <p className="whitespace-pre-line break-words">{proposal_note}</p>}
-            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-semibold text-gold-ink">
+          <section aria-label={`Contacto de ${name}`} className="border-t border-outline pt-8 text-on-surface-variant">
+            {proposal_note && <p className="whitespace-pre-line break-words font-velada text-xl leading-8 text-on-surface">{proposal_note}</p>}
+            <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 font-medium text-gold-ink">
               {contact_phone && (dialable(contact_phone) ? <a href={`tel:${dialable(contact_phone)}`}>{contact_phone}</a> : <span>{contact_phone}</span>)}
               {contact_email && <a href={`mailto:${contact_email}`} className="break-all">{contact_email}</a>}
               {website && <a href={website} target="_blank" rel="noreferrer" className="break-all">{website.replace(/^https?:\/\//, "")}</a>}
@@ -211,16 +211,26 @@ export default function ProposalPage({ params }: { params: Promise<{ token: stri
       </div>
 
       {deposit && !closed && !p.event_confirmed && !p.event_cancelled && p.status !== "EXPIRED" && !p.date_held_by_other && !p.date_passed && (
-        <footer className="fixed inset-x-0 bottom-0 z-10 mx-auto flex max-w-md items-center justify-between border-t border-outline bg-surface px-4 py-3">
-          <div>
-            <p className="text-label font-normal text-on-surface-variant">Anticipo para confirmar</p>
-            <p className="text-lg font-semibold">{cents(deposit.amount)}</p>
+        <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-outline bg-surface/95 py-3 backdrop-blur">
+          <div className={`${COLUMN} flex flex-wrap items-center justify-between gap-x-3 gap-y-2`}>
+            <div>
+              <p className="text-label font-normal text-on-surface-variant">Anticipo para confirmar</p>
+              <p className="whitespace-nowrap font-velada text-xl sm:text-2xl sm:leading-7">{cents(deposit.amount)}</p>
+            </div>
+            {canAccept ? <button type="button" onClick={showTerms} className="min-h-12 whitespace-nowrap rounded-md border border-on-surface/40 px-3 font-medium sm:px-4 hover:bg-surface-high">Ver cómo aceptarla</button>
+              : <span className="text-on-surface-variant">Propuesta aceptada</span>}
           </div>
-          <span className="rounded-control bg-navy px-3 py-2 text-label text-white">{p.status === "ACCEPTED" ? "Propuesta aceptada" : "Por aceptar"}</span>
         </footer>
       )}
     </main>
   );
+}
+
+function showTerms() {
+  const terms = document.getElementById(TERMS_ID)!;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  terms.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  terms.focus({ preventScroll: true });
 }
 
 function StatusBanner({ p }: { p: Proposal }) {
@@ -242,7 +252,7 @@ function StatusBanner({ p }: { p: Proposal }) {
 
 function Banner({ tone, icon, text }: { tone: "ok" | "bad"; icon: string; text: string }) {
   return (
-    <p role="status" className={`flex items-start gap-2 rounded-card p-4 ${tone === "ok" ? "bg-success-bg text-success" : "bg-error-bg text-error"}`}>
+    <p role="status" className={`flex items-start gap-2 rounded-md p-4 ${tone === "ok" ? "bg-success-bg text-success" : "bg-error-bg text-error"}`}>
       <span className="material-symbols-outlined" aria-hidden>{icon}</span>{text}
     </p>
   );
@@ -256,32 +266,32 @@ function Totals({ p, sum }: { p: Proposal; sum: number }) {
   if (b.holiday_surcharge.applies) rows.push([`Recargo ${b.holiday_surcharge.name ?? "de temporada"} (${pct(b.holiday_surcharge.percentage)})`, cents(b.holiday_surcharge.amount)]);
   rows.push([`IVA trasladado (${pct(b.tax.percentage)})`, cents(b.tax.amount)]);
   return (
-    <div className="mt-4 space-y-1 border-t border-outline/60 pt-3">
+    <div className="space-y-2 border-t border-outline pt-4">
       {rows.map(([k, v]) => <p key={k} className="flex justify-between gap-3 text-on-surface-variant"><span>{k}:</span><span className="whitespace-nowrap text-on-surface">{v}</span></p>)}
-      <div className="mt-3 flex items-center justify-between gap-3 rounded-control bg-navy p-4 text-white">
-        <div><p className="text-label uppercase text-gold-soft">Total inversión</p><p className="text-label font-normal text-white/70">Impuestos incluidos</p></div>
-        <p className="text-right font-display text-2xl">{bare(b.total)}<span className="block text-label text-gold-soft">MXN</span></p>
+      <div className="flex items-end justify-between gap-3 border-t border-outline pt-4">
+        <div><p className="font-velada text-2xl">Total inversión</p><p className="text-label font-normal text-on-surface-variant">Impuestos incluidos</p></div>
+        <p className="whitespace-nowrap text-right font-velada text-[28px] leading-9 text-gold">{bare(b.total)} <span className="text-base">MXN</span></p>
       </div>
     </div>
   );
 }
 
 function Payments({ p }: { p: Proposal }) {
-  const colors = ["bg-gold", "bg-gold/60", "bg-gold-soft"];
+  const colors = ["bg-gold", "bg-gold/60", "bg-gold/30"];
   return (
-    <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
-      <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>timeline</span>Esquema de Pagos</h2>
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden>
-        {p.breakdown.payments.map((x, i) => <span key={x.kind} style={{ width: `${x.percentage}%` }} className={colors[i % 3]} />)}
+    <section>
+      <h2 className={H2}>Esquema de Pagos</h2>
+      <div className="mt-4 flex h-1.5 gap-1" aria-hidden>
+        {p.breakdown.payments.map((x, i) => <span key={x.kind} style={{ width: `${x.percentage}%` }} className={`rounded-full ${colors[i % 3]}`} />)}
       </div>
-      <ol className="mt-4 space-y-3">
+      <ol className="mt-2 divide-y divide-outline">
         {p.breakdown.payments.map((x, i) => (
-          <li key={x.kind} className={`rounded-control border p-3 ${i === 0 ? "border-gold ring-1 ring-gold" : "border-outline"}`}>
-            <div className="flex justify-between gap-2 text-label">
-              <span className={i === 0 ? "uppercase text-gold-ink" : ""}>Hito {i + 1} · {PAYMENT_KIND_LABEL[x.kind]} ({pct(x.percentage)})</span>
-              <span className="text-right font-normal text-on-surface-variant">{x.due_date ? `${shortDate(x.due_date)}${x.due_label ? ` · ${x.due_label.toLowerCase()}` : ""}` : "Al confirmar"}</span>
+          <li key={x.kind} className="py-5">
+            <div className="flex justify-between gap-2 text-label font-normal text-on-surface-variant">
+              <span>Hito {i + 1} · {PAYMENT_KIND_LABEL[x.kind]} ({pct(x.percentage)})</span>
+              <span className="text-right">{x.due_date ? `${shortDate(x.due_date)}${x.due_label ? ` · ${x.due_label.toLowerCase()}` : ""}` : "Al confirmar"}</span>
             </div>
-            <p className="mt-1 text-lg font-semibold">{cents(x.amount)}</p>
+            <p className="mt-1 font-velada text-[26px] leading-8">{cents(x.amount)}</p>
             {i === 0 && <p className="mt-1 text-label font-normal text-on-surface-variant">Confirma la fecha en exclusiva al registrarse.</p>}
           </li>
         ))}

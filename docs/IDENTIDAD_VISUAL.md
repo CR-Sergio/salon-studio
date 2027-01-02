@@ -2,7 +2,7 @@
 
 La base son los mockups de `mockups-stitch/mockups/`: de ahí salen la distribución y el contenido de cada pantalla. Los colores, la letra y las formas son los del **rediseño aprobado por MrM el 01/01/2027** (estilo minimal y elegante, con color y modo oscuro). **Estos tokens son los oficiales**; cada HTML de Stitch trae su propia paleta, que ya no se usa.
 
-El rediseño entra por partes. La primera cambia los colores, la letra, el menú, la barra superior y el dashboard. Las demás pantallas ya toman los tokens nuevos y conservan su distribución.
+El rediseño entra por partes. Cada pantalla conserva su distribución original.
 
 ## Colores
 Los valores viven en `apps/web/app/globals.css` como variables CSS y `tailwind.config.ts` les pone nombre. En una pantalla se usa el nombre, nunca el hex: así cambia sola con el modo y con la marca de la empresa.
@@ -43,15 +43,22 @@ Los nombres `navy` y `gold` vienen de la primera paleta; hoy significan "oscuro 
 
 ## Modo claro y oscuro
 - Arranca con el modo del dispositivo. El botón de la barra superior lo cambia y el navegador recuerda la elección.
-- La propuesta del cliente (`/propuesta/…`) y el teléfono del simulador de WhatsApp siempre van en claro.
+- El teléfono del simulador de WhatsApp siempre va en claro.
+- La propuesta del cliente (`/propuesta/…`) tiene su propio diseño y no cambia con el modo.
+
+## Velada: la propuesta del cliente (B04)
+- Fondo casi negro cálido (`#0E0D0C`), texto marfil (`#F6F2EC`) y una sola columna. Los tokens son los mismos de arriba con los valores de `[data-theme="velada"]` en `globals.css`.
+- Arriba, la primera ambientación de la cotización a todo lo ancho. Sin ambientación, un resplandor del color de la empresa: no se pone la foto de otro salón.
+- Títulos, montos y nombre del salón en **Marcellus** (`font-velada`); lo demás en Hanken Grotesk.
+- Acento: el color principal de la empresa, aclarado para cumplir AA. Con la paleta de Salón Studio es champaña (`#F2CF8F`, texto `#1C1407`).
 
 ## Tipografía
-- **Hanken Grotesk** en todo. Los títulos de página y las cifras grandes van en peso 500 (`font-display`).
-- Cuerpo 15 px, tarjetas 17 px semibold, etiquetas 13 px (mínimo absoluto).
+- **Hanken Grotesk** en todo, salvo los títulos de Velada. Los títulos de página y las cifras grandes van en peso 500 (`font-display`).
+- Cuerpo 15 px, títulos de tarjeta 17 px en peso 500, etiquetas 13 px (mínimo absoluto).
 - Íconos: **Material Symbols Outlined**.
 
 ## Forma
-- Radio de 18 px en tarjetas y 12 px en botones e inputs; badges tipo píldora.
+- Radio de 18 px en tarjetas y 12 px en campos; los botones y los badges son píldoras. En Velada, los botones llevan 6 px.
 - Sombras muy sutiles; mucho espacio en blanco.
 - Botones táctiles de 44 px mínimo en móvil. Contraste WCAG AA en los dos modos.
 

@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { STAGES, type CatalogCategory, type Module } from "@/lib/api";
 import { cents, plural } from "@/lib/format";
-import type { Palette } from "@/lib/brand";
+import { isFactoryBrand, type Palette } from "@/lib/brand";
 import type { Draft, PreviewKind, SectionId } from "./draft";
 import { Icon } from "./fields";
 
@@ -136,9 +136,9 @@ function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null;
         </label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={holiday} onChange={(e) => setHoliday(e.target.checked)} className="accent-gold" />En festivo</label>
       </div>
-      <div className="space-y-2 bg-background p-3">
+      <div data-theme="velada" className={`space-y-2 bg-background p-3 text-on-surface ${isFactoryBrand(c) ? "velada-champagne" : ""}`}>
         <div className="flex items-center justify-between gap-2"><Logo draft={draft} logoUrl={logoUrl} c={c} />
-          <span className="shrink-0 rounded-full px-2 py-0.5 font-semibold" style={{ background: c.soft, color: c.ink }}>Vigente {plural(r.quote_validity_days, "día", "días")}</span></div>
+          <span className="shrink-0 text-on-surface-variant">Vigente {plural(r.quote_validity_days, "día", "días")}</span></div>
         <div className={box}>
           <p className="font-display text-base">Propuesta para Ana y Luis</p>
           <p className="text-on-surface-variant">{venue} · {guests} invitados</p>
@@ -168,7 +168,7 @@ function Proposal({ draft, logoUrl, c }: { draft: Draft; logoUrl: string | null;
             <div key={i}>{row(`Desde ${t.min_days_before} días antes`, `${Number(t.refund_percentage)} % de reembolso`)}</div>
           ))}
         </div>
-        <div className="rounded py-2 text-center font-semibold text-white" style={{ background: c.primary }}>Aceptar propuesta y apartar la fecha</div>
+        <div className="rounded py-2 text-center font-semibold" style={isFactoryBrand(c) ? { background: "rgb(var(--c-gold-fill))", color: "rgb(var(--c-on-gold))" } : { background: c.primary, color: "#fff" }}>Aceptar propuesta y apartar la fecha</div>
         <p className="text-center text-on-surface-variant">{[draft.company.contact_phone, draft.company.contact_email, draft.company.website].filter(Boolean).join(" · ")}</p>
       </div>
     </div>

@@ -28,7 +28,7 @@ Preconditions:
   3. `cs click --role button --name "Aceptar propuesta y apartar la fecha"`, `cs wait-settle` y `cs snapshot` → "Propuesta aceptada".
   4. `cs login mariana` y luego `cs api-get /quotations/<id> --expr "d => d.status"` → `ACCEPTED`.
 - **Fecha tomada por otro.** Con una cotización SENT cuya fecha y recinto ya apartó otro lead (el guion C01 aparta Salón Gran Imperial el 20/03/2027, la de `COT-0001`):
-  1. `cs open-link $TEL propuesta` (o el enlace de `COT-0001`) → el aviso "La fecha ya no está disponible: otra persona la apartó antes. Tu asesor te contactará…". No sale la casilla ni el botón de aceptar, y el pie no dice "Por aceptar".
+  1. `cs open-link $TEL propuesta` (o el enlace de `COT-0001`) → el aviso "La fecha ya no está disponible: otra persona la apartó antes. Tu asesor te contactará…". No sale la casilla ni el botón de aceptar, ni el pie con el anticipo.
   2. `cs login mariana`, `cs goto /crm/<lead>` y `cs snapshot --within "Cotizaciones vinculadas"` → el aviso "La fecha ya no está disponible: la tiene otro prospecto…" en esa cotización.
   3. `cs api-get "/quotations?lead_id=<lead>" --expr "d => d.map(q => [q.quote_number, q.status, q.date_held_by_other])"` → `true` en la misma cotización. Si el cliente acepta desde una página abierta antes, la API guarda la aceptación sin apartar (200, `date_held_by_other: true`) y lo anota en la bitácora.
 - **Anfitrión (orden obligatorio, justo después de `up`).** El canal SIMULADOR de un salón se crea la primera vez que alguien abre `/simulador-whatsapp`, y verify.sh no lo siembra. Por eso:
