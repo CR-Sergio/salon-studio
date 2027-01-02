@@ -112,14 +112,14 @@ export function EventDetailsForm({ eventId, details, onSaved }: Props) {
         ))}
         {form.menu_options.length < MAX_DISHES && (
           <button type="button" onClick={() => setForm({ ...form, menu_options: [...form.menu_options, blankDish()] })}
-            className="font-semibold text-gold-ink hover:underline">
+            className="font-medium text-gold-ink hover:underline">
             + Agregar platillo
           </button>
         )}
       </fieldset>
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy} className="rounded-control bg-navy px-4 py-2 font-semibold text-white disabled:opacity-60">
+        <button type="submit" disabled={busy} className="rounded-full bg-gold px-4 py-2 font-medium text-white disabled:opacity-60 hover:bg-gold-ink">
           Guardar datos del evento
         </button>
         {saved && <span role="status" className="text-success">Datos guardados</span>}

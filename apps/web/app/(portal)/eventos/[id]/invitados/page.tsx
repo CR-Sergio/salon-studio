@@ -21,7 +21,7 @@ const ERROR_LABEL: Record<string, string> = {
   UNKNOWN_COLUMN: "columna que no entiendo; si trae los pases o la mesa, llámala «Pases» o «Mesa», y si no, cámbiale el nombre",
 };
 const STATUS_CLS: Record<RsvpStatus, string> = {
-  CONFIRMED: "bg-success-bg text-success", PENDING: "bg-gold-soft text-gold-ink", DECLINED: "bg-surface-high text-on-surface-variant",
+  CONFIRMED: "bg-success-bg text-success", PENDING: "bg-ambar-bg text-ambar", DECLINED: "bg-error-bg text-error",
 };
 type Flag = "" | "allergies" | "chair" | "no_table";
 
@@ -169,12 +169,12 @@ export default function GuestsPage() {
   }
 
   const chip = (active: boolean) =>
-    `whitespace-nowrap rounded-full border px-3 py-1 text-label ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
+    `whitespace-nowrap rounded-full border px-3 py-1 text-label ${active ? "border-transparent bg-gold text-white" : "border-outline bg-surface text-on-surface hover:bg-surface-low"}`;
 
   const listAlert = listError && (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-error-bg px-3 py-2 text-error">
       <p>{listError}{loaded && " Lo que ves puede estar atrasado."}</p>
-      <button type="button" onClick={load} className="rounded-control border border-error px-3 py-1 font-semibold">Reintentar</button>
+      <button type="button" onClick={load} className="rounded-full border border-error px-3 py-1 font-medium">Reintentar</button>
     </div>
   );
   // sin la primera carga no hay cifras que mostrar: un cero se leería como "se borró la lista"
@@ -184,11 +184,11 @@ export default function GuestsPage() {
     <main className="flex-1 space-y-6 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl text-on-surface">Lista de Invitados &amp; RSVP</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Lista de Invitados &amp; RSVP</h1>
           <p className="mt-2 max-w-2xl text-on-surface-variant">Asistencias, platillos, alergias y mesa de cada invitado. Cada fila puede cubrir varios pases.</p>
         </div>
         {open && <div className="flex flex-wrap gap-3">
-          <label className={`flex cursor-pointer items-center gap-2 rounded-control border border-outline bg-surface px-4 py-2 font-semibold text-on-surface shadow-card hover:bg-surface-low ${busy ? "pointer-events-none opacity-60" : ""}`}>
+          <label className={`flex cursor-pointer items-center gap-2 rounded-full border border-outline bg-surface px-4 py-2 font-medium text-on-surface hover:bg-surface-low ${busy ? "pointer-events-none opacity-60" : ""}`}>
             <span className="material-symbols-outlined" aria-hidden>upload_file</span>
             Importar Excel (.xlsx)
             <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only"
@@ -196,7 +196,7 @@ export default function GuestsPage() {
           </label>
           {hasModule("WHATSAPP_INVITADOS") && (
             <button type="button" disabled={busy || guests.length === 0} onClick={sendInvitations}
-              className="flex items-center gap-2 rounded-control bg-gold px-4 py-2 font-semibold text-white shadow-card hover:bg-gold-ink disabled:opacity-60">
+              className="flex items-center gap-2 rounded-full bg-gold px-4 py-2 font-medium text-white hover:bg-gold-ink disabled:opacity-60">
               <span className="material-symbols-outlined" aria-hidden>chat</span>
               Enviar invitaciones por WhatsApp
             </button>
@@ -211,22 +211,22 @@ export default function GuestsPage() {
       {notice && <p role="status" className="rounded-control bg-success-bg px-3 py-2 text-success">{notice}</p>}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {overCapacity && (
-        <p role="alert" className="rounded-control bg-gold-soft px-3 py-2 text-gold-ink">
+        <p role="alert" className="rounded-control bg-ambar-bg px-3 py-2 text-ambar">
           La lista suma {overCapacity.people} personas y el aforo contratado, con su tolerancia, es de {overCapacity.limit}. La lista se guardó completa.
         </p>
       )}
       {moved && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-gold-soft px-3 py-2 text-gold-ink">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-ambar-bg px-3 py-2 text-ambar">
           <p>{movedText(moved)} El pase sigue sirviendo para entrar; reenviarlo es opcional y usa un mensaje de WhatsApp.</p>
           <span className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => resendPass(moved.guest)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">Reenviar pase</button>
-            <button type="button" onClick={() => setMoved(null)} className="rounded-control border border-gold-ink px-3 py-1 font-semibold">Ahora no</button>
+            <button type="button" disabled={busy} onClick={() => resendPass(moved.guest)} className="rounded-full bg-gold px-3 py-1 font-medium text-white disabled:opacity-60 hover:bg-gold-ink">Reenviar pase</button>
+            <button type="button" onClick={() => setMoved(null)} className="rounded-full border border-current px-3 py-1 font-medium">Ahora no</button>
           </span>
         </div>
       )}
       {importErrors.length > 0 && (
         <section aria-label="Errores del archivo" className="rounded-card border border-error/40 bg-surface p-4">
-          <p className="font-semibold text-error">No se guardó nada. Corrige estas filas y vuelve a subir el archivo:</p>
+          <p className="font-medium text-error">No se guardó nada. Corrige estas filas y vuelve a subir el archivo:</p>
           <ul className="mt-2 list-disc pl-6 text-on-surface">
             {importErrors.map((x, i) => (
               <li key={i}>{x.row > 0 ? `Fila ${x.row}` : "Archivo"} · {x.field}: {x.code === "BAD_PARTY_SIZE" && maxParty ? `pases de 1 a ${maxParty}` : ERROR_LABEL[x.code] ?? x.code}</li>
@@ -251,8 +251,8 @@ export default function GuestsPage() {
         <section aria-labelledby="estatus-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <h2 id="estatus-title" className="text-card text-on-surface">Estatus general de confirmación</h2>
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {([["Total invitados", people(), "bg-surface-low text-on-surface"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
-              ["Pendientes", people("PENDING"), "bg-ambar-bg text-ambar"], ["No asistirán", people("DECLINED"), "bg-surface-low text-on-surface-variant"]] as const)
+            {([["Total invitados", people(), "bg-gold-soft/40 text-gold-ink dark:bg-gold-soft"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
+              ["Pendientes", people("PENDING"), "bg-ambar-bg text-ambar"], ["No asistirán", people("DECLINED"), "bg-error-bg text-error"]] as const)
               .map(([label, n, cls]) => (
                 <div key={label} className={`rounded-card p-3 ${cls}`}>
                   <p className="text-label">{label}</p>
@@ -293,7 +293,7 @@ export default function GuestsPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-label text-on-surface-variant">GRUPO:</span>
+            <span className="text-label text-on-surface-variant">Grupo:</span>
             <button type="button" aria-pressed={!group} onClick={() => setGroup("")} className={chip(!group)}>Todos los grupos</button>
             {groups.map((g) => (
               <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={chip(group === g)}>
@@ -310,26 +310,26 @@ export default function GuestsPage() {
           </div>
         </div>
         <div className="relative overflow-x-auto"><table className="w-full text-left">
-          <thead className="bg-surface-low text-label uppercase text-on-surface-variant">
+          <thead className="border-b border-outline/60 text-label text-on-surface-variant">
             <tr>
               <th className="py-3 pl-4 pr-3">Invitado / teléfono</th><th className="px-3 py-3">Grupo</th><th className="px-3 py-3">Pases</th>
               <th className="px-3 py-3">Estado RSVP</th><th className="px-3 py-3">Platillo</th><th className="px-3 py-3">Mesa</th>
               <th className="px-3 py-3">Alergias</th><th className="px-3 py-3">Silla bebé</th><th className="px-3 py-3">WhatsApp</th>
-              <th className="sticky right-0 bg-surface-low px-2 py-3"><span className="sr-only">Acciones</span></th>
+              <th className="sticky right-0 bg-surface px-2 py-3"><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-outline/60">
             {shown.map((g) => (
               <tr key={g.id} data-testid="guest-row">
                 <td className="min-w-40 py-3 pl-4 pr-3">
-                  <p className={`font-semibold ${rsvpNow(g) === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
+                  <p className={`font-medium ${rsvpNow(g) === "DECLINED" ? "line-through text-on-surface-variant" : "text-on-surface"}`}>{g.first_name}</p>
                   <p className="text-label font-normal text-on-surface-variant">{g.phone}</p>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-label xl:hidden">
                     <span className={`rounded-full px-2 py-0.5 ${STATUS_CLS[rsvpNow(g)]}`}>{rsvpNowLabel(g)}</span>
                     <span className="whitespace-nowrap text-on-surface">{g.table_number ? `Mesa ${g.table_number}` : "Sin mesa"}</span>
                   </p>
                 </td>
-                <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">{g.group_name}</span>}</td>
+                <td className="px-3 py-3">{g.group_name && <span className="whitespace-nowrap rounded-full bg-surface-low px-2.5 py-1 text-label">{g.group_name}</span>}</td>
                 <td className="px-3 py-3">{g.party_size}</td>
                 <td className="px-3 py-3"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-label ${STATUS_CLS[rsvpNow(g)]}`}>{rsvpNowLabel(g)}</span></td>
                 <td className="px-3 py-3">
@@ -339,12 +339,12 @@ export default function GuestsPage() {
                     <span className="whitespace-nowrap italic text-on-surface-variant">Sin elección</span>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3">{g.table_number ? `Mesa ${g.table_number}` : <span className="whitespace-nowrap rounded-control bg-surface-low px-2 py-1 text-label">Sin asignar</span>}</td>
-                <td className="px-3 py-3">{g.allergies ? <span className="rounded-control bg-error-bg px-2 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
+                <td className="whitespace-nowrap px-3 py-3">{g.table_number ? `Mesa ${g.table_number}` : <span className="whitespace-nowrap rounded-full bg-surface-low px-2.5 py-1 text-label">Sin asignar</span>}</td>
+                <td className="px-3 py-3">{g.allergies ? <span className="rounded-full bg-error-bg px-2.5 py-1 text-label text-error">{g.allergies}</span> : "—"}</td>
                 <td className="px-3 py-3">{g.needs_high_chair ? "Sí" : "—"}</td>
                 <td className="whitespace-nowrap px-3 py-3 text-label">
                   {!g.invitation?.sent_at ? "Sin enviar" : g.invitation.confirmed_at ? "Respondida" : g.invitation.delivered ? "Enviada" : "Enviando"}
-                  {g.late_rsvp_at && <p className="text-gold-ink">Respondió tarde</p>}
+                  {g.late_rsvp_at && <p className="text-ambar">Respondió tarde</p>}
                 </td>
                 <td className="sticky right-0 bg-surface px-2 py-3">
                   {open && (

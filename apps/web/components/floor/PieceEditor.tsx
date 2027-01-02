@@ -29,11 +29,11 @@ export function TableEditor({ piece, seated, guests, menu, onUnseat, ...rest }: 
             onCommit={(d) => onChange(keepInside(room, { ...piece, length_m: d, width_m: d }))} />
         ) : <Sides {...rest} piece={piece} />}
       </Fields>
-      <h3 className="mt-5 text-label uppercase text-on-surface-variant">Quién se sienta aquí</h3>
+      <h3 className="mt-5 text-label text-on-surface-variant">Quién se sienta aquí</h3>
       {guests.length === 0 && <p className="mt-2 text-on-surface-variant">Todavía nadie. {editable ? "Agrégalos desde la lista de invitados sin asignar." : ""}</p>}
       <ul className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {guests.map((g) => (
-          <li key={g.id} data-testid="b02-sentado" className="flex items-start justify-between gap-2 rounded-control border border-outline bg-surface-low p-3">
+          <li key={g.id} data-testid="b02-sentado" className="flex items-start justify-between gap-2 rounded-control bg-surface-low p-3">
             <GuestLine guest={g} menu={menu} />
             {editable && (
               <button type="button" onClick={() => onUnseat(g)} aria-label={`Quitar de la mesa a ${g.first_name}`} className="rounded-control p-1 hover:bg-surface-high">
@@ -62,13 +62,13 @@ export function GuestLine({ guest: g, menu }: { guest: GuestRow; menu: MenuOptio
   const dishes = menu.filter((m) => g.menu_counts[m.code]).map((m) => `${m.button}${g.party_size > 1 ? ` ×${g.menu_counts[m.code]}` : ""}`);
   return (
     <div className="min-w-0">
-      <p className="break-words font-semibold text-on-surface">{g.first_name}</p>
+      <p className="break-words font-medium text-on-surface">{g.first_name}</p>
       <p className="text-on-surface-variant">{plural(g.party_size, "persona", "personas")}{g.group_name ? ` · ${g.group_name}` : ""}</p>
       <p className="mt-1 flex flex-wrap gap-1 empty:hidden">
-        {dishes.map((d) => <span key={d} className="rounded-control border border-outline bg-surface px-2 text-label">{d}</span>)}
-        {g.allergies && <span className="rounded-control bg-error-bg px-2 text-label text-error">{g.allergies}</span>}
-        {g.needs_high_chair && <span className="rounded-control border border-outline bg-surface px-2 text-label">Silla para bebé</span>}
-        {rsvpNow(g) === "PENDING" && <span className="rounded-control bg-surface-high px-2 text-label">Sin confirmar</span>}
+        {dishes.map((d) => <span key={d} className="rounded-full border border-outline bg-surface px-2 text-label">{d}</span>)}
+        {g.allergies && <span className="rounded-full bg-error-bg px-2 text-label text-error">{g.allergies}</span>}
+        {g.needs_high_chair && <span className="rounded-full border border-outline bg-surface px-2 text-label">Silla para bebé</span>}
+        {rsvpNow(g) === "PENDING" && <span className="rounded-full bg-surface-high px-2 text-label">Sin confirmar</span>}
       </p>
     </div>
   );
@@ -87,7 +87,7 @@ function Fields<T extends PlanTable | PlanElement>({ piece, room, editable, onCh
           onCommit={(rotation_deg) => { const p = { ...piece, rotation_deg }; if (fitsRoom(room, p)) onChange(keepInside(room, p)); }} />}
       </div>
       {editable && (
-        <button type="button" onClick={onRemove} className="mt-3 inline-flex items-center gap-1 font-semibold text-error hover:underline">
+        <button type="button" onClick={onRemove} className="mt-3 inline-flex items-center gap-1 font-medium text-error hover:underline">
           <span className="material-symbols-outlined text-lg" aria-hidden>delete</span>{removeLabel}
         </button>
       )}

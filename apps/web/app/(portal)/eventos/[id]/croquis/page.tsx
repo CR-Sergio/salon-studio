@@ -30,7 +30,7 @@ const ELEMENTS: { kind: ElementKind; icon: string }[] = [
 ];
 const [MAX_TABLES, MAX_ELEMENTS] = [300, 30]; // los topes de LayoutIn
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
-const TOOL = "inline-flex min-h-touch items-center gap-2 rounded-control border border-outline bg-surface px-3 font-semibold text-on-surface hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-40";
+const TOOL = "inline-flex min-h-touch items-center gap-2 rounded-full border border-outline bg-surface px-3.5 font-medium text-on-surface hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-40";
 
 const warningText = (w: Warning) =>
   w.kind === "AISLE" ? `Pasillo de meseros estrecho (${w.aisle_m.toFixed(2)} m, mínimo 1.20 m) entre las mesas ${w.tables[0]} y ${w.tables[1]}`
@@ -191,7 +191,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
       </nav>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-4xl text-on-surface">Croquis de mesas</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Croquis de mesas</h1>
           <p className="mt-1 text-on-surface-variant">
             {layout.room.name}{room ? ` · ${room.length_m} × ${room.width_m} m · cuadrícula de 1 m` : ""} · {shortDate(event.event_date)}
           </p>
@@ -208,7 +208,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
           <h2 className="mt-2 text-card text-on-surface">Faltan las medidas del recinto</h2>
           <p className="mt-1 text-on-surface-variant">El croquis se dibuja a escala: necesita el largo y el ancho de {layout.room.name}.</p>
           {role !== "ADMIN" ? <p className="mt-3 text-on-surface">{role === "HOST" ? "Pídele al salón que las capture." : "Pídele a un administrador que las capture en Recintos."}</p>
-            : <Link href="/recintos" className="mt-4 inline-flex min-h-touch items-center rounded-control bg-navy px-4 font-semibold text-white">Capturar en Recintos</Link>}
+            : <Link href="/recintos" className="mt-4 inline-flex min-h-touch items-center rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink">Capturar en Recintos</Link>}
         </section>
       ) : (
         <>
@@ -239,9 +239,9 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
           </p>
 
           {pending.length > 0 && (
-            <div role="note" className="flex flex-wrap items-center gap-3 rounded-card border border-ambar/30 bg-ambar-bg p-4 text-ambar">
+            <div role="note" className="flex flex-wrap items-center gap-3 rounded-card bg-ambar-bg p-4 text-ambar">
               <p className="min-w-0 flex-1">{pending.length === 1 ? "Una mesa de tu lista todavía no está en el plano" : `${pending.length} mesas de tu lista todavía no están en el plano`}: {pending.map((p) => p.number).join(", ")}.</p>
-              {editable && <button type="button" onClick={placePending} className="min-h-touch rounded-control bg-navy px-4 font-semibold text-white">{pending.length === 1 ? "Colocarla" : "Colocarlas"}</button>}
+              {editable && <button type="button" onClick={placePending} className="min-h-touch rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink">{pending.length === 1 ? "Colocarla" : "Colocarlas"}</button>}
             </div>
           )}
           {alerts.length > 0 && <Alerts alerts={alerts} onShow={show} />}
@@ -292,15 +292,15 @@ function Alerts({ alerts, onShow }: { alerts: Warning[]; onShow: (w: Warning) =>
   const row = (w: Warning) => (
     <span className="flex flex-wrap items-center gap-x-3">
       <span className="min-w-0">{warningText(w)}.</span>
-      <button type="button" onClick={() => onShow(w)} aria-label={`Ajustar: ${warningText(w)}`} className="font-semibold underline">Ajustar</button>
+      <button type="button" onClick={() => onShow(w)} aria-label={`Ajustar: ${warningText(w)}`} className="font-medium underline">Ajustar</button>
     </span>
   );
   return (
-    <div role="note" data-testid="b02-alerta" className="rounded-card border border-error/40 bg-error-bg p-4 text-error">
+    <div role="note" data-testid="b02-alerta" className="rounded-card bg-error-bg p-4 text-error">
       <div className="flex items-start gap-2"><span className="material-symbols-outlined" aria-hidden>warning</span><div className="min-w-0"><strong>Alerta de servicio</strong>{row(first)}</div></div>
       {more.length > 0 && (
         <details className="mt-2 pl-8">
-          <summary className="cursor-pointer font-semibold">{plural(more.length, "aviso más", "avisos más")}</summary>
+          <summary className="cursor-pointer font-medium">{plural(more.length, "aviso más", "avisos más")}</summary>
           <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">{more.map((w) => <li key={warningText(w)}>{row(w)}</li>)}</ul>
         </details>
       )}

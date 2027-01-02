@@ -27,7 +27,7 @@ export function EventSurveyCard({ eventId, refreshKey }: { eventId: string; refr
   return (
     <section aria-labelledby="encuesta-title" className="rounded-card border border-outline bg-surface p-6 shadow-card">
       <h2 id="encuesta-title" className="flex items-center gap-2 text-card text-on-surface">
-        <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-gold" aria-hidden>sms</span>Encuesta de Satisfacción
+        Encuesta de Satisfacción
       </h2>
       {error && <p role="alert" className="mt-3 text-error">No se pudo cargar la encuesta.</p>}
       {s && (
@@ -43,14 +43,14 @@ export function EventSurveyCard({ eventId, refreshKey }: { eventId: string; refr
                 {(Object.keys(QUESTIONS) as SurveyQuestion[]).map((q) => (
                   <div key={q} className="rounded-control bg-surface-low p-3">
                     <dt className="text-label text-on-surface-variant">{QUESTIONS[q]}</dt>
-                    <dd className="text-2xl font-bold">{s.averages[q] ?? "—"}</dd>
+                    <dd className="text-2xl font-semibold">{s.averages[q] ?? "—"}</dd>
                   </div>
                 ))}
               </dl>
               <ul aria-label="Respuestas de la encuesta" className="max-h-96 divide-y divide-outline/60 overflow-y-auto">
                 {s.responses.map((r, i) => (
                   <li key={i} className="py-3">
-                    <p className="font-semibold">{r.is_host ? "Anfitrión" : r.recipient}</p>
+                    <p className="font-medium">{r.is_host ? "Anfitrión" : r.recipient}</p>
                     <p className="text-on-surface-variant">
                       {(Object.keys(QUESTIONS) as SurveyQuestion[]).filter((q) => r[q]).map((q) => `${QUESTIONS[q]} ${r[q]}`).join(" · ") || "Sin calificaciones"}
                     </p>

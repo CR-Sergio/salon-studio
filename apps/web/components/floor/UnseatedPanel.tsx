@@ -47,7 +47,7 @@ export function UnseatedPanel({ loaded, empty, guests, menu, table, free, editab
         {guests.length > 0 && groups.length === 0 && <p className="text-on-surface-variant">Nadie sin mesa coincide con la búsqueda.</p>}
         {groups.map(([name, rows]) => (
           <details key={name} open className="rounded-control border border-outline">
-            <summary className="cursor-pointer bg-surface-low px-3 py-2 font-semibold text-on-surface">
+            <summary className="cursor-pointer bg-surface-low px-3 py-2 font-medium text-on-surface">
               {name} <span className="float-right font-normal text-on-surface-variant">{plural(people(rows), "persona", "personas")}</span>
             </summary>
             <ul className="divide-y divide-outline/60">
@@ -70,7 +70,7 @@ export function UnseatedPanel({ loaded, empty, guests, menu, table, free, editab
       {editable && (
         <div className="border-t border-outline p-4">
           <button type="button" disabled={busy || !canAuto || guests.length === 0} onClick={onAuto}
-            className="flex min-h-touch w-full items-center justify-center gap-2 rounded-control border border-outline px-3 font-semibold hover:bg-surface-low disabled:opacity-50">
+            className="flex min-h-touch w-full items-center justify-center gap-2 rounded-full border border-outline px-3 font-medium hover:bg-surface-low disabled:opacity-50">
             <span className="material-symbols-outlined" aria-hidden>auto_awesome</span>Asignar automáticamente por grupo
           </button>
           <p className="mt-2 text-center text-label font-normal text-on-surface-variant">Respeta el grupo y el cupo de cada mesa. No mueve a quien ya tiene mesa ni usa la mesa de honor.</p>

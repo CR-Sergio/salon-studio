@@ -29,7 +29,7 @@ interface Props {
 // Konva pinta en un lienzo y no lee clases: los mismos tokens de globals.css, resueltos
 const TOKENS = {
   ink: "on-surface", muted: "on-surface-variant", outline: "outline", surface: "surface", low: "surface-low", high: "surface-high", accent: "gold-text",
-  error: "error", stage: "violeta", stageBg: "violeta-bg", dance: "rosa", danceBg: "rosa-bg",
+  error: "error", stage: "violeta", stageBg: "violeta-bg", dance: "rosa", danceBg: "rosa-bg", bar: "ambar", barBg: "ambar-bg", door: "success", doorBg: "success-bg",
 } as const;
 type Theme = Record<keyof typeof TOKENS, string> & { font: string };
 
@@ -113,14 +113,14 @@ export default function FloorPlan({ room, plan, zoom, selection, alerted, seated
   function element(t: Theme, p: PlanElement, i: number) {
     const selected = !!selection && "element" in selection && selection.element === i;
     const [lw, ww] = [p.length_m * px, p.width_m * px];
-    const [ink, fill] = p.kind === "STAGE" ? [t.stage, t.stageBg] : p.kind === "DANCE_FLOOR" ? [t.dance, t.danceBg] : [t.ink, t.low];
+    const [ink, fill] = p.kind === "STAGE" ? [t.stage, t.stageBg] : p.kind === "DANCE_FLOOR" ? [t.dance, t.danceBg] : p.kind === "BAR" ? [t.bar, t.barBg] : p.kind === "ENTRANCE" ? [t.door, t.doorBg] : [t.ink, t.low];
     const size = Math.min(16, Math.max(MIN_FONT, px * 0.55));
     const upright = p.rotation_deg > 90 && p.rotation_deg <= 270 ? 180 : 0; // el nombre nunca queda de cabeza
     return (
       <Group key={`e${i}`} {...drag({ element: i }, p)}>
         <Group rotation={p.rotation_deg}>
           <Rect x={-lw / 2} y={-ww / 2} width={lw} height={ww} cornerRadius={6} fill={fill}
-            stroke={selected ? t.accent : p.kind === "STAGE" || p.kind === "DANCE_FLOOR" ? fill : t.outline} strokeWidth={selected ? 3 : 1.5} />
+            stroke={selected ? t.accent : fill === t.low ? t.outline : fill} strokeWidth={selected ? 3 : 1.5} />
           <Group rotation={upright}>
             {label(t, ww > size * 3 ? -size : -size / 2, p.name, size, ink, true, lw)}
             {ww > size * 3 && label(t, size * 0.3, `${p.length_m} × ${p.width_m} m`, Math.max(MIN_FONT, size * 0.8), ink, false, lw)}
