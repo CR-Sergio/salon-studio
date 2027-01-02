@@ -144,13 +144,13 @@ export default function ClosurePage() {
       </nav>
       <header className="mt-3 border-b border-outline pb-5">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-display text-4xl text-on-surface">Cierre del evento</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Cierre del evento</h1>
           <span className={`rounded-full px-3 py-1 text-label ${EVENT_STATUS_CLS[event.status]}`} data-testid="a10-estado">{EVENT_STATUS_LABEL[event.status]}</span>
         </div>
         <p className="mt-1 text-on-surface-variant">Asistencia real, consumos extraordinarios y balance final del servicio.</p>
         <p className="mt-2 flex items-center gap-2 text-on-surface-variant">
           <span className="material-symbols-outlined text-base" aria-hidden>receipt_long</span>
-          <Link href={`/cotizador/${data.quotation_id}`} className="font-semibold text-on-surface hover:underline">{data.quote_number}</Link>
+          <Link href={`/cotizador/${data.quotation_id}`} className="font-medium text-on-surface hover:underline">{data.quote_number}</Link>
         </p>
       </header>
 
@@ -172,10 +172,10 @@ export default function ClosurePage() {
                 <Fact label={`Reembolso (${Number(data.cancellation.refund_percentage)} %)`} value={cents(data.cancellation.refund_amount)} />
                 <Fact label="Reembolsado" value={cents(data.refunded_total)} />
               </dl>
-              <p className="mt-4 break-words text-on-surface"><span className="font-semibold">Motivo:</span> {data.cancellation.reason}</p>
+              <p className="mt-4 break-words text-on-surface"><span className="font-medium">Motivo:</span> {data.cancellation.reason}</p>
               {data.cancellation.guest_notices && <GuestNotices n={data.cancellation.guest_notices} />}
               {Number(data.refunded_total) < Number(data.cancellation.refund_amount) && (
-                <Link href={`/cotizador/${data.quotation_id}`} className="mt-4 inline-block font-semibold text-gold-ink hover:underline">Registrar el reembolso en la cotización</Link>
+                <Link href={`/cotizador/${data.quotation_id}`} className="mt-4 inline-block font-medium text-gold-ink hover:underline">Registrar el reembolso en la cotización</Link>
               )}
             </section>
           )}
@@ -183,23 +183,22 @@ export default function ClosurePage() {
           {!data.cancellation && <section aria-labelledby="aforo-title" className={CARD}>
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline/60 pb-4">
               <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-gold" aria-hidden>groups</span>
                 <div>
                   <h2 id="aforo-title" className="text-card text-on-surface">Resumen del Evento &amp; Control de Aforo</h2>
                   <p className="text-on-surface-variant">{plural(data.confirmed_persons, "persona confirmada", "personas confirmadas")}</p>
                 </div>
               </div>
-              <p className="text-right font-semibold text-on-surface">{event.location}<br /><span className="font-normal text-on-surface-variant">{shortDate(event.event_date)}</span></p>
+              <p className="text-right font-medium text-on-surface">{event.location}<br /><span className="font-normal text-on-surface-variant">{shortDate(event.event_date)}</span></p>
             </div>
             <div className="mt-5 grid gap-4 sm:grid-cols-3">
               <Tile label="Contratados" value={data.contracted ?? "—"} unit="personas" hint="Aforo base garantizado" />
               <Tile label="Tolerancia pactada" value={data.threshold ?? "—"} unit="umbral máx." hint={`${data.tolerance_guests} sin costo extra`} />
-              <div className="rounded-card border border-outline bg-surface-low p-4">
+              <div className="rounded-control bg-surface-low p-4">
                 {canClose ? (
                   <label className="block">
-                    <span className="text-label uppercase text-on-surface-variant">Asistentes reales</span>
+                    <span className="text-label text-on-surface-variant">Asistentes reales</span>
                     <input type="number" min={0} max={100000} step={1} required value={attendance} onChange={(e) => { setTyped(e.target.value); setError(""); }}
-                      className={`${inputCls} mt-1 text-2xl font-bold`} />
+                      className={`${inputCls} mt-1 text-2xl font-semibold`} />
                     {previous && <span className="mt-1 block text-on-surface-variant">El cierre anterior decía {previous.attendance}.</span>}
                     <span className="mt-1 block text-on-surface-variant">
                       {data.entered_persons > 0 ? `La puerta registró ${data.entered_persons}: corrígelo si hace falta` : "Capturados a mano"}
@@ -207,8 +206,8 @@ export default function ClosurePage() {
                   </label>
                 ) : (
                   <>
-                    <p className="text-label uppercase text-on-surface-variant">Asistentes reales</p>
-                    <p className={`mt-1 text-2xl font-bold ${data.closure?.excess_guests ? "text-error" : "text-on-surface"}`}>{data.closure?.attendance ?? "—"}</p>
+                    <p className="text-label text-on-surface-variant">Asistentes reales</p>
+                    <p className={`mt-1 text-2xl font-semibold ${data.closure?.excess_guests ? "text-error" : "text-on-surface"}`}>{data.closure?.attendance ?? "—"}</p>
                     <p className="text-on-surface-variant">{data.closure ? "Capturados al cerrar" : "Se capturan al cerrar"}</p>
                     {data.closure && data.door_used && data.entered_persons !== data.closure.attendance && <p className="text-error">La puerta registró {data.entered_persons}</p>}
                   </>
@@ -216,7 +215,7 @@ export default function ClosurePage() {
               </div>
             </div>
             {!!result?.excess_guests && (
-              <div role="note" className="mt-4 flex flex-wrap items-center gap-3 rounded-card border border-error/40 bg-error-bg p-4 text-error">
+              <div role="note" className="mt-4 flex flex-wrap items-center gap-3 rounded-card bg-error-bg p-4 text-error">
                 <span className="material-symbols-outlined" aria-hidden>warning</span>
                 <p className="min-w-0 flex-1">
                   <strong>{result.excess_guests} {result.excess_guests === 1 ? "invitado" : "invitados"} sobre la tolerancia</strong><br />
@@ -232,8 +231,8 @@ export default function ClosurePage() {
 
         {!data.cancellation && <aside className="space-y-6" aria-label="Acciones y encuesta">
           <section aria-labelledby="acciones-title" className={CARD}>
-            <h2 id="acciones-title" className="flex items-center gap-2 text-card text-on-surface">
-              <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-gold" aria-hidden>payments</span>Acciones de cierre
+            <h2 id="acciones-title" className="text-card text-on-surface">
+              Acciones de cierre
             </h2>
             <dl className="mt-4 space-y-2">
               <Row label="Total contratado" value={cents(data.total)} />
@@ -246,7 +245,7 @@ export default function ClosurePage() {
             {event.status === "CONFIRMED" && (
               <div className="mt-5 space-y-3">
                 <button type="button" disabled={!preview || busy} onClick={close}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-control bg-navy font-semibold text-white hover:opacity-90 disabled:opacity-50">
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gold font-medium text-white hover:bg-gold-ink disabled:opacity-50">
                   <span className="material-symbols-outlined" aria-hidden>lock</span>Cerrar evento
                 </button>
                 <p className="text-label text-on-surface-variant">
@@ -254,7 +253,7 @@ export default function ClosurePage() {
                 </p>
                 {isAdmin && data.can_cancel && (
                   <button type="button" onClick={() => setCancelling(true)}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-control border border-error font-semibold text-error hover:bg-error-bg">
+                    className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-error font-medium text-error hover:bg-error-bg">
                     <span className="material-symbols-outlined" aria-hidden>event_busy</span>Cancelar evento
                   </button>
                 )}
@@ -263,7 +262,7 @@ export default function ClosurePage() {
             {data.closed_at && <p className="mt-4 rounded-control bg-success-bg p-3 text-success">Cerrado el {dateTime(data.closed_at)}{data.closed_by ? ` por ${data.closed_by}` : ""}.</p>}
             {isAdmin && data.closed_at && (
               <button type="button" disabled={busy} onClick={reopen}
-                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-control border border-outline bg-surface font-semibold text-on-surface hover:bg-surface-low disabled:opacity-50">
+                className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-outline bg-surface font-medium text-on-surface hover:bg-surface-low disabled:opacity-50">
                 <span className="material-symbols-outlined" aria-hidden>lock_open</span>Reabrir evento
               </button>
             )}
@@ -291,7 +290,7 @@ function GuestNotices({ n }: { n: NonNullable<NonNullable<EventClosure["cancella
   const lost = n.without_quota + n.failed;
   return (
     <p data-testid="a10-avisos" className={`mt-2 ${lost || !n.enabled ? "text-error" : "text-on-surface"}`}>
-      <span className="font-semibold">Aviso a invitados:</span> {n.sent} de {n.recipients} por WhatsApp.
+      <span className="font-medium">Aviso a invitados:</span> {n.sent} de {n.recipients} por WhatsApp.
       {n.without_quota > 0 && ` ${plural(n.without_quota, "no salió", "no salieron")} por el límite de mensajes del plan.`}
       {n.failed > 0 && ` ${plural(n.failed, "no salió", "no salieron")} porque WhatsApp no ${n.failed === 1 ? "lo" : "los"} aceptó.`}
       {!n.enabled && n.sent + lost < n.recipients && " El plan no incluye WhatsApp para invitados."}
@@ -302,9 +301,9 @@ function GuestNotices({ n }: { n: NonNullable<NonNullable<EventClosure["cancella
 
 function Tile({ label, value, unit, hint }: { label: string; value: number | string; unit: string; hint: string }) {
   return (
-    <div className="rounded-card border border-outline bg-surface-low p-4">
-      <p className="text-label uppercase text-on-surface-variant">{label}</p>
-      <p className="mt-1 text-on-surface-variant"><span className="text-2xl font-bold text-on-surface">{value}</span> {unit}</p>
+    <div className="rounded-control bg-surface-low p-4">
+      <p className="text-label text-on-surface-variant">{label}</p>
+      <p className="mt-1 text-on-surface-variant"><span className="text-2xl font-semibold text-on-surface">{value}</span> {unit}</p>
       <p className="text-on-surface-variant">{hint}</p>
     </div>
   );
@@ -312,16 +311,16 @@ function Tile({ label, value, unit, hint }: { label: string; value: number | str
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-control border border-outline p-3">
+    <div className="rounded-control bg-surface-low p-3">
       <dt className="text-label text-on-surface-variant">{label}</dt>
-      <dd className="font-semibold text-on-surface">{value}</dd>
+      <dd className="font-medium text-on-surface">{value}</dd>
     </div>
   );
 }
 
 function Row({ label, value, cls = "text-on-surface" }: { label: string; value: string; cls?: string }) {
   return (
-    <div className={`flex justify-between font-semibold ${cls}`}>
+    <div className={`flex justify-between font-medium ${cls}`}>
       <dt>{label}</dt>
       <dd>{value}</dd>
     </div>

@@ -96,7 +96,7 @@ export default function EventPanelPage() {
               <span className="material-symbols-outlined text-base" aria-hidden>apartment</span>
               {event.location} · {shortDate(event.event_date)}
             </p>
-            <h1 className="font-display text-3xl">{event.title}</h1>
+            <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px]">{event.title}</h1>
           </div>
           {open && <div className="flex items-center justify-between bg-surface px-6 py-4 text-on-surface">
             <div className="flex items-center gap-3">
@@ -116,33 +116,33 @@ export default function EventPanelPage() {
 
         <section aria-labelledby="rsvp-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="rsvp-title" className="flex items-center gap-2 text-card text-on-surface">
-              <span className="material-symbols-outlined text-gold" aria-hidden>group</span>Confirmaciones (RSVP)
+            <h2 id="rsvp-title" className="text-card text-on-surface">
+              Confirmaciones (RSVP)
             </h2>
             {event.max_capacity && <span className="whitespace-nowrap rounded-full bg-surface-low px-3 py-1 text-label text-on-surface-variant">Aforo: {event.max_capacity} pax</span>}
           </div>
           <div className="mt-4 grid grid-cols-3 gap-2 text-center sm:gap-3" aria-live="polite">
-            <div className="rounded-card border border-success/30 bg-success-bg px-1 py-3 text-success sm:px-3">
+            <div className="rounded-card bg-success-bg px-1 py-3 text-success sm:px-3">
               <p className="text-label">Confirmados</p>
               <p className="font-display text-3xl" data-testid="b01-confirmados">{people.confirmed}</p>
               <p className="text-label font-normal">de {event.max_capacity ?? people.total}</p>
             </div>
-            <div className="rounded-card border border-error/30 bg-error-bg px-1 py-3 text-error sm:px-3">
+            <div className="rounded-card bg-error-bg px-1 py-3 text-error sm:px-3">
               <p className="text-label">No asistirán</p>
               <p className="font-display text-3xl" data-testid="b01-declinados">{people.declined}</p>
               <p className="text-label font-normal">Bajas</p>
             </div>
-            <div className="rounded-card border border-ambar/30 bg-ambar-bg px-1 py-3 sm:px-3 text-ambar">
+            <div className="rounded-card bg-ambar-bg px-1 py-3 sm:px-3 text-ambar">
               <p className="text-label">Pendientes</p>
               <p className="font-display text-3xl" data-testid="b01-pendientes">{people.pending}</p>
               <p className="text-label font-normal">Sin respuesta</p>
             </div>
           </div>
 
-          <div className="mt-4 rounded-card bg-surface-low p-4">
-            <p className="flex justify-between text-label uppercase text-on-surface">
+          <div className="mt-5 border-t border-outline/60 pt-4">
+            <p className="flex justify-between text-label text-on-surface">
               <span>Elección de menú banquete</span>
-              <span className="normal-case text-on-surface-variant">{plural(chosen, "elección", "elecciones")}</span>
+              <span className="text-on-surface-variant">{plural(chosen, "elección", "elecciones")}</span>
             </p>
             <ul className="mt-3 space-y-3">
               {s.dishes.map((d, i) => (
@@ -163,40 +163,40 @@ export default function EventPanelPage() {
           </div>
 
           <dl className="mt-4 grid grid-cols-2 gap-3 text-on-surface">
-            <div className="rounded-control border border-outline p-3">
+            <div className="rounded-control bg-surface-low p-3">
               <dt className="text-label text-on-surface-variant">Invitaciones enviadas</dt>
-              <dd className="font-semibold">{s.invitations.sent} de {plural(s.invitations.rows, "fila", "filas")}</dd>
+              <dd className="font-medium">{s.invitations.sent} de {plural(s.invitations.rows, "fila", "filas")}</dd>
             </div>
-            <div className="rounded-control border border-outline p-3">
+            <div className="rounded-control bg-surface-low p-3">
               <dt className="text-label text-on-surface-variant">Personas sin mesa</dt>
-              <dd className="font-semibold">{people.without_table}</dd>
+              <dd className="font-medium">{people.without_table}</dd>
             </div>
-            <div className="rounded-control border border-outline p-3">
+            <div className="rounded-control bg-surface-low p-3">
               <dt className="text-label text-on-surface-variant">Filas con alergias</dt>
-              <dd className="font-semibold">{s.rows_with_allergies}</dd>
+              <dd className="font-medium">{s.rows_with_allergies}</dd>
             </div>
-            <div className="rounded-control border border-outline p-3">
+            <div className="rounded-control bg-surface-low p-3">
               <dt className="text-label text-on-surface-variant">Filas con silla para bebé</dt>
-              <dd className="font-semibold">{s.rows_with_high_chair}</dd>
+              <dd className="font-medium">{s.rows_with_high_chair}</dd>
             </div>
           </dl>
         </section>
 
         {open && hasModule("WHATSAPP_INVITADOS") && s.without_pass.length > 0 && (
-          <section aria-labelledby="sin-pase-title" className="rounded-card border border-error/30 bg-error-bg p-5 shadow-card">
+          <section aria-labelledby="sin-pase-title" className="rounded-card bg-error-bg p-5">
             <h2 id="sin-pase-title" className="text-card text-error">Sin pase enviado</h2>
-            <p className="text-on-surface-variant">Estas filas están confirmadas, pero su pase no salió por WhatsApp (sin teléfono o sin cupo del plan).</p>
+            <p className="text-on-surface/75">Estas filas están confirmadas, pero su pase no salió por WhatsApp (sin teléfono o sin cupo del plan).</p>
             <ul className="mt-3 divide-y divide-outline/60">
               {s.without_pass.map((g) => (
                 <li key={g.guest_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-on-surface" data-testid="b01-sin-pase">
                   <span>
-                    <span className="font-semibold">{g.first_name}</span>{" "}
-                    <span className="text-on-surface-variant">· {g.party_size} {g.party_size === 1 ? "pase" : "pases"}{g.has_phone ? "" : " · sin teléfono"}</span>
+                    <span className="font-medium">{g.first_name}</span>{" "}
+                    <span className="text-on-surface/75">· {g.party_size} {g.party_size === 1 ? "pase" : "pases"}{g.has_phone ? "" : " · sin teléfono"}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
                     <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
-                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low disabled:opacity-60">
+                      className="rounded-full border border-outline bg-surface px-3 py-1 font-medium text-on-surface hover:bg-surface-low disabled:opacity-60">
                       Reenviar pase
                     </button>
                   </span>
@@ -207,24 +207,24 @@ export default function EventPanelPage() {
         )}
 
         {open && hasModule("WHATSAPP_INVITADOS") && s.outdated_passes.length > 0 && (
-          <section aria-labelledby="mesa-vieja-title" className="rounded-card border border-ambar/30 bg-ambar-bg p-5 shadow-card">
+          <section aria-labelledby="mesa-vieja-title" className="rounded-card bg-ambar-bg p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="mesa-vieja-title" className="text-card text-gold-ink">Pases con datos anteriores</h2>
+              <h2 id="mesa-vieja-title" className="text-card text-ambar">Pases con datos anteriores</h2>
               {s.outdated_passes.length > 1 && (
-                <button type="button" disabled={resending} onClick={() => resendAll(s.outdated_passes)} className="rounded-control bg-navy px-3 py-1 font-semibold text-white disabled:opacity-60">
+                <button type="button" disabled={resending} onClick={() => resendAll(s.outdated_passes)} className="rounded-full bg-gold px-3 py-1 font-medium text-white disabled:opacity-60 hover:bg-gold-ink">
                   {resending ? "Reenviando…" : "Reenviar todos"}
                 </button>
               )}
             </div>
-            <p className="text-on-surface-variant">Estas filas cambiaron de mesa o de número de pases después de recibir su pase. El pase sigue sirviendo para entrar y la puerta ya ve lo nuevo: reenviarlo es opcional.</p>
+            <p className="text-on-surface/75">Estas filas cambiaron de mesa o de número de pases después de recibir su pase. El pase sigue sirviendo para entrar y la puerta ya ve lo nuevo: reenviarlo es opcional.</p>
             <ul className="mt-3 divide-y divide-outline/60">
               {s.outdated_passes.map((g) => (
                 <li key={g.guest_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-on-surface" data-testid="b01-mesa-anterior">
-                  <span><span className="font-semibold">{g.first_name}</span> <span className="text-on-surface-variant">· su pase dice {outdatedText(g)}</span></span>
+                  <span><span className="font-medium">{g.first_name}</span> <span className="text-on-surface/75">· su pase dice {outdatedText(g)}</span></span>
                   <span className="flex items-center gap-2">
                     {resent[g.guest_id] && <span role="status" className="text-label text-error">{resent[g.guest_id]}</span>}
                     <button type="button" disabled={resending || resent[g.guest_id] === SENDING} onClick={() => resend(g.guest_id)} aria-label={`Reenviar pase a ${g.first_name}`}
-                      className="rounded-control border border-outline bg-surface px-3 py-1 font-semibold text-on-surface hover:bg-surface-low disabled:opacity-60">
+                      className="rounded-full border border-outline bg-surface px-3 py-1 font-medium text-on-surface hover:bg-surface-low disabled:opacity-60">
                       Reenviar pase
                     </button>
                   </span>
@@ -235,14 +235,14 @@ export default function EventPanelPage() {
         )}
 
         {s.late_attempts.length > 0 && (
-          <section aria-labelledby="late-title" className="rounded-card border border-ambar/30 bg-ambar-bg p-5 shadow-card">
-            <h2 id="late-title" className="text-card text-gold-ink">Intentos después de la fecha límite</h2>
-            <p className="text-on-surface-variant">Estas filas quisieron responder tarde; su respuesta no cambió. El salón puede confirmarlas o declinarlas desde Invitados.</p>
+          <section aria-labelledby="late-title" className="rounded-card bg-ambar-bg p-5">
+            <h2 id="late-title" className="text-card text-ambar">Intentos después de la fecha límite</h2>
+            <p className="text-on-surface/75">Estas filas quisieron responder tarde; su respuesta no cambió. El salón puede confirmarlas o declinarlas desde Invitados.</p>
             <ul className="mt-3 divide-y divide-outline/60">
               {s.late_attempts.map((a) => (
                 <li key={a.guest_id} className="flex justify-between py-2 text-on-surface">
-                  <span className="font-semibold">{a.first_name}</span>
-                  <span className="text-on-surface-variant">{LATE_TAP_LABEL[a.tap]} · {dateTime(a.at)}</span>
+                  <span className="font-medium">{a.first_name}</span>
+                  <span className="text-on-surface/75">{LATE_TAP_LABEL[a.tap]} · {dateTime(a.at)}</span>
                 </li>
               ))}
             </ul>
@@ -250,28 +250,28 @@ export default function EventPanelPage() {
         )}
 
         <section aria-labelledby="gestion-title">
-          <h2 id="gestion-title" className="mb-2 text-label uppercase text-on-surface-variant">Gestión del evento</h2>
+          <h2 id="gestion-title" className="mb-2 text-label text-on-surface-variant">Gestión del evento</h2>
           <Link href={`/eventos/${id}/invitados`} className="flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
-            <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>badge</span>
+            <span className="material-symbols-outlined rounded-control bg-gold-soft/40 p-2 text-gold-ink dark:bg-gold-soft" aria-hidden>badge</span>
             <span>
-              <span className="block font-semibold text-on-surface">Invitados</span>
+              <span className="block font-medium text-on-surface">Invitados</span>
               <span className="text-on-surface-variant">Lista y código QR</span>
             </span>
           </Link>
           {hasModule("CROQUIS_2D") && (
             <Link href={`/eventos/${id}/croquis`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
-              <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>table_restaurant</span>
+              <span className="material-symbols-outlined rounded-control bg-gold-soft/40 p-2 text-gold-ink dark:bg-gold-soft" aria-hidden>table_restaurant</span>
               <span>
-                <span className="block font-semibold text-on-surface">Croquis de mesas</span>
+                <span className="block font-medium text-on-surface">Croquis de mesas</span>
                 <span className="text-on-surface-variant">Distribución a escala y quién se sienta en cada mesa</span>
               </span>
             </Link>
           )}
           {user.role !== "HOST" && (
             <Link href={`/eventos/${id}/cierre`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
-              <span className="material-symbols-outlined rounded-control bg-surface-low p-2 text-on-surface" aria-hidden>lock</span>
+              <span className="material-symbols-outlined rounded-control bg-gold-soft/40 p-2 text-gold-ink dark:bg-gold-soft" aria-hidden>lock</span>
               <span>
-                <span className="block font-semibold text-on-surface">Cierre del evento</span>
+                <span className="block font-medium text-on-surface">Cierre del evento</span>
                 <span className="text-on-surface-variant">Asistencia, consumos extra, encuesta y cancelación</span>
               </span>
             </Link>
@@ -289,8 +289,8 @@ function Arrivals({ arrivals, expected }: { arrivals: RsvpSummary["arrivals"]; e
   return (
     <section aria-labelledby="llegadas-title" className="rounded-card border border-outline bg-surface p-5 shadow-card">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="llegadas-title" className="flex items-center gap-2 text-card text-on-surface">
-          <span className="material-symbols-outlined text-gold" aria-hidden>how_to_reg</span>Llegadas
+        <h2 id="llegadas-title" className="text-card text-on-surface">
+          Llegadas
         </h2>
         <p className="text-on-surface-variant" aria-live="polite">
           <strong className="font-display text-2xl text-on-surface" data-testid="b01-llegadas">{arrivals.people}</strong> {arrivals.people === 1 ? "persona" : "personas"} · {plural(expected, "confirmada", "confirmadas")}
@@ -298,14 +298,14 @@ function Arrivals({ arrivals, expected }: { arrivals: RsvpSummary["arrivals"]; e
       </div>
       {arrivals.over_party.length > 0 && (
         <div role="note" className="mt-3 rounded-control bg-error-bg p-3 text-error">
-          <p className="font-semibold">Entraron más personas que pases</p>
+          <p className="font-medium">Entraron más personas que pases</p>
           <ul>{arrivals.over_party.map((a) => <li key={a.guest_id}>{a.first_name}: {a.people} de {plural(a.party_size, "pase", "pases")}</li>)}</ul>
         </div>
       )}
       <ul className="mt-3 divide-y divide-outline/60">
         {arrivals.latest.map((a) => (
           <li key={a.guest_id} className="flex justify-between gap-3 py-2 text-on-surface">
-            <span><span className="font-semibold">{a.first_name}</span> <span className="text-on-surface-variant">· {a.people} de {a.party_size}</span></span>
+            <span><span className="font-medium">{a.first_name}</span> <span className="text-on-surface-variant">· {a.people} de {a.party_size}</span></span>
             <span className="whitespace-nowrap text-on-surface-variant">{row(a)}</span>
           </li>
         ))}

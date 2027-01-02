@@ -137,7 +137,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
           </fieldset>
         )}
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
-        <button type="submit" disabled={busy} className="rounded-control bg-navy px-4 py-2 font-semibold text-white disabled:opacity-60">Guardar cambios</button>
+        <button type="submit" disabled={busy} className="rounded-full bg-gold px-4 py-2 font-medium text-white disabled:opacity-60 hover:bg-gold-ink">Guardar cambios</button>
 
         {form.entered > 0 ? (
           <p className="border-t border-outline pt-4 text-on-surface-variant">Ya entró al evento, así que su respuesta ya no se puede cambiar.</p>
@@ -145,7 +145,7 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
           <fieldset className="space-y-2 border-t border-outline pt-4">
             <legend className="text-label text-on-surface-variant">Respuesta registrada por el salón</legend>
             <p className="text-on-surface-variant">Para cuando el invitado no puede responder por WhatsApp (por ejemplo, después de la fecha límite).</p>
-            {unsaved && <p role="status" className="font-semibold text-on-surface">Primero guarda los cambios de arriba.</p>}
+            {unsaved && <p role="status" className="font-medium text-on-surface">Primero guarda los cambios de arriba.</p>}
             <div className="flex flex-wrap items-center gap-2">
               <label className="w-full space-y-1 sm:flex sm:items-center sm:gap-2 sm:space-y-0">
                 <span className="whitespace-nowrap text-label text-on-surface-variant">Platillo de la fila</span>
@@ -154,13 +154,13 @@ export function GuestEditDialog({ eventId, guest, menu, onClose, onSaved, onStal
                 </select>
               </label>
               <button type="button" disabled={busy || !dish || unsaved} onClick={() => rsvp("CONFIRM")}
-                className="rounded-control bg-success px-3 py-2 font-semibold text-white disabled:opacity-60">Confirmar asistencia</button>
+                className="rounded-full bg-success px-3 py-2 font-medium text-white disabled:opacity-60">Confirmar asistencia</button>
               <button type="button" disabled={busy || unsaved || form.rsvp_status === "DECLINED"}
                 onClick={async () => {
                   if (await confirm({ title: "Declinar la fila", message: `${form.first_name} quedará como "No asiste" y su pase dejará de servir.`, confirmLabel: "Declinar" }))
                     rsvp("DECLINE");
                 }}
-                className="rounded-control border border-error px-3 py-2 font-semibold text-error disabled:opacity-60">No asistirá</button>
+                className="rounded-full border border-error px-3 py-2 font-medium text-error disabled:opacity-60">No asistirá</button>
             </div>
           </fieldset>
         )}
