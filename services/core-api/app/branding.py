@@ -9,11 +9,12 @@ import io
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-DEFAULT_PALETTE = {"primary": "#7B5811", "soft": "#FDCD7C", "ink": "#78550E", "dark": "#121C2A"}  # IDENTIDAD_VISUAL.md
+DEFAULT_PALETTE = {"primary": "#2036C7", "soft": "#C6CEFF", "ink": "#1B2CA0", "dark": "#1E31B8"}  # IDENTIDAD_VISUAL.md
+PREVIOUS_PALETTE = {"primary": "#7B5811", "dark": "#121C2A"}  # de fábrica hasta el 01/01/2027
 WHITE = "#FFFFFF"
 AA = 4.5
 MENU = 9.0  # el menú también lleva texto blanco al 70 %: con 9:1 ese texto sigue en AA
-GREY = "#E8E8E5"  # surface-high, el fondo más oscuro donde se escribe con el color principal
+GREY = "#E8E8E5"
 VISIBLE = 1.4  # el color suave marca fechas y etapas sobre blanco: tiene que distinguirse
 LOGO_MAX_BYTES = 3 * 2**20
 LOGO_BOX = (480, 160)
@@ -50,6 +51,12 @@ def _shift(color: str, against: str, ratio: float, step: float) -> str:
 def _active(menu: str, button: str) -> str:
     """El fondo de la opción actual del menú lateral (bg-gold/25 sobre el color del menú)."""
     return "#" + "".join(f"{round(0.75 * m + 0.25 * b):02X}" for m, b in zip(_rgb(menu), _rgb(button)))
+
+
+def company_colors(primary: str | None, dark: str | None) -> tuple[str, str]:
+    """Los dos colores de una empresa. Quien guardó uno solo ya se veía con el otro de la paleta anterior, y lo conserva."""
+    factory = PREVIOUS_PALETTE if primary or dark else DEFAULT_PALETTE
+    return primary or factory["primary"], dark or factory["dark"]
 
 
 def palette(primary: str | None, dark: str | None) -> dict[str, str]:

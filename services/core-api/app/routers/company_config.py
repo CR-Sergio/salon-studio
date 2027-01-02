@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import clock, modules
-from app.branding import DEFAULT_PALETTE, LOGO_MAX_BYTES, LogoError, normalize_logo, palette
+from app.branding import LOGO_MAX_BYTES, LogoError, company_colors, normalize_logo, palette
 from app.company_templates import TEMPLATES
 from app.db import get_db
 from app.models import (BusinessRules, CatalogCategory, ChargeUnit, DecorationCatalog, EventType, LeadStage, Location, Module, Tenant,
@@ -311,11 +311,12 @@ def _config_out(db: Session, t: Tenant) -> ConfigOut:
     last = db.execute(select(TenantConfigChange, User.full_name).outerjoin(User, User.id == TenantConfigChange.user_id)
                       .where(TenantConfigChange.tenant_id == t.id).order_by(TenantConfigChange.created_at.desc()).limit(1)).first()
     brand = brand_of(t, s)
+    primary, dark = company_colors(s.primary_color, s.dark_color)
     return ConfigOut(
         tenant=_out(db, t),
         company={"name": t.name, "timezone": t.timezone, "contact_phone": s.contact_phone, "contact_email": s.contact_email, "website": s.website},
-        brand={"brand_name": brand.name, "tagline": brand.tagline, "primary_color": s.primary_color or DEFAULT_PALETTE["primary"],
-               "dark_color": s.dark_color or DEFAULT_PALETTE["dark"], "proposal_note": s.proposal_note, "palette": brand.palette, "logo_url": brand.logo_url},
+        brand={"brand_name": brand.name, "tagline": brand.tagline, "primary_color": primary,
+               "dark_color": dark, "proposal_note": s.proposal_note, "palette": brand.palette, "logo_url": brand.logo_url},
         crm={"event_types": event_types_of(s), "stage_labels": stage_labels_of(s)},
         rules=BusinessRulesOut.model_validate(rules), legal_holidays=LEGAL_HOLIDAYS, locations=locations, catalog=catalog, users=users,
         checklist=_checklist(db, t, s, locations, catalog, users),
@@ -426,7 +427,10 @@ def _save_company_and_brand(t: Tenant, s: TenantSettings, body: ConfigIn) -> Non
     for key in ("name", "timezone"):
         if key in company:
             setattr(t, key, company.pop(key))
-    for key, value in {**company, **(body.brand.changes() if body.brand else {})}.items():
+    brand = body.brand.changes() if body.brand else {}
+    if brand.keys() & {"primary_color", "dark_color"}:  # se guardan juntos: el que no se tocó es el que se veía en la pantalla
+        s.primary_color, s.dark_color = company_colors(s.primary_color, s.dark_color)
+    for key, value in {**company, **brand}.items():
         setattr(s, key, value if key == "tagline" else value or None)  # una frase vacía es «sin frase», no «la de fábrica»
 
 
