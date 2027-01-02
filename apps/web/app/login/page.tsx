@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { DemoSkipTotp } from "@/components/DemoSkipTotp";
 import { api, EXPIRED_KEY, session, type User } from "@/lib/api";
 
@@ -61,18 +62,19 @@ export default function LoginPage() {
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="hidden flex-col justify-between bg-navy p-12 lg:flex">
+      <section className="hidden flex-col justify-between bg-menu p-12 lg:flex">
         <Brand />
         <p className="max-w-md font-display text-4xl leading-tight text-white">
           Del primer mensaje al último invitado, todo en un mismo lugar.
         </p>
-        <p className="text-label uppercase tracking-widest text-white/75">Portal administrativo y de ventas</p>
+        <p className="text-label text-white/75">Portal administrativo y de ventas</p>
       </section>
 
-      <section className="flex items-center justify-center p-6">
+      <section className="relative flex items-center justify-center p-6">
+        <ThemeToggle className="absolute right-4 top-4 text-on-surface-variant hover:bg-surface-high" />
         <form onSubmit={onSubmit} className="w-full max-w-sm space-y-5 rounded-card border border-outline bg-surface p-8 shadow-card">
           <div className="lg:hidden">
-            <div className="inline-block rounded-card bg-navy p-3">
+            <div className="inline-block rounded-card bg-menu p-3">
               <Brand />
             </div>
           </div>
@@ -108,7 +110,7 @@ export default function LoginPage() {
           )}
           <button
             disabled={busy}
-            className="h-touch w-full rounded-control bg-gold font-semibold text-white shadow-card transition hover:bg-gold-ink disabled:opacity-60"
+            className="h-touch w-full rounded-full bg-gold font-semibold text-white transition hover:bg-gold-ink disabled:opacity-60"
           >
             {busy ? "Entrando…" : mfaToken ? "Verificar" : "Entrar"}
           </button>

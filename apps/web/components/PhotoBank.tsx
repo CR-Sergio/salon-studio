@@ -86,7 +86,7 @@ export function PhotoBank({ locationId }: { locationId: string }) {
 function StatusPill({ status }: { status: LocationPhoto["status"] }) {
   const s = {
     READY: { cls: "border-success/30 bg-success-bg text-success", dot: "bg-success", text: "Lista" },
-    PROCESSING: { cls: "border-sky-200 bg-sky-50 text-sky-800", dot: "animate-pulse bg-sky-600", text: "Procesando…" },
+    PROCESSING: { cls: "border-cian/30 bg-cian-bg text-cian", dot: "animate-pulse bg-cian", text: "Procesando…" },
     FAILED: { cls: "border-error/30 bg-error-bg text-error", dot: "bg-error", text: "Rehacer foto" },
   }[status];
   return (
@@ -134,7 +134,7 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
           )}
           {photo.status === "PROCESSING" && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-navy/40 p-4 text-center" role="status">
-              <span className="material-symbols-outlined mb-2 animate-spin text-[28px] text-gold-soft" aria-hidden>sync</span>
+              <span className="material-symbols-outlined mb-2 animate-spin text-[28px] text-white" aria-hidden>sync</span>
               <p className="text-label text-white">Calculando profundidad y segmentando…</p>
             </div>
           )}

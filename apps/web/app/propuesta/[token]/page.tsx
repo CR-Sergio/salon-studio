@@ -267,7 +267,7 @@ function Totals({ p, sum }: { p: Proposal; sum: number }) {
 }
 
 function Payments({ p }: { p: Proposal }) {
-  const colors = ["bg-gold", "bg-navy", "bg-gold-soft"];
+  const colors = ["bg-gold", "bg-gold/60", "bg-gold-soft"];
   return (
     <section className="rounded-card border border-outline bg-surface p-4 shadow-card">
       <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>timeline</span>Esquema de Pagos</h2>

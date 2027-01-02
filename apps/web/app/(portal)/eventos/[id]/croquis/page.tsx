@@ -239,7 +239,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
           </p>
 
           {pending.length > 0 && (
-            <div role="note" className="flex flex-wrap items-center gap-3 rounded-card border border-gold-soft bg-[#FFF8E6] p-4 text-gold-ink">
+            <div role="note" className="flex flex-wrap items-center gap-3 rounded-card border border-ambar/30 bg-ambar-bg p-4 text-ambar">
               <p className="min-w-0 flex-1">{pending.length === 1 ? "Una mesa de tu lista todavía no está en el plano" : `${pending.length} mesas de tu lista todavía no están en el plano`}: {pending.map((p) => p.number).join(", ")}.</p>
               {editable && <button type="button" onClick={placePending} className="min-h-touch rounded-control bg-navy px-4 font-semibold text-white">{pending.length === 1 ? "Colocarla" : "Colocarlas"}</button>}
             </div>

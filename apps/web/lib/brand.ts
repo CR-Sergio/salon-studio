@@ -1,4 +1,6 @@
 // Marca de cada empresa (DEC 23/12/2026): el core-api manda la paleta ya revisada para contraste AA.
+import { darkBrand } from "./brand-dark";
+
 export interface Palette { primary: string; soft: string; ink: string; dark: string }
 export interface Brand {
   name: string;
@@ -19,6 +21,8 @@ const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i +
 export function applyBrand(brand: Brand): () => void {
   const root = document.documentElement;
   for (const key of Object.keys(VARIABLE) as (keyof Palette)[]) root.style.setProperty(VARIABLE[key], channels(brand.palette[key]));
+  const dark = darkBrand(brand.palette);
+  for (const [name, color] of Object.entries(dark)) root.style.setProperty(`--d-${name}`, color.join(" "));
   // Next vuelve a poner el título de fábrica en cada navegación. Se compara con lo que el navegador dejó escrito, no con el
   // nombre: junta los espacios dobles, y con el nombre nunca serían iguales
   document.title = brand.name;
@@ -28,7 +32,7 @@ export function applyBrand(brand: Brand): () => void {
   return () => {
     watch.disconnect();
     document.title = FACTORY_TITLE;
-    Object.values(VARIABLE).forEach((name) => root.style.removeProperty(name));
+    [...Object.values(VARIABLE), ...Object.keys(dark).map((name) => `--d-${name}`)].forEach((name) => root.style.removeProperty(name));
   };
 }
 

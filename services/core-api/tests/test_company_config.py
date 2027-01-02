@@ -579,7 +579,7 @@ def test_los_espacios_de_mas_en_el_nombre_se_juntan(client, owner, company):
 
 
 def test_volver_a_los_colores_de_fabrica_da_la_paleta_de_fabrica_y_la_opcion_actual_del_menu_se_lee():
-    assert palette("#7b5811", "#121C2A") == DEFAULT_PALETTE
+    assert palette("#2036c7", "#1E31B8") == DEFAULT_PALETTE
     for primary, dark in (("#5651FD", "#092589"), ("#FFFF00", "#000000"), ("#FF66AA", "#00FF00"), ("#0A7D5A", "#1B0A33")):
         p = palette(primary, dark)
         active = "#" + "".join(f"{round(0.75 * int(p['dark'][i:i + 2], 16) + 0.25 * int(p['primary'][i:i + 2], 16)):02X}" for i in (1, 3, 5))
@@ -590,3 +590,19 @@ def test_volver_a_los_colores_de_fabrica_da_la_paleta_de_fabrica_y_la_opcion_act
 def test_una_empresa_no_nace_sin_un_nombre_que_se_vea(client, owner, name):
     r = client.post(f"{P}/tenants", headers=owner, json={"name": name, "admin": {"email": "x@empresa.example", "full_name": "X", "password": "segura1234"}})
     assert r.status_code == 422
+
+
+def test_guardar_un_solo_color_conserva_el_otro_que_se_veia(client, owner, company, db):
+    tid = company()
+    before = _config(client, owner, tid)["brand"]
+    assert before["palette"] == DEFAULT_PALETTE
+    saved = client.patch(f"{P}/tenants/{tid}/config", headers=owner, json={"brand": {"primary_color": "#0A7D5A"}}).json()["brand"]
+    assert (saved["primary_color"], saved["dark_color"]) == ("#0A7D5A", before["dark_color"])
+    assert saved["palette"]["dark"] == before["palette"]["dark"]
+
+    # guardada antes del 01/01/2027: solo el color principal, con el menú azul noche de fábrica de entonces
+    s = db.get(TenantSettings, uuid.UUID(tid))
+    s.dark_color = None
+    db.commit()
+    old = _config(client, owner, tid)["brand"]
+    assert old["dark_color"] == old["palette"]["dark"] == "#121C2A"

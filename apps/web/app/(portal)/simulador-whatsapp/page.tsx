@@ -130,7 +130,7 @@ export default function SimulatorPage() {
       </section>
 
       {/* Teléfono como en los mockups C01-C05 */}
-      <section aria-label="Teléfono simulado" className="flex h-[720px] w-full max-w-[400px] flex-col overflow-hidden rounded-[40px] border-8 border-navy bg-[#EFEAE2] shadow-card">
+      <section aria-label="Teléfono simulado" data-theme="light" className="flex h-[720px] w-full max-w-[400px] flex-col overflow-hidden rounded-[40px] border-8 border-navy bg-[#EFEAE2] text-on-surface shadow-card">
         <header className="flex items-center gap-3 bg-[#128C7E] px-4 pb-3 pt-5 text-white">
           <span className="material-symbols-outlined" aria-hidden>arrow_back</span>
           <span className="grid h-10 w-10 place-items-center rounded-full bg-navy font-display text-gold-soft">{initials}</span>
@@ -146,7 +146,7 @@ export default function SimulatorPage() {
         </div>
         <ol className="flex-1 space-y-3 overflow-y-auto px-3 py-4" aria-label="Conversación" aria-live="polite">
           <li className="mx-auto w-fit rounded-control bg-surface px-3 py-1 text-label text-on-surface-variant">HOY · {longDate().toUpperCase()}</li>
-          <li className="rounded-card border border-gold-soft bg-[#FFF8E6] p-3 text-center text-label text-on-surface-variant">
+          <li className="rounded-card border border-ambar/30 bg-ambar-bg p-3 text-center text-label text-on-surface-variant">
             <span className="material-symbols-outlined text-base text-gold" aria-hidden>lock</span> Cuenta comercial de <strong className="text-gold-ink">{salon}</strong>, sincronizada con Salón Studio.
           </li>
           {conv.messages.map((m) =>

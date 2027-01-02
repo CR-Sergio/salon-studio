@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.branding import palette
+from app.branding import company_colors, palette
 from app.models import EventType, LeadStage, Tenant, TenantSettings
 
 EVENT_TYPE = {"BODA": "Boda", "XV_ANOS": "XV Años", "CORPORATIVO": "Corporativo", "ANIVERSARIO": "Aniversario", "OTRO": "Otro"}
@@ -41,7 +41,7 @@ def public_name(tenant: Tenant, s: TenantSettings) -> str:
 def brand_of(tenant: Tenant, s: TenantSettings) -> Brand:
     name, _, tagline = (part.strip() for part in tenant.name.partition("·"))
     return Brand(
-        name=s.brand_name or name or tenant.name, tagline=(tagline if s.tagline is None else s.tagline) or None, palette=palette(s.primary_color, s.dark_color),
+        name=s.brand_name or name or tenant.name, tagline=(tagline if s.tagline is None else s.tagline) or None, palette=palette(*company_colors(s.primary_color, s.dark_color)),
         logo_url=f"/api/v1/public/brand/{tenant.id}/{s.logo_version}" if s.logo_version else None,
         contact_phone=s.contact_phone, contact_email=s.contact_email, website=s.website, proposal_note=s.proposal_note)
 

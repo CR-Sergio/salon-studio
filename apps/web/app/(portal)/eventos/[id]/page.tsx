@@ -12,7 +12,7 @@ import { plural, dateTime, shortDate, time } from "@/lib/format";
 // B01 · Panel del anfitrión (Op §3.3; SPRINT11_DISENO §6.5). Cuenta PERSONAS (suma de pases, Q5). "Sin recargar" con una
 // consulta cada 5 s (atajo del diseño; con muchos anfitriones a la vez, pasar a SSE).
 const POLL_MS = 5000;
-const BAR = ["bg-navy", "bg-gold", "bg-success", "bg-gold-soft", "bg-on-surface-variant"];
+const BAR = ["bg-gold", "bg-violeta", "bg-success", "bg-gold-soft", "bg-on-surface-variant"];
 
 const SENDING = "Enviando…";
 // Motivos por los que tampoco saldrían los demás pases
@@ -85,7 +85,7 @@ export default function EventPanelPage() {
       <div className="mx-auto max-w-2xl space-y-5">
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">No se pudo actualizar el panel: los números pueden estar atrasados. Se vuelve a intentar solo.</p>}
         <EventFinished event={event} />
-        <section className="overflow-hidden rounded-card bg-navy text-white shadow-card">
+        <section className="overflow-hidden rounded-card bg-menu text-white shadow-card">
           <div className="px-6 pb-5 pt-6">
             {open && (
               <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
@@ -132,7 +132,7 @@ export default function EventPanelPage() {
               <p className="font-display text-3xl" data-testid="b01-declinados">{people.declined}</p>
               <p className="text-label font-normal">Bajas</p>
             </div>
-            <div className="rounded-card border border-gold-soft bg-[#FFF8E6] px-1 py-3 sm:px-3 text-gold-ink">
+            <div className="rounded-card border border-ambar/30 bg-ambar-bg px-1 py-3 sm:px-3 text-ambar">
               <p className="text-label">Pendientes</p>
               <p className="font-display text-3xl" data-testid="b01-pendientes">{people.pending}</p>
               <p className="text-label font-normal">Sin respuesta</p>
@@ -207,7 +207,7 @@ export default function EventPanelPage() {
         )}
 
         {open && hasModule("WHATSAPP_INVITADOS") && s.outdated_passes.length > 0 && (
-          <section aria-labelledby="mesa-vieja-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">
+          <section aria-labelledby="mesa-vieja-title" className="rounded-card border border-ambar/30 bg-ambar-bg p-5 shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="mesa-vieja-title" className="text-card text-gold-ink">Pases con datos anteriores</h2>
               {s.outdated_passes.length > 1 && (
@@ -235,7 +235,7 @@ export default function EventPanelPage() {
         )}
 
         {s.late_attempts.length > 0 && (
-          <section aria-labelledby="late-title" className="rounded-card border border-gold-soft bg-[#FFF8E6] p-5 shadow-card">
+          <section aria-labelledby="late-title" className="rounded-card border border-ambar/30 bg-ambar-bg p-5 shadow-card">
             <h2 id="late-title" className="text-card text-gold-ink">Intentos después de la fecha límite</h2>
             <p className="text-on-surface-variant">Estas filas quisieron responder tarde; su respuesta no cambió. El salón puede confirmarlas o declinarlas desde Invitados.</p>
             <ul className="mt-3 divide-y divide-outline/60">

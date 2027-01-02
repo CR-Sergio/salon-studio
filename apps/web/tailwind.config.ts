@@ -1,34 +1,49 @@
 import type { Config } from "tailwindcss";
 
-// Tokens oficiales de docs/IDENTIDAD_VISUAL.md (mandan sobre las paletas de cada HTML de Stitch)
+// Tokens de docs/IDENTIDAD_VISUAL.md
+const token = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+const tone = (name: string) => ({ DEFAULT: token(name), bg: token(`${name}-bg`) });
+const brandText = { navy: token("navy-text"), gold: { DEFAULT: token("gold-text"), soft: token("gold-soft-line"), ink: token("gold-ink-text") } };
+
 export default {
-  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
-  // navy y gold salen de variables CSS: cada empresa trae su paleta (lib/brand.ts); los valores iniciales están en globals.css
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.ts"],
+  darkMode: ["selector", '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        background: "#F9F9F6",
-        surface: { DEFAULT: "#FFFFFF", low: "#F4F4F1", high: "#E8E8E5" },
-        "on-surface": { DEFAULT: "#1A1C1B", variant: "#44474C" },
-        outline: "#C5C6CC",
-        navy: "rgb(var(--c-navy) / <alpha-value>)",
-        gold: { DEFAULT: "rgb(var(--c-gold) / <alpha-value>)", soft: "rgb(var(--c-gold-soft) / <alpha-value>)", ink: "rgb(var(--c-gold-ink) / <alpha-value>)" },
-        success: { DEFAULT: "#1E7A4C", bg: "#E3F4EA" },
-        error: { DEFAULT: "#BA1A1A", bg: "#FFDAD6" },
+        background: token("background"),
+        surface: { DEFAULT: token("surface"), low: token("surface-low"), high: token("surface-high") },
+        "on-surface": { DEFAULT: token("on-surface"), variant: token("on-surface-variant") },
+        outline: token("outline"),
+        menu: token("menu"),
+        navy: token("navy-fill"),
+        gold: { DEFAULT: token("gold-fill"), soft: token("gold-soft-fill"), ink: token("gold-ink-fill") },
+        success: tone("success"),
+        error: tone("error"),
+        rosa: tone("rosa"),
+        violeta: tone("violeta"),
+        cian: tone("cian"),
+        ambar: tone("ambar"),
         whatsapp: "#25D366",
+        "on-whatsapp": "#0B2A17",
         reception: { bg: "#0E1420", valid: "#1F8A4C", invalid: "#B3261E" },
       },
+      textColor: { ...brandText, gold: { ...brandText.gold, soft: token("gold-soft") } }, // gold-soft como letra va solo sobre el menú o donde siempre es claro
+      borderColor: brandText,
+      ringColor: brandText,
+      accentColor: brandText,
+      backgroundColor: { success: { DEFAULT: token("success-fill"), bg: token("success-bg") }, error: { DEFAULT: token("error-fill"), bg: token("error-bg") } },
       fontFamily: {
-        display: ["var(--font-playfair)", "serif"], // títulos de página y cifras grandes
-        sans: ["var(--font-jakarta)", "system-ui", "sans-serif"],
+        display: ["var(--font-hanken)", "system-ui", "sans-serif"],
+        sans: ["var(--font-hanken)", "system-ui", "sans-serif"],
       },
       fontSize: {
-        label: ["12px", { lineHeight: "16px", letterSpacing: "0.02em", fontWeight: "600" }],
-        body: ["14px", { lineHeight: "22px" }],
-        card: ["16px", { lineHeight: "24px", fontWeight: "600" }],
+        label: ["13px", { lineHeight: "17px", fontWeight: "500" }],
+        body: ["15px", { lineHeight: "22px" }],
+        card: ["17px", { lineHeight: "24px", fontWeight: "600" }],
       },
-      borderRadius: { card: "12px", control: "8px" },
-      boxShadow: { card: "0 1px 3px rgba(0,0,0,0.05)" },
+      borderRadius: { card: "18px", control: "12px" },
+      boxShadow: { card: "0 1px 2px rgb(17 20 43 / 0.04)" },
       width: { sidebar: "260px" },
       spacing: { sidebar: "260px", touch: "44px" },
     },

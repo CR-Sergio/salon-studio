@@ -252,7 +252,7 @@ export default function GuestsPage() {
           <h2 id="estatus-title" className="text-card text-on-surface">Estatus general de confirmación</h2>
           <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             {([["Total invitados", people(), "bg-surface-low text-on-surface"], ["Confirmados", people("CONFIRMED"), "bg-success-bg text-success"],
-              ["Pendientes", people("PENDING"), "bg-[#FFF8E6] text-gold-ink"], ["No asistirán", people("DECLINED"), "bg-surface-low text-on-surface-variant"]] as const)
+              ["Pendientes", people("PENDING"), "bg-ambar-bg text-ambar"], ["No asistirán", people("DECLINED"), "bg-surface-low text-on-surface-variant"]] as const)
               .map(([label, n, cls]) => (
                 <div key={label} className={`rounded-card p-3 ${cls}`}>
                   <p className="text-label">{label}</p>

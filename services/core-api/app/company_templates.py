@@ -19,7 +19,7 @@ BASE_CATALOG = [
 TEMPLATES = {
     "BODAS_GALAS": {
         "name": "Salón de bodas y galas", "description": "Bodas, XV años y aniversarios con banquete propio.", "icon": "favorite",
-        "brand": {"primary_color": "#7B5811", "dark_color": "#121C2A"},
+        "brand": {"primary_color": "#2036C7", "dark_color": "#1E31B8"},
         "modules": [M.AMBIENTACION_IA, M.WHATSAPP_COMERCIAL, M.WHATSAPP_INVITADOS, M.CROQUIS_2D, M.CHECKIN_QR],
         "event_types": {},
         "stage_labels": {},

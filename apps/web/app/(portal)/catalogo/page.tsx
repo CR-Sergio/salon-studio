@@ -352,7 +352,7 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
   );
 
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="item-title" className="w-[calc(100%-2rem)] max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-navy/50">
+    <dialog ref={ref} onClose={onClose} aria-labelledby="item-title" className="w-[calc(100%-2rem)] max-w-xl rounded-card border border-outline bg-surface p-0 shadow-card backdrop:bg-black/50">
       {confirmDialog}
       {item && (
         <form key={existing?.id ?? "new"} onSubmit={onSubmit} className="space-y-5 p-6">

@@ -1,8 +1,8 @@
 # Calendario (A04)
 
 "Disponibilidad de salones" muestra un mes, recinto por recinto. En cada día puede haber tres cosas:
-- un evento confirmado: chip navy con el título;
-- un apartado de 48 h vigente: chip dorado con el nombre del lead;
+- un evento confirmado: chip azul con el título;
+- un apartado de 48 h vigente: chip azul claro con el nombre del lead;
 - una cita con recinto: `Cita HH:MM`.
 
 Pueden usarlo ADMIN y SALES.
