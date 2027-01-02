@@ -7,6 +7,7 @@ Es el inicio del portal. Tiene un saludo según la hora ("Buenos días/Buenas ta
 - `dash-kpi` los 4 KPI como `section` con su título. "Ver desglose →" lleva a `/crm` o a `/cotizador`.
 - `dash-mes` el grupo "Mes", con "Mes anterior" y "Mes siguiente", cambia Eventos del mes y los anticipos del mes.
 - `dash-listas` "Próximos eventos" (máximo 8, con anticipo cubierto) y "Pagos vencidos o próximos" (los que vencen en 7 días o menos).
+- `dash-modo` el botón "Modo oscuro" de la barra superior (está en todo el portal) cambia el modo y se conserva al recargar.
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,7 @@ Preconditions: `cs login mariana`.
   1. `cs select --label "Recinto activo" --value "Jardín Principal"` y `cs snapshot --within "Leads activos"` → el número de leads con ese recinto preferido; el subtítulo dice "Resumen comercial y de eventos de Jardín Principal.".
   2. `JID=$(cs api-get /locations --expr "d => d.find(l => l.name === 'Jardín Principal').id")` y `cs api-get "/dashboard/summary?location_id=$JID" --expr "d => d.leads_active"` → el mismo número.
   3. Al terminar, `cs select --label "Recinto activo" --value "Todos los recintos"`.
+- **Modo.** `cs click --role button --name "Modo oscuro"` y `cs snapshot` → el botón sale `[pressed]`. Repite `cs goto /dashboard`: sigue `[pressed]`. Otro clic regresa al claro.
 - **Lado del dato.** `cs api-get "/dashboard/summary?month=AAAA-MM" --expr "d => ({tipos: d.events_month_by_type, pagos: d.upcoming_events.map(e => e.payment_status)})"`.
 
 ## Gotchas

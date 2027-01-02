@@ -677,3 +677,17 @@ Los issues #99 a #138, y lo que encontraron después los revisores. Cada rengló
 - **iPad con cuenta de Ventas o Gerencia (#129):** al cambiar la contraseña de esa cuenta, el iPad sin red sigue abriendo la puerta con la lista que ya tenía. Con la de un trabajador sí se borra. Recomendación: usar cuentas de trabajador en la puerta.
 - **Quien declinó**, ¿debe salir en el filtro «Sin confirmar» de la app de recepción?
 - **Código de respaldo (#112):** se gasta al generar el QR nuevo, no al confirmarlo. ¿Lo dejamos así?
+
+## Rediseño del frontend (01/01/2027) · pedido y aprobado por MrM, ✅ propuesta aprobada
+No cambia flujos, datos, endpoints ni textos: cambia cómo se ve. Extiende la decisión del 04/11/2026 sobre los mockups, que siguen siendo la base de la distribución y del contenido.
+
+| Tema | Cómo queda |
+|---|---|
+| Estilo | Minimal, elegante y suave, con color: menú azul y un color por tipo de evento y por indicador. Tokens en `docs/IDENTIDAD_VISUAL.md` |
+| Distribución | La original de la app en todas las pantallas |
+| Modo oscuro | En todo el portal y en `/plataforma`. Sigue al dispositivo hasta que la persona elige con el botón de la barra superior |
+| Propuesta del cliente (B04) | Tendrá su propio diseño, llamado "Velada" en los prototipos: la foto del salón a pantalla completa. Mientras entra, sigue en claro |
+| Entrega | Por partes, cada una en su PR. Primero colores, letra, menú, barra superior y dashboard |
+| Paleta de fábrica | Principal `#2036C7` y oscuro `#1E31B8`. También la toman el PDF, el pase y las empresas sin marca propia |
+| Empresas con marca guardada | Conservan sus colores, también las que guardaron el dorado anterior. Si guardaron uno solo de los dos, el otro sigue siendo el de la paleta anterior. No hay migración; se cambian en la configuración de cada empresa |
+| App de recepción y pantalla de entrada de la demo | Conservan los colores anteriores; van en una parte posterior |
