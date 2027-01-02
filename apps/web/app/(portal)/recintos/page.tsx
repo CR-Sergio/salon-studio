@@ -19,7 +19,7 @@ export default function LocationsPage() {
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div>
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Recintos y zonas</h1>
+          <h1 className="page-title text-on-surface">Recintos y zonas</h1>
           <p className="mt-1 max-w-2xl text-on-surface-variant">
             Salones y jardines administrados, con las fotos base de cada zona para la ambientación con IA.
           </p>
@@ -47,7 +47,7 @@ export default function LocationsPage() {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
           {locations.map((loc) => (
             <article key={loc.id} className="flex flex-col rounded-card border border-outline bg-surface p-5 shadow-card">
-              <div className="mb-4 flex h-32 items-center justify-center rounded-control bg-gold-soft/40 text-gold-ink dark:bg-gold-soft" aria-hidden>
+              <div className="mb-4 flex h-32 items-center justify-center rounded-control bg-gold-tint text-gold-ink" aria-hidden>
                 <span className="material-symbols-outlined text-5xl">apartment</span>
               </div>
               <h3 className="text-card text-on-surface">{loc.name}</h3>

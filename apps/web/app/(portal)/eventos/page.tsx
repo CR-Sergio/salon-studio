@@ -19,7 +19,7 @@ export default function EventsPage() {
 
   return (
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
-      <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Eventos</h1>
+      <h1 className="page-title text-on-surface">Eventos</h1>
       <p className="mt-1 text-on-surface-variant">Eventos con anticipo, también los cerrados y cancelados: lista de invitados, invitaciones por WhatsApp y confirmaciones.</p>
       {error && <p role="alert" className="mt-4 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       {events === null && !error && <p className="mt-6 text-on-surface-variant">Cargando…</p>}

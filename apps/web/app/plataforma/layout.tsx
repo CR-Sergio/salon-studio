@@ -46,7 +46,7 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
             const active = n.href === "/plataforma" ? pathname === n.href || pathname.startsWith("/plataforma/empresas") : pathname.startsWith(n.href);
             return (
               <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
-                className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-control px-3 font-medium ${active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
+                className={`flex h-10 items-center gap-2 whitespace-nowrap rounded-full px-3.5 font-medium ${active ? "bg-white/15 text-white" : "text-white/75 hover:bg-white/10 hover:text-white"}`}>
                 <span className="material-symbols-outlined hidden text-xl sm:inline" aria-hidden>{n.icon}</span>
                 {n.label}
               </Link>
@@ -57,11 +57,11 @@ export default function PlatformLayout({ children }: { children: React.ReactNode
           <ThemeToggle className="hover:bg-white/10" />
           <span className="hidden sm:inline">{user.full_name}</span>
           {user.totp_enabled && (
-            <button type="button" onClick={() => setChangingTotp(true)} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+            <button type="button" onClick={() => setChangingTotp(true)} className="rounded-full px-3 py-1.5 hover:bg-white/10">
               Cambiar verificación
             </button>
           )}
-          <button type="button" data-leave onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-control px-3 py-1.5 hover:bg-white/10">
+          <button type="button" data-leave onClick={async () => { await session.logout(); router.replace("/login"); }} className="rounded-full px-3 py-1.5 hover:bg-white/10">
             Salir
           </button>
         </div>

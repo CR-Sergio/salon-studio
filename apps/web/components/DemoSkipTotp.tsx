@@ -27,7 +27,7 @@ export function DemoSkipTotp({ mfaToken = null, onDone }: { mfaToken?: string | 
   return (
     <>
       <button type="button" onClick={skip} disabled={busy}
-        className="h-touch w-full rounded-control border border-outline px-5 font-semibold text-on-surface-variant hover:bg-surface-low disabled:opacity-60">
+        className="h-touch w-full rounded-full border border-outline px-5 font-medium text-on-surface-variant hover:bg-surface-low disabled:opacity-60">
         Saltar este paso (solo en la demo)
       </button>
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}

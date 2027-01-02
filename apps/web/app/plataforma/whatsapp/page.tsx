@@ -72,14 +72,14 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
     <article ref={card} tabIndex={-1} className={`scroll-mt-4 space-y-3 rounded-card border bg-surface p-5 shadow-card ${focused ? "border-gold ring-2 ring-gold/60" : "border-outline"}`} aria-label={`WhatsApp de ${tenant.name}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-card text-on-surface">{tenant.name}</h2>
-        <button type="button" onClick={() => setEditing(!editing)} className="whitespace-nowrap rounded-control border border-outline px-3 py-1.5 font-semibold hover:bg-surface-low">
+        <button type="button" onClick={() => setEditing(!editing)} className="whitespace-nowrap rounded-full border border-outline px-3 py-1.5 font-medium hover:bg-surface-low">
           {meta ? "Cambiar credenciales" : "Conectar número de Meta"}
         </button>
       </div>
       {channels.length === 0 && <p className="text-on-surface-variant">Sin número de WhatsApp.</p>}
       {channels.map((c) => (
         <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-control bg-surface-low p-3">
-          <span className="font-semibold">{c.provider === "META_CLOUD" ? "Meta Cloud API" : "Simulador"}</span>
+          <span className="font-medium">{c.provider === "META_CLOUD" ? "Meta Cloud API" : "Simulador"}</span>
           <span className="text-on-surface-variant">{c.credentials_hint}</span>
           <span className={`rounded-full px-2 py-0.5 text-label ${c.enabled ? "bg-success-bg text-success" : "bg-gold-soft text-gold-ink"}`}>
             {channelState(c)}
@@ -88,7 +88,7 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
             <>
               <span className="text-label text-on-surface-variant">Última prueba: {when(c.last_test_at)} {c.last_test_detail ? `· ${c.last_test_detail}` : ""}</span>
               <button type="button" disabled={busy} onClick={() => run(() => api(`/platform/tenants/${tenant.id}/whatsapp/${c.id}/test`, { method: "POST" }))}
-                className="ml-auto rounded-control bg-gold px-3 py-1.5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">Probar conexión</button>
+                className="ml-auto rounded-full bg-gold px-3 py-1.5 font-medium text-white hover:bg-gold-ink disabled:opacity-60">Probar conexión</button>
             </>
           )}
           {c.last_test_ok === false && (
@@ -110,7 +110,7 @@ function TenantChannels({ tenant, focused }: { tenant: TenantAdmin; focused: boo
             </div>
           ))}
           <p className="text-label text-on-surface-variant md:col-span-2">Se guardan cifradas; después solo se ven los últimos 4 caracteres. Al guardarlas, el número deja de atender mensajes hasta que pase la prueba.</p>
-          <button disabled={busy} className="h-touch rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-60 md:col-span-2">Guardar credenciales</button>
+          <button disabled={busy} className="h-touch rounded-full bg-gold font-medium text-white hover:bg-gold-ink disabled:opacity-60 md:col-span-2">Guardar credenciales</button>
         </form>
       )}
       {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
@@ -133,7 +133,7 @@ export default function WhatsAppPanelPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl text-on-surface">WhatsApp</h1>
+      <h1 className="page-title text-on-surface">WhatsApp</h1>
       <p className="max-w-3xl text-on-surface-variant">
         Cada salón usa su propio número de la Meta Cloud API.
       </p>
@@ -146,7 +146,7 @@ export default function WhatsAppPanelPage() {
           : dead.length === 0 ? <p className="text-on-surface-variant">Sin mensajes fallidos.</p> : (
           <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
           <table className="w-full text-left">
-            <thead className="bg-surface-low text-label uppercase">
+            <thead className="border-b border-outline/60 text-label">
               <tr><th className="p-3">Fecha</th><th className="p-3">Salón</th><th className="p-3">Teléfono</th><th className="p-3">Intentos</th><th className="p-3">Último error</th></tr>
             </thead>
             <tbody>

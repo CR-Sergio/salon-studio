@@ -9,5 +9,4 @@ export const EVENT_TONE: Record<EventType, string> = {
   OTRO: "bg-surface-high text-on-surface",
 };
 
-/** La pastilla con el tipo de evento. */
 export const eventPill = (type: EventType) => `whitespace-nowrap rounded-full px-2.5 py-0.5 text-label ${EVENT_TONE[type]}`;

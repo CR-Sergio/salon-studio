@@ -84,7 +84,7 @@ export default function RulesPage() {
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-28 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Reglas de negocio</h1>
+          <h1 className="page-title text-on-surface">Reglas de negocio</h1>
           <p className="mt-1 text-on-surface-variant">Se aplican automáticamente en el cotizador. {!isAdmin && "Solo el administrador las cambia."}</p>
         </div>
         {saved.updated_at && <p className="text-label text-on-surface-variant">Última modificación: {dateTime(saved.updated_at)}</p>}

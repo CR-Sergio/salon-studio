@@ -105,7 +105,7 @@ export default function CrmPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">CRM de Leads</h1>
+              <h1 className="page-title text-on-surface">CRM de Leads</h1>
               <span className="inline-flex items-center whitespace-nowrap rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
                 {visible.length} leads en embudo
               </span>

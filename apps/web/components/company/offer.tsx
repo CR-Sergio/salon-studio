@@ -23,7 +23,7 @@ export function LocationsSection({ draft, set }: Props) {
           <Field label="Sentados" type="number" min={0} suffix="pers." value={l.banquet_capacity} onChange={(v) => up(l.key, { banquet_capacity: v })} data-field="banquet_capacity" />
           <Field label="De pie (cóctel)" type="number" min={0} suffix="pers." value={l.cocktail_capacity} onChange={(v) => up(l.key, { cocktail_capacity: v })} data-field="cocktail_capacity" />
           <Field label="Dirección (opcional)" value={l.address} onChange={(v) => up(l.key, { address: v })} span="sm:col-span-3" data-field="address" />
-          {!l.id && <button type="button" onClick={() => set("locations", rows.filter((x) => x.key !== l.key))} className="justify-self-start font-semibold text-error hover:underline">Quitar</button>}
+          {!l.id && <button type="button" onClick={() => set("locations", rows.filter((x) => x.key !== l.key))} className="justify-self-start font-medium text-error hover:underline">Quitar</button>}
         </fieldset>
       ))}
       <button type="button" className={ghost}
@@ -65,13 +65,13 @@ export function CatalogSection({ draft, base, set, jump }: Props & { base: Draft
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Vista del catálogo" className="flex rounded-control border border-outline bg-surface p-1">
+        <div role="group" aria-label="Vista del catálogo" className="flex rounded-full bg-surface-high p-1">
           {([["prices", "Capturar precios"], ["items", "Editar conceptos"]] as const).map(([id, label]) => (
             <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)}
-              className={`rounded-control px-3 py-1.5 font-semibold ${mode === id ? "bg-navy text-white" : "text-on-surface-variant"}`}>{label}</button>
+              className={`rounded-full px-3 py-1.5 font-medium ${mode === id ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant"}`}>{label}</button>
           ))}
         </div>
-        <p className="font-semibold">{ready} de {live.length} listos para cotizar</p>
+        <p className="font-medium">{ready} de {live.length} listos para cotizar</p>
       </div>
       <button type="button" aria-expanded={pasting} onClick={() => { setPasting(!pasting); setPasted(""); }} className={`${ghost} flex items-center gap-2`}>
         <Icon name="content_paste" />Pegar lista de Excel
@@ -84,14 +84,14 @@ export function CatalogSection({ draft, base, set, jump }: Props & { base: Draft
         {live.length === 0 && <p className="text-on-surface-variant">Catálogo vacío.</p>}
         {categories.map((c) => (
           <section key={c} aria-label={CATEGORY_LABEL[c]}>
-            <h3 className="border-b border-outline/60 pb-1 text-label uppercase tracking-wider text-on-surface-variant">{CATEGORY_LABEL[c]}</h3>
+            <h3 className="border-b border-outline/60 pb-1 text-label text-on-surface-variant">{CATEGORY_LABEL[c]}</h3>
             <ul className="divide-y divide-outline/40">
               {live.filter((i) => i.category === c).map((i) => (
                 <li key={i.key} data-row={i.key} data-sku={i.sku} className="py-2">
                   {mode === "prices" ? (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <span className="min-w-40 flex-1">
-                        <span className="block font-semibold">{i.item_name || "Sin nombre"}</span>
+                        <span className="block font-medium">{i.item_name || "Sin nombre"}</span>
                         <span className="text-label font-normal text-on-surface-variant">{i.sku} · {CHARGE_UNIT_LABEL[i.charge_unit]}</span>
                       </span>
                       <span className={`rounded-full px-2 py-0.5 text-label ${i.available_in_quoter && Number(i.unit_price) > 0 ? "bg-success-bg text-success" : "bg-surface-high text-on-surface-variant"}`}>
@@ -100,7 +100,7 @@ export function CatalogSection({ draft, base, set, jump }: Props & { base: Draft
                       <span className="relative w-36">
                         <span className="pointer-events-none absolute left-3 top-2.5 text-on-surface-variant">$</span>
                         <input aria-label={`Precio de ${i.item_name}`} type="number" min={0} step="0.01" value={i.unit_price} onChange={(e) => price(i.key, e.target.value)}
-                          className={`${inputCls} pl-7 text-right font-semibold`} />
+                          className={`${inputCls} pl-7 text-right font-medium`} />
                       </span>
                     </div>
                   ) : (
@@ -141,7 +141,7 @@ export function CatalogSection({ draft, base, set, jump }: Props & { base: Draft
         {rows.some((i) => i.archived) && (
           <p className="text-on-surface-variant">
             {rows.filter((i) => i.archived).length} por quitar al guardar.{" "}
-            <button type="button" className="font-semibold text-gold underline" onClick={() => set("catalog", rows.map((i) => (i.archived ? { ...i, archived: false } : i)))}>Deshacer</button>
+            <button type="button" className="font-medium text-gold underline" onClick={() => set("catalog", rows.map((i) => (i.archived ? { ...i, archived: false } : i)))}>Deshacer</button>
           </p>
         )}
       </div>
@@ -172,15 +172,15 @@ function PasteList({ rows, onAdd }: { rows: Draft["catalog"]; onAdd: (next: Draf
             r.ok ? (
               <li key={r.line} className="flex flex-wrap items-center gap-x-3 px-3 py-1.5">
                 <span className="min-w-40 flex-1">
-                  <span className="block font-semibold">{r.row.item_name}</span>
+                  <span className="block font-medium">{r.row.item_name}</span>
                   <span className="text-label font-normal text-on-surface-variant">{CATEGORY_LABEL[r.row.category]} · {CHARGE_UNIT_LABEL[r.row.charge_unit]} · {r.row.sku}</span>
                 </span>
-                <span className="font-semibold tabular-nums">{cents(Number(r.row.unit_price))}</span>
+                <span className="font-medium tabular-nums">{cents(Number(r.row.unit_price))}</span>
                 <span className="rounded-full bg-success-bg px-2 py-0.5 text-label text-success">{r.action === "new" ? "Nuevo" : "Cambia el precio"}</span>
               </li>
             ) : (
               <li key={r.line} className="bg-error-bg px-3 py-1.5 text-error">
-                <span className="font-semibold">Renglón {r.line}: {r.why}.</span> <span className="break-all">{r.text}</span>
+                <span className="font-medium">Renglón {r.line}: {r.why}.</span> <span className="break-all">{r.text}</span>
               </li>
             ),
           )}
@@ -211,7 +211,7 @@ export function UsersSection({ draft, set }: Props) {
           </label>
           <Field label={u.id ? "Contraseña nueva (opcional)" : "Contraseña inicial"} type="password" autoComplete="new-password" data-field="password"
             placeholder={u.id ? "Sin cambio" : "8 caracteres o más"} value={u.password} onChange={(v) => up(u.key, { password: v })} />
-          {!u.id && <button type="button" onClick={() => set("users", rows.filter((x) => x.key !== u.key))} className="justify-self-start font-semibold text-error hover:underline">Quitar</button>}
+          {!u.id && <button type="button" onClick={() => set("users", rows.filter((x) => x.key !== u.key))} className="justify-self-start font-medium text-error hover:underline">Quitar</button>}
         </fieldset>
       ))}
       <button type="button" className={ghost} onClick={() => set("users", [...rows, { key: newKey(), full_name: "", email: "", role: "SALES", password: "" }])}>

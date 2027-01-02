@@ -6,11 +6,11 @@ import { C, F, TOUCH } from "./theme.ts";
 export type IconName = ComponentProps<typeof MaterialIcons>["name"];
 export const Icon = ({ name, size = 22, color = C.text }: { name: IconName; size?: number; color?: string }) => <MaterialIcons name={name} size={size} color={color} aria-hidden />;
 
-type TProps = { children: ReactNode; size?: number; color?: string; bold?: boolean; display?: boolean; center?: boolean; style?: StyleProp<TextStyle>; heading?: boolean; testID?: string; lines?: number };
-export function T({ children, size = 15, color = C.text, bold, display, center, style, heading, testID, lines }: TProps) {
+type TProps = { children: ReactNode; size?: number; color?: string; bold?: boolean; center?: boolean; style?: StyleProp<TextStyle>; heading?: boolean; testID?: string; lines?: number };
+export function T({ children, size = 15, color = C.text, bold, center, style, heading, testID, lines }: TProps) {
   return (
     <Text testID={testID} numberOfLines={lines} accessibilityRole={heading ? "header" : undefined} maxFontSizeMultiplier={1.4}
-      style={[{ fontFamily: display ? F.display : bold ? F.bold : F.regular, fontSize: size, lineHeight: Math.round(size * 1.35), color }, center && { textAlign: "center" }, style]}>
+      style={[{ fontFamily: bold ? F.bold : F.regular, fontSize: size, lineHeight: Math.round(size * 1.35), color }, center && { textAlign: "center" }, style]}>
       {children}
     </Text>
   );
@@ -37,7 +37,7 @@ export function Button({ label, icon, onPress, tone = "gold", disabled, hint, st
 }
 
 export const S = StyleSheet.create({
-  button: { minHeight: TOUCH, borderRadius: 14, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
+  button: { minHeight: TOUCH, borderRadius: TOUCH / 2, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
   panel: { backgroundColor: C.panel, borderColor: C.line, borderWidth: 1, borderRadius: 14, padding: 14 },

@@ -187,7 +187,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-outline/60 pb-4">
         <div className="min-w-0 flex-1">
           <Link href="/plataforma" className="inline-flex items-center gap-1 text-on-surface-variant hover:text-on-surface"><Icon name="arrow_back" className="text-base" />Todas las empresas</Link>
-          <h1 className="line-clamp-2 break-words font-display text-[28px] leading-9">{config.company.name}</h1>
+          <h1 className="line-clamp-2 break-words page-title">{config.company.name}</h1>
         </div>
         <Search onPick={show} />
       </div>
@@ -195,13 +195,13 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       {warning && (
         <div role="alert" className="mt-4 flex items-start justify-between gap-3 rounded-card border border-error/40 bg-error-bg px-4 py-3 text-error">
           <p>{warning}</p>
-          <button type="button" onClick={() => setWarning("")} className="font-semibold underline">Entendido</button>
+          <button type="button" onClick={() => setWarning("")} className="font-medium underline">Entendido</button>
         </div>
       )}
       <section aria-label="Falta para entregar" className={`mt-4 flex items-center gap-2 overflow-x-auto rounded-card border px-4 py-2 sm:flex-wrap ${missing.length ? "border-error/40 bg-error-bg/40" : "border-success/40 bg-success-bg"}`}>
-        {missing.length === 0 ? <p className="font-semibold text-success">No falta nada para entregar.</p> : (
+        {missing.length === 0 ? <p className="font-medium text-success">No falta nada para entregar.</p> : (
           <>
-            <h2 className="shrink-0 font-bold text-error">Falta para entregar:</h2>
+            <h2 className="shrink-0 font-semibold text-error">Falta para entregar:</h2>
             <ul className="contents">
               {missing.map((c) => (
                 <li key={c.section} className="shrink-0">
@@ -217,7 +217,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
       <div className="mt-5 grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_390px]">
         <nav aria-label="Secciones" className="md:sticky md:top-4">
           <div className="mb-2 hidden md:block">
-            <p className="font-semibold">{done} de {config.checklist.length} listos</p>
+            <p className="font-medium">{done} de {config.checklist.length} listos</p>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-high" aria-hidden><div className="h-full bg-success" style={{ width: `${(done / config.checklist.length) * 100}%` }} /></div>
           </div>
           <ul className="flex gap-1 overflow-x-auto pb-1 md:block md:space-y-0.5">
@@ -226,13 +226,13 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
               return (
                 <li key={s.id} className="shrink-0">
                   {s.group !== SECTIONS[i - 1]?.group && (
-                    <p className="hidden items-center justify-between gap-2 px-2 pb-0.5 pt-2 text-label uppercase tracking-wider text-on-surface-variant md:flex">
+                    <p className="hidden items-center justify-between gap-2 px-2 pb-0.5 pt-2 text-label text-on-surface-variant md:flex">
                       {s.group}
-                      {s.rules && <span className={`normal-case tracking-normal ${rulesDone ? "text-success" : "text-error"}`}>{rulesDone ? "revisadas" : "sin revisar"}</span>}
+                      {s.rules && <span className={rulesDone ? "text-success" : "text-error"}>{rulesDone ? "revisadas" : "sin revisar"}</span>}
                     </p>
                   )}
                   <button type="button" data-section={s.id} aria-current={s.id === section ? "page" : undefined} onClick={() => go(s.id)} title={s.rules && !isDirty(s.id) ? undefined : st.text}
-                    className={`flex h-9 w-full items-center gap-2 whitespace-nowrap rounded-control px-2 text-left font-medium ${s.id === section ? "bg-navy text-white" : "border border-outline bg-surface hover:bg-surface-low md:border-0 md:bg-transparent"}`}>
+                    className={`flex h-9 w-full items-center gap-2 whitespace-nowrap rounded-control px-2 text-left font-medium ${s.id === section ? "bg-gold text-white" : "border border-outline bg-surface hover:bg-surface-low md:border-0 md:bg-transparent"}`}>
                     <Icon name={s.icon} className="text-lg" />
                     <span className="flex-1 truncate">{s.label}</span>
                     {(!s.rules || isDirty(s.id)) && <span className={`material-symbols-outlined text-lg ${s.id === section ? "text-white" : st.cls}`} role="img" aria-label={st.text}>{st.icon}</span>}
@@ -247,12 +247,12 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
           <div>
             <h2 className="font-display text-2xl">{current.label}</h2>
             <p className="text-on-surface-variant">{current.intro}</p>
-            {state(current).icon === "error" && !current.rules && <p className="mt-2 flex items-center gap-2 rounded-control bg-gold-soft/40 px-3 py-2 text-gold-ink"><Icon name="pending" />{state(current).text}</p>}
+            {state(current).icon === "error" && !current.rules && <p className="mt-2 flex items-center gap-2 rounded-control bg-ambar-bg px-3 py-2 text-ambar"><Icon name="pending" />{state(current).text}</p>}
             {FROM_TEMPLATE.includes(current.check) && !config.checklist.find((c) => c.section === current.check)?.reviewed && !isDirty(current.id) && <p className="mt-1 text-label text-on-surface-variant">Con los valores de la plantilla. Cámbialos solo si la empresa trabaja distinto.</p>}
             {current.rules && (rulesDone ? <p className="mt-1 text-label text-success">Reglas revisadas (una sola marca para: {ruleScreens}).</p> : (
-              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-control bg-gold-soft/40 px-3 py-2 text-gold-ink">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-control bg-ambar-bg px-3 py-2 text-ambar">
                 <p className="min-w-56 flex-1">Reglas iniciales sin revisar. Una sola revisión cubre: {ruleScreens}.</p>
-                <button type="button" onClick={reviewRules} disabled={busy || SECTIONS.some((s) => s.rules && isDirty(s.id))} className={ghost}>Están bien así</button>
+                <button type="button" onClick={reviewRules} disabled={busy || SECTIONS.some((s) => s.rules && isDirty(s.id))} className={`${ghost} text-on-surface`}>Están bien así</button>
               </div>
             ))}
           </div>
@@ -277,7 +277,7 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
           {section === "usuarios" && <UsersSection draft={draft} set={set} />}
           {section === "whatsapp" && <WhatsappSection tenantId={id} contracted={whatsappContracted} />}
           {next && (
-            <button type="button" data-next onClick={() => go(next.id)} className="flex items-center gap-1 font-semibold text-gold hover:underline">
+            <button type="button" data-next onClick={() => go(next.id)} className="flex items-center gap-1 font-medium text-gold-ink hover:underline">
               Siguiente: {next.label}<Icon name="arrow_forward" />
             </button>
           )}
@@ -293,17 +293,17 @@ export default function CompanyPage({ params }: { params: Promise<{ id: string }
           <ul aria-label="Cambios sin guardar" className="mx-auto flex max-h-32 max-w-[1440px] flex-wrap gap-2 overflow-y-auto px-4 pt-3 sm:px-8">
             {pending.map((c, i) => (
               <li key={i}>
-                <button type="button" onClick={() => showTarget(c)} className="rounded-full bg-gold-soft/50 px-3 py-0.5 text-left hover:bg-gold-soft">{c.label}</button>
+                <button type="button" onClick={() => showTarget(c)} className="rounded-full bg-gold-soft px-3 py-0.5 text-left text-gold-ink hover:opacity-80">{c.label}</button>
               </li>
             ))}
           </ul>
         )}
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-4 py-3 sm:px-8">
           <div className="w-full sm:w-auto sm:min-w-0 sm:flex-1" aria-live="polite">
-            {error && <p role="alert" className="font-semibold text-error">{error}</p>}
-            {!error && dirty && found.length > 0 && <button type="button" onClick={() => showTarget(found[0])} className="block text-left font-semibold text-error underline">{found[0].message}</button>}
+            {error && <p role="alert" className="font-medium text-error">{error}</p>}
+            {!error && dirty && found.length > 0 && <button type="button" onClick={() => showTarget(found[0])} className="block text-left font-medium text-error underline">{found[0].message}</button>}
             {dirty ? (
-              <p className="font-semibold">
+              <p className="font-medium">
                 {plural(pending.length, "cambio", "cambios")} sin guardar
                 <button type="button" aria-expanded={showChanges} onClick={() => setShowChanges(!showChanges)} className="ml-3 font-medium text-gold underline">{showChanges ? "Ocultar" : "Ver cuáles"}</button>
               </p>
@@ -355,7 +355,7 @@ function Search({ onPick }: { onPick: (section: SectionId, setting: string) => v
             <li key={r[0]} role="presentation">
               <button type="button" id={`search-${i}`} role="option" aria-selected={i === at} tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(i)}
                 className={`flex w-full justify-between gap-3 px-3 py-2 text-left ${i === at ? "bg-surface-low" : ""} hover:bg-surface-low`}>
-                <span className="font-semibold">{r[2]}</span>
+                <span className="font-medium">{r[2]}</span>
                 <span className="text-on-surface-variant">{SECTIONS.find((s) => s.id === r[1])!.label}</span>
               </button>
             </li>
@@ -381,7 +381,7 @@ function CopyFrom({ id, disabled, confirm, onCopy }: {
   }
   return (
     <details className="rounded-card border border-outline bg-surface p-5 shadow-card">
-      <summary className="cursor-pointer font-semibold">¿Trabaja igual que otra empresa? Copia cómo lo hace</summary>
+      <summary className="cursor-pointer font-medium">¿Trabaja igual que otra empresa? Copia cómo lo hace</summary>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="min-w-56 flex-1 space-y-1">
           <span className="block text-label text-on-surface-variant">Empresa a copiar</span>

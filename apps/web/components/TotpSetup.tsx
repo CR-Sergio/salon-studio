@@ -45,7 +45,7 @@ export function TotpSetup({ onDone, change }: { onDone: () => void; change?: { o
   };
 
   const box = "max-w-xl space-y-4 rounded-card border border-outline bg-surface p-6 shadow-card";
-  const primary = "h-touch rounded-control bg-gold px-5 font-semibold text-white shadow-card hover:bg-gold-ink disabled:opacity-60";
+  const primary = "h-touch rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink disabled:opacity-60";
 
   if (codes)
     return (

@@ -66,8 +66,8 @@ export function DoorScreen({ state }: { state: State }) {
         </View>
       )}
       <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 10, padding: 10, backgroundColor: C.navy, borderTopWidth: 1, borderColor: C.line }}>
-        <Button label="Escanear" icon="qr-code-scanner" tone={tab === "SCAN" ? "gold" : "dark"} selected={tab === "SCAN"} onPress={() => setTab("SCAN")} style={{ flex: 1 }} />
-        <Button label="Llegadas" icon="fact-check" tone={tab === "LIST" ? "gold" : "dark"} selected={tab === "LIST"} onPress={() => { setSearching(false); setTab("LIST"); }} style={{ flex: 1 }} />
+        <Button label="Escanear" icon="qr-code-scanner" tone={tab === "SCAN" ? "white" : "dark"} selected={tab === "SCAN"} onPress={() => setTab("SCAN")} style={{ flex: 1 }} />
+        <Button label="Llegadas" icon="fact-check" tone={tab === "LIST" ? "white" : "dark"} selected={tab === "LIST"} onPress={() => { setSearching(false); setTab("LIST"); }} style={{ flex: 1 }} />
       </View>
       {outcome && <Result outcome={outcome} busy={busy} state={state} list={list} onEnter={(guestId, people, method) => void alone(() => store.admit(guestId, people, method))} onVoided={(guestId, n) => setOutcome({ kind: "VOIDED", guestId, people: n })} onSearch={toSearch} onNext={() => setOutcome(null)} />}
     </View>

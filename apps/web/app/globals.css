@@ -119,6 +119,12 @@
 }
 
 @layer components {
+  .bg-gold-tint {
+    @apply bg-gold-soft/40 dark:bg-gold-soft;
+  }
+  .page-title {
+    @apply font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px];
+  }
   .font-display {
     font-weight: 500;
     letter-spacing: -0.025em;

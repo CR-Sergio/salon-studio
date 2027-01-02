@@ -191,7 +191,7 @@ function LayoutEditor({ eventId, role }: { eventId: string; role: string }) {
       </nav>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Croquis de mesas</h1>
+          <h1 className="page-title text-on-surface">Croquis de mesas</h1>
           <p className="mt-1 text-on-surface-variant">
             {layout.room.name}{room ? ` · ${room.length_m} × ${room.width_m} m · cuadrícula de 1 m` : ""} · {shortDate(event.event_date)}
           </p>

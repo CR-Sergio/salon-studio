@@ -19,12 +19,15 @@ export const FACTORY_TITLE = "Salón Studio · Banquetería & Galas";
 const VARIABLE: Record<keyof Palette, string> = { primary: "--c-gold", soft: "--c-gold-soft", ink: "--c-gold-ink", dark: "--c-navy" };
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
 
+export const darkVars = (palette: Palette) =>
+  Object.fromEntries(Object.entries(darkBrand(palette)).map(([name, color]) => [`--d-${name}`, color.join(" ")]));
+
 /** Pinta la página con la marca de la empresa. Regresa cómo volver a la de Salón Studio (al salir a /login o /plataforma). */
 export function applyBrand(brand: Brand): () => void {
   const root = document.documentElement;
   for (const key of Object.keys(VARIABLE) as (keyof Palette)[]) root.style.setProperty(VARIABLE[key], channels(brand.palette[key]));
-  const dark = darkBrand(brand.palette);
-  for (const [name, color] of Object.entries(dark)) root.style.setProperty(`--d-${name}`, color.join(" "));
+  const dark = darkVars(brand.palette);
+  for (const [name, color] of Object.entries(dark)) root.style.setProperty(name, color);
   // Next vuelve a poner el título de fábrica en cada navegación. Se compara con lo que el navegador dejó escrito, no con el
   // nombre: junta los espacios dobles, y con el nombre nunca serían iguales
   document.title = brand.name;
@@ -34,7 +37,7 @@ export function applyBrand(brand: Brand): () => void {
   return () => {
     watch.disconnect();
     document.title = FACTORY_TITLE;
-    [...Object.values(VARIABLE), ...Object.keys(dark).map((name) => `--d-${name}`)].forEach((name) => root.style.removeProperty(name));
+    [...Object.values(VARIABLE), ...Object.keys(dark)].forEach((name) => root.style.removeProperty(name));
   };
 }
 

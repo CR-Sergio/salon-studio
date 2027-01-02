@@ -96,7 +96,7 @@ export default function EventPanelPage() {
               <span className="material-symbols-outlined text-base" aria-hidden>apartment</span>
               {event.location} · {shortDate(event.event_date)}
             </p>
-            <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px]">{event.title}</h1>
+            <h1 className="page-title">{event.title}</h1>
           </div>
           {open && <div className="flex items-center justify-between bg-surface px-6 py-4 text-on-surface">
             <div className="flex items-center gap-3">
@@ -252,7 +252,7 @@ export default function EventPanelPage() {
         <section aria-labelledby="gestion-title">
           <h2 id="gestion-title" className="mb-2 text-label text-on-surface-variant">Gestión del evento</h2>
           <Link href={`/eventos/${id}/invitados`} className="flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
-            <span className="material-symbols-outlined rounded-control bg-gold-soft/40 p-2 text-gold-ink dark:bg-gold-soft" aria-hidden>badge</span>
+            <span className="material-symbols-outlined rounded-control bg-gold-tint p-2 text-gold-ink" aria-hidden>badge</span>
             <span>
               <span className="block font-medium text-on-surface">Invitados</span>
               <span className="text-on-surface-variant">Lista y código QR</span>
@@ -260,7 +260,7 @@ export default function EventPanelPage() {
           </Link>
           {hasModule("CROQUIS_2D") && (
             <Link href={`/eventos/${id}/croquis`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
-              <span className="material-symbols-outlined rounded-control bg-gold-soft/40 p-2 text-gold-ink dark:bg-gold-soft" aria-hidden>table_restaurant</span>
+              <span className="material-symbols-outlined rounded-control bg-gold-tint p-2 text-gold-ink" aria-hidden>table_restaurant</span>
               <span>
                 <span className="block font-medium text-on-surface">Croquis de mesas</span>
                 <span className="text-on-surface-variant">Distribución a escala y quién se sienta en cada mesa</span>
@@ -269,7 +269,7 @@ export default function EventPanelPage() {
           )}
           {user.role !== "HOST" && (
             <Link href={`/eventos/${id}/cierre`} className="mt-3 flex items-center gap-3 rounded-card border border-outline bg-surface p-4 shadow-card hover:bg-surface-low">
-              <span className="material-symbols-outlined rounded-control bg-gold-soft/40 p-2 text-gold-ink dark:bg-gold-soft" aria-hidden>lock</span>
+              <span className="material-symbols-outlined rounded-control bg-gold-tint p-2 text-gold-ink" aria-hidden>lock</span>
               <span>
                 <span className="block font-medium text-on-surface">Cierre del evento</span>
                 <span className="text-on-surface-variant">Asistencia, consumos extra, encuesta y cancelación</span>

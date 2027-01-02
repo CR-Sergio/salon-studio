@@ -17,7 +17,7 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
   const btn = "mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full font-medium";
   const hold = !q.event_id && ["DRAFT", "SENT", "ACCEPTED"].includes(q.status) && (
     q.hold_expires_at ? (
-      <p className="mt-3 flex items-center gap-2 rounded-control bg-gold-soft/40 p-3 font-medium text-gold-ink">
+      <p className="mt-3 flex items-center gap-2 rounded-control bg-gold-tint p-3 font-medium text-gold-ink">
         <span className="material-symbols-outlined" aria-hidden>event_available</span>Fecha apartada hasta el {dateTime(q.hold_expires_at)}
       </p>
     ) : q.date_confirmed_elsewhere ? (
@@ -239,7 +239,7 @@ export default function QuotationPage() {
               <span className={`rounded-full px-3 py-1 text-label ${QUOTATION_STATUS_CLS[q.status]}`}>{QUOTATION_STATUS_LABEL[q.status]}</span>
               <span className="text-on-surface-variant">Última actualización: {dateTime(q.updated_at)}</span>
             </div>
-            <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Cotización {q.quote_number}</h1>
+            <h1 className="page-title text-on-surface">Cotización {q.quote_number}</h1>
             <div className="flex flex-wrap gap-2">
               {chip("Cliente", lead ? <Link href={`/crm/${lead.id}`} className="hover:text-gold hover:underline">{leadName(lead)}</Link> : "…")}
               {lead?.event_type && chip("Tipo", EVENT_TYPE_LABEL[lead.event_type])}

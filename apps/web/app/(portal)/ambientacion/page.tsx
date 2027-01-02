@@ -230,7 +230,7 @@ function Ambiance() {
       {confirmDialog}
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div className="space-y-2">
-          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Ambientación IA</h1>
+          <h1 className="page-title text-on-surface">Ambientación IA</h1>
           {quotation && location && (
             <span className="inline-flex items-center gap-2 rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
               <span className="h-2 w-2 rounded-full bg-gold" aria-hidden />Cita de venta en vivo · {location.name}
@@ -402,7 +402,7 @@ function Ambiance() {
                           <button key={it.id} type="button" aria-pressed={on} disabled={!it.texture_sample_url}
                             title={it.texture_sample_url ? undefined : "Sin foto de textura: agrégala en el Catálogo (ver guía de fotos)"}
                             onClick={() => setSelected((s) => ({ ...s, [layer.category]: on ? undefined : it.id }))}
-                            className={`flex w-full items-center gap-3 rounded-control border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-gold bg-gold-soft/40 dark:bg-gold-soft" : "border-transparent bg-surface-low hover:bg-surface-high"}`}>
+                            className={`flex w-full items-center gap-3 rounded-control border px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-gold bg-gold-tint" : "border-transparent bg-surface-low hover:bg-surface-high"}`}>
                             <span className="flex-1">
                               <span className="block font-medium">{it.item_name}</span>
                               <span className="text-label text-on-surface-variant">
@@ -423,7 +423,7 @@ function Ambiance() {
               <div className="grid grid-cols-2 gap-2">
                 {LIGHTING.map((l) => (
                   <button key={l.id} type="button" aria-pressed={lighting === l.id} onClick={() => setLighting(l.id)}
-                    className={`flex items-center gap-2 rounded-control border px-3 py-2 text-left font-medium ${lighting === l.id ? "border-gold bg-gold-soft/40 dark:bg-gold-soft text-gold-ink" : "border-transparent bg-surface-low hover:bg-surface-high"}`}>
+                    className={`flex items-center gap-2 rounded-control border px-3 py-2 text-left font-medium ${lighting === l.id ? "border-gold bg-gold-tint text-gold-ink" : "border-transparent bg-surface-low hover:bg-surface-high"}`}>
                     <span className="material-symbols-outlined text-lg" aria-hidden>{l.icon}</span>{l.label}
                   </button>
                 ))}

@@ -79,12 +79,12 @@ export default function LoginPage() {
             </div>
           </div>
           <div>
-            <h1 className="font-display text-3xl text-on-surface">{mfaToken ? "Verificación en dos pasos" : "Iniciar sesión"}</h1>
+            <h1 className="page-title text-on-surface">{mfaToken ? "Verificación en dos pasos" : "Iniciar sesión"}</h1>
             <p className="mt-1 text-on-surface-variant">
               {mfaToken ? "Escribe el código de tu app de autenticación o uno de tus códigos de respaldo." : "Entra con el correo de tu salón."}
             </p>
           </div>
-          {expired && <p role="status" className="rounded-control bg-gold-soft px-3 py-2 text-gold-ink">{expired}</p>}
+          {expired && <p role="status" className="rounded-control bg-ambar-bg px-3 py-2 text-ambar">{expired}</p>}
           {mfaToken ? (
             <label className="block space-y-1.5">
               <span className="text-label text-on-surface-variant">Código de verificación</span>
@@ -110,7 +110,7 @@ export default function LoginPage() {
           )}
           <button
             disabled={busy}
-            className="h-touch w-full rounded-full bg-gold font-semibold text-white transition hover:bg-gold-ink disabled:opacity-60"
+            className="h-touch w-full rounded-full bg-gold font-medium text-white transition hover:bg-gold-ink disabled:opacity-60"
           >
             {busy ? "Entrando…" : mfaToken ? "Verificar" : "Entrar"}
           </button>

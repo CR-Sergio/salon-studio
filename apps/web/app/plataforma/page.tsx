@@ -21,7 +21,7 @@ export default function CompaniesPage() {
     <>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-outline/60 pb-5">
         <div>
-          <h1 className="font-display text-[32px] leading-10">Empresas</h1>
+          <h1 className="page-title">Empresas</h1>
           <p className="mt-1 text-on-surface-variant">Entra a una empresa para personalizar su programa.</p>
         </div>
         <button type="button" data-new-company onClick={() => setCreating(true)} className={`${primary} flex items-center gap-2`}>
@@ -41,7 +41,7 @@ export default function CompaniesPage() {
               {LIMITS.map((l) => (
                 <div key={l.key}>
                   <dt className="text-label font-normal text-on-surface-variant">{l.label}</dt>
-                  <dd className="font-semibold tabular-nums">{used(t, l)} de {t[l.key] ?? "∞"}</dd>
+                  <dd className="font-medium tabular-nums">{used(t, l)} de {t[l.key] ?? "∞"}</dd>
                 </div>
               ))}
             </dl>
@@ -115,7 +115,7 @@ function NewCompany({ others, onClose }: { others: TenantAdmin[]; onClose: () =>
               <label key={t.key} data-template={t.key} className={option(!!start && "template" in start && start.template === t.key)}>
                 <input type="radio" name="start" checked={!!start && "template" in start && start.template === t.key} onChange={() => setStart({ template: t.key })} className="mt-1 accent-gold" />
                 <span>
-                  <span className="flex items-center gap-1 font-semibold"><Icon name={t.icon} className="text-lg" />{t.name}</span>
+                  <span className="flex items-center gap-1 font-medium"><Icon name={t.icon} className="text-lg" />{t.name}</span>
                   <span className="block text-label font-normal text-on-surface-variant">{t.description}</span>
                 </span>
               </label>
@@ -124,7 +124,7 @@ function NewCompany({ others, onClose }: { others: TenantAdmin[]; onClose: () =>
               <label className={`${option(!!start && "from_tenant_id" in start)} sm:col-span-2`}>
                 <input type="radio" name="start" checked={!!start && "from_tenant_id" in start} onChange={() => setStart({ from_tenant_id: "" })} className="mt-1 accent-gold" />
                 <span>
-                  <span className="flex items-center gap-1 font-semibold"><Icon name="content_copy" className="text-lg" />Copiar cómo trabaja otra empresa</span>
+                  <span className="flex items-center gap-1 font-medium"><Icon name="content_copy" className="text-lg" />Copiar cómo trabaja otra empresa</span>
                   <span className="block text-label font-normal text-on-surface-variant">No copia marca, contacto ni precios.</span>
                 </span>
               </label>
@@ -141,7 +141,7 @@ function NewCompany({ others, onClose }: { others: TenantAdmin[]; onClose: () =>
           )}
         </fieldset>
         <fieldset>
-          <legend className="font-semibold">Quién la administra</legend>
+          <legend className="font-medium">Quién la administra</legend>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <Field label="Nombre completo" required value={admin.full_name} onChange={(v) => setAdmin({ ...admin, full_name: v })} data-field="full_name" autoComplete="off" />
             <Field label="Correo para entrar" required type="email" value={admin.email} onChange={(v) => setAdmin({ ...admin, email: v })} data-field="email" autoComplete="off" />

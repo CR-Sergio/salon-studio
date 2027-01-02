@@ -26,10 +26,10 @@ const cookie = (req) => (req.headers.cookie ?? "").split(/;\s*/).find((c) => c.s
 
 const page = (error) => `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Salón Studio · Demo privada</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F9F9F6;color:#1A1C1B;font:16px/1.5 system-ui,sans-serif}
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F5F6FE;color:#11142B;font:16px/1.5 system-ui,sans-serif}
 form{width:min(340px,calc(100vw - 48px));display:grid;gap:12px}h1{font-size:24px;margin:0}p{margin:0}
-input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #C5C6CC}button{background:#7B5811;border:0;color:#fff;font-weight:600}
-[role=alert]{color:#BA1A1A}</style>
+input,button{font:inherit;padding:12px;border-radius:12px;border:1px solid #D5D9EE}button{background:#2036C7;border:0;border-radius:99px;color:#fff;font-weight:500}
+[role=alert]{color:#B3261E}</style>
 <form method="post" action="/demo-acceso"><h1>Demo privada</h1><p>Escribe la clave que te compartieron.</p>
 <label for="k">Clave de acceso</label><input id="k" name="clave" type="password" autocomplete="current-password" required autofocus>
 ${error ? `<p role="alert">${error}</p>` : ""}<button>Entrar</button></form></html>`;
