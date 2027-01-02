@@ -49,9 +49,9 @@ export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Prop
         </div>
         {quote && (
           <dl className="space-y-2 rounded-card bg-surface-low p-4">
-            <div className="flex justify-between"><dt>Días de anticipación</dt><dd className="font-semibold">{quote.days_before}</dd></div>
-            <div className="flex justify-between"><dt>Pagado</dt><dd className="font-semibold">{cents(quote.paid_total)}</dd></div>
-            <div className="flex justify-between"><dt>Porcentaje según la política</dt><dd className="font-semibold">{Number(quote.refund_percentage)} %</dd></div>
+            <div className="flex justify-between"><dt>Días de anticipación</dt><dd className="font-medium">{quote.days_before}</dd></div>
+            <div className="flex justify-between"><dt>Pagado</dt><dd className="font-medium">{cents(quote.paid_total)}</dd></div>
+            <div className="flex justify-between"><dt>Porcentaje según la política</dt><dd className="font-medium">{Number(quote.refund_percentage)} %</dd></div>
             <div className="flex justify-between border-t border-outline pt-2 text-card"><dt>Reembolso</dt><dd data-testid="p42-reembolso">{cents(quote.refund_amount)}</dd></div>
           </dl>
         )}
@@ -68,8 +68,8 @@ export function CancelEventDialog({ eventId, title, onClose, onCancelled }: Prop
         <p className="rounded-control bg-error-bg p-3 text-error">La cancelación es definitiva: libera la fecha y avisa al anfitrión por WhatsApp con el monto del reembolso.</p>
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => ref.current?.close()} className="h-10 rounded-control border border-outline px-4 font-semibold">Volver</button>
-          <button type="submit" disabled={busy || !quote || !reason.trim()} className="h-10 rounded-control bg-error px-4 font-semibold text-white disabled:opacity-60">Cancelar evento</button>
+          <button type="button" onClick={() => ref.current?.close()} className="h-10 rounded-full border border-outline px-4 font-medium">Volver</button>
+          <button type="submit" disabled={busy || !quote || !reason.trim()} className="h-10 rounded-full bg-error px-4 font-medium text-white disabled:opacity-60">Cancelar evento</button>
         </div>
       </form>
     </dialog>

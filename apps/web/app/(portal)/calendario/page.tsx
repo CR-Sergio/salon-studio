@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, EVENT_TYPE_LABEL, type EventStatus, type EventType, type QuotationStatus } from "@/lib/api";
+import { eventPill } from "@/lib/event-tone";
 import { cents, localToday } from "@/lib/format";
 
 // Mockup A04 · Calendario (PLAN_FASE3 §8, Sprint 9). Datos del documento: eventos confirmados, apartados de 48 h y
@@ -39,10 +40,10 @@ const hoursLeft = (expires: string) => Math.max(0, Math.ceil((new Date(expires).
 
 function Chip({ e, place, onClick }: { e: Entry; place?: string; onClick: () => void }) {
   const label = e.kind === "APPOINTMENT" ? [`Cita ${e.time}`, place].filter(Boolean).join(" · ") : e.kind === "EVENT" ? e.title : e.lead_name;
-  const style = e.status === "CANCELLED" ? "border border-error/40 bg-surface text-error line-through" : e.kind === "EVENT" ? "bg-navy text-white" : e.kind === "HOLD" ? "bg-gold-soft text-gold-ink" : "border border-outline bg-surface text-on-surface";
+  const style = e.status === "CANCELLED" ? "border border-error/40 bg-surface text-error line-through" : e.kind === "EVENT" ? "bg-navy text-white" : e.kind === "HOLD" ? "bg-ambar-bg text-ambar ring-1 ring-inset ring-ambar/60" : "bg-rosa-bg text-rosa";
   return (
     <button type="button" onClick={onClick} title={e.status === "CANCELLED" ? `Cancelado: ${label}` : (label ?? "")}
-      className={`flex w-full items-center gap-1 truncate rounded-control px-1.5 py-1 text-left text-label shadow-card ${style}`}>
+      className={`flex w-full items-center gap-1 truncate rounded-control px-1.5 py-1 text-left text-label transition hover:brightness-95 ${style}`}>
       {e.kind === "EVENT" && e.status !== "CANCELLED" && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success-bg" aria-hidden />}
       {e.status === "CANCELLED" && <span className="sr-only">Cancelado: </span>}
       <span className="truncate">{label}</span>
@@ -116,12 +117,12 @@ export default function CalendarPage() {
 
   const legend = (
     <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 text-on-surface-variant" aria-label="Leyenda">
-      <dt className="text-label uppercase tracking-wider">Leyenda:</dt>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-gold-soft" aria-hidden />Apartado tentativo {data ? `(con límite ${data.hold_hours} h)` : ""}</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full bg-navy" aria-hidden />Confirmado (anticipo pagado)</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-error/40 bg-surface" aria-hidden /><span className="line-through">Cancelado</span> (no ocupa la fecha)</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-outline bg-surface" aria-hidden />Cita con cliente</dd>
-      <dd className="flex items-center gap-2"><span className="h-4 w-2.5 shrink-0 rounded-full border border-outline" aria-hidden />Disponible para cotizar</dd>
+      <dt className="text-label">Leyenda:</dt>
+      <dd className="flex items-center gap-2"><span className="h-3.5 w-3.5 shrink-0 rounded border-2 border-ambar bg-ambar-bg" aria-hidden />Apartado tentativo {data ? `(con límite ${data.hold_hours} h)` : ""}</dd>
+      <dd className="flex items-center gap-2"><span className="h-3.5 w-3.5 shrink-0 rounded bg-navy" aria-hidden />Confirmado (anticipo pagado)</dd>
+      <dd className="flex items-center gap-2"><span className="h-3.5 w-3.5 shrink-0 rounded border border-error/60 bg-surface" aria-hidden /><span className="line-through">Cancelado</span> (no ocupa la fecha)</dd>
+      <dd className="flex items-center gap-2"><span className="h-3.5 w-3.5 shrink-0 rounded bg-rosa" aria-hidden />Cita con cliente</dd>
+      <dd className="flex items-center gap-2"><span className="h-3.5 w-3.5 shrink-0 rounded border border-outline bg-surface" aria-hidden />Disponible para cotizar</dd>
     </dl>
   );
 
@@ -130,22 +131,22 @@ export default function CalendarPage() {
       {confirmDialog}
       <section className="min-w-0 space-y-5 xl:flex-1">
         <header className="flex flex-wrap items-center gap-4 border-b border-outline pb-4">
-          <h1 className="font-display text-3xl text-on-surface">Disponibilidad de salones</h1>
-          <div className="flex items-center rounded-control border border-outline bg-surface">
-            <button type="button" aria-label="Mes anterior" onClick={() => setMonth(shiftMonth(month, -1))} className="p-2 hover:bg-surface-low">
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Disponibilidad de salones</h1>
+          <div className="flex items-center">
+            <button type="button" aria-label="Mes anterior" onClick={() => setMonth(shiftMonth(month, -1))} className="grid h-touch w-touch place-items-center rounded-full hover:bg-surface-high">
               <span className="material-symbols-outlined" aria-hidden>chevron_left</span>
             </button>
             <span className="min-w-40 text-center text-card capitalize" aria-live="polite">{MONTHS[m - 1]} {y}</span>
-            <button type="button" aria-label="Mes siguiente" onClick={() => setMonth(shiftMonth(month, 1))} className="p-2 hover:bg-surface-low">
+            <button type="button" aria-label="Mes siguiente" onClick={() => setMonth(shiftMonth(month, 1))} className="grid h-touch w-touch place-items-center rounded-full hover:bg-surface-high">
               <span className="material-symbols-outlined" aria-hidden>chevron_right</span>
             </button>
           </div>
           <button type="button" onClick={() => { setMonth(localToday().slice(0, 7)); pick(data?.today ?? null); }}
-            className="rounded-control border border-outline bg-surface px-4 py-2 font-semibold hover:bg-surface-low">Hoy</button>
-          <div role="tablist" aria-label="Vista" className="ml-auto flex rounded-control border border-outline bg-surface-low p-1">
+            className="rounded-full border border-outline bg-surface px-4 py-2 font-medium hover:bg-surface-low">Hoy</button>
+          <div role="tablist" aria-label="Vista" className="ml-auto flex rounded-control bg-surface-high p-1">
             {(["salones", "mes"] as const).map((v) => (
               <button key={v} role="tab" aria-selected={view === v} type="button" onClick={() => setView(v)}
-                className={`whitespace-nowrap rounded-control px-4 py-1.5 font-semibold ${view === v ? "bg-navy text-white" : "text-on-surface-variant"}`}>
+                className={`whitespace-nowrap rounded-md px-4 py-1.5 font-medium transition ${view === v ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant hover:text-on-surface"}`}>
                 Vista {v}
               </button>
             ))}
@@ -154,21 +155,21 @@ export default function CalendarPage() {
         {legend}
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
         {!data ? (error
-          ? <button type="button" onClick={load} className="rounded-control border border-outline bg-surface px-4 py-2 font-semibold hover:bg-surface-low">Reintentar</button>
+          ? <button type="button" onClick={load} className="rounded-full border border-outline bg-surface px-4 py-2 font-medium hover:bg-surface-low">Reintentar</button>
           : <p className="text-on-surface-variant">Cargando…</p>
         ) : rows.length === 0 ? (
           <p className="rounded-card border border-outline bg-surface p-6 text-on-surface-variant">Registra tus recintos para ver su disponibilidad.</p>
         ) : view === "salones" ? (
           <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
             <table className="table-fixed border-collapse" style={{ width: 224 + days * DAY_WIDTH }} aria-label={`Disponibilidad por recinto, ${MONTHS[m - 1]} ${y}`}>
-              <thead className="bg-surface-low">
+              <thead>
                 <tr>
-                  <th scope="col" className="sticky left-0 z-10 w-56 bg-surface-low px-4 py-3 text-left text-label uppercase tracking-wider">Recinto / Salón</th>
+                  <th scope="col" className="sticky left-0 z-10 w-56 bg-surface px-4 py-3 text-left text-label">Recinto / Salón</th>
                   {Array.from({ length: days }, (_, i) => {
                     const date = iso(month, i + 1);
                     const weekend = [0, 5, 6].includes(weekday(date));
                     return (
-                      <th key={date} scope="col" className={`border-l border-outline/50 px-1 py-2 text-center text-label ${weekend ? "text-gold-ink" : ""} ${date === data.today ? "bg-gold-soft/40" : ""}`}>
+                      <th key={date} scope="col" className={`border-l border-outline/50 px-1 py-2 text-center text-label ${weekend ? "bg-surface-low" : ""} ${date === data.today ? "text-gold" : ""}`}>
                         {LETTER[weekday(date)]}<br />{i + 1}
                       </th>
                     );
@@ -188,7 +189,7 @@ export default function CalendarPage() {
                       const date = iso(month, i + 1);
                       const entries = loc.entries.filter((e) => e.date === date);
                       return (
-                        <td key={date} className={`border-l border-outline/50 p-1 align-top ${selected === date ? "bg-gold-soft/25" : ""}`}>
+                        <td key={date} className={`border-l border-outline/50 p-1 align-top ${selected === date ? "bg-gold-soft/25" : [0, 5, 6].includes(weekday(date)) ? "bg-surface-low" : ""}`}>
                           <div className="flex min-h-14 flex-col gap-1">
                             {entries.map((e) => <Chip key={e.id} e={e} onClick={() => pick(date)} />)}
                             {entries.length === 0 && (
@@ -244,10 +245,10 @@ export default function CalendarPage() {
             if (unassigned && entries.length === 0) return null;
             const hold = entries.find((e) => e.kind === "HOLD");
             const event = entries.find((e) => e.kind === "EVENT" && e.status !== "CANCELLED");
-            const status = event ? [event.status === "CLOSED" ? "Cerrado" : "Confirmado", "bg-navy text-white"] : hold ? ["Apartado tentativo", "bg-gold-soft text-gold-ink"] : ["Disponible", "bg-success-bg text-success"];
+            const status = event ? [event.status === "CLOSED" ? "Cerrado" : "Confirmado", "bg-navy text-white"] : hold ? ["Apartado tentativo", "bg-ambar-bg text-ambar"] : ["Disponible", "bg-success-bg text-success"];
             const main = event ?? hold;
             return (
-              <article key={loc.id} aria-label={loc.name} className={`space-y-3 rounded-card bg-surface p-5 shadow-card ${hold && !event ? "border-2 border-gold-soft" : "border border-outline"}`}>
+              <article key={loc.id} aria-label={loc.name} className={`space-y-3 rounded-card bg-surface p-5 shadow-card ${hold && !event ? "border-2 border-ambar/50" : "border border-outline"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h3 className="text-card text-on-surface">{loc.name}</h3>
@@ -257,49 +258,49 @@ export default function CalendarPage() {
                 </div>
                 {main && (
                   <div className="space-y-3 border-t border-outline pt-3">
-                    <p className="text-label uppercase tracking-wider text-on-surface-variant">Titulares del evento</p>
+                    <p className="text-label text-on-surface-variant">Titulares del evento</p>
                     <Link href={`/crm/${main.lead_id}`} className="block text-card text-on-surface hover:underline">{main.lead_name}</Link>
                     <p className="text-on-surface-variant">
-                      {main.event_type && <span className="mr-2 rounded-control bg-surface-low px-2 py-0.5">{EVENT_TYPE_LABEL[main.event_type]}</span>}
+                      {main.event_type && <span className={`mr-2 ${eventPill(main.event_type)}`}>{EVENT_TYPE_LABEL[main.event_type]}</span>}
                       {main.guests ? `${main.guests} invitados` : ""}
                     </p>
                     {hold && !event && (
                       <>
-                        <div className="flex gap-2 rounded-control border border-gold-soft bg-gold-soft/30 p-3">
-                          <span className="material-symbols-outlined text-error" aria-hidden>schedule</span>
-                          <p><strong className="text-gold-ink">Faltan {hoursLeft(hold.expires_at!)} h para expirar</strong><br />
-                            <span className="text-on-surface-variant">Regla comercial: sin anticipo, la fecha se libera sola.</span></p>
+                        <div className="flex gap-2 rounded-control bg-ambar-bg p-3">
+                          <span className="material-symbols-outlined text-ambar" aria-hidden>schedule</span>
+                          <p><strong className="text-ambar">Faltan {hoursLeft(hold.expires_at!)} h para expirar</strong><br />
+                            <span className="text-on-surface/75">Regla comercial: sin anticipo, la fecha se libera sola.</span></p>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           {Number(hold.total ?? 0) > 0 ? (
-                            <div className="rounded-control border border-outline p-3">
+                            <div className="rounded-control bg-surface-low p-3">
                               <p className="text-label text-on-surface-variant">Anticipo requerido ({Number(hold.deposit_percentage)}%)</p>
-                              <p className="text-card text-gold">{cents(hold.deposit_required)}</p>
+                              <p className="text-card">{cents(hold.deposit_required)}</p>
                               <p className="text-label text-on-surface-variant">Sobre total de {cents(hold.total)}</p>
                             </div>
                           ) : (
-                            <div className="space-y-2 rounded-control border border-outline p-3">
-                              <p className="font-semibold text-on-surface">Sin cotización todavía</p>
-                              <button type="button" onClick={() => quote(hold, loc.id)} className="rounded-control bg-gold px-3 py-1.5 font-semibold text-white hover:bg-gold-ink">
+                            <div className="space-y-2 rounded-control bg-surface-low p-3">
+                              <p className="font-medium text-on-surface">Sin cotización todavía</p>
+                              <button type="button" onClick={() => quote(hold, loc.id)} className="rounded-full bg-gold px-3 py-1.5 font-medium text-white hover:bg-gold-ink">
                                 Cotizar
                               </button>
                             </div>
                           )}
-                          <div className="rounded-control border border-outline p-3">
+                          <div className="rounded-control bg-surface-low p-3">
                             <p className="text-label text-on-surface-variant">Ejecutivo a cargo</p>
-                            <p className="font-semibold">{hold.executive ?? "Sin asignar"}</p>
+                            <p className="font-medium">{hold.executive ?? "Sin asignar"}</p>
                           </div>
                         </div>
                         {hold.quotation_id && Number(hold.total ?? 0) > 0 && (
                           <>
                             {hold.quotation_status !== "ACCEPTED" && <p className="text-on-surface-variant">El anticipo se registra cuando el cliente acepta la propuesta.</p>}
-                            <Link href={`/cotizador/${hold.quotation_id}`} className="flex h-touch items-center justify-center gap-2 rounded-control bg-gold font-semibold text-white hover:bg-gold-ink">
+                            <Link href={`/cotizador/${hold.quotation_id}`} className="flex h-touch items-center justify-center gap-2 rounded-full bg-gold font-medium text-white hover:bg-gold-ink">
                               <span className="material-symbols-outlined" aria-hidden>task_alt</span>
                               {hold.quotation_status === "ACCEPTED" ? "Registrar anticipo y confirmar" : "Abrir la cotización"}
                             </Link>
                           </>
                         )}
-                        <button type="button" onClick={() => release(hold)} className="flex h-touch w-full items-center justify-center gap-2 rounded-control border border-error/40 font-semibold text-error hover:bg-error-bg">
+                        <button type="button" onClick={() => release(hold)} className="flex h-touch w-full items-center justify-center gap-2 rounded-full border border-error/40 font-medium text-error hover:bg-error-bg">
                           <span className="material-symbols-outlined" aria-hidden>cancel</span>Liberar fecha
                         </button>
                       </>
