@@ -8,6 +8,7 @@ import {
   api, EVENT_TYPE_LABEL, leadName, SOURCE_ICON, SOURCE_LABEL, STAGES,
   type EventType, type Lead, type LeadSource, type Stage, type User,
 } from "@/lib/api";
+import { eventPill } from "@/lib/event-tone";
 import { dateTime, money, shortDate, shortName, sinceLabel } from "@/lib/format";
 
 // Mockup A02 · CRM de Leads (Kanban) · SRS §3 pipeline Kanban · etapas de docs/DECISIONES.md
@@ -95,7 +96,7 @@ export default function CrmPage() {
   const chip = (active: boolean) =>
     `whitespace-nowrap rounded-md px-3 py-1 font-semibold transition ${active ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant hover:bg-surface/60 hover:text-on-surface"}`;
   const select =
-    "h-9 appearance-none rounded-control border border-outline bg-surface pl-3 pr-8 font-semibold focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold";
+    "h-9 appearance-none rounded-control border border-outline bg-surface pl-3 pr-8 font-medium focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden">
@@ -104,9 +105,8 @@ export default function CrmPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="font-display text-[32px] leading-10 text-on-surface">CRM de Leads</h1>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
-                <span className="h-1.5 w-1.5 rounded-full bg-gold-ink" />
+              <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">CRM de Leads</h1>
+              <span className="inline-flex items-center whitespace-nowrap rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
                 {visible.length} leads en embudo
               </span>
             </div>
@@ -114,20 +114,17 @@ export default function CrmPage() {
               Gestión comercial y seguimiento de prospectos para eventos y banquetes.
             </p>
           </div>
-          <div className="flex items-center gap-4 rounded-card border border-outline bg-surface px-5 py-2.5 shadow-card">
-            <div className="flex h-9 w-9 items-center justify-center rounded-control bg-surface-low text-gold">
-              <span className="material-symbols-outlined icon-fill" aria-hidden>monetization_on</span>
-            </div>
-            <div className="text-right">
-              <p className="text-label uppercase tracking-wider text-on-surface-variant">Pipeline estimado total</p>
-              <p className="font-display text-xl leading-tight text-gold">{money(pipeline)}</p>
+          <div>
+            <div className="sm:text-right">
+              <p className="text-label text-on-surface-variant">Pipeline estimado total</p>
+              <p className="font-display text-[26px] leading-9 text-on-surface">{money(pipeline)}</p>
               <p className="text-label text-on-surface-variant">en negociación activa</p>
             </div>
           </div>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-outline/60 pt-3">
-          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-control border border-outline bg-surface-low p-1" role="group" aria-label="Tipo de evento">
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-control bg-surface-high p-1" role="group" aria-label="Tipo de evento">
             <button type="button" aria-pressed={!eventType} className={chip(!eventType)} onClick={() => setEventType("")}>
               Todos ({all.length})
             </button>
@@ -137,7 +134,6 @@ export default function CrmPage() {
               </button>
             ))}
           </div>
-          <div className="hidden h-6 w-px bg-outline xl:block" />
           <div className="relative">
             <select aria-label="Vendedor" className={select} value={seller} onChange={(e) => setSeller(e.target.value)}>
               <option value="">Vendedor: Todos</option>
@@ -166,8 +162,8 @@ export default function CrmPage() {
               className="h-9 w-full rounded-control border border-outline bg-surface pl-8 pr-3 focus:border-gold focus:outline-none focus:ring-1 focus:ring-gold"
             />
           </div>
-          <div className="flex items-center gap-1 whitespace-nowrap rounded-control border border-outline bg-surface-low p-1 xl:ml-auto">
-            <span className="flex items-center gap-1.5 rounded-md bg-surface px-3 py-1 font-bold text-gold shadow-card">
+          <div className="flex items-center gap-1 whitespace-nowrap rounded-control bg-surface-high p-1 xl:ml-auto">
+            <span className="flex items-center gap-1.5 rounded-md bg-surface px-3 py-1 font-semibold text-gold shadow-card">
               <span className="material-symbols-outlined text-base" aria-hidden>view_kanban</span>
               Vista Kanban
             </span>
@@ -184,7 +180,7 @@ export default function CrmPage() {
         {loadError && (
           <div role="alert" className="rounded-card border border-error/30 bg-error-bg p-4 text-error">
             No se pudieron cargar los leads: {loadError}.{" "}
-            <button className="font-bold underline" onClick={load}>Reintentar</button>
+            <button className="font-semibold underline" onClick={load}>Reintentar</button>
           </div>
         )}
         {!loadError && leads === null && <p className="text-on-surface-variant">Cargando leads…</p>}
@@ -207,21 +203,21 @@ export default function CrmPage() {
                   const lead = all.find((l) => l.id === dragId);
                   if (lead) move(lead, stage.id);
                 }}
-                className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-card border bg-surface-low transition ${
-                  overStage === stage.id ? "border-gold ring-2 ring-gold/30" : "border-outline/70"
+                className={`flex max-h-full w-[300px] shrink-0 flex-col rounded-card transition duration-200 ${stage.column} ${
+                  overStage === stage.id ? "ring-2 ring-current" : ""
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 whitespace-nowrap rounded-t-card border-b border-outline/60 bg-surface-high/60 p-3.5">
+                <div className="flex items-center justify-between gap-2 whitespace-nowrap px-4 pb-1 pt-3.5">
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${stage.dot}`} />
-                    <h2 className="font-bold text-on-surface">{stage.label}</h2>
-                    <span className="rounded-full bg-surface-high px-2 py-0.5 text-label text-on-surface-variant">{items.length}</span>
+                    <h2 className="font-medium">{stage.label}</h2>
+                    <span>{items.length}</span>
                   </div>
-                  <span className="text-label text-gold">{money(total)}</span>
+                  <span className="text-label">{money(total)}</span>
                 </div>
-                <div className="flex max-h-[calc(100vh-290px)] flex-col gap-3 overflow-y-auto p-3">
+                <div className="flex max-h-[calc(100vh-290px)] flex-col gap-2.5 overflow-y-auto p-2">
                   {items.length === 0 && (
-                    <p className="rounded-control border border-dashed border-outline p-4 text-center text-label text-on-surface-variant">
+                    <p className="p-4 text-center text-label text-on-surface/75">
                       {stage.id === "WON" ? "Se llena al registrar anticipos" : "Sin leads en esta etapa"}
                     </p>
                   )}
@@ -292,7 +288,7 @@ function LeadCard(props: {
         props.onDragStart();
       }}
       onDragEnd={props.onDragEnd}
-      className={`group cursor-grab rounded-card border border-outline/80 bg-surface p-3.5 shadow-card transition hover:border-gold active:cursor-grabbing ${
+      className={`group cursor-grab rounded-control bg-surface p-3.5 text-on-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-lg active:cursor-grabbing motion-reduce:hover:translate-y-0 ${
         props.dragging ? "opacity-50" : ""
       }`}
     >
@@ -301,20 +297,16 @@ function LeadCard(props: {
           drag_indicator
         </span>
         <div className="flex items-center gap-1.5">
-          {lead.event_type && (
-            <span className={`rounded px-2 py-0.5 text-label ${lead.event_type === "CORPORATIVO" ? "bg-surface-high text-navy" : "bg-gold-soft/40 text-gold-ink"}`}>
-              {EVENT_TYPE_LABEL[lead.event_type]}
-            </span>
-          )}
-          {lead.score != null && <span className="rounded bg-gold-soft px-2 py-0.5 text-label font-bold text-gold-ink">{lead.score} pts</span>}
+          {lead.event_type && <span className={eventPill(lead.event_type)}>{EVENT_TYPE_LABEL[lead.event_type]}</span>}
+          {lead.score != null && <span className="text-label text-on-surface-variant">{lead.score} pts</span>}
         </div>
       </div>
 
-      <h3 className="font-bold leading-snug text-on-surface">
+      <h3 className="text-base font-medium leading-snug text-on-surface">
         <Link href={`/crm/${lead.id}`} draggable={false} className="hover:text-gold hover:underline">{name}</Link>
       </h3>
       {lead.waiting_advisor && (
-        <p className="mt-1.5 inline-flex items-center gap-1 rounded bg-error-bg px-2 py-0.5 text-label font-bold text-error">
+        <p className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-error-bg px-2.5 py-0.5 text-label text-error">
           <span className="material-symbols-outlined text-sm" aria-hidden>support_agent</span>Espera asesor
         </p>
       )}
@@ -327,7 +319,7 @@ function LeadCard(props: {
           </div>
         )}
         <div className="flex items-center justify-between pt-1">
-          <span className="font-bold text-on-surface">{lead.budget ? money(lead.budget) : "Sin presupuesto"}</span>
+          <span className="font-semibold text-on-surface">{lead.budget ? money(lead.budget) : "Sin presupuesto"}</span>
           {lead.source && (
             <span className="inline-flex items-center gap-1 text-label font-medium">
               <span className="material-symbols-outlined text-sm" aria-hidden>{SOURCE_ICON[lead.source]}</span>
@@ -338,11 +330,11 @@ function LeadCard(props: {
       </div>
 
       {lead.next_appointment && (
-        <div className="mt-3 flex items-center gap-2 rounded-control border border-outline/60 bg-surface-low p-2">
-          <span className="material-symbols-outlined text-gold" aria-hidden>event_available</span>
+        <div className="mt-3 flex items-center gap-2 rounded-control bg-violeta-bg p-2.5">
+          <span className="material-symbols-outlined text-violeta" aria-hidden>event_available</span>
           <div className="leading-tight">
-            <p className="text-label font-bold text-on-surface">{dateTime(lead.next_appointment.scheduled_at)}</p>
-            <p className="text-label text-on-surface-variant">{lead.next_appointment.title}</p>
+            <p className="text-label font-semibold text-on-surface">{dateTime(lead.next_appointment.scheduled_at)}</p>
+            <p className="text-label text-on-surface/75">{lead.next_appointment.title}</p>
           </div>
         </div>
       )}
@@ -357,8 +349,7 @@ function LeadCard(props: {
           </span>
         </div>
         {lead.next_action && (
-          <div className="mt-1 flex items-start gap-1 rounded bg-surface-low p-1.5 text-label font-medium text-on-surface-variant">
-            <span className="material-symbols-outlined mt-px shrink-0 text-sm text-gold" aria-hidden>assignment</span>
+          <div className="mt-1 text-label text-on-surface">
             <span className="line-clamp-2">Próx: {lead.next_action}</span>
           </div>
         )}
@@ -375,7 +366,7 @@ function LeadCard(props: {
                 e.preventDefault();
                 confirm();
               }}
-              className="h-8 min-w-0 flex-1 rounded-control border border-outline bg-surface px-2 text-label text-on-surface-variant"
+              className="-ml-2 h-8 min-w-0 flex-1 rounded-control bg-surface px-1.5 hover:bg-surface-low text-label text-on-surface-variant"
             >
               {STAGES.map((s) => (
                 <option key={s.id} value={s.id} disabled={s.id === "WON"}>
@@ -388,7 +379,7 @@ function LeadCard(props: {
                 type="button"
                 aria-label={`Mover ${name}`}
                 onClick={confirm}
-                className="h-8 rounded-control bg-navy px-3 text-label font-bold text-white"
+                className="h-8 rounded-full bg-gold px-3 text-label font-semibold text-white hover:bg-gold-ink"
               >
                 Mover
               </button>

@@ -87,7 +87,7 @@ export function DuplicatesWarning({ duplicates }: { duplicates: LeadRef[] }) {
   if (!duplicates.length) return null;
   return (
     <div role="alert" className="rounded-control border border-gold-soft bg-gold-soft/30 p-3 text-gold-ink">
-      <p className="font-semibold">Ojo: este teléfono ya está en {duplicates.length === 1 ? "otro lead" : `${duplicates.length} leads`}.</p>
+      <p className="font-medium">Ojo: este teléfono ya está en {duplicates.length === 1 ? "otro lead" : `${duplicates.length} leads`}.</p>
       <ul className="mt-1 list-inside list-disc">
         {duplicates.map((d) => (
           <li key={d.id}>

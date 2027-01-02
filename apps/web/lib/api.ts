@@ -278,14 +278,14 @@ export interface CatalogItem {
 export const leadName = (l: { first_name: string; last_name: string | null }) => [l.first_name, l.last_name].filter(Boolean).join(" ");
 
 // Etapas del CRM aprobadas en docs/DECISIONES.md (SRS §4: NEW, QUALIFIED, WON)
-export const STAGES: { id: Stage; label: string; dot: string }[] = [
-  { id: "NEW", label: "Nuevo", dot: "bg-on-surface-variant" },
-  { id: "CONTACTED", label: "Contactado", dot: "bg-outline" },
-  { id: "APPOINTMENT", label: "Cita agendada", dot: "bg-gold" },
-  { id: "PROPOSAL_SENT", label: "Propuesta enviada", dot: "bg-gold-soft" },
-  { id: "QUALIFIED", label: "Calificado", dot: "bg-navy" },
-  { id: "WON", label: "Ganado", dot: "bg-success" },
-  { id: "LOST", label: "Perdido", dot: "bg-error" },
+export const STAGES: { id: Stage; label: string; dot: string; column: string }[] = [
+  { id: "NEW", label: "Nuevo", dot: "bg-cian", column: "bg-cian-bg text-cian" },
+  { id: "CONTACTED", label: "Contactado", dot: "bg-gold", column: "bg-gold-soft/40 text-gold-ink dark:bg-gold-soft" },
+  { id: "APPOINTMENT", label: "Cita agendada", dot: "bg-violeta", column: "bg-violeta-bg text-violeta" },
+  { id: "PROPOSAL_SENT", label: "Propuesta enviada", dot: "bg-rosa", column: "bg-rosa-bg text-rosa" },
+  { id: "QUALIFIED", label: "Calificado", dot: "bg-ambar", column: "bg-ambar-bg text-ambar" },
+  { id: "WON", label: "Ganado", dot: "bg-success", column: "bg-success-bg text-success" },
+  { id: "LOST", label: "Perdido", dot: "bg-on-surface-variant", column: "bg-surface-high text-on-surface" },
 ];
 
 export const ROLE_LABEL: Record<Role, string> = {

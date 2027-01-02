@@ -14,6 +14,7 @@ import {
   type Activity, type Appointment, type AppointmentStatus, type CatalogItem, type EventStatus, type Lead, type LeadRef, type LeadWrite,
   type QuotationSummary, type Stage, type User,
 } from "@/lib/api";
+import { eventPill } from "@/lib/event-tone";
 import { cents, dateTime, money, salonLocalToIso, shortDate } from "@/lib/format";
 
 const EVENT_ICON: Record<EventStatus, string> = { CONFIRMED: "verified", CLOSED: "task_alt", CANCELLED: "event_busy" };
@@ -46,15 +47,15 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
   return (
     <section className="rounded-card border border-outline bg-surface p-5 shadow-card" aria-label="Cotizaciones vinculadas">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Cotizaciones vinculadas</h2>
-        {!readOnly && <button type="button" onClick={create} className="whitespace-nowrap font-semibold text-gold hover:underline">+ Nueva cotización</button>}
+        <h2 className="text-card">Cotizaciones vinculadas</h2>
+        {!readOnly && <button type="button" onClick={create} className="whitespace-nowrap font-medium text-gold hover:underline">+ Nueva cotización</button>}
       </div>
       {failed && <LoadFailed message="No se pudieron cargar las cotizaciones." onRetry={load} />}
       <ul className="mt-3 space-y-2">
         {quotes.map((q) => (
-          <li key={q.id} className="flex items-center justify-between gap-3 rounded-control border border-outline/70 bg-surface-low p-3">
+          <li key={q.id} className="flex items-center justify-between gap-3 rounded-control bg-surface-low p-3">
             <div className="min-w-0">
-              <Link href={`/cotizador/${q.id}`} className="font-bold text-gold hover:underline">{q.quote_number}</Link>
+              <Link href={`/cotizador/${q.id}`} className="font-semibold text-gold hover:underline">{q.quote_number}</Link>
               <p className="text-label text-on-surface-variant">
                 {QUOTATION_STATUS_LABEL[q.status]}{q.valid_until ? ` · Vigencia: ${shortDate(q.valid_until)}` : ""}
               </p>
@@ -72,7 +73,7 @@ function LinkedQuotations({ leadId, readOnly, onError, userName }: {
                 </p>
               )}
             </div>
-            <span className="whitespace-nowrap font-bold">{cents(q.total)}</span>
+            <span className="whitespace-nowrap font-semibold">{cents(q.total)}</span>
           </li>
         ))}
         {!failed && quotes.length === 0 && <li className="text-on-surface-variant">Sin cotizaciones todavía.</li>}
@@ -161,8 +162,8 @@ export default function LeadPage() {
   }
 
   const tile = (label: string, value: React.ReactNode, sub?: React.ReactNode) => (
-    <div className="rounded-card border border-outline/70 bg-surface p-4">
-      <p className="text-label uppercase tracking-wider text-on-surface-variant">{label}</p>
+    <div className="rounded-control bg-surface-low p-3.5">
+      <p className="text-label text-on-surface-variant">{label}</p>
       <div className="mt-1 text-card text-on-surface">{value}</div>
       {sub && <p className="text-label font-medium text-on-surface-variant">{sub}</p>}
     </div>
@@ -182,33 +183,32 @@ export default function LeadPage() {
         <div className="flex min-w-0 flex-wrap items-center gap-4">
           <h1 className="min-w-0 [overflow-wrap:anywhere] font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">{leadName(lead)}</h1>
           {lead.score !== null && (
-            <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 font-semibold text-gold-ink">
-              <span className="material-symbols-outlined text-base" aria-hidden>star</span>
+            <span className="flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 font-medium text-gold-ink">
               {lead.score} pts
             </span>
           )}
         </div>
         <div className="flex flex-wrap gap-3">
           {isAdmin && !archived && (
-            <button type="button" onClick={archive} className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low">
+            <button type="button" onClick={archive} className="flex h-11 items-center gap-2 rounded-full border border-outline bg-surface px-4 font-medium hover:bg-surface-low">
               <span className="material-symbols-outlined" aria-hidden>archive</span>
               Archivar
             </button>
           )}
           {confirmed && isAdmin && <HostAccess lead={lead} ask={ask} onNotice={setNotice} onChanged={refresh} />}
           {event && (
-            <Link href={`/eventos/${event.id}/cierre`} className={`flex h-11 items-center gap-2 rounded-control px-5 font-semibold hover:underline ${EVENT_STATUS_CLS[event.status]}`}>
+            <Link href={`/eventos/${event.id}/cierre`} className={`flex h-11 items-center gap-2 rounded-full px-5 font-medium hover:underline ${EVENT_STATUS_CLS[event.status]}`}>
               <span className="material-symbols-outlined" aria-hidden>{EVENT_ICON[event.status]}</span>
               Evento {EVENT_STATUS_LABEL[event.status].toLowerCase()}
             </Link>
           )}
           {!confirmed && depositId ? (
             // Operativo §2.3 · P-16: el anticipo se registra sobre la cotización aceptada
-            <Link href={`/cotizador/${depositId}`} className="flex h-11 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
+            <Link href={`/cotizador/${depositId}`} className="flex h-11 items-center gap-2 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink">
               <span className="material-symbols-outlined" aria-hidden>payments</span>Registrar anticipo
             </Link>
           ) : !event && (
-            <button type="button" disabled title="Primero registra la aceptación de una cotización enviada" className="flex h-11 cursor-not-allowed items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white opacity-50">
+            <button type="button" disabled title="Primero registra la aceptación de una cotización enviada" className="flex h-11 cursor-not-allowed items-center gap-2 rounded-full bg-gold px-5 font-medium text-white opacity-50 hover:bg-gold-ink">
               <span className="material-symbols-outlined" aria-hidden>payments</span>Registrar anticipo
             </button>
           )}
@@ -216,7 +216,7 @@ export default function LeadPage() {
       </div>
 
       {archived && (
-        <p role="status" className="mt-4 rounded-card border border-outline bg-surface-high p-3 font-semibold">
+        <p role="status" className="mt-4 rounded-card border border-outline bg-surface-high p-3 font-medium">
           Lead archivado el {dateTime(lead.archived_at!)}. Se conserva su historial; solo se puede consultar.
         </p>
       )}
@@ -227,9 +227,9 @@ export default function LeadPage() {
         {/* Columna A: expediente comercial */}
         <div className="col-span-12 min-w-0 space-y-6 xl:col-span-5">
           <section className={card} aria-label="Expediente">
-            <div className="flex flex-wrap items-center gap-2 border-b border-outline/60 bg-surface-low px-5 py-3">
-              {lead.event_type && <span className="rounded px-2 py-0.5 text-label bg-gold-soft/40 text-gold-ink">{EVENT_TYPE_LABEL[lead.event_type]}</span>}
-              <span className="flex items-center gap-1.5 rounded bg-surface px-2 py-0.5 text-label">
+            <div className="flex flex-wrap items-center gap-2 px-5 pt-5">
+              {lead.event_type && <span className={eventPill(lead.event_type)}>{EVENT_TYPE_LABEL[lead.event_type]}</span>}
+              <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-label ${stage.column}`}>
                 <span className={`h-2 w-2 rounded-full ${stage.dot}`} />{stage.label}
               </span>
               <label className="ml-auto flex items-center gap-2 text-label text-on-surface-variant">
@@ -239,7 +239,7 @@ export default function LeadPage() {
                   disabled={archived || lead.stage === "WON"}
                   title={lead.stage === "WON" ? "Un lead ganado ya es un evento confirmado" : undefined}
                   onChange={(e) => changeStage(e.target.value as Stage)}
-                  className="h-9 rounded-control border border-outline bg-surface px-2 font-semibold text-on-surface"
+                  className="h-9 rounded-control border border-outline bg-surface px-2 font-medium text-on-surface"
                 >
                   {STAGES.map((s, i) => (
                     <option key={s.id} value={s.id} disabled={s.id === "WON" && lead.stage !== "WON"}>{i + 1}. {s.label}</option>
@@ -252,18 +252,20 @@ export default function LeadPage() {
               <form onSubmit={saveEdit} className="space-y-4 p-5">
                 <LeadFormFields lead={editing} users={users} />
                 <div className="flex justify-end gap-3">
-                  <button type="button" onClick={() => setEditing(null)} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
-                  <button className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">Guardar cambios</button>
+                  <button type="button" onClick={() => setEditing(null)} className="h-10 rounded-full border border-outline px-4 font-medium hover:bg-surface-low">Cancelar</button>
+                  <button className="h-10 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink">Guardar cambios</button>
                 </div>
               </form>
             ) : (
               <div className="space-y-4 p-5">
-                <div className="flex items-start gap-3 rounded-card border border-outline/70 bg-surface-low p-4">
-                  <span className="material-symbols-outlined text-gold" aria-hidden>insights</span>
-                  <div className="flex-1">
-                    <p className="flex justify-between font-bold">
-                      Calificación del lead <span className="text-gold">{lead.score ?? "—"} / 100</span>
+                <div>
+                  <div>
+                    <p className="flex justify-between text-on-surface-variant">
+                      Calificación del lead <span className="font-medium text-on-surface">{lead.score ?? "—"} / 100</span>
                     </p>
+                    <div className="mb-2 mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-high" aria-hidden>
+                      <div className="h-full rounded-full bg-gold" style={{ width: `${lead.score ?? 0}%` }} />
+                    </div>
                     <p className="text-label font-medium text-on-surface-variant">Puntuación manual; el cálculo automático llega cuando se definan sus criterios.</p>
                   </div>
                 </div>
@@ -273,7 +275,7 @@ export default function LeadPage() {
                 </div>
                 {tile("Recinto preferido", locationName(lead.preferred_location_id) ?? "Sin definir", "La disponibilidad de la fecha se valida al apartarla")}
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {tile("Presupuesto estimado", lead.budget ? <span className="text-gold">{money(lead.budget)}</span> : "Sin definir")}
+                  {tile("Presupuesto estimado", lead.budget ? money(lead.budget) : "Sin definir")}
                   {tile(
                     "Canal de origen",
                     lead.source ? (
@@ -286,21 +288,21 @@ export default function LeadPage() {
                 </div>
                 <dl className="divide-y divide-outline/60 border-t border-outline/60">
                   {[
-                    ["badge", "Ejecutivo asignado", userName(lead.assigned_user_id) ?? "Sin asignar"],
-                    ["call", "Teléfono (E.164)", lead.phone ?? "WhatsApp no lo muestra"],
-                    ["mail", "Correo electrónico", lead.email ?? "—"],
-                    ["assignment", "Próxima acción", lead.next_action ?? "—"],
-                  ].map(([icon, label, value]) => (
+                    ["Ejecutivo asignado", userName(lead.assigned_user_id) ?? "Sin asignar"],
+                    ["Teléfono (E.164)", lead.phone ?? "WhatsApp no lo muestra"],
+                    ["Correo electrónico", lead.email ?? "—"],
+                    ["Próxima acción", lead.next_action ?? "—"],
+                  ].map(([label, value]) => (
                     <div key={label} className="flex items-center justify-between gap-4 py-3">
-                      <dt className="flex items-center gap-2 text-on-surface-variant">
-                        <span className="material-symbols-outlined text-lg" aria-hidden>{icon}</span>{label}
+                      <dt className="text-on-surface-variant">
+                        {label}
                       </dt>
-                      <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
+                      <dd className="min-w-0 break-words text-right font-medium">{value}</dd>
                     </div>
                   ))}
                 </dl>
                 {!archived && (
-                  <button type="button" onClick={() => setEditing(lead)} className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-outline font-semibold hover:bg-surface-low">
+                  <button type="button" onClick={() => setEditing(lead)} className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-outline font-medium hover:bg-surface-low">
                     <span className="material-symbols-outlined text-lg" aria-hidden>edit</span>
                     Editar datos
                   </button>
@@ -314,7 +316,7 @@ export default function LeadPage() {
           <LinkedQuotations leadId={id} readOnly={archived} onError={setNotice} userName={userName} />
 
           <section className={`${card} p-5`} aria-label="Montajes de catálogo seleccionados">
-            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>photo_library</span>Montajes de catálogo seleccionados</h2>
+            <h2 className="text-card">Montajes de catálogo seleccionados</h2>
             {selectedItems.length === 0 ? (
               <p className="mt-3 text-on-surface-variant">Sin selección de ambientación todavía (preferencias del lead).</p>
             ) : (
@@ -329,12 +331,12 @@ export default function LeadPage() {
           </section>
 
           <section className={`${card} p-5`} aria-label="Bitácora de actividad">
-            <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>history</span>Bitácora de actividad</h2>
+            <h2 className="text-card">Bitácora de actividad</h2>
             {failed.activity && <LoadFailed message="No se pudo cargar la bitácora." onRetry={load} />}
             <ol className="mt-3 space-y-3 border-l-2 border-outline pl-4">
               {activity.map((a) => (
                 <li key={a.id}>
-                  <p className="font-semibold">{userName(a.user_id) ?? "Sistema"} · {a.description}</p>
+                  <p className="font-medium">{userName(a.user_id) ?? "Sistema"} · {a.description}</p>
                   <p className="text-label text-on-surface-variant">{dateTime(a.created_at)}</p>
                 </li>
               ))}
@@ -360,7 +362,7 @@ export default function LeadPage() {
 function LoadFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <p role="alert" className="mt-3 rounded-control bg-error-bg px-3 py-2 text-error">
-      {message} <button type="button" onClick={onRetry} className="font-semibold underline">Reintentar</button>
+      {message} <button type="button" onClick={onRetry} className="font-medium underline">Reintentar</button>
     </p>
   );
 }
@@ -399,15 +401,15 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; fail
   }
 
   const badge: Record<AppointmentStatus, string> = {
-    SCHEDULED: "bg-surface-high text-on-surface", CONFIRMED: "bg-navy text-white", DONE: "bg-success-bg text-success", CANCELLED: "bg-error-bg text-error",
+    SCHEDULED: "bg-violeta-bg text-violeta", CONFIRMED: "bg-gold-soft text-gold-ink", DONE: "bg-success-bg text-success", CANCELLED: "bg-error-bg text-error",
   };
 
   return (
     <section className="rounded-card border border-outline bg-surface p-5 shadow-card" aria-label="Citas y degustaciones">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 className="flex items-center gap-2 text-card"><span className="material-symbols-outlined text-gold" aria-hidden>event_available</span>Citas y degustaciones</h2>
+        <h2 className="text-card">Citas y degustaciones</h2>
         {!props.readOnly && !adding && (
-          <button type="button" onClick={() => setAdding(true)} className="whitespace-nowrap font-semibold text-gold hover:underline">+ Agendar</button>
+          <button type="button" onClick={() => setAdding(true)} className="whitespace-nowrap font-medium text-gold hover:underline">+ Agendar</button>
         )}
       </div>
 
@@ -423,8 +425,8 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; fail
               {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </select></label>
           <div className="flex justify-end gap-2 sm:col-span-2">
-            <button type="button" onClick={() => setAdding(false)} className="h-10 rounded-control border border-outline px-4 font-semibold">Cancelar</button>
-            <button className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink">Agendar cita</button>
+            <button type="button" onClick={() => setAdding(false)} className="h-10 rounded-full border border-outline px-4 font-medium">Cancelar</button>
+            <button className="h-10 rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink">Agendar cita</button>
           </div>
         </form>
       )}
@@ -432,11 +434,11 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; fail
       {props.failed && <LoadFailed message="No se pudieron cargar las citas." onRetry={props.onRetry} />}
       <ul className="mt-3 space-y-3">
         {props.appointments.map((a) => (
-          <li key={a.id} className="rounded-card border border-outline/70 bg-surface-low p-4">
+          <li key={a.id} className="rounded-control bg-surface-low p-4">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className={`rounded px-2 py-0.5 text-label ${badge[a.status]}`}>{APPOINTMENT_STATUS_LABEL[a.status]}</span>
-                <p className="mt-1.5 font-bold">{a.title}</p>
+                <span className={`rounded-full px-2.5 py-0.5 text-label ${badge[a.status]}`}>{APPOINTMENT_STATUS_LABEL[a.status]}</span>
+                <p className="mt-1.5 font-medium">{a.title}</p>
                 <p className="flex items-center gap-1 text-on-surface-variant">
                   <span className="material-symbols-outlined text-base" aria-hidden>schedule</span>{dateTime(a.scheduled_at)}
                   {a.location_id && ` · ${locations.find((l) => l.id === a.location_id)?.name ?? ""}`}
@@ -452,7 +454,7 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; fail
                   >
                     {Object.entries(APPOINTMENT_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                   </select>
-                  <button type="button" onClick={() => setRescheduling(a.id)} className="text-label font-semibold text-gold hover:underline">Reagendar</button>
+                  <button type="button" onClick={() => setRescheduling(a.id)} className="text-label font-medium text-gold hover:underline">Reagendar</button>
                 </div>
               )}
             </div>
@@ -466,8 +468,8 @@ function Appointments(props: { leadId: string; appointments: Appointment[]; fail
                 }}
               >
                 <input name="when" type="datetime-local" required aria-label="Nueva fecha y hora" className={inputCls} />
-                <button className="h-10 rounded-control bg-gold px-3 font-semibold text-white">Guardar</button>
-                <button type="button" onClick={() => setRescheduling(null)} className="h-10 rounded-control border border-outline px-3">Cancelar</button>
+                <button className="h-10 rounded-full bg-gold px-3 font-medium text-white hover:bg-gold-ink">Guardar</button>
+                <button type="button" onClick={() => setRescheduling(null)} className="h-10 rounded-full border border-outline px-3">Cancelar</button>
               </form>
             )}
           </li>
@@ -510,7 +512,7 @@ function SamePerson({ lead, ask, onDone }: { lead: Lead; ask: ReturnType<typeof 
         <strong>Todavía no se le manda su acceso.</strong> El correo {lead.email} ya es de {other.name} ({other.phone}). Si es otra persona, corrige el correo en
         «Editar datos» y pide a un administrador que use «Reenviar acceso».
       </p>
-      <button type="button" disabled={busy} onClick={() => confirm(other)} className="h-11 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={() => confirm(other)} className="h-11 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink disabled:opacity-50">
         Es la misma persona
       </button>
     </div>
@@ -582,12 +584,12 @@ function HostAccess({ lead, ask, onNotice, onChanged }: { lead: Lead; ask: Retur
     <div className="flex flex-wrap items-center gap-2">
       {url && (
         <button type="button" onClick={() => navigator.clipboard.writeText(url).then(() => onNotice("Enlace copiado"))}
-          className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low">
+          className="flex h-11 items-center gap-2 rounded-full border border-outline bg-surface px-4 font-medium hover:bg-surface-low">
           <span className="material-symbols-outlined" aria-hidden>content_copy</span>Copiar enlace
         </button>
       )}
       <button type="button" disabled={busy} onClick={() => (reset ? restore(reset) : resend())}
-        className="flex h-11 items-center gap-2 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:opacity-50">
+        className="flex h-11 items-center gap-2 rounded-full border border-outline bg-surface px-4 font-medium hover:bg-surface-low disabled:opacity-50">
         <span className="material-symbols-outlined" aria-hidden>key</span>{reset ? "Restablecer acceso" : "Reenviar acceso"}
       </button>
     </div>

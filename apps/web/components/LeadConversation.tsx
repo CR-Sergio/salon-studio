@@ -45,19 +45,19 @@ function Bubble({ m, contactName, unanswered }: { m: WaMsg; contactName: string;
   if (m.sender === "CONTACT")
     return (
       <div className="flex max-w-[85%] flex-col items-start" data-sender="CONTACT">
-        <div className="rounded-2xl rounded-tl-none border border-outline bg-surface p-4 shadow-card">
+        <div className="rounded-2xl rounded-tl-none bg-surface-high p-4">
           {content}
           <p className="mt-1 text-right text-[11px] text-on-surface-variant">{time(m.created_at)}</p>
         </div>
         <span className="ml-1 mt-0.5 text-[11px] text-on-surface-variant">{contactName}</span>
-        {unanswered && <p className="ml-1 mt-1 text-label font-bold text-error">Sin respuesta: contéstale tú</p>}
+        {unanswered && <p className="ml-1 mt-1 text-label font-semibold text-error">Sin respuesta: contéstale tú</p>}
       </div>
     );
   if (m.sender === "BOT")
     return (
       <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="BOT">
-        <div className="max-w-full break-words rounded-2xl rounded-tr-none border border-outline/60 bg-surface-low p-4 shadow-card">
-          <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gold">
+        <div className="max-w-full break-words rounded-2xl rounded-tr-none border border-outline bg-surface p-4">
+          <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-gold">
             <span className="material-symbols-outlined text-[16px]" aria-hidden>auto_awesome</span>Asistente IA
           </p>
           {content}
@@ -68,10 +68,10 @@ function Bubble({ m, contactName, unanswered }: { m: WaMsg; contactName: string;
     );
   return (
     <div className="ml-auto flex max-w-[85%] flex-col items-end" data-sender="AGENT">
-      <div className="max-w-full break-words rounded-2xl rounded-tr-none bg-navy p-4 text-white shadow-card">
-        <p className="mb-1 text-[11px] font-bold text-white/80">{m.agent_name ?? "Vendedor"}</p>
+      <div className="max-w-full break-words rounded-2xl rounded-tr-none bg-gold p-4 text-white">
+        <p className="mb-1 text-[11px] font-semibold">{m.agent_name ?? "Vendedor"}</p>
         {content}
-        <p className="mt-1 text-right text-[11px] text-white/70">{time(m.created_at)}{m.status === "FAILED" ? " · no se entregó" : ""}</p>
+        <p className="mt-1 text-right text-[11px] text-white">{time(m.created_at)}{m.status === "FAILED" ? " · no se entregó" : ""}</p>
       </div>
       <span className="mr-1 mt-0.5 text-[11px] text-on-surface-variant">Enviado por el equipo</span>
     </div>
@@ -127,11 +127,11 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
     <section className="col-span-12 flex min-h-[520px] flex-col rounded-card border border-outline bg-surface shadow-card xl:col-span-7" aria-label="Conversación de WhatsApp">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/60 px-5 py-4">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-high font-bold" aria-hidden>{leadName[0]}</div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface-high font-semibold" aria-hidden>{leadName[0]}</div>
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-card">
               {leadName}
-              {conv?.mode && <span className="whitespace-nowrap rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-semibold">Atiende: {human ? "humano" : "bot"}</span>}
+              {conv?.mode && <span className="whitespace-nowrap rounded-full bg-surface-high px-2 py-0.5 text-[11px] font-medium">Atiende: {human ? "humano" : "bot"}</span>}
             </p>
             <p className="flex items-center gap-1 text-label text-on-surface-variant">
               <span className="material-symbols-outlined text-sm text-[#25D366]" aria-hidden>chat</span>{phone ?? "Sin teléfono"} · WhatsApp
@@ -140,14 +140,14 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
         </div>
         {conv?.mode && !readOnly && (
           <button type="button" disabled={busy} onClick={() => setMode(human ? "BOT" : "HUMAN")}
-            className="flex items-center gap-1 whitespace-nowrap rounded-control border border-outline bg-surface-low px-3 py-1.5 text-label font-semibold hover:bg-surface-high disabled:opacity-50">
+            className="flex items-center gap-1 whitespace-nowrap rounded-full border border-outline bg-surface-low px-3 py-1.5 text-label font-medium hover:bg-surface-high disabled:opacity-50">
             <span className="material-symbols-outlined text-[16px] text-gold" aria-hidden>{human ? "smart_toy" : "support_agent"}</span>
             {human ? "Devolver al bot" : "Tomar conversación"}
           </button>
         )}
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto bg-surface-low/50 p-4 md:p-6" aria-live="polite">
+      <div className="flex-1 space-y-4 overflow-y-auto p-4 md:p-6" aria-live="polite">
         {conv && conv.messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
             <span className="material-symbols-outlined text-5xl" aria-hidden>forum</span>
@@ -167,9 +167,9 @@ export default function LeadConversation({ leadId, leadName, phone, readOnly }: 
             aria-label="Mensaje para el cliente"
             placeholder={human ? `Escribe un mensaje para ${leadName}…` : "Toma la conversación para escribir; mientras, responde el bot."}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
-            className="w-full resize-none rounded-xl border border-outline bg-surface p-3 disabled:bg-surface-low" />
+            className="w-full resize-none rounded-control border border-outline bg-surface p-3 disabled:bg-surface-low" />
           <div className="flex justify-end">
-            <button disabled={!human || busy || !text.trim()} className="flex items-center gap-1.5 rounded-control bg-whatsapp px-4 py-2 font-semibold text-on-whatsapp hover:bg-[#1EBE5D] disabled:opacity-50">
+            <button disabled={!human || busy || !text.trim()} className="flex items-center gap-1.5 rounded-full bg-whatsapp px-4 py-2 font-medium text-on-whatsapp hover:bg-[#1EBE5D] disabled:opacity-50">
               Enviar<span className="material-symbols-outlined text-[18px]" aria-hidden>send</span>
             </button>
           </div>
