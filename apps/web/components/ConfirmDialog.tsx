@@ -34,8 +34,8 @@ function ConfirmDialog({ pending, onDone }: { pending: Pending | null; onDone: (
       <h2 className="font-display text-xl text-on-surface">{pending?.title}</h2>
       <p id={msgId} className="mt-2 whitespace-pre-line text-on-surface-variant">{pending?.message}</p>
       <div className="mt-6 flex justify-end gap-2">
-        <button type="button" onClick={() => onDone(false)} className="h-10 rounded-control border border-outline px-4 font-semibold">Cancelar</button>
-        <button type="button" onClick={() => onDone(true)} className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink">
+        <button type="button" onClick={() => onDone(false)} className="h-10 rounded-full border border-outline px-4 font-medium">Cancelar</button>
+        <button type="button" onClick={() => onDone(true)} className="h-10 rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink">
           {pending?.confirmLabel}
         </button>
       </div>

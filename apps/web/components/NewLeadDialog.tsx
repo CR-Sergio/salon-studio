@@ -64,10 +64,10 @@ export function NewLeadDialog({ open, onClose }: { open: boolean; onClose: () =>
 
         {duplicates.length > 0 ? (
           <>
-            <p className="font-semibold text-success">Lead guardado.</p>
+            <p className="font-medium text-success">Lead guardado.</p>
             <DuplicatesWarning duplicates={duplicates} />
             <div className="flex justify-end">
-              <button type="button" onClick={onClose} className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
+              <button type="button" onClick={onClose} className="h-10 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink">
                 Entendido
               </button>
             </div>
@@ -77,10 +77,10 @@ export function NewLeadDialog({ open, onClose }: { open: boolean; onClose: () =>
             <LeadFormFields users={users} />
             {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
             <div className="flex justify-end gap-3">
-              <button type="button" onClick={onClose} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">
+              <button type="button" onClick={onClose} className="h-10 rounded-full border border-outline px-4 font-medium hover:bg-surface-low">
                 Cancelar
               </button>
-              <button disabled={busy} className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">
+              <button disabled={busy} className="h-10 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink disabled:opacity-60">
                 {busy ? "Guardando…" : "Guardar lead"}
               </button>
             </div>

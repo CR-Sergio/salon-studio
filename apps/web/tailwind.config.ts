@@ -40,7 +40,7 @@ export default {
       fontSize: {
         label: ["13px", { lineHeight: "17px", fontWeight: "500" }],
         body: ["15px", { lineHeight: "22px" }],
-        card: ["17px", { lineHeight: "24px", fontWeight: "600" }],
+        card: ["17px", { lineHeight: "24px", fontWeight: "500" }],
       },
       borderRadius: { card: "18px", control: "12px" },
       boxShadow: { card: "0 1px 2px rgb(17 20 43 / 0.04)" },
