@@ -10,7 +10,7 @@ export function Tiers({ rows, labels, onChange, blank }: {
   const update = (i: number, j: number, v: string) => onChange(rows.map((r, k) => (k === i ? r.map((x, m) => (m === j ? v : x)) : r)));
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-end gap-3 text-label uppercase tracking-wider text-on-surface-variant">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-end gap-3 text-label text-on-surface-variant">
         <span>{labels[0]}</span><span>{labels[1]}</span><span />
       </div>
       {rows.map((r, i) => (
@@ -22,7 +22,7 @@ export function Tiers({ rows, labels, onChange, blank }: {
           </button>
         </div>
       ))}
-      <button type="button" onClick={() => onChange([...rows, blank])} className="font-semibold text-gold hover:underline">+ Agregar tramo</button>
+      <button type="button" onClick={() => onChange([...rows, blank])} className="font-medium text-gold-ink hover:underline">+ Agregar tramo</button>
     </div>
   );
 }

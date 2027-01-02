@@ -19,13 +19,13 @@ export default function LocationsPage() {
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div>
-          <h1 className="font-display text-[32px] leading-10 text-on-surface">Recintos y zonas</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Recintos y zonas</h1>
           <p className="mt-1 max-w-2xl text-on-surface-variant">
             Salones y jardines administrados, con las fotos base de cada zona para la ambientación con IA.
           </p>
         </div>
         {isAdmin && (
-          <button type="button" onClick={() => setEditing("new")} className="flex h-10 items-center gap-2 rounded-control bg-gold px-4 font-semibold text-white shadow-card hover:bg-gold-ink">
+          <button type="button" onClick={() => setEditing("new")} className="flex h-10 items-center gap-2 rounded-full bg-gold px-4 font-medium text-white shadow-card hover:bg-gold-ink">
             <span className="material-symbols-outlined text-lg" aria-hidden>add_circle</span>
             Registrar espacio
           </button>
@@ -40,15 +40,15 @@ export default function LocationsPage() {
       {locations.length === 0 ? (
         <div className="rounded-card border border-dashed border-outline bg-surface p-10 text-center">
           <span className="material-symbols-outlined text-4xl text-on-surface-variant" aria-hidden>apartment</span>
-          <p className="mt-2 font-semibold">Aún no hay recintos</p>
+          <p className="mt-2 font-medium">Aún no hay recintos</p>
           {isAdmin && <p className="text-on-surface-variant">Empieza con «Registrar espacio».</p>}
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
           {locations.map((loc) => (
             <article key={loc.id} className="flex flex-col rounded-card border border-outline bg-surface p-5 shadow-card">
-              <div className="mb-4 flex h-32 items-center justify-center rounded-control bg-surface-high" aria-hidden>
-                <span className="material-symbols-outlined text-5xl text-on-surface-variant">apartment</span>
+              <div className="mb-4 flex h-32 items-center justify-center rounded-control bg-gold-soft/40 text-gold-ink dark:bg-gold-soft" aria-hidden>
+                <span className="material-symbols-outlined text-5xl">apartment</span>
               </div>
               <h3 className="text-card text-on-surface">{loc.name}</h3>
               <p className="mt-1 text-on-surface-variant">{loc.address || "Sin dirección"}</p>
@@ -56,14 +56,14 @@ export default function LocationsPage() {
               <dl className="mt-3 grid flex-1 grid-cols-2 gap-2 border-t border-outline/60 pt-3 text-on-surface-variant">
                 <div>
                   <dt className="text-label">Superficie</dt>
-                  <dd className="font-semibold text-on-surface">
+                  <dd className="font-medium text-on-surface">
                     {loc.area_m2 ? `${Number(loc.area_m2)} m²` : "—"}
                     {loc.length_m && loc.width_m && <span className="block text-label font-medium text-on-surface-variant">{Number(loc.length_m)} m × {Number(loc.width_m)} m</span>}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-label">Aforo</dt>
-                  <dd className="font-semibold text-on-surface">
+                  <dd className="font-medium text-on-surface">
                     <span className="whitespace-nowrap">{loc.banquet_capacity ?? "—"} banq</span> · <span className="whitespace-nowrap">{loc.cocktail_capacity ?? "—"} cóctel</span>
                   </dd>
                 </div>
@@ -74,7 +74,7 @@ export default function LocationsPage() {
                     href={`https://www.openstreetmap.org/?mlat=${loc.lat}&mlon=${loc.lng}#map=17/${loc.lat}/${loc.lng}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 text-gold hover:underline"
+                    className="flex items-center gap-1 text-gold-ink hover:underline"
                   >
                     <span className="material-symbols-outlined text-base" aria-hidden>pin_drop</span>
                     {loc.lat.toFixed(4)}, {loc.lng.toFixed(4)}
@@ -83,7 +83,7 @@ export default function LocationsPage() {
                   <span className="text-on-surface-variant">Sin coordenadas</span>
                 )}
                 {isAdmin && (
-                  <button type="button" onClick={() => setEditing(loc)} className="rounded-control px-2 py-1 font-semibold hover:bg-surface-low" aria-label={`Editar ${loc.name}`}>
+                  <button type="button" onClick={() => setEditing(loc)} className="rounded-control px-2 py-1 font-medium hover:bg-surface-low" aria-label={`Editar ${loc.name}`}>
                     Editar
                   </button>
                 )}
@@ -200,8 +200,8 @@ function LocationDialog({ location, onClose, onSaved }: { location: Location | "
           </div>
           {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
           <div className="flex justify-end gap-3">
-            <button type="button" onClick={onClose} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
-            <button disabled={busy} className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">
+            <button type="button" onClick={onClose} className="h-10 rounded-full border border-outline px-4 font-medium hover:bg-surface-low">Cancelar</button>
+            <button disabled={busy} className="h-10 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink disabled:opacity-60">
               {busy ? "Guardando…" : "Guardar"}
             </button>
           </div>

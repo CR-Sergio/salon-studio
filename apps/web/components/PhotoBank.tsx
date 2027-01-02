@@ -54,7 +54,7 @@ export function PhotoBank({ locationId }: { locationId: string }) {
           </p>
         </div>
         {photos && photos.length > 0 && (
-          <span className="rounded-full bg-gold/10 px-2.5 py-1 text-label text-gold">
+          <span className="rounded-full bg-gold-soft px-2.5 py-1 text-label text-gold-ink">
             {photos.filter((p) => p.status === "READY").length} de {photos.length} fotos listas
           </span>
         )}
@@ -64,7 +64,7 @@ export function PhotoBank({ locationId }: { locationId: string }) {
         <div className="flex items-center gap-3 rounded-control border border-dashed border-outline bg-surface-low p-5 text-on-surface-variant">
           <span className="material-symbols-outlined text-3xl" aria-hidden>lock</span>
           <div>
-            <p className="font-semibold text-on-surface">Disponible en tu plan</p>
+            <p className="font-medium text-on-surface">Disponible en tu plan</p>
             <p>La ambientación con IA no está incluida en el plan de tu salón. Contacta a Salón Studio para activarla.</p>
           </div>
         </div>
@@ -90,7 +90,7 @@ function StatusPill({ status }: { status: LocationPhoto["status"] }) {
     FAILED: { cls: "border-error/30 bg-error-bg text-error", dot: "bg-error", text: "Rehacer foto" },
   }[status];
   return (
-    <span className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${s.cls}`}>
+    <span className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${s.cls}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden />
       {s.text}
     </span>
@@ -120,7 +120,7 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
       {error && <p role="alert" className="mb-2 rounded-control bg-error-bg px-2 py-1 text-label text-error">{error}</p>}
       <div>
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className="font-semibold">{AREA_LABEL[photo.area_type]}</span>
+          <span className="font-medium">{AREA_LABEL[photo.area_type]}</span>
           <StatusPill status={photo.status} />
         </div>
         <p className="mb-3 text-label font-normal text-on-surface-variant">{photo.label || "Sin nombre de toma"}</p>
@@ -133,7 +133,7 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
               className={`h-full w-full object-contain ${photo.status === "PROCESSING" ? "opacity-40" : ""}`} />
           )}
           {photo.status === "PROCESSING" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-navy/40 p-4 text-center" role="status">
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 p-4 text-center" role="status">
               <span className="material-symbols-outlined mb-2 animate-spin text-[28px] text-white" aria-hidden>sync</span>
               <p className="text-label text-white">Calculando profundidad y segmentando…</p>
             </div>
@@ -162,7 +162,7 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
                           return cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name];
                         })}
                         title={c.protected ? "Zona protegida: el render nunca la modifica" : `${c.count} detecciones`}
-                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${on || view !== "overlay" ? "border-outline bg-surface" : "border-outline/40 opacity-50"}`}>
+                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${on || view !== "overlay" ? "border-outline bg-surface" : "border-outline/40 opacity-50"}`}>
                         <span className="h-2.5 w-2.5 rounded-full" style={{ background: `rgb(${c.color.join(",")})` }} aria-hidden />
                         {CLASS_LABEL[name] ?? name} {Math.round(c.max_score * 100)}%
                         {c.protected && <span className="material-symbols-outlined text-[13px]" aria-label="protegida">lock</span>}
@@ -178,7 +178,7 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
             )}
             {photo.set_table && (
               // DEC 06/11/2026: fotos base vacías como estándar (SRS §2.1, §2.3: "foto del salón vacía")
-              <p role="note" className="mt-1 flex items-start gap-1 rounded-control bg-gold-soft/30 px-2 py-1 text-label font-normal text-gold-ink">
+              <p role="note" className="mt-1 flex items-start gap-1 rounded-control bg-ambar-bg px-2 py-1 text-label font-normal text-ambar">
                 <span className="material-symbols-outlined text-base" aria-hidden>info</span>
                 <span><strong>Mesa montada (modo Reestilizar)</strong>: se detectaron vajilla, copas o centro de mesa. Para vestir la mesa sube también la foto de la zona vacía o con distribución base; con la mesa montada solo se reemplazan elementos y los centros de mesa pueden no tener espacio.</span>
               </p>
@@ -189,14 +189,14 @@ function PhotoCard({ photo, locationId, onChange }: { photo: LocationPhoto; loca
             {isAdmin && (fixing ? (
               <Corrector photo={photo} locationId={locationId} onDone={() => { setFixing(false); setShown(null); onChange(); }} onCancel={() => setFixing(false)} />
             ) : (
-              <button type="button" onClick={() => setFixing(true)} className="mt-2 text-label text-gold hover:underline">Corregir clases</button>
+              <button type="button" onClick={() => setFixing(true)} className="mt-2 text-label text-gold-ink hover:underline">Corregir clases</button>
             ))}
           </>
         )}
         {photo.error && <p className="text-label text-on-surface">{photo.error}</p>}
       </div>
       {isAdmin && (
-        <button type="button" onClick={remove} className="mt-4 flex w-full items-center justify-center gap-1 rounded-control border border-outline py-1.5 text-label hover:bg-surface-low">
+        <button type="button" onClick={remove} className="mt-4 flex w-full items-center justify-center gap-1 rounded-full border border-outline py-1.5 text-label hover:bg-surface-low">
           <span className="material-symbols-outlined text-base" aria-hidden>delete</span>
           Quitar
         </button>
@@ -280,8 +280,8 @@ function Corrector({ photo, locationId, onDone, onCancel }: { photo: LocationPho
       <p className="mt-1 text-label font-normal text-on-surface-variant">Apaga lo que se detectó por error (por ejemplo, &ldquo;esto no es una pista&rdquo;).</p>
       {error && <p role="alert" className="mt-1 rounded-control bg-error-bg px-2 py-1 text-label text-error">{error}</p>}
       <div className="mt-2 flex gap-2">
-        <button type="button" onClick={save} disabled={busy} className="h-8 flex-1 rounded-control bg-gold text-label text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Enviando…" : "Volver a procesar"}</button>
-        <button type="button" onClick={onCancel} className="h-8 rounded-control border border-outline px-2 text-label hover:bg-surface-low">Cancelar</button>
+        <button type="button" onClick={save} disabled={busy} className="h-8 flex-1 rounded-full bg-gold text-label text-white hover:bg-gold-ink disabled:opacity-60">{busy ? "Enviando…" : "Volver a procesar"}</button>
+        <button type="button" onClick={onCancel} className="h-8 rounded-full border border-outline px-2 text-label hover:bg-surface-low">Cancelar</button>
       </div>
     </fieldset>
   );
@@ -319,7 +319,7 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
       <div className="space-y-3">
         <div className="flex items-center gap-1.5 text-gold">
           <span className="material-symbols-outlined text-xl" aria-hidden>add_photo_alternate</span>
-          <span className="font-bold">Agregar nueva perspectiva</span>
+          <span className="font-semibold">Agregar nueva perspectiva</span>
         </div>
         <label className="block space-y-1">
           <span className="text-label text-on-surface-variant">Zona</span>
@@ -342,7 +342,7 @@ function UploadCard({ locationId, onUploaded }: { locationId: string; onUploaded
         </p>
         {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
       </div>
-      <button disabled={busy} className="flex h-10 items-center justify-center gap-1.5 rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-60">
+      <button disabled={busy} className="flex h-10 items-center justify-center gap-1.5 rounded-full bg-gold font-medium text-white hover:bg-gold-ink disabled:opacity-60">
         <span className="material-symbols-outlined text-lg" aria-hidden>upload</span>
         {busy ? "Subiendo…" : "Subir foto"}
       </button>

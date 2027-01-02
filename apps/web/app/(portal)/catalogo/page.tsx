@@ -51,14 +51,14 @@ export default function CatalogPage() {
   }
 
   const chip = (active: boolean) =>
-    `whitespace-nowrap rounded-full border px-4 py-1.5 font-semibold transition ${active ? "border-navy bg-navy text-white" : "border-outline bg-surface text-on-surface hover:border-on-surface-variant"}`;
+    `whitespace-nowrap rounded-full border px-4 py-1.5 font-medium transition ${active ? "border-transparent bg-gold text-white" : "border-outline bg-surface text-on-surface hover:border-on-surface-variant"}`;
 
   return (
     <main className="flex-1 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-6 border-b border-outline/60 pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="font-display text-[32px] leading-10 text-on-surface">Catálogo de decoración</h1>
+            <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Catálogo de decoración</h1>
             <span className="whitespace-nowrap rounded-full bg-gold-soft px-3 py-1 text-label text-gold-ink">
               {all.filter((i) => i.available_in_quoter).length} insumos activos
             </span>
@@ -73,14 +73,14 @@ export default function CatalogPage() {
             <input aria-label="Buscar insumo" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nombre o SKU" className={`${inputCls} pl-9`} />
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-            <div className="flex items-center gap-1 rounded-control border border-outline bg-surface-low p-1" role="group" aria-label="Vista">
+            <div className="flex items-center gap-1 rounded-full bg-surface-high p-1" role="group" aria-label="Vista">
               {(["gallery", "table"] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
                   aria-pressed={view === v}
                   onClick={() => setView(v)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-semibold ${view === v ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant"}`}
+                  className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-medium ${view === v ? "bg-surface text-on-surface shadow-card" : "text-on-surface-variant"}`}
                 >
                   <span className="material-symbols-outlined text-base" aria-hidden>{v === "gallery" ? "grid_view" : "table_rows"}</span>
                   {v === "gallery" ? "Galería" : "Tabla"}
@@ -88,7 +88,7 @@ export default function CatalogPage() {
               ))}
             </div>
             {isAdmin && (
-              <button type="button" onClick={() => setEditing("new")} className="flex h-10 items-center gap-2 whitespace-nowrap rounded-control bg-gold px-4 font-semibold text-white shadow-card hover:bg-gold-ink">
+              <button type="button" onClick={() => setEditing("new")} className="flex h-10 items-center gap-2 whitespace-nowrap rounded-full bg-gold px-4 font-medium text-white shadow-card hover:bg-gold-ink">
                 <span className="material-symbols-outlined text-lg" aria-hidden>add_circle</span>
                 Nuevo insumo
               </button>
@@ -113,7 +113,7 @@ export default function CatalogPage() {
       {items !== null && visible.length === 0 && (
         <div className="rounded-card border border-dashed border-outline bg-surface p-10 text-center">
           <span className="material-symbols-outlined text-4xl text-on-surface-variant" aria-hidden>inventory_2</span>
-          <p className="mt-2 font-semibold">{all.length ? "Ningún insumo coincide con el filtro" : "Aún no hay insumos en el catálogo"}</p>
+          <p className="mt-2 font-medium">{all.length ? "Ningún insumo coincide con el filtro" : "Aún no hay insumos en el catálogo"}</p>
           {isAdmin && !all.length && <p className="text-on-surface-variant">Empieza con «Nuevo insumo».</p>}
         </div>
       )}
@@ -133,7 +133,7 @@ export default function CatalogPage() {
                       <span className="absolute right-3 top-3 rounded-full bg-surface px-2.5 py-0.5 text-label text-on-surface">{CATEGORY_LABEL[item.category]}</span>
                     </div>
                     <div className="flex w-full flex-1 flex-col gap-2 p-4">
-                      <p className="text-label uppercase tracking-wider text-on-surface-variant">SKU: {item.sku}</p>
+                      <p className="text-label text-on-surface-variant">SKU: {item.sku}</p>
                       <h2 className="text-card text-on-surface">{item.item_name}</h2>
                       <div className="mt-auto rounded-control bg-surface-low px-3 py-2">
                         <span className="block text-label text-on-surface-variant">Inversión unitaria</span>
@@ -145,7 +145,7 @@ export default function CatalogPage() {
                     </div>
                   </button>
                   <div className="flex items-center justify-between border-t border-outline/60 px-4 py-3">
-                    <span className="flex items-center gap-2 font-semibold">
+                    <span className="flex items-center gap-2 font-medium">
                       <span className={`h-2 w-2 rounded-full ${item.available_in_quoter ? "bg-gold" : "bg-outline"}`} />
                       Disponible en cotizador
                     </span>
@@ -157,7 +157,7 @@ export default function CatalogPage() {
           ) : (
             <div className="overflow-x-auto rounded-card border border-outline bg-surface shadow-card">
               <table className="w-full text-left">
-                <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
+                <thead className="border-b border-outline/60 text-label text-on-surface-variant">
                   <tr>
                     <th className="px-4 py-3">SKU</th>
                     <th className="px-4 py-3">Insumo</th>
@@ -169,13 +169,13 @@ export default function CatalogPage() {
                 </thead>
                 <tbody>
                   {visible.map((item) => (
-                    <tr key={item.id} className={`border-t border-outline/60 ${selectedId === item.id ? "bg-gold-soft/20" : "hover:bg-surface-low"}`}>
+                    <tr key={item.id} className={`border-t border-outline/60 ${selectedId === item.id ? "bg-gold-soft/40 dark:bg-gold-soft" : "hover:bg-surface-low"}`}>
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-label">{item.sku}</td>
                       <td className="px-4 py-3">
-                        <button type="button" onClick={() => setSelectedId(item.id)} className="min-w-40 text-left font-semibold hover:text-gold hover:underline">{item.item_name}</button>
+                        <button type="button" onClick={() => setSelectedId(item.id)} className="min-w-40 text-left font-medium hover:text-gold-ink hover:underline">{item.item_name}</button>
                       </td>
                       <td className="px-4 py-3">{CATEGORY_LABEL[item.category]}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-semibold">{cents(item.unit_price)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium">{cents(item.unit_price)}</td>
                       <td className="whitespace-nowrap px-4 py-3">{CHARGE_UNIT_LABEL[item.charge_unit]}</td>
                       <td className="px-4 py-3">
                         <Toggle checked={item.available_in_quoter} disabled={!isAdmin} label={`Disponible en cotizador: ${item.item_name}`} onChange={() => toggleAvailable(item)} />
@@ -190,7 +190,7 @@ export default function CatalogPage() {
           {selected && (
             <aside className="self-start overflow-hidden rounded-card max-lg:fixed max-lg:inset-x-4 max-lg:bottom-4 md:max-lg:left-[calc(theme(spacing.sidebar)+1rem)] max-lg:z-30 max-lg:max-h-[80vh] max-lg:overflow-y-auto lg:sticky lg:top-0 border border-outline bg-surface shadow-card" aria-label="Detalle del insumo">
               <div className="flex items-center justify-between gap-2 border-b border-outline/60 bg-surface-low px-5 py-3">
-                <span className="flex items-center gap-2 text-label uppercase tracking-wider">
+                <span className="flex items-center gap-2 text-label">
                   <span className={`h-2 w-2 rounded-full ${selected.available_in_quoter ? "bg-success" : "bg-outline"}`} />
                   {selected.available_in_quoter ? "Activo en catálogo" : "No disponible en cotizador"}
                 </span>
@@ -203,18 +203,18 @@ export default function CatalogPage() {
               </div>
               <div className="space-y-4 p-5">
                 <div>
-                  <h2 className="text-xl font-bold text-on-surface">{selected.item_name}</h2>
+                  <h2 className="font-display text-xl text-on-surface">{selected.item_name}</h2>
                   <p className="text-on-surface-variant">{CATEGORY_LABEL[selected.category]}</p>
                 </div>
                 <Thumb item={selected} className="h-48 rounded-card" />
                 <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-outline bg-outline">
                   <div className="bg-surface-low p-3">
                     <dt className="text-label text-on-surface-variant">Precio</dt>
-                    <dd className="whitespace-nowrap text-lg font-bold">{cents(selected.unit_price)}</dd>
+                    <dd className="whitespace-nowrap text-lg font-semibold">{cents(selected.unit_price)}</dd>
                   </div>
                   <div className="bg-surface-low p-3">
                     <dt className="text-label text-on-surface-variant">Unidad de cobro</dt>
-                    <dd className="text-lg font-bold capitalize">{CHARGE_UNIT_LABEL[selected.charge_unit]}</dd>
+                    <dd className="text-lg font-semibold capitalize">{CHARGE_UNIT_LABEL[selected.charge_unit]}</dd>
                   </div>
                 </dl>
                 <p className="flex items-center gap-2 rounded-control bg-surface-low p-3 text-label text-on-surface-variant">
@@ -222,7 +222,7 @@ export default function CatalogPage() {
                   Se usa en los renders de Ambientación IA.
                 </p>
                 {isAdmin && (
-                  <button type="button" onClick={() => setEditing(selected)} className="flex h-10 w-full items-center justify-center gap-2 rounded-control border border-outline font-semibold hover:bg-surface-low">
+                  <button type="button" onClick={() => setEditing(selected)} className="flex h-10 w-full items-center justify-center gap-2 rounded-full border border-outline font-medium hover:bg-surface-low">
                     <span className="material-symbols-outlined text-lg" aria-hidden>edit</span>
                     Editar insumo
                   </button>
@@ -389,11 +389,11 @@ function ItemDialog({ item, onClose, onSaved }: { item: CatalogItem | "new" | nu
           {error && <p role="alert" className="rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
           <div className="flex items-center justify-between">
             {existing ? (
-              <button type="button" onClick={onDelete} className="h-10 rounded-control px-3 font-semibold text-error hover:bg-error-bg">Archivar</button>
+              <button type="button" onClick={onDelete} className="h-10 rounded-control px-3 font-medium text-error hover:bg-error-bg">Archivar</button>
             ) : <span />}
             <div className="flex gap-3">
-              <button type="button" onClick={onClose} className="h-10 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">Cancelar</button>
-              <button disabled={busy} className="h-10 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">
+              <button type="button" onClick={onClose} className="h-10 rounded-full border border-outline px-4 font-medium hover:bg-surface-low">Cancelar</button>
+              <button disabled={busy} className="h-10 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink disabled:opacity-60">
                 {busy ? "Guardando…" : "Guardar"}
               </button>
             </div>

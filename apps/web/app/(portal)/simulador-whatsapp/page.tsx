@@ -102,7 +102,7 @@ export default function SimulatorPage() {
     return (
       <main className="flex-1 bg-background px-4 pt-6 md:px-8">
         <section className="max-w-xl rounded-card border border-outline bg-surface p-6 shadow-card">
-          <h1 className="font-display text-3xl text-on-surface">Simulador de WhatsApp</h1>
+          <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Simulador de WhatsApp</h1>
           <p className="mt-2 text-on-surface-variant">El simulador es solo para pruebas y aquí está apagado. El bot atiende el número real del salón.</p>
         </section>
       </main>
@@ -111,7 +111,7 @@ export default function SimulatorPage() {
   return (
     <main className="flex flex-1 flex-wrap gap-8 overflow-y-auto bg-background px-4 pb-10 pt-6 md:px-8">
       <section className="w-full space-y-4 sm:w-80" aria-labelledby="sim-title">
-        <h1 id="sim-title" className="font-display text-3xl text-on-surface">Simulador de WhatsApp</h1>
+        <h1 id="sim-title" className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Simulador de WhatsApp</h1>
         <p className="text-on-surface-variant">
           Escribe como si fueras un cliente. El mensaje pasa por el mismo webhook firmado, la cola y el bot que en producción, pero no sale nada a WhatsApp.
         </p>
@@ -131,11 +131,11 @@ export default function SimulatorPage() {
 
       {/* Teléfono como en los mockups C01-C05 */}
       <section aria-label="Teléfono simulado" data-theme="light" className="flex h-[720px] w-full max-w-[400px] flex-col overflow-hidden rounded-[40px] border-8 border-navy bg-[#EFEAE2] text-on-surface shadow-card">
-        <header className="flex items-center gap-3 bg-[#128C7E] px-4 pb-3 pt-5 text-white">
+        <header className="flex items-center gap-3 bg-[#075E54] px-4 pb-3 pt-5 text-white">
           <span className="material-symbols-outlined" aria-hidden>arrow_back</span>
           <span className="grid h-10 w-10 place-items-center rounded-full bg-navy font-display text-gold-soft">{initials}</span>
           <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate font-semibold">{salon}</p>
+            <p className="truncate font-medium">{salon}</p>
             <p className="text-label font-normal text-white/80">● En línea · Asistente virtual</p>
           </div>
           <span className="material-symbols-outlined" aria-hidden>call</span>
@@ -158,7 +158,7 @@ export default function SimulatorPage() {
             ) : (
               <li key={m.id} className="max-w-[85%] rounded-card rounded-tl-none bg-surface p-3 shadow-card">
                 {m.sender !== "AGENT" && ( /* el vendedor escribe como el salón, sin encabezado de asistente (Sprint 10b) */
-                  <p className="mb-1 flex items-center gap-1 font-semibold text-gold-ink">
+                  <p className="mb-1 flex items-center gap-1 font-medium text-gold-ink">
                     <span className="material-symbols-outlined text-base" aria-hidden>favorite</span>Asistente {salon}
                   </p>
                 )}
@@ -169,7 +169,7 @@ export default function SimulatorPage() {
                 <p className="whitespace-pre-wrap break-words text-on-surface">{botText(m)}</p>
                 {options(m).map((o) => (
                   <button key={o.id} type="button" disabled={sending} onClick={() => send({ reply: { id: o.id, title: o.title } })}
-                    className="mt-2 w-full rounded-control border border-outline bg-surface-low py-2 font-semibold text-gold-ink hover:bg-surface-high">
+                    className="mt-2 w-full rounded-full border border-outline bg-surface-low py-2 font-medium text-gold-ink hover:bg-surface-high">
                     {o.label}
                   </button>
                 ))}

@@ -78,11 +78,11 @@ export function Workers() {
         <input name="password" type="password" required={!w} minLength={8} maxLength={72} autoComplete="new-password" className={inputCls} /></label>
     </>
   );
-  const button = "h-10 rounded-control border border-outline bg-surface px-4 font-semibold hover:bg-surface-low disabled:opacity-60";
+  const button = "h-10 rounded-full border border-outline bg-surface px-4 font-medium hover:bg-surface-low disabled:opacity-60";
 
   return (
     <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Trabajadores de recepción">
-      <h2 className="text-xl font-bold">Trabajadores de recepción</h2>
+      <h2 className="text-card">Trabajadores de recepción</h2>
       <p className="mb-4 text-on-surface-variant">Cuentas para el iPad o teléfono de la puerta. Solo ven el evento del día (y el de la noche anterior), leen los pases y registran o anulan entradas. No ocupan usuarios de tu plan.</p>
       <div ref={notices} className="scroll-mt-4">
       {error && <p role="alert" className="mb-3 rounded-control bg-error-bg px-3 py-2 text-error">{error}</p>}
@@ -96,14 +96,14 @@ export function Workers() {
                 {fields(w)}
                 <p className="text-label font-normal text-on-surface-variant md:col-span-3">Si cambias el correo o la contraseña, hay que volver a entrar en los iPads que usan esta cuenta.</p>
                 <div className="flex gap-2 md:col-span-3">
-                  <button type="submit" disabled={busy} className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink disabled:opacity-60">Guardar trabajador</button>
+                  <button type="submit" disabled={busy} className="h-10 rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink disabled:opacity-60">Guardar trabajador</button>
                   <button type="button" onClick={() => close(w)} className={button}>Cancelar</button>
                 </div>
               </form>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="break-words font-semibold">{w.full_name}</p>
+                  <p className="break-words font-medium">{w.full_name}</p>
                   <p className="break-all text-label font-normal text-on-surface-variant">{w.email}</p>
                 </div>
                 <div className="flex gap-2">
@@ -118,7 +118,7 @@ export function Workers() {
       </ul>
       <form onSubmit={create} aria-label="Agregar trabajador" className="mt-4 grid gap-3 rounded-card bg-surface-low p-4 md:grid-cols-3">
         {fields()}
-        <button type="submit" disabled={busy} className="h-10 rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:opacity-60 md:col-span-3">Agregar trabajador</button>
+        <button type="submit" disabled={busy} className="h-10 rounded-full bg-gold font-medium text-white hover:bg-gold-ink disabled:opacity-60 md:col-span-3">Agregar trabajador</button>
       </form>
       {confirmDialog}
     </section>
