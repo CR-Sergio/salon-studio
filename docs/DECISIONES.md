@@ -686,7 +686,7 @@ No cambia flujos, datos, endpoints ni textos: cambia cómo se ve. Extiende la de
 | Estilo | Minimal, elegante y suave, con color: menú azul y un color por tipo de evento y por indicador. Tokens en `docs/IDENTIDAD_VISUAL.md` |
 | Distribución | La original de la app en todas las pantallas |
 | Modo oscuro | En todo el portal y en `/plataforma`. Sigue al dispositivo hasta que la persona elige con el botón de la barra superior |
-| Propuesta del cliente (B04) | Tendrá su propio diseño, llamado "Velada" en los prototipos: la foto del salón a pantalla completa. Mientras entra, sigue en claro |
+| Propuesta del cliente (B04) | Su propio diseño, "Velada": fondo oscuro, la ambientación de la cotización a todo lo ancho y letra Marcellus. No cambia con el modo claro u oscuro. El botón fijo "Ver cómo aceptarla" ocupa el lugar del letrero "Por aceptar" y lleva a la casilla de términos. Cada empresa conserva su color; el champaña es solo para la paleta de Salón Studio |
 | Entrega | Por partes, cada una en su PR. Primero colores, letra, menú, barra superior y dashboard |
 | Paleta de fábrica | Principal `#2036C7` y oscuro `#1E31B8`. También la toman el PDF, el pase y las empresas sin marca propia |
 | Empresas con marca guardada | Conservan sus colores, también las que guardaron el dorado anterior. Si guardaron uno solo de los dos, el otro sigue siendo el de la paleta anterior. No hay migración; se cambian en la configuración de cada empresa |

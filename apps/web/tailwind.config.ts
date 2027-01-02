@@ -18,6 +18,7 @@ export default {
         menu: token("menu"),
         navy: token("navy-fill"),
         gold: { DEFAULT: token("gold-fill"), soft: token("gold-soft-fill"), ink: token("gold-ink-fill") },
+        "on-gold": token("on-gold"),
         success: tone("success"),
         error: tone("error"),
         rosa: tone("rosa"),
@@ -36,6 +37,7 @@ export default {
       fontFamily: {
         display: ["var(--font-hanken)", "system-ui", "sans-serif"],
         sans: ["var(--font-hanken)", "system-ui", "sans-serif"],
+        velada: ["var(--font-marcellus)", "Georgia", "serif"],
       },
       fontSize: {
         label: ["13px", { lineHeight: "17px", fontWeight: "500" }],
