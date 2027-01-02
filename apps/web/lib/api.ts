@@ -335,6 +335,11 @@ export const QUOTATION_STATUS_LABEL: Record<QuotationStatus, string> = {
   DRAFT: "Borrador", SENT: "Enviada", ACCEPTED: "Aceptada", EXPIRED: "Vencida", REJECTED: "Rechazada",
 };
 
+export const QUOTATION_STATUS_CLS: Record<QuotationStatus, string> = {
+  DRAFT: "bg-surface-high text-on-surface", SENT: "bg-gold-soft text-gold-ink", ACCEPTED: "bg-success-bg text-success",
+  EXPIRED: "bg-ambar-bg text-ambar", REJECTED: "bg-error-bg text-error",
+};
+
 export interface QuotationSummary {
   id: string;
   lead_id: string;

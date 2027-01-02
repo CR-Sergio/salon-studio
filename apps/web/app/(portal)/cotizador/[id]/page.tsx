@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { inputCls } from "@/components/LeadForm";
 import { usePortal } from "@/components/PortalContext";
 import {
-  api, CATEGORY_LABEL, download, EVENT_TYPE_LABEL, leadName, PAYMENT_KIND_LABEL, QUOTATION_STATUS_LABEL,
+  api, CATEGORY_LABEL, download, EVENT_TYPE_LABEL, leadName, PAYMENT_KIND_LABEL, QUOTATION_STATUS_CLS, QUOTATION_STATUS_LABEL,
   type CatalogCategory, type CatalogItem, type ChargeUnit, type Lead, type InstallmentKind, type Quotation, type QuotationItem,
 } from "@/lib/api";
 
@@ -14,10 +14,10 @@ type Send = (path: string, method: string, body?: object) => Promise<boolean>;
 
 // Siguiente paso del flujo comercial · Operativo §2.2-§2.3 · DEC "Diseño del Sprint 4"
 function NextStep({ q, send }: { q: Quotation; send: Send }) {
-  const btn = "mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-control font-semibold";
+  const btn = "mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full font-medium";
   const hold = !q.event_id && ["DRAFT", "SENT", "ACCEPTED"].includes(q.status) && (
     q.hold_expires_at ? (
-      <p className="mt-3 flex items-center gap-2 rounded-control bg-gold-soft/40 p-3 font-semibold text-gold-ink">
+      <p className="mt-3 flex items-center gap-2 rounded-control bg-gold-soft/40 p-3 font-medium text-gold-ink">
         <span className="material-symbols-outlined" aria-hidden>event_available</span>Fecha apartada hasta el {dateTime(q.hold_expires_at)}
       </p>
     ) : q.date_confirmed_elsewhere ? (
@@ -33,7 +33,7 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
   if (q.event_id && q.event_status !== "CONFIRMED") {
     const cancelled = q.event_status === "CANCELLED";
     return (
-      <p className={`mt-4 flex items-center gap-2 rounded-control p-3 font-semibold ${cancelled ? "bg-error-bg text-error" : "bg-success-bg text-success"}`}>
+      <p className={`mt-4 flex items-center gap-2 rounded-control p-3 font-medium ${cancelled ? "bg-error-bg text-error" : "bg-success-bg text-success"}`}>
         <span className="material-symbols-outlined" aria-hidden>{cancelled ? "event_busy" : "lock"}</span>
         <Link href={`/eventos/${q.event_id}/cierre`} className="hover:underline">{cancelled ? "Evento cancelado: la fecha quedó libre" : "Evento cerrado"}</Link>
       </p>
@@ -41,7 +41,7 @@ function NextStep({ q, send }: { q: Quotation; send: Send }) {
   }
   if (q.event_id) {
     return (
-      <p className="mt-4 flex items-center gap-2 rounded-control bg-success-bg p-3 font-semibold text-success">
+      <p className="mt-4 flex items-center gap-2 rounded-control bg-success-bg p-3 font-medium text-success">
         <span className="material-symbols-outlined" aria-hidden>verified</span>Evento confirmado: la fecha quedó bloqueada
       </p>
     );
@@ -75,7 +75,7 @@ function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boole
 
   return (
     <div className="mt-5 border-t border-outline/60 pt-4">
-      <p className="flex justify-between font-semibold"><span>Pagado</span><span>{cents(q.paid_total)}</span></p>
+      <p className="flex justify-between font-medium"><span>Pagado</span><span>{cents(q.paid_total)}</span></p>
       {cancelled ? (
         <>
           <p className="flex justify-between text-on-surface-variant"><span>Reembolso por la cancelación</span><span>{cents(q.refund_amount)}</span></p>
@@ -87,7 +87,7 @@ function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boole
       <ul className="mt-3 space-y-1">
         {q.payments.map((p) => (
           <li key={p.id} className="flex justify-between text-label">
-            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-semibold">{p.kind === "REFUND" ? "−" : ""}{cents(p.amount)}</span>
+            <span>{shortDate(p.paid_at)} · {PAYMENT_KIND_LABEL[p.kind]}{p.notes ? ` · ${p.notes}` : ""}</span><span className="font-medium">{p.kind === "REFUND" ? "−" : ""}{cents(p.amount)}</span>
           </li>
         ))}
       </ul>
@@ -101,7 +101,7 @@ function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boole
             await send("/payments", "POST", { kind: cancelled ? "REFUND" : kind, amount, paid_at: String(f.get("paid_at")) || null, notes: String(f.get("notes")).trim() || null });
           }}
         >
-          <p className="font-semibold">{cancelled ? "Registrar reembolso" : q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
+          <p className="font-medium">{cancelled ? "Registrar reembolso" : q.event_id ? "Registrar pago" : "Registrar anticipo"}</p>
           <div className="grid grid-cols-2 gap-2">
             {!cancelled && (
               <label className="space-y-1"><span className="text-label text-on-surface-variant">Tipo</span>
@@ -116,7 +116,7 @@ function Payments({ q, send, paying }: { q: Quotation; send: Send; paying: boole
             <label className="space-y-1"><span className="text-label text-on-surface-variant">Nota</span>
               <input name="notes" maxLength={500} placeholder="Transferencia, efectivo…" className={inputCls} /></label>
           </div>
-          <button disabled={paying} className="h-10 w-full rounded-control bg-gold font-semibold text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Registrar</button>
+          <button disabled={paying} className="h-10 w-full rounded-full bg-gold font-medium text-white hover:bg-gold-ink disabled:cursor-not-allowed disabled:opacity-50">Registrar</button>
         </form>
       )}
     </div>
@@ -222,11 +222,10 @@ export default function QuotationPage() {
     }
   }
 
-  const chip = (icon: string, label: string, value: React.ReactNode) => (
-    <div className="flex min-w-0 items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-2">
-      <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>{icon}</span>
+  const chip = (label: string, value: React.ReactNode) => (
+    <div className="flex min-w-0 items-center gap-2 rounded-control bg-surface-low px-3 py-2">
       <span className="text-on-surface-variant">{label}:</span>
-      <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{value}</span>
+      <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{value}</span>
     </div>
   );
 
@@ -237,34 +236,31 @@ export default function QuotationPage() {
         <div className="flex flex-wrap items-start justify-between gap-6">
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="rounded-full bg-gold-soft px-3 py-1 text-label uppercase tracking-wider text-gold-ink">{QUOTATION_STATUS_LABEL[q.status]}</span>
+              <span className={`rounded-full px-3 py-1 text-label ${QUOTATION_STATUS_CLS[q.status]}`}>{QUOTATION_STATUS_LABEL[q.status]}</span>
               <span className="text-on-surface-variant">Última actualización: {dateTime(q.updated_at)}</span>
             </div>
             <h1 className="font-display text-[32px] leading-10 md:text-[40px] md:leading-[48px] text-on-surface">Cotización {q.quote_number}</h1>
             <div className="flex flex-wrap gap-2">
-              {chip("favorite", "Cliente", lead ? <Link href={`/crm/${lead.id}`} className="hover:text-gold hover:underline">{leadName(lead)}</Link> : "…")}
-              {lead?.event_type && chip("celebration", "Tipo", EVENT_TYPE_LABEL[lead.event_type])}
+              {chip("Cliente", lead ? <Link href={`/crm/${lead.id}`} className="hover:text-gold hover:underline">{leadName(lead)}</Link> : "…")}
+              {lead?.event_type && chip("Tipo", EVENT_TYPE_LABEL[lead.event_type])}
             </div>
             <fieldset disabled={!editable} className="flex min-w-0 flex-wrap gap-3">
-              <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
-                <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>event</span>
+              <label className="flex items-center gap-2 rounded-control bg-surface-low px-3 py-1 focus-within:ring-1 focus-within:ring-gold">
                 <span className="text-on-surface-variant">Fecha:</span>
                 <input type="date" aria-label="Fecha del evento" defaultValue={q.event_date ?? ""} key={`d${q.event_date}-${rejected}`}
                   onBlur={(e) => e.target.value !== (q.event_date ?? "") && edit({ event_date: e.target.value || null })}
-                  className="h-8 bg-transparent font-semibold focus:outline-none" />
+                  className="h-8 bg-transparent font-medium focus:outline-none" />
               </label>
-              <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
-                <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>groups</span>
+              <label className="flex items-center gap-2 rounded-control bg-surface-low px-3 py-1 focus-within:ring-1 focus-within:ring-gold">
                 <span className="text-on-surface-variant">Aforo:</span>
                 <input type="number" min={0} aria-label="Invitados" defaultValue={q.guest_count ?? ""} key={`g${q.guest_count}-${rejected}`}
                   onBlur={(e) => e.target.value !== String(q.guest_count ?? "") && edit({ guest_count: e.target.value === "" ? null : Number(e.target.value) })}
-                  className="h-8 w-20 bg-transparent font-semibold focus:outline-none" />
+                  className="h-8 w-20 bg-transparent font-medium focus:outline-none" />
                 <span className="text-on-surface-variant">invitados</span>
               </label>
-              <label className="flex items-center gap-2 rounded-control border border-outline bg-surface-low px-3 py-1">
-                <span className="material-symbols-outlined text-lg text-on-surface-variant" aria-hidden>apartment</span>
+              <label className="flex items-center gap-2 rounded-control bg-surface-low px-3 py-1 focus-within:ring-1 focus-within:ring-gold">
                 <span className="text-on-surface-variant">Recinto:</span>
-                <select aria-label="Recinto" value={q.location_id ?? ""} onChange={(e) => edit({ location_id: e.target.value || null })} className="h-8 bg-transparent font-semibold focus:outline-none">
+                <select aria-label="Recinto" value={q.location_id ?? ""} onChange={(e) => edit({ location_id: e.target.value || null })} className="h-8 bg-transparent font-medium focus:outline-none">
                   <option value="">Sin definir</option>
                   {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
@@ -275,24 +271,24 @@ export default function QuotationPage() {
             {editable && <p className="flex items-center gap-1 self-center text-label text-on-surface-variant"><span className="material-symbols-outlined text-base" aria-hidden>save</span>Borrador: se guarda solo</p>}
             <button type="button" disabled={!q.items.length}
               onClick={() => download(`/quotations/${id}/pdf`, `${q.quote_number}.pdf`).catch((e) => setNotice(e.message))}
-              className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
+              className="flex h-12 items-center gap-2 rounded-full border border-outline px-4 font-medium hover:bg-surface-low disabled:cursor-not-allowed disabled:opacity-50">
               <span className="material-symbols-outlined" aria-hidden>download</span>Descargar PDF
             </button>
             {(q.status === "SENT" || q.status === "ACCEPTED") && (!q.event_status || q.event_status === "CONFIRMED") && (
               <button type="button" title="Manda el PDF como documento con el enlace para aceptarla en línea"
                 onClick={sendByWhatsApp}
-                className="flex h-12 items-center gap-2 rounded-control bg-whatsapp px-4 font-semibold text-on-whatsapp hover:opacity-90">
+                className="flex h-12 items-center gap-2 rounded-full bg-whatsapp px-4 font-medium text-on-whatsapp hover:opacity-90">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar por WhatsApp
               </button>
             )}
             {editable && hasModule("AMBIENTACION_IA") && (
-              <Link href={`/ambientacion?cotizacion=${id}`} className="flex h-12 items-center gap-2 rounded-control border border-outline px-4 font-semibold hover:bg-surface-low">
+              <Link href={`/ambientacion?cotizacion=${id}`} className="flex h-12 items-center gap-2 rounded-full border border-outline px-4 font-medium hover:bg-surface-low">
                 <span className="material-symbols-outlined" aria-hidden>auto_awesome</span>Ambientación IA
               </Link>
             )}
             {editable && (
               <button type="button" onClick={sendProposal} title="Congela los precios y fija la vigencia"
-                className="flex h-12 items-center gap-2 rounded-control bg-gold px-5 font-semibold text-white hover:bg-gold-ink">
+                className="flex h-12 items-center gap-2 rounded-full bg-gold px-5 font-medium text-white hover:bg-gold-ink">
                 <span className="material-symbols-outlined" aria-hidden>send</span>Enviar propuesta al cliente
               </button>
             )}
@@ -304,12 +300,12 @@ export default function QuotationPage() {
         <div className="col-span-12 space-y-6 xl:col-span-8">
           {/* Desglose de conceptos */}
           <section className="overflow-hidden rounded-card border border-outline bg-surface shadow-card" aria-label="Desglose de conceptos">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-outline/60 bg-surface-low px-6 py-4">
-              <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>receipt_long</span>Desglose de conceptos</h2>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 pb-2 pt-5">
+              <h2 className="text-xl font-medium">Desglose de conceptos</h2>
               <span className="text-on-surface-variant">Precios en pesos mexicanos (MXN)</span>
             </div>
             <div className="overflow-x-auto"><table className="w-full text-left">
-              <thead className="bg-surface-low text-label uppercase tracking-wider text-on-surface-variant">
+              <thead className="text-label text-on-surface-variant">
                 <tr><th className="px-6 py-3">Concepto</th><th className="px-3 py-3">Cantidad</th><th className="whitespace-nowrap px-3 py-3 text-right">P. unitario</th><th className="px-6 py-3 text-right">Importe</th><th /></tr>
               </thead>
               {SECTIONS.map((s, si) => {
@@ -317,7 +313,7 @@ export default function QuotationPage() {
                 if (!rows.length) return null;
                 return (
                   <tbody key={s.title}>
-                    <tr className="border-t border-outline/60 bg-background"><td colSpan={5} className="px-6 py-2 text-label uppercase tracking-wider text-gold">{si + 1}. {s.title}</td></tr>
+                    <tr className="border-t border-outline/60"><td colSpan={5} className="px-6 pb-1 pt-4 text-label text-gold">{si + 1}. {s.title}</td></tr>
                     {rows.map((i) => <ItemRow key={`${i.id}-${rejected}`} item={i} editable={editable} onQty={(v) => edit({ quantity: v }, `/items/${i.id}`)} onDelete={() => send(`/items/${i.id}`, "DELETE")} />)}
                   </tbody>
                 );
@@ -325,14 +321,14 @@ export default function QuotationPage() {
               {q.items.length === 0 && <tbody><tr><td colSpan={5} className="px-6 py-8 text-center text-on-surface-variant">Agrega conceptos del catálogo para armar la propuesta.</td></tr></tbody>}
             </table></div>
             {editable && <AddItem catalog={catalog} guests={q.guest_count} onAdd={(catalog_item_id, quantity) => send("/items", "POST", { catalog_item_id, quantity })} />}
-            <div className="flex justify-between gap-3 border-t border-outline/60 px-6 py-4 font-semibold">
+            <div className="flex justify-between gap-3 border-t border-outline/60 px-6 py-4 font-medium">
               <span>Subtotal (suma de conceptos)</span><span className="whitespace-nowrap">{cents(q.subtotal)}</span>
             </div>
           </section>
 
           {/* Reglas aplicadas automáticamente */}
           <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Reglas aplicadas">
-            <h2 className="flex items-center gap-2 text-xl font-bold"><span className="material-symbols-outlined text-gold" aria-hidden>tune</span>Reglas aplicadas automáticamente</h2>
+            <h2 className="text-xl font-medium">Reglas aplicadas automáticamente</h2>
             <p className="text-on-surface-variant">Calculadas con las <Link href="/reglas" className="text-gold hover:underline">reglas de negocio</Link> vigentes.</p>
             <ul className="mt-4 space-y-3">
               <Rule active={b.discount_source === "VOLUME"} icon="trending_down" title={`Descuento por volumen (${q.guest_count ?? 0} invitados)`}
@@ -352,16 +348,16 @@ export default function QuotationPage() {
         {/* Resumen y pagos */}
         <div className="col-span-12 space-y-6 xl:col-span-4">
           <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Resumen de cotización">
-            <h2 className="text-xl font-bold">Resumen de cotización</h2>
+            <h2 className="text-xl font-medium">Resumen de cotización</h2>
             <dl className="mt-4 space-y-3">
-              <div className="flex justify-between"><dt className="text-on-surface-variant">Suma de conceptos</dt><dd className="font-semibold">{cents(q.subtotal)}</dd></div>
-              <div className="flex justify-between text-gold"><dt>Descuento aplicado</dt><dd className="font-semibold">−{cents(q.discount_amount)}</dd></div>
-              {Number(q.surcharge_amount) > 0 && <div className="flex justify-between"><dt className="text-on-surface-variant">Recargo festivo</dt><dd className="font-semibold">+{cents(q.surcharge_amount)}</dd></div>}
-              <div className="flex justify-between border-t border-outline/60 pt-3"><dt className="font-bold">Subtotal neto</dt><dd className="font-bold">{cents(b.tax.base)}</dd></div>
+              <div className="flex justify-between"><dt className="text-on-surface-variant">Suma de conceptos</dt><dd className="font-medium">{cents(q.subtotal)}</dd></div>
+              <div className="flex justify-between text-success"><dt>Descuento aplicado</dt><dd className="font-medium">−{cents(q.discount_amount)}</dd></div>
+              {Number(q.surcharge_amount) > 0 && <div className="flex justify-between"><dt className="text-on-surface-variant">Recargo festivo</dt><dd className="font-medium">+{cents(q.surcharge_amount)}</dd></div>}
+              <div className="flex justify-between border-t border-outline/60 pt-3"><dt className="font-semibold">Subtotal neto</dt><dd className="font-semibold">{cents(b.tax.base)}</dd></div>
               <div className="flex justify-between text-on-surface-variant"><dt>IVA ({Number(b.tax.percentage)}%)</dt><dd>{cents(q.tax_amount)}</dd></div>
               <div className="flex flex-wrap items-end justify-between gap-x-3 border-t border-outline/60 pt-4">
-                <dt className="text-label uppercase tracking-wider">Total</dt>
-                <dd className="whitespace-nowrap font-display text-3xl text-gold xl:text-2xl 2xl:text-3xl" data-testid="quotation-total">{cents(q.total)}</dd>
+                <dt className="text-label">Total</dt>
+                <dd className="whitespace-nowrap font-display text-3xl text-on-surface xl:text-2xl 2xl:text-3xl" data-testid="quotation-total">{cents(q.total)}</dd>
               </div>
             </dl>
             {q.valid_until && (
@@ -373,12 +369,12 @@ export default function QuotationPage() {
           </section>
 
           <section className="rounded-card border border-outline bg-surface p-6 shadow-card" aria-label="Esquema de pagos">
-            <h2 className="text-xl font-bold">Esquema de pagos</h2>
+            <h2 className="text-xl font-medium">Esquema de pagos</h2>
             <ol className="mt-4 space-y-4 border-l-2 border-outline pl-4">
               {b.payments.map((p) => (
                 <li key={p.kind}>
-                  <p className="flex justify-between font-semibold"><span>{PAYMENT_LABEL[p.kind]} ({Number(p.percentage)}%)</span><span>{cents(p.amount)}</span></p>
-                  <p className={`text-label ${p.due_adjusted ? "font-bold text-error" : "text-on-surface-variant"}`}>
+                  <p className="flex justify-between font-medium"><span>{PAYMENT_LABEL[p.kind]} ({Number(p.percentage)}%)</span><span>{cents(p.amount)}</span></p>
+                  <p className={`text-label ${p.due_adjusted ? "font-semibold text-error" : "text-on-surface-variant"}`}>
                     {p.kind === "DEPOSIT"
                       ? "Al aceptar la propuesta; bloquea la fecha"
                       : !p.due_date
@@ -406,19 +402,19 @@ export default function QuotationPage() {
 
 function ItemRow({ item, editable, onQty, onDelete }: { item: QuotationItem; editable: boolean; onQty: (v: string) => void; onDelete: () => void }) {
   return (
-    <tr className="border-t border-outline/60">
-      <td className="min-w-52 px-6 py-3"><p className="font-semibold">{item.item_name}</p><p className="text-label text-on-surface-variant">{CATEGORY_LABEL[item.category]}</p></td>
+    <tr>
+      <td className="min-w-52 px-6 py-3"><p className="font-medium">{item.item_name}</p><p className="text-label text-on-surface-variant">{CATEGORY_LABEL[item.category]}</p></td>
       <td className="px-3 py-3">
         <span className="flex items-center gap-1">
           <input type="number" min={0.01} step="0.01" aria-label={`Cantidad de ${item.item_name}`} disabled={!editable}
             defaultValue={Number(item.quantity)} key={item.quantity}
             onBlur={(e) => Number(e.target.value) > 0 && Number(e.target.value) !== Number(item.quantity) && onQty(e.target.value)}
-            className="h-9 w-20 rounded-control border border-outline bg-surface-low px-2 disabled:border-transparent disabled:bg-transparent" />
+            className="h-9 w-20 rounded-control border border-outline bg-surface px-2 disabled:border-transparent disabled:bg-transparent" />
           <span className="text-on-surface-variant">{UNIT_SHORT[item.charge_unit]}</span>
         </span>
       </td>
       <td className="whitespace-nowrap px-3 py-3 text-right">{cents(item.unit_price)}</td>
-      <td className="whitespace-nowrap px-6 py-3 text-right font-bold">{cents(item.line_total)}</td>
+      <td className="whitespace-nowrap px-6 py-3 text-right font-semibold">{cents(item.line_total)}</td>
       <td className="pr-3">
         {editable && (
           <button type="button" aria-label={`Quitar ${item.item_name}`} onClick={onDelete} className="rounded-control p-1.5 text-on-surface-variant hover:bg-error-bg hover:text-error">
@@ -438,7 +434,7 @@ function AddItem({ catalog, guests, onAdd }: { catalog: CatalogItem[]; guests: n
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 border-t border-outline/60 px-6 py-3 font-semibold text-gold hover:bg-surface-low">
+      <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center gap-2 border-t border-outline/60 px-6 py-3 font-medium text-gold hover:bg-surface-low">
         <span className="material-symbols-outlined" aria-hidden>add_circle</span>Agregar concepto del catálogo
       </button>
     );
@@ -463,17 +459,17 @@ function AddItem({ catalog, guests, onAdd }: { catalog: CatalogItem[]; guests: n
         <span className="text-label text-on-surface-variant">Cantidad{item ? ` (${UNIT_SHORT[item.charge_unit]})` : ""}</span>
         <input required type="number" min={0.01} step="0.01" value={qty} onChange={(e) => setQty(e.target.value)} className={inputCls} />
       </label>
-      <button className="h-10 rounded-control bg-gold px-4 font-semibold text-white hover:bg-gold-ink">Agregar</button>
-      <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-control border border-outline px-4">Cancelar</button>
+      <button className="h-10 rounded-full bg-gold px-4 font-medium text-white hover:bg-gold-ink">Agregar</button>
+      <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-full border border-outline px-4">Cancelar</button>
     </form>
   );
 }
 
 function Rule({ active, icon, title, detail }: { active: boolean; icon: string; title: string; detail: string }) {
   return (
-    <li className={`flex items-start gap-3 rounded-control border p-3 ${active ? "border-gold bg-gold-soft/20" : "border-outline/70"}`}>
+    <li className={`flex items-start gap-3 rounded-control border p-3 ${active ? "border-transparent bg-gold-soft/25" : "border-outline/70"}`}>
       <span className={`material-symbols-outlined ${active ? "text-gold" : "text-on-surface-variant"}`} aria-hidden>{active ? "check_circle" : icon}</span>
-      <div><p className="font-semibold">{title}</p><p className="text-label font-medium text-on-surface-variant">{detail}</p></div>
+      <div><p className="font-medium">{title}</p><p className="text-label font-medium text-on-surface-variant">{detail}</p></div>
     </li>
   );
 }
@@ -484,10 +480,10 @@ function CouponForm({ current, disabled, onApply }: { current: string | null; di
     <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={async (e) => { e.preventDefault(); if (await onApply(code)) setCode(""); }}>
       <label className="flex-1 space-y-1">
         <span className="text-label text-on-surface-variant">Código de cupón</span>
-        <input value={code} onChange={(e) => setCode(e.target.value)} disabled={disabled} placeholder={current ?? "BODA-OTONO26"} className={`${inputCls} uppercase`} />
+        <input value={code} onChange={(e) => setCode(e.target.value)} disabled={disabled} placeholder={current ?? "BODA-OTONO26"} className={`${inputCls}`} />
       </label>
-      <button disabled={disabled || !code.trim()} className="h-10 rounded-control border border-outline px-4 font-semibold disabled:opacity-50">Aplicar</button>
-      {current && <button type="button" disabled={disabled} onClick={() => onApply(null)} className="h-10 rounded-control px-3 font-semibold text-error hover:bg-error-bg">Quitar cupón</button>}
+      <button disabled={disabled || !code.trim()} className="h-10 rounded-full border border-outline px-4 font-medium disabled:opacity-50">Aplicar</button>
+      {current && <button type="button" disabled={disabled} onClick={() => onApply(null)} className="h-10 rounded-control px-3 font-medium text-error hover:bg-error-bg">Quitar cupón</button>}
     </form>
   );
 }
